@@ -69,9 +69,36 @@ public:
     // osc3WtPath (ausentes: sin fichero); complexModSource con Noise al final. 7 (1.0.1): Osc 3 con Oct -2..+2 (osc3Octave) en vez
     // de subOctave ("-1 oct" / "-2 oct") y Semi ±12 en vez de ±24 (osc3FromSub). 8 (1.0.1): Wavetable y Sample de Osc 2 / Osc 3
     // dejan de ser formas de onda y pasan a fuentes con su nivel (splitOscFamilies). 9 (1.0.1): cola MIDI del MT-32 con 4 tamaños
-    // (mt32QueueFromFormat8). 10 (1.0.0): oplModel con el OPL (YM3526) delante de OPL2 (oplModelFromFormat9). 11 (1.0.1): gain
-    // (lineal 0..1, 0,5 por defecto) pasa a outputGain en dB con el mismo nivel menos el nivel fijo del motor (engineTrimDb)
-    static constexpr int formatVersion = 11;
+    // (mt32QueueFromFormat8). 10 (1.0.0): oplModel con el OPL (YM3526) delante de OPL2 (oplModelFromFormat9). 11 (1.1.0): gain
+    // (lineal 0..1, 0,5 por defecto) pasa a outputGain en dB con el mismo nivel menos el nivel fijo del motor (engineTrimDb).
+    // 12 (1.1.0): stringExcite, wtTable, osc2WtTable y osc3WtTable con None delante (capa apagada / sin tabla, nuevo valor por
+    // defecto): los índices suben uno y, sin el valor, era el defecto anterior (Noise Burst, Basic Shapes)
+    // 13 (1.1.0): Saw Up y Saw Down (en ese orden) en las formas de los osciladores y del LFO; nombres de las mezclas con su aparato
+    // 14 (1.1.0): LP 18 y LP 6 del ladder en filterMode (tras LP 24 y tras LP 12)
+    // 15 (1.1.0): Osc 2 y Osc 3 como fuentes de la matriz, delante de Noise (mtxSrc1..8: Noise pasa de 12 a 14)
+    static constexpr int formatVersion = 15;
+    static int modSourceFromFormat14 (int index) { return index >= 12 ? index + 2 : index; }
+
+    // filterMode hasta el formato 13: LP 24 0, LP 12 1, BP 12 2 .. Dual LP 13; desde el 14, LP 24 0, LP 18 1, LP 12 2, LP 6 3,
+    // BP 12 4 ..: LP 12 sube uno y lo demás dos. También lo usa setStateInformation
+    static int ladderPolesFromFormat13 (int index) { return index <= 0 ? 0 : index == 1 ? 2 : index + 2; }
+
+    // Hasta el formato 12: formas wave/osc2Wave/osc3Wave/modWave Sine 0, Triangle 1, Saw 2 (subía), Square 3, Tri-Saw 4 ..
+    // Juno 9; LFO Sine 0, Triangle 1, Saw 2 (bajaba), Square 3, S&H 4, Random 5. Desde el 13, Saw Up 2 y Saw Down 3: en los
+    // osciladores suben uno los índices desde Square; en el LFO, desde Saw (era Saw Down). También lo usa setStateInformation
+    static int sawDownFromFormat12 (const juce::String& id, int index)
+    {
+        const auto lfo = id == "lfoShape" || id == "lfo2Shape";
+        return index >= (lfo ? 2 : 3) ? index + 1 : index;
+    }
+    static constexpr const char* sawDownIds[] { "wave", "osc2Wave", "osc3Wave", "modWave", "lfoShape", "lfo2Shape" };
+
+    // Hasta el formato 11: stringExcite Noise Burst 0 .. Mallet 11; tablas Basic Shapes 0 .. User File 5. Desde el 12, None 0 y
+    // los demás un índice más. También lo usa KoniSynthProcessor::setStateInformation con los proyectos anteriores
+    static int noneFirstFromFormat11 (const juce::String& id, int index)
+    {
+        return juce::jlimit (1, id == "stringExcite" ? 12 : 6, index + 1);
+    }
 
     // oplModel hasta el formato 9: OPL2 0, OPL3 1, OPLL 2, VRC7 3; desde el 10, OPL (YM3526) 0 y los demás un índice más
     static int oplModelFromFormat9 (int index) { return juce::jlimit (1, 4, index + 1); }
@@ -261,8 +288,8 @@ private:
         // entonces no se tocan los ficheros cargados. Los de fábrica quitan los dos samples del Synth (no llevan ninguno) y
         // no tocan wavetable ni IR. El de Osc 2 en modo Sample no se hereda nunca: sin el atributo
         // (formato < 3) se quita, para que un preset no se guarde con el fichero de otro. El de Osc 3 (1.0.1), igual: sin el
-        // atributo (presets anteriores), sin fichero. La tabla de Osc 3 sin el atributo no se toca (osc3WtTable ausente vuelve
-        // a Basic Shapes, que no usa fichero)
+        // atributo (presets anteriores), sin fichero. La tabla de Osc 3 sin el atributo no se toca (osc3WtTable ausente: Basic
+        // Shapes en los presets anteriores al formato 12, None en los demás; ninguna usa fichero)
         if (! preset.factory)
             if (const auto xml = juce::XmlDocument::parse (preset.file); xml != nullptr && xml->hasAttribute ("ansUser"))
                 apvts.state.setProperty ("ansUser", xml->getStringAttribute ("ansUser"), nullptr);
@@ -714,6 +741,19 @@ private:
                                                gainDbFromLinear (real.count ("gain") != 0 ? real["gain"] : 0.5f) - engineTrimFor (engine));
             real.erase ("gain");
         }
+        if (from < 12) // 11 -> 12: None (0) delante en Math Model y en las tres tablas
+            for (const auto* id : { "stringExcite", "wtTable", "osc2WtTable", "osc3WtTable" })
+                real[id] = (float) noneFirstFromFormat11 (id, real.count (id) != 0 ? juce::roundToInt (real[id]) : 0);
+        if (from < 15) // 14 -> 15: Osc 2 y Osc 3 delante de Noise en las fuentes de la matriz
+            for (int i = 1; i <= ModMatrix::numSlots; ++i)
+                if (const auto it = real.find ("mtxSrc" + juce::String (i)); it != real.end())
+                    it->second = (float) modSourceFromFormat14 (juce::roundToInt (it->second));
+        if (from < 14 && real.count ("filterMode") != 0) // 13 -> 14: LP 18 y LP 6 en filterMode
+            real["filterMode"] = (float) ladderPolesFromFormat13 (juce::roundToInt (real["filterMode"]));
+        if (from < 13) // 12 -> 13: Saw Up / Saw Down. Sin el valor, el defecto, que es la misma forma (Osc 3: Square, ahora 4)
+            for (const auto* id : sawDownIds)
+                if (real.count (id) != 0)
+                    real[id] = (float) sawDownFromFormat12 (id, juce::roundToInt (real[id]));
     }
 
 public:

@@ -105,12 +105,12 @@ def alias(x, f0):
 NB1 = [a for a in BASE if not a.startswith('Noise')] + ['Noise Level=1%']
 OSC = [a for a in NB1 if not a.startswith('Osc1')] + ['Osc1 Level=0%', 'Filter Mode=LP 24']
 SAT = ['Drift=0%', 'Sustain=100%', 'Attack=1 ms', 'Filter Env=0%', 'Filter Key=0%', 'Vel To Filter=0%']
-STAB = [('Saw, Drive y Reso 100 %, corte máx.', ['Wave=Saw', 'Filter Mode=LP 24', 'Cutoff=20000 Hz', 'Resonance=100%', 'Filter Drive=100%'],
+STAB = [('Saw, Drive y Reso 100 %, corte máx.', ['Wave=Saw Up', 'Filter Mode=LP 24', 'Cutoff=20000 Hz', 'Resonance=100%', 'Filter Drive=100%'],
          ['36:0.05:1.9:127', '48:0.05:1.9:127', '60:0.05:1.9:127', '96:0.05:1.9:127']),
-        ('barrido de 5 oct en 0,2 ms, Reso 100 %', ['Wave=Saw', 'Filter Mode=LP 24', 'Cutoff=20 Hz', 'Resonance=100%', 'Filter Env=100%',
+        ('barrido de 5 oct en 0,2 ms, Reso 100 %', ['Wave=Saw Up', 'Filter Mode=LP 24', 'Cutoff=20 Hz', 'Resonance=100%', 'Filter Env=100%',
                                                    'Filter Attack=0.2 ms', 'Filter Decay=50 ms'], ['%d:%.2f:0.08:127' % (40 + 3 * i, 0.1 * i) for i in range(18)]),
         ('HP 12, Drive y Reso 100 %', ['Wave=Square', 'Filter Mode=HP 12', 'Cutoff=20000 Hz', 'Resonance=100%', 'Filter Drive=100%'], ['48:0.05:1.9:127']),
-        ('BP 12 a 20 Hz, Drive y Reso 100 %', ['Wave=Saw', 'Filter Mode=BP 12', 'Cutoff=20 Hz', 'Resonance=100%', 'Filter Drive=100%'], ['24:0.05:1.9:127'])]
+        ('BP 12 a 20 Hz, Drive y Reso 100 %', ['Wave=Saw Up', 'Filter Mode=BP 12', 'Cutoff=20 Hz', 'Resonance=100%', 'Filter Drive=100%'], ['24:0.05:1.9:127'])]
 # Calidad del ladder (propiedad filterQuality del estado): nombre, N, ADAA, argumentos y aliasing máximo (dB, global no armónico /
 # armónico) de un seno con Drive 100 %, Reso 80 %, corte 20 kHz en E7 y A7. Medido: Balanced -43,3 / -51,0; High Quality -87,6 / -62,2
 QUALITY = [('Classic', 1, False, [], None),

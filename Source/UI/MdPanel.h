@@ -51,7 +51,7 @@ public:
         for (int i = 0; i < 4; ++i)
         {
             g.setColour (carrier[(size_t) i] ? Skin::c (0xff42a2c8).withAlpha (0.22f) : Skin::black().withAlpha (0.3f));
-            g.fillRoundedRectangle (columnArea (i).toFloat(), 4.0f);
+            g.fillRoundedRectangle (columnArea (i).toFloat(), 0.0f);
         }
     }
 

@@ -1,21 +1,21 @@
 // Filtro del Synth en la interfaz: FilterSim pasa una señal por el mismo VoiceFilter del motor (Dsp/Filters.h) con la misma
 // etapa de entrada (Drive con tanh, Clean Drive, compensación del ladder, escala 0,5 / x2: Engines/Synth.h, runFilter), y
 // FilterView dibuja su respuesta en frecuencia con un asa para Cutoff (horizontal) y Reso (vertical).
-// Supuestos de la vista, los del display de onda: Do3 (nota 48, 130,81 Hz) a 48 kHz, velocity 100 y la envolvente de filtro
+// Supuestos de la vista, los del display de onda: Do4 (nota 60, 261,63 Hz) a 48 kHz, velocity 100 y la envolvente de filtro
 // en su nivel de sostenido; sin LFO ni matriz, sin tolerancia de corte por voz y con el ladder Classic (los modos
 // sobremuestreados cambian por encima del corte: Synth.h). Se incluye desde KoniSynth.cpp (mismo TU), antes de UI/WaveView.h.
 #pragma once
 
 struct FilterSim
 {
-    static constexpr double fs = 48000.0, f0 = 130.81;
+    static constexpr double fs = 48000.0, f0 = 261.63; // Do4 (nota 60): 440 · 2^(-9/12) = 261,6256 Hz
 
     struct Settings
     {
         bool on = false, clean = false;
         int mode = 0;
         float k = 0.0f, comp = 1.0f, drive = 1.0f, norm = 1.0f, wet = 0.0f, spread = 1.0f;
-        float cutoff = 20000.0f, fc = 20000.0f;  // Cutoff del mando y corte que suena en Do3 (Key y envolvente en sostenido)
+        float cutoff = 20000.0f, fc = 20000.0f;  // Cutoff del mando y corte que suena en Do4 (Key y envolvente en sostenido)
         float keyEnvFactor = 1.0f;               // fc = cutoff · keyEnvFactor (acotado a 20 Hz .. 0,45·fs)
         float envOct = 0.0f, fcPeak = 20000.0f;  // octavas de la envolvente a velocity 100 y corte en su pico (ataque)
     };
@@ -27,7 +27,7 @@ struct FilterSim
         st.on = v ("filterOn") > 0.5f;
         st.mode = (int) v ("filterMode");
         st.k = 4.4f * v ("resonance");
-        st.comp = st.mode < VoiceFilters::svfLp ? 1.0f + 0.5f * st.k : 1.0f;
+        st.comp = st.mode < VoiceFilters::svfLp ? 1.0f + v ("filterBassComp") * st.k : 1.0f;
         st.drive = juce::Decibels::decibelsToGain (26.0f * v ("filterDrive"));
         st.norm = 1.0f / std::sqrt (st.drive);
         st.clean = v ("filterCleanDrive") > 0.5f;
@@ -36,10 +36,10 @@ struct FilterSim
         st.cutoff = v ("cutoff");
         const auto velAmount = v ("velToFilter");
         st.envOct = 5.0f * v ("filterEnv") * (1.0f - velAmount + velAmount * (100.0f / 127.0f));
-        // Do3: Key resta una octava al 100 % (keyOctaves = (48 - 60)/12, Synth.h)
-        st.keyEnvFactor = std::exp2 (-v ("filterKey") + st.envOct * v ("filterSustain"));
+        // Do4: Key no mueve el corte (keyOctaves = (60 - 60)/12 = 0, Synth.h); solo la envolvente
+        st.keyEnvFactor = std::exp2 (st.envOct * v ("filterSustain"));
         st.fc = juce::jlimit (20.0f, 0.45f * (float) fs, st.cutoff * st.keyEnvFactor);
-        st.fcPeak = juce::jlimit (20.0f, 0.45f * (float) fs, st.cutoff * std::exp2 (-v ("filterKey") + st.envOct));
+        st.fcPeak = juce::jlimit (20.0f, 0.45f * (float) fs, st.cutoff * std::exp2 (st.envOct));
         return st;
     }
 
@@ -52,8 +52,8 @@ struct FilterSim
         return 2.0f * f.process (st.comp * in, g, st.k, st.mode, st.fc, (float) fs, st.spread);
     }
 
-    // Estado estable: 40 ciclos de Do3 por el filtro; devuelve los ciclos 38..40 (2 ciclos) en 'columns' + 1 puntos.
-    // src(t): la fuente en el tiempo t medido en ciclos de Do3. Coste: ~14 700 muestras (estimado < 1 ms)
+    // Estado estable: 40 ciclos de Do4 por el filtro; devuelve los ciclos 38..40 (2 ciclos) en 'columns' + 1 puntos.
+    // src(t): la fuente en el tiempo t medido en ciclos de Do4. Coste: ~14 700 muestras (estimado < 1 ms)
     static std::vector<float> steady (const Settings& st, const std::function<float (double)>& src, int columns)
     {
         auto f = std::make_unique<VoiceFilters::VoiceFilter>(); // el peine reserva 64 KB: en el montón
@@ -108,14 +108,14 @@ struct FilterSim
 
 //==============================================================================
 // Mini-display del filtro (a la izquierda de sus perillas): respuesta en frecuencia de 20 Hz a 20 kHz (log) y de -48 a
-// +24 dB, banda del barrido de la envolvente (del sostenido al pico) y asa: horizontal = Cutoff (el que suena en Do3),
+// +24 dB, banda del barrido de la envolvente (del sostenido al pico) y asa: horizontal = Cutoff (el que suena en Do4),
 // vertical = Reso. Menú del asa: el de Cutoff (Reso tiene su perilla)
 class FilterView : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
 {
 public:
     explicit FilterView (KoniSynthProcessor& p) : s (p.apvts), handle (*this)
     {
-        setTooltip ("Filter response at C3, velocity 100, with the filter envelope at its sustain level. Drag the point: "
+        setTooltip ("Filter response at C4, velocity 100, with the filter envelope at its sustain level. Drag the point: "
                     "left/right = Cutoff, up/down = Resonance. Shaded: the envelope sweep up to its peak.");
         addAndMakeVisible (handle);
         startTimerHz (15);
@@ -166,7 +166,7 @@ public:
         g.drawText (st.on ? modeName + "  " + fcText + "  RES " + juce::String (juce::roundToInt (st.k / 4.4f * 100.0f)) + "%" : juce::String ("BYPASS"),
                     text, juce::Justification::topLeft, false);
         g.setColour (trace.withAlpha (0.55f));
-        g.drawText ("C3 VEL 100 SUSTAIN", text, juce::Justification::bottomRight, false);
+        g.drawText ("C4 VEL 100 SUSTAIN", text, juce::Justification::bottomRight, false);
         g.restoreState();
         Skin::glass (g, screen, 6.0f);
     }
@@ -207,7 +207,7 @@ private:
             if (! dragging) return;
             const auto at = e.getEventRelativeTo (&owner).position;
             const auto r = owner.plot();
-            // El asa marca el corte que suena en Do3: el mando es ese corte sin Key ni envolvente
+            // El asa marca el corte que suena en Do4: el mando es ese corte sin envolvente
             const auto hz = 20.0f * std::pow (1000.0f, juce::jlimit (0.0f, 1.0f, (at.x - r.getX()) / r.getWidth()));
             cutoff->setValueNotifyingHost (cutoff->convertTo0to1 (juce::jlimit (20.0f, 20000.0f, hz / owner.st.keyEnvFactor)));
             reso->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, (r.getBottom() - at.y) / r.getHeight()));
@@ -256,7 +256,7 @@ private:
 
     void timerCallback() override
     {
-        static const char* ids[] = { "filterOn", "filterMode", "cutoff", "resonance", "filterDrive", "filterCleanDrive", "filterSpread",
+        static const char* ids[] = { "filterOn", "filterMode", "cutoff", "resonance", "filterDrive", "filterCleanDrive", "filterSpread", "filterBassComp",
                                      "filterKey", "filterEnv", "filterSustain", "velToFilter" };
         std::uint64_t h = 0;
         for (const auto* id : ids)

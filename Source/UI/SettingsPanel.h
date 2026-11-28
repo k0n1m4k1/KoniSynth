@@ -2,9 +2,28 @@
 // compilación; usa las declaraciones previas de KoniSynth.cpp (JUCE, Params, utilidades). No es una cabecera independiente.
 #pragma once
 
-// UI: contenedor a tamaño lógico que dibuja flechas de flujo de señal entre secciones consecutivas de una cadena.
-struct FlowContent : juce::Component
+// UI: contenedor a tamaño lógico que dibuja flechas de flujo de señal entre secciones consecutivas de una cadena y, en el
+// rack, el halo del módulo al que lleva la tira SIGNAL (flash: se apaga en 1 s)
+struct FlowContent : juce::Component, private juce::Timer
 {
+    void flash (juce::Rectangle<float> area)
+    {
+        highlight = area;
+        highlightAlpha = 1.0f;
+        startTimerHz (30);
+        repaint();
+    }
+
+    void paintOverChildren (juce::Graphics& g) override
+    {
+        if (highlightAlpha <= 0.0f)
+            return;
+        g.setColour (Skin::accent().withAlpha (0.9f * highlightAlpha));
+        g.drawRoundedRectangle (highlight, 0.0f, 2.5f);
+        g.setColour (Skin::accent().withAlpha (0.12f * highlightAlpha));
+        g.fillRoundedRectangle (highlight, 0.0f);
+    }
+
     void paint (juce::Graphics& g) override
     {
         g.setColour (Skin::c (0xff42a2c8).withAlpha (0.8f));
@@ -26,4 +45,15 @@ struct FlowContent : juce::Component
     std::vector<juce::Point<float>> arrows;
     std::vector<std::pair<juce::Point<float>, juce::String>> arrowLabels;
     std::vector<juce::Rectangle<float>> dividers;
+
+private:
+    void timerCallback() override
+    {
+        highlightAlpha -= 1.0f / 30.0f; // 1 s
+        if (highlightAlpha <= 0.0f) { highlightAlpha = 0.0f; stopTimer(); }
+        repaint (highlight.expanded (4.0f).getSmallestIntegerContainer());
+    }
+
+    juce::Rectangle<float> highlight;
+    float highlightAlpha = 0.0f;
 };

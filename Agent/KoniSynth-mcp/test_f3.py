@@ -49,7 +49,7 @@ async def run():
                   "audition A4 (Init): %s Hz, %s %+.1f cents; pico %.1f dBFS; %.2f s de herramienta" % (p.get("f0_hz"), p.get("note"), p.get("cents") or 0, a4["peak_dbfs"], dt))
             a2 = payload(await s.call_tool("audition", {"notes": "A2", "duration": 0.8}))
             check(a2["pitch"].get("note") == "A2", "audition A2: %s Hz (%s)" % (a2["pitch"].get("f0_hz"), a2["pitch"].get("note")))
-            await s.call_tool("set_parameters", {"values": {"wave": "Saw", "cutoff": "300 Hz"}})
+            await s.call_tool("set_parameters", {"values": {"wave": "Saw Up", "cutoff": "300 Hz"}})
             dark = payload(await s.call_tool("audition", {"notes": "A3", "duration": 0.8}))
             await s.call_tool("set_parameters", {"values": {"cutoff": "8 kHz"}})
             bright = payload(await s.call_tool("audition", {"notes": "A3", "duration": 0.8}))

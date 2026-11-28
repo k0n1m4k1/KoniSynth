@@ -16,7 +16,7 @@ public:
             if (MatrixUi::perNote (src)) add (src);
     }
 
-    // Ancho que piden todas en una fila: su texto + 34 px cada una y 6 de separación
+    // Ancho que piden todas en una fila: su texto + 34 px cada una (escalados con la letra) y 6 de separación
     int preferredWidth() const
     {
         int w = 0;
@@ -26,8 +26,16 @@ public:
 
     void resized() override
     {
-        // Una fila centrada en alto (hasta 28 px: el alto de la barra menos 1 px por lado); si no cabe, dos de 24
+        // Letra de 13,5 px si caben todas en una fila; si no, se reduce de 0,5 en 0,5 hasta 10,5 (14 fichas: de ~1320 a ~1070 px
+        // de ancho, estimado con ~6 px por carácter a 13,5 px). Una fila centrada en alto (hasta 28 px: el alto de la barra menos 1 px
+        // por lado); si ni así cabe, dos de 24
         auto r = getLocalBounds().reduced (2, 0);
+        for (auto size = Chip::maxFont; size >= Chip::minFont; size -= 0.5f)
+        {
+            for (auto& c : chips) c->fontSize = size;
+            if (preferredWidth() <= r.getWidth()) break;
+        }
+        for (auto& c : chips) c->repaint();
         const auto rows = preferredWidth() > r.getWidth() ? 2 : 1;
         const auto h = rows == 1 ? juce::jlimit (20, 28, r.getHeight() - 2) : 24, gap = 6;
         auto y = r.getCentreY() - (rows * h + (rows - 1) * gap) / 2;
@@ -51,28 +59,29 @@ private:
                         "+25 %). The pilot lamps under the knob show it; click them to set the amount."
                         + (MatrixUi::perNote (s) ? " Per note: each note keeps its own value from its note-on." : ""));
         }
+        float scale() const { return fontSize / maxFont; } // márgenes y marca, con la letra
         int preferredWidth() const
         {
             return juce::roundToInt (juce::GlyphArrangement::getStringWidth (juce::Font (juce::FontOptions (fontSize, juce::Font::bold)),
-                                                                             ModMatrix::sourceNames()[source])) + 34;
+                                                                             ModMatrix::sourceNames()[source]) + 34.0f * scale());
         }
         void paint (juce::Graphics& g) override
         {
             const auto r = getLocalBounds().toFloat().reduced (0.5f);
             const auto colour = MatrixUi::sourceColour (source);
             g.setColour (Skin::white().withAlpha (isMouseOver() ? 0.12f : 0.06f));
-            g.fillRoundedRectangle (r, r.getHeight() * 0.5f);
+            g.fillRoundedRectangle (r, 0.0f);
             g.setColour (isMouseOver() ? Skin::accent() : Skin::white().withAlpha (0.16f));
-            g.drawRoundedRectangle (r, r.getHeight() * 0.5f, 1.0f);
-            const auto mark = juce::Rectangle<float> (10.0f, 10.0f).withCentre ({ r.getX() + 14.0f, r.getCentreY() });
+            g.drawRoundedRectangle (r, 0.0f, 1.0f);
+            const auto mark = juce::Rectangle<float> (10.0f * scale(), 10.0f * scale()).withCentre ({ r.getX() + 14.0f * scale(), r.getCentreY() });
             g.setColour (colour.withAlpha (0.35f));
             g.fillEllipse (mark.expanded (2.5f));
             g.setColour (colour);
-            if (MatrixUi::perNote (source)) g.fillRoundedRectangle (mark, 2.0f); // por nota: marca cuadrada
+            if (MatrixUi::perNote (source)) g.fillRoundedRectangle (mark, 0.0f); // por nota: marca cuadrada
             else g.fillEllipse (mark);
             g.setColour (Skin::white());
             g.setFont (juce::FontOptions (fontSize, juce::Font::bold));
-            g.drawText (ModMatrix::sourceNames()[source], r.withTrimmedLeft (24.0f), juce::Justification::centredLeft);
+            g.drawText (ModMatrix::sourceNames()[source], r.withTrimmedLeft (24.0f * scale()), juce::Justification::centredLeft);
         }
         void mouseEnter (const juce::MouseEvent&) override { repaint(); }
         void mouseExit (const juce::MouseEvent&) override { repaint(); }
@@ -82,7 +91,9 @@ private:
             if (auto* c = juce::DragAndDropContainer::findParentDragContainerFor (this); c != nullptr && ! c->isDragAndDropActive())
                 c->startDragging ("modsrc:" + juce::String (source), this);
         }
-        static constexpr float fontSize = 13.5f; // el de la tira SIGNAL es 14 (regular); en negrita, 13,5 ocupa lo mismo
+        // el de la tira SIGNAL es 14 (regular); en negrita, 13,5 ocupa lo mismo. Menos si no caben (ModSourceChips::resized)
+        static constexpr float maxFont = 13.5f, minFont = 10.5f;
+        float fontSize = maxFont;
         const int source;
     };
 
@@ -111,14 +122,14 @@ struct RaisedButton : juce::Button
         else
         {
             g.setColour (juce::Colours::black.withAlpha (0.45f));
-            g.fillRoundedRectangle (b.translated (0.0f, 1.5f), 3.0f);
+            g.fillRoundedRectangle (b.translated (0.0f, 1.5f), 0.0f);
         }
         g.setGradientFill (juce::ColourGradient (Skin::c (over ? 0xff646c76 : 0xff59616b), 0.0f, b.getY(), Skin::c (0xff262a30), 0.0f, b.getBottom(), false));
-        g.fillRoundedRectangle (b, 3.0f);
+        g.fillRoundedRectangle (b, 0.0f);
         g.setColour (juce::Colours::white.withAlpha (0.18f));
         g.drawHorizontalLine (juce::roundToInt (b.getY() + 1.0f), b.getX() + 3.0f, b.getRight() - 3.0f);
         g.setColour (juce::Colours::black.withAlpha (0.7f));
-        g.drawRoundedRectangle (b, 3.0f, 1.0f);
+        g.drawRoundedRectangle (b, 0.0f, 1.0f);
         g.setColour (Skin::white().withAlpha (0.9f));
         g.setFont (juce::FontOptions (14.0f));
         g.drawText (getButtonText(), b, juce::Justification::centred, false);
@@ -134,7 +145,7 @@ public:
         stretchToFill = true;
         addAndMakeVisible (chips);
         matrix.setTooltip ("Modulation matrix of the Synth engine: 8 slots, each a source (LFOs, envelopes, velocity, key, wheel, "
-                           "aftertouch, MPE timbre, random, bend) moving a destination per voice. The number in brackets is the "
+                           "aftertouch, MPE timbre, random, bend, Osc 2, Osc 3, noise) moving a destination per voice. The number in brackets is the "
                            "count of active routes; the pilot lamps under the knobs show them.");
         matrix.setMouseCursor (juce::MouseCursor::PointingHandCursor);
         matrix.onClick = [this] { if (onMatrix) onMatrix(); };
@@ -175,9 +186,9 @@ public:
     {
         const auto r = getLocalBounds().toFloat().reduced (0.0f, 1.0f);
         g.setColour (Skin::c (0xff14171b).withAlpha (0.85f));
-        g.fillRoundedRectangle (r, 4.0f);
+        g.fillRoundedRectangle (r, 0.0f);
         g.setColour (Skin::c (0xff3a434d));
-        g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
+        g.drawRoundedRectangle (r.reduced (0.5f), 0.0f, 1.0f);
         g.setColour (Skin::white().withAlpha (0.55f));
         g.setFont (juce::FontOptions (12.5f)); // como SIGNAL
         g.drawText ("MOD", r.withX (r.getX() + 10.0f).withWidth (40.0f), juce::Justification::centredLeft);

@@ -204,7 +204,7 @@ private:
 };
 
 //==============================================================================
-// LFO: dos ciclos de la forma del motor (VoiceLfo, Synth.h: seno, triángulo, sierra descendente, cuadrada, S&H, Random con
+// LFO: dos ciclos de la forma del motor (VoiceLfo, Synth.h: seno, triángulo, sierra ascendente y descendente, cuadrada, S&H, Random con
 // valores de una semilla fija) a la amplitud de Depth, el alcance real en su destino (Synth.h: Vibrato ±2·Depth st,
 // Tremolo hasta -Depth, Filter ±2·Depth oct, PWM ±0,45·Depth, Osc 2 Pitch ±2·Depth st, WT Position ±0,5·Depth) y un punto
 // que recorre la forma a la frecuencia de Rate. Ese punto es una fase visual libre: en el motor cada voz tiene su LFO con
@@ -313,10 +313,11 @@ private:
         switch (shape)
         {
             case 1:  return 1.0f - 4.0f * std::abs (p - 0.5f);
-            case 2:  return 1.0f - 2.0f * p;
-            case 3:  return p < 0.5f ? 1.0f : -1.0f;
-            case 4:  return rnd (cycle + 1);
-            case 5:  return rnd (cycle) + (rnd (cycle + 1) - rnd (cycle)) * (0.5f - 0.5f * std::cos (juce::MathConstants<float>::pi * p));
+            case 2:  return 2.0f * p - 1.0f; // Saw Up
+            case 3:  return 1.0f - 2.0f * p; // Saw Down
+            case 4:  return p < 0.5f ? 1.0f : -1.0f;
+            case 5:  return rnd (cycle + 1);
+            case 6:  return rnd (cycle) + (rnd (cycle + 1) - rnd (cycle)) * (0.5f - 0.5f * std::cos (juce::MathConstants<float>::pi * p));
             default: return std::sin (juce::MathConstants<float>::twoPi * p);
         }
     }
@@ -327,7 +328,7 @@ private:
         const auto shape = (int) v ("Shape");
         // Depth en el máximo del primer ciclo (fase 0,25 en el seno, 0,5 en el triángulo, 0 en sierra y cuadrada), a la
         // altura de +Depth (S&H y Random: en la misma x, a +Depth aunque su valor no llegue)
-        const auto tPeak = shape == 0 ? 0.25f : shape == 1 ? 0.5f : 0.0f;
+        const auto tPeak = shape == 0 ? 0.25f : shape == 1 ? 0.5f : shape == 2 ? 0.98f : 0.0f; // Saw Up: su máximo, al final del ciclo
         depthDot.setBounds (juce::Rectangle<int> (20, 20).withCentre ({ juce::roundToInt (r.getX() + r.getWidth() * tPeak / 2.0f),
                                                                        juce::roundToInt (r.getCentreY() - v ("Depth") * r.getHeight() * 0.45f) }));
         const auto u = std::log (juce::jlimit (0.02f, 100.0f, v ("Rate")) / 0.02f) / std::log (5000.0f);
@@ -990,23 +991,27 @@ namespace Shapers
     static ShaperSpec voiceSat()
     {
         ShaperSpec e;
-        e.ids = { "voiceSatMode", "voiceSatDrive" };
+        e.ids = { "voiceSatMode", "voiceSatDrive", "voiceSatBias", "voiceSatMix", "voiceSatOutput", "voiceSatPlate" };
         e.range = 1.5f;
+        // Con Bias, Mix y Output (Tone depende de la frecuencia: no se dibuja); la continua que quita el bloqueador, tampoco
         e.curve = [] (float x, const EnvRead& v)
         {
             const auto m = juce::roundToInt (v ("voiceSatMode"));
             const auto db = v ("voiceSatDrive");
+            const auto b = (double) v ("voiceSatBias"), mix = (double) v ("voiceSatMix");
             const auto g = (double) juce::Decibels::decibelsToGain (db);
             const auto wet = juce::jlimit (0.0f, 1.0f, db / 3.0f);
-            const auto sat = (float) (VoiceSat::makeup (m, g) * VoiceSat::curve (m, g * (double) x));
-            return x + wet * (sat - x);
+            const auto plate = (double) v ("voiceSatPlate");
+            const auto sat = VoiceSat::makeup (m, g, b, plate) * (VoiceSat::curve (m, g * (double) x + b, plate) - VoiceSat::curve (m, b, plate));
+            const auto blended = (float) (mix * sat + (1.0 - mix) * (double) x);
+            return (x + wet * (blended - x)) * juce::Decibels::decibelsToGain (v ("voiceSatOutput"));
         };
         e.on = [] (const EnvRead& v) { return v ("voiceSatDrive") >= 0.05f; };
         e.readout = [] (const EnvRead& v)
         {
-            static const char* names[] = { "SOFT", "DIODE", "HARD", "FOLD" };
+            static const char* names[] = { "SOFT", "DIODE", "HARD", "FOLD", "TRIODE", "CLIPPER" };
             const auto db = v ("voiceSatDrive");
-            return juce::String (names[juce::jlimit (0, 3, juce::roundToInt (v ("voiceSatMode")))]) + "\n"
+            return juce::String (names[juce::jlimit (0, 5, juce::roundToInt (v ("voiceSatMode")))]) + "\n"
                  + (db < 0.05f ? juce::String ("Off") : "+" + juce::String (db, 1) + " dB");
         };
         e.handles = { { "voiceSatDrive", {}, [] (const EnvRead& v) { return juce::Point<float> (v ("voiceSatDrive") / 36.0f, 0.04f); },

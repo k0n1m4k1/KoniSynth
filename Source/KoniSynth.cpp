@@ -226,6 +226,9 @@ public:
     // Las wavetables del motor Synth (which): 0 = la fuente Wavetable, 1 = Osc 2 y 2 = Osc 3 en modo Wavetable. Mismo código para
     // las tres; cada una con su DataSlot, su parámetro de tabla, su ruta en el estado y su aviso
     static constexpr int wtMain = 0, wtOsc2 = 1, wtOsc3 = 2, numWavetableSlots = 3;
+    // Índices del parámetro de tabla (wtTable, osc2WtTable, osc3WtTable): 0 None (sin tabla), 1..5 las incluidas
+    // (WavetableData::builtIn (índice - 1)), 6 User File
+    static constexpr int wtNone = 0, wtUserFile = 6;
 
     // Carga un sample (cualquier hilo salvo el de audio). item: elemento de un banco .sf2/.spc (Import/SampleImport.h).
     // Devuelve el error o una cadena vacía.
@@ -482,6 +485,10 @@ public:
                                                                                                             : drumMachine.currentStep();
     }
     bool hasMt32Machine() const { bool has = false; mt32Engine.slot.withCurrent ([&has] (const Mt32Machine* m) { has = m != nullptr; }); return has; }
+    // Hay tabla publicada en la wavetable which (las incluidas siempre; User File, solo con su fichero cargado) / hay sample
+    // cargado en el slot which (hilo de UI; la tira SIGNAL apaga el LED de una capa vacía)
+    bool hasWavetable (int which) const { bool has = false; tableSlot (which).withCurrent ([&has] (const WavetableData* w) { has = w != nullptr; }); return has; }
+    bool hasSample (int which) const { bool has = false; slotFor (which).withCurrent ([&has] (const SampleData* s) { has = s != nullptr; }); return has; }
 
     juce::String getSampleInfo (int which = sourceSample) const
     {
@@ -491,6 +498,8 @@ public:
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override
     {
+        VoiceSat::TriodeModel::tables(); // tablas de los modos Triode y Diode Clipper de la saturación: aquí y no en el hilo de audio
+        VoiceSat::ClipperModel::tables();
         randomAnchorPending = true; // un render offline empieza aquí: anclaje de la aleatoriedad
         if (agentTap != nullptr)
         {
@@ -787,6 +796,8 @@ public:
         // voces usan siempre el mismo modo y ninguna cambia de frecuencia interna ni de estados a mitad de una nota
         if (const auto q = filterQualityRequested.load(); q != params.ladderQuality.load() && ! anySynthVoiceActive())
             params.ladderQuality.store (q);
+        if (const auto q = satQualityRequested.load(); q != params.satQuality.load() && ! anySynthVoiceActive()) // ídem, Saturation
+            params.satQuality.store (q);
 
         if (sessionTransport.isPracticing())
         {
@@ -1088,6 +1099,8 @@ public:
         // Captura "engine" del agente: la salida del motor con sus efectos propios, antes de todo lo añadido (Agent/AudioTap.h)
         if (auto* tap = agentTapActive.load (std::memory_order_acquire))
             tap->pushEngine (buffer);
+        if (liveEngineWanted.load (std::memory_order_relaxed)) // vista LIVE del display de onda, punto ENGINE
+            pushToLiveEngine (buffer);
 
         // Vocoder: la salida del motor es la portadora y la entrada la moduladora
         const auto vocoderOn = params.vocoderOn->load() > 0.5f;
@@ -1185,6 +1198,7 @@ public:
                     as.gain = params.ampGain->load(); as.bass = params.ampBass->load(); as.mid = params.ampMid->load();
                     as.treble = params.ampTreble->load(); as.presence = params.ampPresence->load(); as.master = params.ampMaster->load();
                     as.sag = params.ampSag->load(); as.outputDb = params.ampOutput->load(); as.cabMix = params.cabMix->load();
+                    as.valve = (int) params.ampValve->load();
                     ampSim.process (buffer, as);
                 }
                 ampWasOn = ampOn;
@@ -1476,6 +1490,39 @@ public:
     static constexpr int scopeSize = 4096; // potencia de 2: índice = pos & (scopeSize - 1)
     std::array<std::atomic<float>, scopeSize> scopeLeft {}, scopeRight {}; // display (UI/Visualizer.h): L y R
     std::atomic<int> scopeWritePos { 0 };
+    // Vista LIVE del display de onda (UI/WaveView.h): punto ENGINE = la salida del motor antes del vocoder y los efectos,
+    // (L + R) / 2, mismo tamaño que el del osciloscopio (85 ms a 48 kHz). Solo se escribe mientras la vista lo pide
+    // (liveEngineWanted): una escritura atómica por muestra. El punto OUTPUT es el búfer del osciloscopio
+    std::array<std::atomic<float>, scopeSize> liveEngine {};
+    std::atomic<int> liveEngineWritePos { 0 };
+    std::atomic<bool> liveEngineWanted { false };
+
+    void pushToLiveEngine (const juce::AudioBuffer<float>& buffer)
+    {
+        const auto numChannels = buffer.getNumChannels();
+        if (numChannels == 0)
+            return;
+        auto pos = liveEngineWritePos.load (std::memory_order_relaxed);
+        const auto* l = buffer.getReadPointer (0);
+        const auto* r = buffer.getReadPointer (numChannels > 1 ? 1 : 0);
+        for (int i = 0; i < buffer.getNumSamples(); ++i, ++pos)
+            liveEngine[(size_t) (pos & (scopeSize - 1))].store (0.5f * (l[i] + r[i]), std::memory_order_relaxed);
+        liveEngineWritePos.store (pos, std::memory_order_release);
+    }
+
+    // Últimas n muestras (mono) del punto LIVE pedido, de la más antigua a la más reciente; devuelve cuántas (hilo de UI)
+    int readLive (bool output, float* dst, int n) const
+    {
+        n = juce::jlimit (0, scopeSize - 1, n);
+        const auto pos = (output ? scopeWritePos : liveEngineWritePos).load (std::memory_order_acquire);
+        for (int i = 0; i < n; ++i)
+        {
+            const auto idx = (size_t) ((pos - n + i) & (scopeSize - 1));
+            dst[i] = output ? 0.5f * (scopeLeft[idx].load (std::memory_order_relaxed) + scopeRight[idx].load (std::memory_order_relaxed))
+                            : liveEngine[idx].load (std::memory_order_relaxed);
+        }
+        return n;
+    }
     // Anunciadores del display (UI/Visualizer.h): bloques con MIDI de entrada del host (para el destello MIDI) y pedal de
     // sustain (CC 64 >= 64) según ese MIDI
     std::atomic<juce::uint32> midiInBlocks { 0 };
@@ -1584,6 +1631,10 @@ public:
             xml->setAttribute (engineSamplesAttribute, 1);
             xml->setAttribute (mt32QueueAttribute, 1); // mt32Queue con 4 tamaños (512..4096); sin la marca: { 1024, 4096 }
             xml->setAttribute (oplModelAttribute, 1);  // oplModel con el OPL (YM3526) delante; sin la marca, un índice menos
+            xml->setAttribute (noneFirstAttribute, 1); // stringExcite y las tablas con None delante; sin la marca, un índice menos
+            xml->setAttribute (sawUpDownAttribute, 1); // formas con Saw Up / Saw Down; sin la marca, los índices del formato 12
+            xml->setAttribute (ladderPolesAttribute, 1); // filterMode con LP 18 y LP 6; sin la marca, los índices del formato 13
+            xml->setAttribute (oscModSourcesAttribute, 1); // fuentes de la matriz con Osc 2 / Osc 3; sin la marca, Noise = 12
             copyXmlToBinary (*xml, dest);
         }
     }
@@ -1591,6 +1642,10 @@ public:
     static constexpr const char* engineSamplesAttribute = "engineSamples";
     static constexpr const char* mt32QueueAttribute = "mt32Queue4";
     static constexpr const char* oplModelAttribute = "oplModel5";
+    static constexpr const char* noneFirstAttribute = "noneFirst";
+    static constexpr const char* sawUpDownAttribute = "sawUpDown";
+    static constexpr const char* ladderPolesAttribute = "ladderPoles";
+    static constexpr const char* oscModSourcesAttribute = "oscModSources";
 
     // Grupos de la cadena de efectos (bloques COLOR..SPACE del editor), en su orden de siempre
     enum FxGroup { fxColor = 0, fxAmp, fxDynamics, fxModFx, fxEnsemble, fxSpace, numFxGroups };
@@ -1782,12 +1837,44 @@ public:
                     if (auto* m = xml->getChildByAttribute ("id", "oplModel"))
                         m->setAttribute ("value", PresetManager::oplModelFromFormat9 (juce::roundToInt (m->getDoubleAttribute ("value"))));
                 xml->removeAttribute (oplModelAttribute);
+                // Estados anteriores a None en stringExcite y en las tablas (sin la marca noneFirst): sus índices suben uno; sin el
+                // valor, el defecto anterior (Noise Burst, Basic Shapes). Va tras la copia de wtTable a osc2WtTable (índices antiguos)
+                if (xml->getIntAttribute (noneFirstAttribute, 0) != 1)
+                    for (const auto* id : { "stringExcite", "wtTable", "osc2WtTable", "osc3WtTable" })
+                    {
+                        auto* m = xml->getChildByAttribute ("id", id);
+                        if (m == nullptr)
+                        {
+                            m = xml->createNewChildElement ("PARAM");
+                            m->setAttribute ("id", id);
+                            m->setAttribute ("value", 0.0);
+                        }
+                        m->setAttribute ("value", PresetManager::noneFirstFromFormat11 (id, juce::roundToInt (m->getDoubleAttribute ("value"))));
+                    }
+                xml->removeAttribute (noneFirstAttribute);
+                // Estados anteriores a Saw Up / Saw Down (sin la marca sawUpDown): los índices de las formas (sin el valor, el
+                // defecto, que es la misma forma)
+                if (xml->getIntAttribute (sawUpDownAttribute, 0) != 1)
+                    for (const auto* id : PresetManager::sawDownIds)
+                        if (auto* m = xml->getChildByAttribute ("id", id))
+                            m->setAttribute ("value", PresetManager::sawDownFromFormat12 (id, juce::roundToInt (m->getDoubleAttribute ("value"))));
+                xml->removeAttribute (sawUpDownAttribute);
+                if (xml->getIntAttribute (ladderPolesAttribute, 0) != 1) // anteriores a LP 18 / LP 6
+                    if (auto* m = xml->getChildByAttribute ("id", "filterMode"))
+                        m->setAttribute ("value", PresetManager::ladderPolesFromFormat13 (juce::roundToInt (m->getDoubleAttribute ("value"))));
+                xml->removeAttribute (ladderPolesAttribute);
+                if (xml->getIntAttribute (oscModSourcesAttribute, 0) != 1) // anteriores a las fuentes Osc 2 / Osc 3 de la matriz
+                    for (int i = 1; i <= ModMatrix::numSlots; ++i)
+                        if (auto* m = xml->getChildByAttribute ("id", "mtxSrc" + juce::String (i)))
+                            m->setAttribute ("value", PresetManager::modSourceFromFormat14 (juce::roundToInt (m->getDoubleAttribute ("value"))));
+                xml->removeAttribute (oscModSourcesAttribute);
 
                 apvts.replaceState (juce::ValueTree::fromXml (*xml));
                 presetManager.invalidateSnapshot();
                 perfMacros.update();
                 syncRandomState();
                 filterQualityRequested = juce::jlimit (0, 2, (int) apvts.state.getProperty (filterQualityProp, 0)); // sin ella: Classic
+                satQualityRequested = juce::jlimit (0, 2, (int) apvts.state.getProperty (satQualityProp, 0));
                 fxOrderText = "?"; // fuerza la relectura
                 refreshFxOrder();
                 refreshModalRecipe();
@@ -1875,7 +1962,7 @@ public:
 
     void restoreWavetable (const juce::String& wavetablePath, int which = wtMain)
     {
-        if ((int) tableParam (which)->load() == 5 && wavetablePath.isNotEmpty())
+        if ((int) tableParam (which)->load() == wtUserFile && wavetablePath.isNotEmpty())
         {
             const juce::File file (wavetablePath);
             const auto error = file.existsAsFile() ? loadWavetable (file, which) : juce::String ("File not found");
@@ -2102,6 +2189,17 @@ public:
     bool isFilterQualityPending() const { return filterQualityRequested.load() != params.ladderQuality.load(); }
     void applyFilterQualityNow() { requestPanic(); } // corta las voces: el modo pedido se aplica en ese mismo bloque
 
+    // Calidad de la saturación por voz del Synth: 0 Classic (2x), 1 High (4x), 2 Ultra (8x). De la instancia, como la del
+    // ladder (estado del proyecto, no presets); se aplica sin voces sonando o con Apply now (panic). Hilo de mensajes
+    void setSatQuality (int q)
+    {
+        q = juce::jlimit (0, 2, q);
+        apvts.state.setProperty (satQualityProp, q, nullptr);
+        satQualityRequested = q;
+    }
+    int getSatQuality() const { return satQualityRequested.load(); }
+    bool isSatQualityPending() const { return satQualityRequested.load() != params.satQuality.load(); }
+
     juce::MidiKeyboardState keyboardState;
     SessionTransport sessionTransport; // REC / STOP / PLAY (Transport/SessionTransport.h); inactivo hasta pulsar
     juce::MidiBuffer keyboardScratch = [] { juce::MidiBuffer b; b.ensureSize (4096); return b; }(); // teclado en pantalla al practicar
@@ -2139,7 +2237,10 @@ public:
                 fm1Engine.panel ({ fm1::PanelAction::Key, (uint8_t) k, down });
         for (int e = 0; e < 7; ++e)
             if (const auto clicks = midiLearn.fm1Clicks[(size_t) e].exchange (0); clicks != 0)
+            {
                 fm1Engine.panel ({ fm1::PanelAction::Enc, (uint8_t) e, clicks });
+                fm1EncFromMidi[(size_t) e].fetch_add (clicks); // (el encoder de la interfaz gira lo mismo)
+            }
         if (const auto v = midiLearn.fm1MasterValue.exchange (-1); v >= 0)
         {
             fm1Engine.panel ({ fm1::PanelAction::Adc, 4, v });
@@ -2404,6 +2505,7 @@ private:
     juce::String fm1StartedMemory; // y la memoria (fm1MemoryProp), o la última que publicó la máquina
 public:
     std::atomic<int> fm1MasterFromMidi { -1 }; // MASTER del FM-1 movido por un CC (la interfaz lo recoge); -1 nada
+    std::array<std::atomic<int>, 7> fm1EncFromMidi {}; // clics de cada encoder movido por un CC, sin recoger por la interfaz
 private:
     juce::StringArray gusPatchNames; // nombres por índice del banco; protegido por sampleInfoLock
     AnsSlot ansSlot;
@@ -2518,7 +2620,7 @@ private:
     WavetableSlot wavetableSlot, osc2WavetableSlot, osc3WavetableSlot;
     juce::CriticalSection missingLock;
     std::vector<MissingFile> missing;
-    // Tabla incluida cargada en cada slot (wtMain, wtOsc2, wtOsc3); -1 = fichero
+    // Tabla cargada en cada slot (wtMain, wtOsc2, wtOsc3), como índice del parámetro (wtNone = sin tabla); -1 = fichero
     std::array<std::atomic<int>, numWavetableSlots> builtInLoaded { -1, -1, -1 };
     static inline const juce::Identifier wtPathProp { "wtPath" }, osc2WtPathProp { "osc2WtPath" }, osc3WtPathProp { "osc3WtPath" };
     WavetableSlot& tableSlot (int which) { return which == wtOsc2 ? osc2WavetableSlot : which == wtOsc3 ? osc3WavetableSlot : wavetableSlot; }
@@ -2780,14 +2882,14 @@ private:
         {
             const auto table = (int) tableParam (which)->load();
             auto& loaded = builtInLoaded[(size_t) which];
-            if (table < 5 && table != loaded)
-            {
-                tableSlot (which).replace (WavetableData::builtIn (table));
-                loaded = table;
-            }
-            else if (table == 5)
+            if (table == wtUserFile)
             {
                 loaded = -1;
+            }
+            else if (table != loaded) // None: sin tabla (la capa calla); las incluidas, generadas
+            {
+                tableSlot (which).replace (table == wtNone ? nullptr : WavetableData::builtIn (table - 1));
+                loaded = table;
             }
         }
     }
@@ -2860,7 +2962,7 @@ public:
         builtInLoaded[(size_t) which] = -1;
         apvts.state.setProperty (tablePathProp (which), file.getFullPathName(), nullptr);
         if (auto* p = apvts.getParameter (tableParamId (which)))
-            p->setValueNotifyingHost (p->convertTo0to1 (5.0f));
+            p->setValueNotifyingHost (p->convertTo0to1 ((float) wtUserFile));
         return {};
     }
 
@@ -2975,6 +3077,8 @@ private:
     std::atomic<bool> notesOffRequested { false }; // All Notes Off pendiente tras un bypass o un reset del host
     static inline const juce::Identifier filterQualityProp { "filterQuality" };
     std::atomic<int> filterQualityRequested { 0 };
+    static inline const juce::Identifier satQualityProp { "satQuality" };
+    std::atomic<int> satQualityRequested { 0 };
 
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> echo;
     juce::SmoothedValue<float> echoDelay;
@@ -3138,6 +3242,7 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/ScaleBar.h"
 
 #include "UI/AgentCard.h"
+#include "UI/SignalStrip.h" // tras AlgorithmDiagram (portadoras de FM 6-Op y Mega Drive)
 #include "UI/Editor.h"
 
 juce::AudioProcessorEditor* KoniSynthProcessor::createEditor() { return new KoniSynthEditor (*this); }

@@ -61,7 +61,7 @@ public:
         const auto p = panel().toFloat();
         Skin::dialogFace (g, p, 8.0f, getLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId).brighter (0.15f));
         g.setColour (Skin::white().withAlpha (0.25f));
-        g.drawRoundedRectangle (p, 8.0f, 1.0f);
+        g.drawRoundedRectangle (p, 0.0f, 1.0f);
         auto r = panel().reduced (16);
         g.setColour (Skin::white());
         g.setFont (juce::FontOptions (17.0f, juce::Font::bold));

@@ -164,9 +164,9 @@ public:
             const auto isCarrier = std::find (graph.carriers.begin(), graph.carriers.end(), op) != graph.carriers.end();
             g.setColour (isCarrier ? Skin::c (0xff42a2c8).withAlpha (0.55f).overlaidWith (Skin::black().withAlpha (0.25f))
                                    : Skin::black().withAlpha (0.55f));
-            g.fillRoundedRectangle (r, box * 0.12f);
+            g.fillRoundedRectangle (r, 0.0f);
             g.setColour (ink);
-            g.drawRoundedRectangle (r, box * 0.12f, stroke);
+            g.drawRoundedRectangle (r, 0.0f, stroke);
             g.drawText (juce::String (op), r, juce::Justification::centred);
         }
     }

@@ -261,15 +261,16 @@ public:
     // rehacer (también en la barra superior del editor)
     struct IconButton : juce::Button
     {
-        enum class Icon { save, saveAs, rename, remove, undo, redo, prev, next, browse, midi };
+        enum class Icon { save, saveAs, rename, remove, undo, redo, prev, next, browse, midi, pin };
         IconButton (Icon i, const juce::String& name) : juce::Button (name), icon (i) {}
 
         void paintButton (juce::Graphics& g, bool highlighted, bool down) override
         {
             const auto r = getLocalBounds().toFloat().reduced (1.0f);
             g.setColour (Skin::c (0xff2c333b).brighter (down ? 0.2f : highlighted ? 0.1f : 0.0f));
-            g.fillRoundedRectangle (r, 4.0f);
-            const auto ink = Skin::white().withAlpha (isEnabled() ? 0.85f : 0.3f);
+            g.fillRoundedRectangle (r, 0.0f);
+            // pin con el estado activo (getToggleState): en el color de acento
+            const auto ink = icon == Icon::pin && getToggleState() ? Skin::accent() : Skin::white().withAlpha (isEnabled() ? 0.85f : 0.3f);
             const auto s = juce::jmin (r.getWidth(), r.getHeight()) * 0.55f;
             const auto b = juce::Rectangle<float> (s, s).withCentre (r.getCentre());
             g.setColour (ink);
@@ -351,6 +352,18 @@ public:
                     p.addTriangle (l ? b.getRight() - s * 0.2f : b.getX() + s * 0.2f, b.getY() + s * 0.1f,
                                    l ? b.getRight() - s * 0.2f : b.getX() + s * 0.2f, b.getBottom() - s * 0.1f,
                                    l ? b.getX() + s * 0.15f : b.getRight() - s * 0.15f, b.getCentreY());
+                    g.fillPath (p);
+                    break;
+                }
+                case Icon::pin:
+                {
+                    // Chincheta: cabeza, collar y aguja; suelta, tumbada 45°; fijada (toggle), vertical
+                    p.addRoundedRectangle (-s * 0.22f, -s * 0.5f, s * 0.44f, s * 0.22f, 0.0f); // cabeza
+                    p.addRectangle (-s * 0.12f, -s * 0.28f, s * 0.24f, s * 0.3f);                    // cuerpo
+                    p.addRoundedRectangle (-s * 0.3f, 0.0f, s * 0.6f, s * 0.1f, 0.0f);          // collar
+                    p.addRectangle (-s * 0.035f, s * 0.1f, s * 0.07f, s * 0.42f);                    // aguja
+                    p.applyTransform (juce::AffineTransform::rotation (getToggleState() ? 0.0f : juce::MathConstants<float>::pi * 0.25f)
+                                          .translated (b.getCentreX(), b.getCentreY()));
                     g.fillPath (p);
                     break;
                 }

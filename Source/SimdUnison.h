@@ -52,6 +52,7 @@ struct ComplexArgs
     double extDtM = 0.0;      // su incremento de fase en esta submuestra (> 0)
     bool extWrapped = false;  // dio la vuelta (o lo reinició su propio sync) dentro de esta submuestra
     double extPhaseEnd = 0.0; // su fase al final de la submuestra: tras una vuelta, lo recorrido desde ella
+    double modSign = 1.0;     // modulador interno con Saw Down: -1 (waveSign, Dsp/OscillatorCore.h)
 };
 
 // Una muestra del unísono (sin modo complejo): suma estéreo y avance de fases. Misma semántica que la ruta escalar.

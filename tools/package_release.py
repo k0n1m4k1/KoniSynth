@@ -5,12 +5,16 @@ puente del agente (KoniSynth-mcp, sin .venv ni cachés).
 
 Uso:  python tools/package_release.py [--windows <carpeta Release>] [--linux <carpeta Release>]
       Por defecto: build/KoniSynth_artefacts/Release (Windows) y build-linux/KoniSynth_artefacts/Release (Linux), si existen.
+Windows genera también un MSIX para Partner Center (SDK requerido); --skip-msix conserva solo los zips.
+El MSIX usa la versión numérica de CMake y no se firma ni se publica automáticamente.
 La versión se lee de KONI_VERSION_LABEL en CMakeLists.txt. En el zip de Linux, el ejecutable y el .so llevan permisos 755.
 """
 from __future__ import annotations
 
 import argparse
 import re
+import subprocess
+import sys
 import zipfile
 from pathlib import Path
 
@@ -69,10 +73,15 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--windows", type=Path, default=ROOT / "build" / "KoniSynth_artefacts" / "Release")
     ap.add_argument("--linux", type=Path, default=ROOT / "build-linux" / "KoniSynth_artefacts" / "Release")
+    ap.add_argument("--skip-msix", action="store_true", help="Package ZIPs only (no Windows SDK required)")
     a = ap.parse_args()
     v = version()
     for platform, release, suffix in (("windows", a.windows, "windows-x64"), ("linux", a.linux, "linux-x86_64")):
         if release.exists():
+            if platform == "windows" and not a.skip_msix:
+                # El empaquetador MSIX valida flags de release; no compila, firma ni publica.
+                subprocess.run([sys.executable, str(ROOT / "msix" / "package.py"),
+                                "--windows", str(release.resolve()), "--out", str(DIST)], check=True)
             out = package(platform, release, f"KoniSynth-{v}-{suffix}")
             print(f"{out}  {out.stat().st_size / 1e6:.1f} MB")
         else:

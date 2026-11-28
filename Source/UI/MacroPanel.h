@@ -75,7 +75,7 @@ private:
         {
             const auto r = getLocalBounds().toFloat();
             g.setColour (Skin::black().withAlpha (0.55f));
-            g.fillRoundedRectangle (r, 5.0f);
+            g.fillRoundedRectangle (r, 0.0f);
             if (macro.empty()) return;
             int lo, hi;
             MacroSet::range (kind, lo, hi);

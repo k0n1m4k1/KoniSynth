@@ -20,10 +20,11 @@ struct VoiceLfo
         switch (shape)
         {
             case 1:  v = 1.0f - 4.0f * std::abs (p - 0.5f); break;
-            case 2:  v = 1.0f - 2.0f * p; break;
-            case 3:  v = p < 0.5f ? 1.0f : -1.0f; break;
-            case 4:  v = next; break;
-            case 5:  v = prev + (next - prev) * (0.5f - 0.5f * std::cos (juce::MathConstants<float>::pi * p)); break;
+            case 2:  v = 2.0f * p - 1.0f; break;  // Saw Up
+            case 3:  v = 1.0f - 2.0f * p; break;  // Saw Down (la "Saw" de antes del formato 13)
+            case 4:  v = p < 0.5f ? 1.0f : -1.0f; break;
+            case 5:  v = next; break;
+            case 6:  v = prev + (next - prev) * (0.5f - 0.5f * std::cos (juce::MathConstants<float>::pi * p)); break;
             default: v = (float) std::sin (juce::MathConstants<double>::twoPi * phase); break;
         }
         phase += inc;
@@ -154,8 +155,13 @@ struct SynthVoice : juce::SynthesiserVoice
         vcaFeedFactor = (float) KoniRandom::unit (KoniRandom::mix (voiceSeed ^ 0x564341ull)); // VCA Click: signo y cantidad de esta nota
         satL.reset ((int) params.voiceSatMode->load());
         satR.reset ((int) params.voiceSatMode->load());
+        fbL = fbR = fbHpXL = fbHpYL = fbHpXR = fbHpYR = 0.0f; // Feedback: sin la cola de la nota anterior
         osc2Pink.init ((juce::uint64) rng.nextInt64(), 0.05, 10);
         osc2StaticCents = drift * 2.0f * (2.0f * rng.nextFloat() - 1.0f);
+        // Osc 3: deriva propia, como Osc 2 (±2 ct fijos y 1/f de σ 2 ct a Drift 100 %); semillas del hash de la de la voz, sin
+        // extraer del generador (no desplaza el resto de la secuencia de la nota)
+        osc3Pink.init (KoniRandom::mix (voiceSeed ^ 0x4F534333ull), 0.05, 10);
+        osc3StaticCents = drift * 2.0f * (float) KoniRandom::unit (KoniRandom::mix (voiceSeed ^ 0x4F533353ull));
         tempco = 0.52f * (2.0f * rng.nextFloat() - 1.0f);
         if ((int) params.voiceTolerance->load() == 1) // Per Voice Card: fijas por voz física (las extracciones de arriba se mantienen)
         {
@@ -164,12 +170,13 @@ struct SynthVoice : juce::SynthesiserVoice
             staticCents = drift * 3.0f * u (1);
             cutoffSpread = 1.0f + drift * 0.1f * u (2);
             osc2StaticCents = drift * 2.0f * u (3);
+            osc3StaticCents = drift * 2.0f * u (6);
             tempco = 0.52f * u (4);
             vcaFeedFactor = u (5);
         }
         keyOctaves = (float) (note - 60) / 12.0f;
-        updateDrift (clock.eventOffset, driftCents, osc2DriftCents);
-        driftStep = osc2DriftStep = 0.0f;
+        updateDrift (clock.eventOffset, driftCents, osc2DriftCents, osc3DriftCents);
+        driftStep = osc2DriftStep = osc3DriftStep = 0.0f;
         driftCountdown = 0;
 
         lfo1.reset (rng);
@@ -289,7 +296,8 @@ struct SynthVoice : juce::SynthesiserVoice
         publishSourcePeaks();
 
         const auto sampleRate = getSampleRate();
-        const auto wave       = waveFromChoice ((int) params.wave->load()); // mezclas: opciones 4..9 -> códigos 6..11
+        const auto wave       = waveFromChoice ((int) params.wave->load()); // mezclas: opciones 5..10 -> códigos 6..11
+        const auto osc1Sign   = waveSign ((int) params.wave->load());       // Saw Down: -1
         const auto drift      = params.drift->load();
         const auto lfoOn      = params.lfoOn->load() > 0.5f;
         const auto pitchEnvAmount = params.pitchEnvAmount->load();
@@ -313,17 +321,48 @@ struct SynthVoice : juce::SynthesiserVoice
         const auto vcaAnalog = vcaLeakGain > 0.0f || vcaFeed != 0.0f || vcaHpfY != 0.0f;
         const auto vcaHpfCoef = 1.0f - juce::MathConstants<float>::twoPi * 10.0f / (float) sampleRate;
         // Saturación por voz (Dsp/VoiceSaturator.h): ganancia y compensación interpoladas a lo largo del bloque (sin escalones)
+        const auto fbGain = params.voiceFeedback->load(); // Feedback (salida -> mezclador)
         const auto satDriveDb = params.voiceSatDrive->load();
         const auto satMode = (int) params.voiceSatMode->load();
         const auto satOn = satDriveDb >= 0.05f || satWet > 0.0f;
         const auto satPre = (int) params.voiceSatPos->load() == 1; // Pre-filter: antes del filtro
+        const auto satStages = 1 + params.satQuality.load (std::memory_order_relaxed); // 2x, 4x u 8x
         const auto satWetTarget = juce::jlimit (0.0f, 1.0f, satDriveDb / 3.0f);
         const auto satGTarget = (double) juce::Decibels::decibelsToGain (satDriveDb);
-        const auto satOutTarget = VoiceSat::makeup (satMode, satGTarget);
-        if (satOn && satGain <= 0.0) { satGain = satGTarget; satOut = satOutTarget; }
+        // Controles generales: Bias, Focus (voiceSatTone; estantes a 500 Hz, k hasta 3 = +12 dB), Mix y Output, interpolados igual
+        const auto satBiasTarget = (double) params.voiceSatBias->load();
+        const auto satToneTarget = (double) params.voiceSatTone->load();
+        const auto satMixTarget = (double) params.voiceSatMix->load();
+        const auto satTrimTarget = juce::Decibels::decibelsToGain (params.voiceSatOutput->load());
+        const auto satPlateTarget = (double) params.voiceSatPlate->load();
+        satShape.clipCutoff = (double) params.voiceSatClipFreq->load(); // sin interpolar: cambia el filtro, no da saltos
+        satShape.clipStep = 1.0 / (sampleRate * (double) (1 << satStages));
+        const auto satOutTarget = VoiceSat::makeup (satMode, satGTarget, satBiasTarget, satPlateTarget);
+        if (satOn && satGain <= 0.0)
+        {
+            satGain = satGTarget; satOut = satOutTarget;
+            satShape.bias = satBiasTarget; satTone = satToneTarget; satShape.mix = satMixTarget; satShape.trim = satTrimTarget;
+            satShape.plate = satPlateTarget;
+        }
+        satShape.lpCoef = std::exp (-juce::MathConstants<double>::twoPi * 500.0 / sampleRate);
         const auto satStepDiv = 1.0 / juce::jmax (1, num);
         const auto satGStep = (satGTarget - satGain) * satStepDiv, satOutStep = (satOutTarget - satOut) * satStepDiv;
         const auto satWetStep = (satWetTarget - satWet) * (float) satStepDiv;
+        const auto satBiasStep = (satBiasTarget - satShape.bias) * satStepDiv, satToneStep = (satToneTarget - satTone) * satStepDiv;
+        const auto satMixStep = (satMixTarget - satShape.mix) * satStepDiv;
+        const auto satPlateStep = (satPlateTarget - satShape.plate) * satStepDiv;
+        const auto satTrimStep = (satTrimTarget - satShape.trim) * (float) satStepDiv;
+        // Un paso de los controles generales: exactos al llegar (sin restos de coma flotante que rompan la transparencia)
+        const auto stepSatShape = [&]
+        {
+            satShape.bias = std::abs (satBiasTarget - satShape.bias) <= std::abs (satBiasStep) ? satBiasTarget : satShape.bias + satBiasStep;
+            satTone = std::abs (satToneTarget - satTone) <= std::abs (satToneStep) ? satToneTarget : satTone + satToneStep;
+            satShape.mix = std::abs (satMixTarget - satShape.mix) <= std::abs (satMixStep) ? satMixTarget : satShape.mix + satMixStep;
+            satShape.plate = std::abs (satPlateTarget - satShape.plate) <= std::abs (satPlateStep) ? satPlateTarget : satShape.plate + satPlateStep;
+            satShape.trim = std::abs (satTrimTarget - satShape.trim) <= std::abs (satTrimStep) ? satTrimTarget : satShape.trim + satTrimStep;
+            satShape.kLow = 3.0 * std::max (0.0, -satTone);
+            satShape.kHigh = 3.0 * std::max (0.0, satTone);
+        };
         const auto lfoTarget  = (int) params.lfoTarget->load(); // 0 vibrato, 1 tremolo, 2 filter
         const auto lfoDepth   = params.lfoDepth->load();
         const auto lfoInc     = params.lfoHz ((int) params.lfoSync->load(), params.lfoRate->load()) / sampleRate;
@@ -346,7 +385,10 @@ struct SynthVoice : juce::SynthesiserVoice
         // k = 4 es el umbral lineal (Reso ≈ 91 %); hasta 4,4 la oscilación crece hasta que la acota tanh
         // (medido en réplica numérica: pico 0,29, afinación < 0,1 Hz de error a 440 Hz–5 kHz)
         const auto k          = 4.4f * params.resonance->load();
-        const auto inputComp  = 1.0f + 0.5f * k;                             // compensa en parte la caída de graves con resonancia
+        // Bass Comp: compensa la caída de graves del ladder con resonancia (ganancia en continua 1/(1+k): -14 dB con k = 4).
+        // Entrada × (1 + c·k): 0 = sin compensar (la pérdida del Moog), 50 % = la de siempre, 100 % = continua a 0 dB
+        const auto bassComp   = params.filterBassComp->load();
+        const auto inputComp  = 1.0f + bassComp * k;
         const auto driveGain  = juce::Decibels::decibelsToGain (26.0f * params.filterDrive->load()); // 0..26 dB
         const auto driveNorm  = 1.0f / std::sqrt (driveGain);                // -13 dB a drive máximo: no dispara el nivel
         // Clean Drive: mezcla lineal -> tanh según el Drive (0 % lineal, 25 % o más = la etapa de siempre); continuo en el Drive
@@ -381,6 +423,7 @@ struct SynthVoice : juce::SynthesiserVoice
         const auto tri1 = mix.osc1Tri.active && wave == triangle; // el oscilador complejo no la usa
         mix.pwmDepth   = params.pwmDepth->load();
         mix.osc2Wave   = osc2WaveFromChoice ((int) params.osc2Wave->load());
+        mix.osc2Sign   = waveSign ((int) params.osc2Wave->load());
         mix.osc2Ratio  = std::exp2 ((double) params.osc2Octave->load()
                                     + ((double) params.osc2Semi->load() + (double) params.osc2Fine->load() / 100.0) / 12.0);
         mix.osc2Level  = params.osc2Level->load() * osc2Gate;
@@ -389,12 +432,15 @@ struct SynthVoice : juce::SynthesiserVoice
         mix.subRatio   = osc3Ratio();
         // Mismos códigos que Osc 2 (opciones 0..9 = waveFromChoice, bit a bit; 10 Wavetable, 11 Sample)
         mix.subWave    = osc2WaveFromChoice ((int) params.osc3Wave->load());
+        mix.subSign    = waveSign ((int) params.osc3Wave->load());
         mix.osc3Sync   = params.osc3Sync->load() > 0.5f;
         mix.noiseLevel = params.noiseLevel->load() * noiseGate;
         mix.noiseColor = (int) params.noiseColor->load();
         prepareNoise (sampleRate);
         const auto sampleLevel = params.sampleLevel->load() * unmuted (Params::srcSample, params.sampleMute);
-        const auto stringLevel = params.stringLevel->load() * unmuted (Params::srcString, params.stringMute);
+        // None (stringExcite 0): capa apagada también para las notas que ya suenan
+        const auto stringLevel = params.stringExcite->load() < 0.5f ? 0.0f
+                               : params.stringLevel->load() * unmuted (Params::srcString, params.stringMute);
         const auto wtLevel = params.wtLevel->load() * unmuted (Params::srcWavetable, params.wtMute);
         const auto wtPositionBase = params.wtPosition->load();
         const auto* blockWavetable = wtLevel > 0.0f ? wavetableSlot.current.load (std::memory_order_acquire) : nullptr;
@@ -428,6 +474,8 @@ struct SynthVoice : juce::SynthesiserVoice
         complex.on        = params.complexOn->load() > 0.5f;
         complex.wave      = wave;
         complex.modWave   = waveFromChoice ((int) params.modWave->load());
+        complex.sign      = osc1Sign;
+        complex.modSign   = (double) waveSign ((int) params.modWave->load());
         complex.ratio     = params.modRatio->load();
         complex.fmIndex   = params.fmIndex->load();
         complex.am        = params.amDepth->load();
@@ -444,7 +492,8 @@ struct SynthVoice : juce::SynthesiserVoice
         const auto externalMod = complex.on && complex.modSource != 0;
         const auto noiseModulates = externalMod && complex.modSource == 3;
         // Osc 2 u Osc 3 de modulador: sus fases avanzan aunque no suenen (el ruido no tiene fase)
-        const auto keepOscPhases = externalMod && ! noiseModulates;
+        // Fases de Osc 2 / Osc 3 en marcha aunque su nivel sea 0: modulador del Complex o fuente de la matriz
+        const auto keepOscPhases = (externalMod && ! noiseModulates) || matrix.uses[ModMatrix::srcOsc2] || matrix.uses[ModMatrix::srcOsc3];
         const auto fmIndexBase = complex.fmIndex; // la matriz modula alrededor de estos valores
         const auto timbreBase = complex.timbre;
 
@@ -568,6 +617,15 @@ struct SynthVoice : juce::SynthesiserVoice
                     const auto lfsrNoise = mix.noiseColor == 2 || mix.noiseColor == 3;
                     src[ModMatrix::srcNoise] = juce::jlimit (-1.0f, 1.0f, noiseMod * (lfsrNoise ? 1.7321f : 1.0f));
                 }
+                // Fuentes Osc 2 / Osc 3: su forma (con su signo de Saw Down y el PW de Osc 1 en Osc 2; Osc 3 al 50 %) en la fase
+                // de esta muestra, antes de avanzar (la misma que suena ahora), con PolyBLEP y el incremento de la muestra
+                // anterior (el de esta depende de la matriz). Sin su nivel ni su Mute: el oscilador como fuente de modulación,
+                // como el Osc 3 del Minimoog. Sin la forma del triángulo (TriSym/TriRound; tiene estado y ya la avanza el audio)
+                if (matrix.uses[ModMatrix::srcOsc2])
+                    src[ModMatrix::srcOsc2] = mix.osc2Sign * oscillator (mix.osc2Wave, osc2Phase, lastDt2,
+                                                                         juce::jlimit (0.05f, 0.95f, mix.pulseWidth), true);
+                if (matrix.uses[ModMatrix::srcOsc3])
+                    src[ModMatrix::srcOsc3] = mix.subSign * oscillator (mix.subWave, subPhase, lastDt * lastSubRatio, 0.5f, true);
                 matrix.compute (src, mtx);
                 lastMtx = mtx;
                 lastSrc = src;
@@ -586,13 +644,15 @@ struct SynthVoice : juce::SynthesiserVoice
                 if (--driftCountdown <= 0)
                 {
                     driftCountdown = driftHop;
-                    float nextVoice, nextOsc2;
-                    updateDrift (start + driftHop, nextVoice, nextOsc2);
+                    float nextVoice, nextOsc2, nextOsc3;
+                    updateDrift (start + driftHop, nextVoice, nextOsc2, nextOsc3);
                     driftStep = (nextVoice - driftCents) / (float) driftHop;
                     osc2DriftStep = (nextOsc2 - osc2DriftCents) / (float) driftHop;
+                    osc3DriftStep = (nextOsc3 - osc3DriftCents) / (float) driftHop;
                 }
                 driftCents += driftStep;
                 osc2DriftCents += osc2DriftStep;
+                osc3DriftCents += osc3DriftStep;
                 freq *= std::exp2 ((staticCents + drift * driftCents) / 1200.0);
             }
 
@@ -615,8 +675,12 @@ struct SynthVoice : juce::SynthesiserVoice
             // Complex, que lo lee como modulador (externalModulator usa mix.subRatio y mix.osc3WtPos)
             const auto savedSubRatio = mix.subRatio;
             const auto savedOsc3WtPos = mix.osc3WtPos;
+            // Deriva propia de Osc 3 (además de seguir a Osc 1, como Osc 2)
+            const auto osc3Drift = drift > 0.0f ? std::exp2 ((osc3StaticCents + drift * osc3DriftCents) / 1200.0) : 1.0;
+            if (drift > 0.0f)
+                mix.subRatio = savedSubRatio * osc3Drift;
             if (matrix.targets[ModMatrix::dstOsc3Pitch])
-                mix.subRatio = savedSubRatio * std::exp2 (mtx[ModMatrix::dstOsc3Pitch] / 12.0);
+                mix.subRatio = savedSubRatio * osc3Drift * std::exp2 (mtx[ModMatrix::dstOsc3Pitch] / 12.0);
             if (matrix.targets[ModMatrix::dstOsc3WtPosition])
                 mix.osc3WtPos = juce::jlimit (0.0f, 1.0f, savedOsc3WtPos + mtx[ModMatrix::dstOsc3WtPosition]);
             // Ruido de modulador: una muestra del generador de la voz (su color), retenida en las dos submuestras del Complex; la
@@ -640,6 +704,7 @@ struct SynthVoice : juce::SynthesiserVoice
                     std::copy (std::begin (lanes.modPhase), std::end (lanes.modPhase), mp0);
                     konisimd::ComplexArgs args { complex.wave, complex.modWave, complex.ratio, complex.fmIndex,
                                                  (double) complex.am, (double) complex.pw, complex.sync };
+                    args.modSign = complex.modSign;
                     if (externalMod)
                     {
                         externalModulator (sub, dt, osc2Mul, pw, args);
@@ -669,6 +734,11 @@ struct SynthVoice : juce::SynthesiserVoice
                     // minBLEP a 2·fs: la cola de los saltos anteriores y luego los saltos de este paso (vuelta, flancos y
                     // reinicio del sync), escalados por la AM y por la ganancia de cada carril
                     complexBlep.pop (subL, subR);
+                    if (complex.sign < 0.0f) // portadora Saw Down: la sierra invertida (antes del wavefolder, que no es impar)
+                    {
+                        subL = -subL;
+                        subR = -subR;
+                    }
                     for (int u = 0; u < numUnison; ++u)
                     {
                         // Instante de la vuelta del modulador dentro de la submuestra: interno, desde su fase inicial; externo,
@@ -729,6 +799,11 @@ struct SynthVoice : juce::SynthesiserVoice
 
             if (! complex.on && ! simd)
                 osc1Blep.pop (left, right);
+            if (! complex.on && osc1Sign < 0.0f) // Saw Down: la sierra invertida (con sus correcciones minBLEP)
+            {
+                left = -left;
+                right = -right;
+            }
 
             // Mezclador: Osc 1 (con unísono/complejo, estéreo) + Osc 2, sub, ruido y sample (mono, al centro)
             // (nyquistGain: la fundamental de Osc 1 no se pliega por encima de Nyquist; el Complex, con FM / AM / sync y su propio
@@ -760,12 +835,27 @@ struct SynthVoice : juce::SynthesiserVoice
                                                                 * renderWavetable (*blockWavetable, dt, juce::jlimit (0.0f, 1.0f, wtPositionBase + wtPosMod)));
             left  += monoSources;
             right += monoSources;
+            // Feedback: la salida de la muestra anterior (tras el VCA, sin paneo) vuelve al mezclador. Toma con recorte suave
+            // (tanh: la entrada del mezclador se satura y el lazo queda acotado también sin filtro) y paso alto de 10 Hz en la
+            // toma (supuesto: acoplo en alterna de la entrada externa; sin él la continua de la saturación se acumularía).
+            // Ganancia 1 al 100 %: la toma va sin el nivel de la voz (0,2 · velocidad), solo con la envolvente y la modulación de
+            // volumen, así que el lazo llega a 1 con el filtro a ganancia 1 (filtro apagado) a cualquier velocidad (el Minimoog no
+            // tiene velocidad; antes, con la toma tras el nivel, a velocidad 64 el efecto era la mitad): ahí lo acota el recorte
+            // de la toma, como el mezclador saturado del Minimoog. Sube el nivel y
+            // comprime, como el truco real (medido; scratchpad/feedback_measure.py). Probado antes: ganancia 8 (+14 dB hasta 0 dBFS
+            // sin filtro) y suma normalizada (perdía hasta 7 dB y oscurecía con el ladder, cuya ganancia de vuelta es < 1)
+            if (fbGain > 0.0f)
+            {
+                left  += fbGain * fbL;
+                right += fbGain * fbR;
+            }
 
             if (satOn && satPre) // saturación de esta voz antes del filtro (Pre-filter): el filtro suaviza lo que añade
             {
                 satGain += satGStep; satOut += satOutStep; satWet += satWetStep;
-                left  = satL.process (satMode, left, satGain, satOut, satWet, vcaHpfCoef);
-                right = satR.process (satMode, right, satGain, satOut, satWet, vcaHpfCoef);
+                stepSatShape();
+                left  = satL.process (satMode, left, satGain, satOut, satWet, vcaHpfCoef, satStages, satShape);
+                right = satR.process (satMode, right, satGain, satOut, satWet, vcaHpfCoef, satStages, satShape);
             }
 
             if (filterOn)
@@ -777,7 +867,7 @@ struct SynthVoice : juce::SynthesiserVoice
                 if (matrix.targets[ModMatrix::dstResonance])
                 {
                     kNow = juce::jlimit (0.0f, 4.4f, k + mtx[ModMatrix::dstResonance]);
-                    compNow = 1.0f + 0.5f * kNow;
+                    compNow = 1.0f + bassComp * kNow;
                 }
                 if (matrix.targets[ModMatrix::dstDrive])
                 {
@@ -872,9 +962,20 @@ struct SynthVoice : juce::SynthesiserVoice
             if (satOn && ! satPre) // saturación de esta voz, tras el filtro y antes del VCA (Post-filter)
             {
                 satGain += satGStep; satOut += satOutStep; satWet += satWetStep;
-                left = satL.process (satMode, left, satGain, satOut, satWet, vcaHpfCoef);
-                if (filterOn && ! stereo) { right = left; satR = satL; } // filtro mono: R = L (mitad de coste; R sigue al día)
-                else right = satR.process (satMode, right, satGain, satOut, satWet, vcaHpfCoef);
+                stepSatShape();
+                left = satL.process (satMode, left, satGain, satOut, satWet, vcaHpfCoef, satStages, satShape);
+                if (filterOn && ! stereo) { right = left; satR.mirror (satL, satStages); } // filtro mono: R = L (mitad de coste; R sigue al día)
+                else right = satR.process (satMode, right, satGain, satOut, satWet, vcaHpfCoef, satStages, satShape);
+            }
+
+            if (fbGain > 0.0f) // toma del feedback: la voz tras el VCA (antes del paneo), con su paso alto y su recorte
+            {
+                const auto tapGain = level > 1.0e-6f ? amp / level : 0.0f; // envolvente y trémolo, sin la velocidad
+                const auto tapL = left * tapGain, tapR = right * tapGain;
+                fbHpYL = tapL - fbHpXL + vcaHpfCoef * fbHpYL; fbHpXL = tapL;
+                fbHpYR = tapR - fbHpXR + vcaHpfCoef * fbHpYR; fbHpXR = tapR;
+                fbL = std::tanh (fbHpYL);
+                fbR = std::tanh (fbHpYR);
             }
 
             auto panL = voicePanL, panR = voicePanR;
@@ -950,6 +1051,8 @@ private:
     {
         bool on = false, sync = false;
         int wave = 0, modWave = 0, modSource = 0; // modSource: 0 modulador interno, 1 Osc 2, 2 Osc 3
+        float sign = 1.0f;     // portadora Saw Down: -1
+        double modSign = 1.0;  // modulador interno Saw Down: -1
         double ratio = 1.0;
         double fmIndex = 0.0;
         float am = 0.0f, timbre = 0.0f, symmetry = 0.0f, timbreMod = 0.0f;
@@ -969,7 +1072,7 @@ private:
     float complexSample (size_t u, double dtP, float& modOut, const konisimd::ComplexArgs& args)
     {
         const auto dtM = args.external ? args.extDtM : dtP * complex.ratio;
-        auto m = args.external ? (float) args.extMod : oscillator (complex.modWave, lanes.modPhase[u], dtM);
+        auto m = args.external ? (float) args.extMod : (float) complex.modSign * oscillator (complex.modWave, lanes.modPhase[u], dtM);
         if (! args.external && complex.modLpCoef > 0.0) // Mod LP del modulador interno, por carril
         {
             modLpLane[u] += complex.modLpCoef * ((double) m - modLpLane[u]);
@@ -1059,7 +1162,7 @@ private:
             }
         }
         else if (member == 0)
-            a.extMod = oscillator (wave, p0, a.extDtM, osc2 ? pw : 0.5f, true);
+            a.extMod = (osc2 ? mix.osc2Sign : mix.subSign) * oscillator (wave, p0, a.extDtM, osc2 ? pw : 0.5f, true);
         else
         {
             const auto* table = osc2 ? mix.osc2Table : mix.osc3Table;
@@ -1131,9 +1234,11 @@ private:
     {
         float osc1Level = 1.0f, pulseWidth = 0.5f, pwmDepth = 0.0f, osc2Level = 0.0f, subLevel = 0.0f, noiseLevel = 0.0f;
         int osc2Wave = saw, subWave = square; // subWave: forma de Osc 3 (códigos de osc2WaveFromChoice, como osc2Wave)
+        float osc2Sign = 1.0f, subSign = 1.0f; // Saw Down: -1 (en el nivel: la forma y sus saltos minBLEP)
         double osc2Ratio = 1.0, subRatio = 0.5;
         bool osc2Sync = false, osc3Sync = false;
-        int noiseColor = 0; // 0 blanco, 1 rosa, 2 LFSR largo, 3 LFSR corto, 4 Crackle
+        int noiseColor = 0; // 0 blanco, 1 rosa, 2 LFSR largo, 3 LFSR corto, 4 Crackle, 5 marrón (Brown), 6 azul (Blue),
+                            // 7 violeta (Violet), 8 gris (Grey), 9 Velvet
         bool noisePost = false; // Path: Post Filter
         float osc2WtLevel = 0.0f, osc2SmpLevel = 0.0f, osc3WtLevel = 0.0f, osc3SmpLevel = 0.0f; // familias (con Mute / Solo)
         bool osc2SampleOn = false, osc3SampleOn = false; // su Sample avanza (nivel puesto o modulador del Complex)
@@ -1193,7 +1298,7 @@ private:
         lastSubRatio = mix.subRatio;
         // Niveles de Osc 2 y Osc 3 (y sus wavetables) con nyquistGain: la forma y sus saltos minBLEP, con el mismo factor
         const auto g2 = nyquistGain (dt2), g3 = nyquistGain (dt * mix.subRatio);
-        const auto lvl2 = mix.osc2Level * g2, lvl3 = mix.subLevel * g3;
+        const auto lvl2 = mix.osc2Level * g2 * mix.osc2Sign, lvl3 = mix.subLevel * g3 * mix.subSign; // con el signo de Saw Down
         const auto wtLvl2 = mix.osc2WtLevel * g2, wtLvl3 = mix.osc3WtLevel * g3;
 
         if (mix.osc2Level > 0.0f)
@@ -1319,14 +1424,62 @@ private:
         }
         else if (mix.noiseColor == 1)
         {
-            pink[0] = 0.99886f * pink[0] + w * 0.0555179f;
-            pink[1] = 0.99332f * pink[1] + w * 0.0750759f;
-            pink[2] = 0.96900f * pink[2] + w * 0.1538520f;
-            pink[3] = 0.86650f * pink[3] + w * 0.3104856f;
-            pink[4] = 0.55000f * pink[4] + w * 0.5329522f;
-            pink[5] = -0.7616f * pink[5] - w * 0.0168980f;
-            n = 0.3277f * (pink[0] + pink[1] + pink[2] + pink[3] + pink[4] + pink[5] + pink[6] + w * 0.5362f);
-            pink[6] = w * 0.115926f;
+            n = nextPink (w);
+        }
+        else if (mix.noiseColor == 5)
+        {
+            // Brown (marrón, -6 dB/oct): integrador con fuga, polo a 20 Hz (brownA = e^(-2π·20/fs)); brownK = √(1 - a²) deja la
+            // varianza de la entrada: mismo RMS que el blanco. Medido en réplica (Python, 8 s): RMS 0,576 a 48 kHz, 0,558 a 96 kHz;
+            // pendiente -5,5..-6,0 dB por octava de 63 Hz a 8 kHz (-4,7 en la de 16 kHz a 48 kHz)
+            brownZ = brownA * brownZ + brownK * w;
+            n = brownZ;
+        }
+        else if (mix.noiseColor == 6)
+        {
+            // Blue (azul, +3 dB/oct): diferencia del rosa (+6 dB/oct sobre -3). ×1,6825 iguala su RMS al del blanco (réplica:
+            // 1,6825 a 48 kHz, 1,6817 a 96 kHz). Pendiente medida +2,6..+3,3 dB por octava de 63 Hz a 8 kHz; en la de 16 kHz a
+            // 48 kHz, +1,5 (la diferencia es 2·sin(π·f/fs), no lineal, cerca de Nyquist)
+            const auto p = nextPink (w);
+            n = 1.6825f * (p - bluePrev);
+            bluePrev = p;
+        }
+        else if (mix.noiseColor == 7)
+        {
+            // Violet (violeta, +6 dB/oct): diferencia del blanco; ×0,7071 iguala su RMS (la diferencia de dos muestras
+            // independientes tiene el doble de varianza). Medido en réplica: +5,5..+6,3 dB por octava de 31,5 Hz a 8 kHz
+            n = 0.70711f * (w - violetPrev);
+            violetPrev = w;
+        }
+        else if (mix.noiseColor == 8)
+        {
+            // Grey (gris): blanco por la inversa de la ponderación A (IEC 61672: polos en 20,6 Hz (doble), 107,7 Hz, 737,9 Hz y
+            // 12194 Hz), con los 4 ceros de DC de A llevados a 20 Hz (la inversa exacta es infinita en DC) y sin la parte de
+            // 12194 Hz (arriba queda plano). 4 secciones de 1.er orden (s + z)/(s + 2π·20) por bilineal; 0 dB a 1 kHz y ×0,2280:
+            // mismo RMS que el blanco. Medido en réplica, relativo a 1 kHz frente a la inversa de A: ±1,3 dB de 63 Hz a 4 kHz;
+            // 31,5 Hz -5,3 dB (por los polos de 20 Hz); 8 kHz -2,7 dB y 16 kHz -8,4 dB (sin la parte de 12194 Hz)
+            auto x = w;
+            for (size_t k = 0; k < greyB0.size(); ++k)
+            {
+                const auto y = greyB0[k] * x + greyB1[k] * greyX1[k] - greyA1[k] * greyY1[k];
+                greyX1[k] = x;
+                greyY1[k] = y;
+                x = y;
+            }
+            n = greyGain * x;
+        }
+        else if (mix.noiseColor == 9)
+        {
+            // Velvet (Karjalainen y Järveläinen 2007; Välimäki et al. 2013): un impulso ±1 en una posición al azar de cada celda
+            // de velvetTd muestras (densidad = fs / velvetTd, con Tone); el resto, ceros. Sin normalizar al RMS del blanco: los
+            // impulsos son ±1 por definición (a 2000 por segundo y 48 kHz, -9,0 dB frente al blanco, medido en réplica)
+            n = velvetHit == 0 ? (rng.nextFloat() < 0.5f ? -1.0f : 1.0f) : 0.0f;
+            --velvetHit;
+            velvetRemain -= 1.0f;
+            if (velvetRemain <= 0.0f)
+            {
+                velvetRemain += velvetTd;
+                velvetHit = (int) (rng.nextFloat() * velvetTd);
+            }
         }
         else if (mix.noiseColor == 4)
         {
@@ -1343,6 +1496,33 @@ private:
         return n;
     }
 
+    // |H|² analógico de Grey en f (Hz), relativo a 1 kHz sin normalizar (para Tone y Band; nextNoise usa la versión digital)
+    static double greyMag2 (double f)
+    {
+        const auto w = juce::MathConstants<double>::twoPi * f, p = juce::MathConstants<double>::twoPi * 20.0;
+        double m = 1.0;
+        for (const auto z0 : greyZeros)
+        {
+            const auto z = juce::MathConstants<double>::twoPi * z0;
+            m *= (w * w + z * z) / (w * w + p * p);
+        }
+        return m;
+    }
+
+    // Rosa: filtro "refined" de Paul Kellet (musicdsp.org) sobre el blanco w, ×0,3277 (RMS del blanco)
+    float nextPink (float w)
+    {
+        pink[0] = 0.99886f * pink[0] + w * 0.0555179f;
+        pink[1] = 0.99332f * pink[1] + w * 0.0750759f;
+        pink[2] = 0.96900f * pink[2] + w * 0.1538520f;
+        pink[3] = 0.86650f * pink[3] + w * 0.3104856f;
+        pink[4] = 0.55000f * pink[4] + w * 0.5329522f;
+        pink[5] = -0.7616f * pink[5] - w * 0.0168980f;
+        const auto n = 0.3277f * (pink[0] + pink[1] + pink[2] + pink[3] + pink[4] + pink[5] + pink[6] + w * 0.5362f);
+        pink[6] = w * 0.115926f;
+        return n;
+    }
+
     // Ajustes por bloque del bloque Noise (Tone, Band, envolvente, Crackle). Normalización de Tone y Band: la potencia en
     // 20 Hz–20 kHz queda como la de la entrada, con la fórmula analítica para blanco (densidad plana) o rosa (1/f) según el
     // color (LFSR y Crackle, como blanco). Comprobado contra la respuesta exacta de los filtros discretos (réplica en Python,
@@ -1351,13 +1531,59 @@ private:
     {
         noiseFs = fs;
         const auto colour = mix.noiseColor;
-        const auto pinkIn = colour == 1, crackle = colour == 4;
+        const auto pinkIn = colour == 1, crackle = colour == 4, brownIn = colour == 5, blueIn = colour == 6, violetIn = colour == 7,
+                   greyIn = colour == 8, velvetIn = colour == 9;
+        brownA = (float) std::exp (-juce::MathConstants<double>::twoPi * 20.0 / fs);
+        brownK = std::sqrt (1.0f - brownA * brownA);
+        if (greyIn && fs != greyFs) // coeficientes de Grey por fs (bilineal de (s + z)/(s + p)) y 0 dB a 1 kHz
+        {
+            greyFs = fs;
+            const auto K = 2.0 * fs, p = juce::MathConstants<double>::twoPi * 20.0;
+            double mag2At1k = 1.0;
+            for (size_t k = 0; k < greyZeros.size(); ++k)
+            {
+                const auto z = juce::MathConstants<double>::twoPi * greyZeros[k];
+                greyB0[k] = (float) ((K + z) / (K + p));
+                greyB1[k] = (float) ((z - K) / (K + p));
+                greyA1[k] = (float) ((p - K) / (K + p));
+                const auto w1k = juce::MathConstants<double>::twoPi * 1000.0;
+                mag2At1k *= (w1k * w1k + z * z) / (w1k * w1k + p * p);
+            }
+            greyGain = (float) (0.2280 / std::sqrt (mag2At1k));
+        }
         const auto b = std::min (20000.0, 0.5 * fs), lo = 20.0;
         mix.noisePost = (int) params.noisePath->load() == 1;
         // Blanco y Crackle: potencia fija por muestra, así que su densidad en Hz cae con fs (-3 dB a 96 kHz, -6 dB a 192 kHz en
         // la banda audible); ×√(fs / 48 kHz) por encima de 48 kHz la devuelve. A 44,1 y 48 kHz, ×1 (sin cambios). El rosa (filtro de
         // Kellet: ±0,3 dB por octava de 44,1 a 192 kHz, calculado) y el LFSR (reloj ligado a la nota) no dependen de fs
-        noiseFsGain = (colour == 0 || crackle) ? (float) std::sqrt (std::max (1.0, fs / 48000.0)) : 1.0f;
+        noiseFsGain = (colour == 0 || crackle || greyIn) ? (float) std::sqrt (std::max (1.0, fs / 48000.0)) : 1.0f;
+        // Por encima de 48 kHz, el mismo nivel audible (20 Hz - 20 kHz) que a 48 kHz, para los colores que dependen de fs. Velvet:
+        // impulsos por segundo fijos, su potencia audible cae con 1/fs² (×fs/48 kHz). Blue y Violet: la diferencia de dos muestras
+        // (|H|² = 4·sin²(π·f/fs)) baja con fs; la ganancia es la raíz del cociente de ∫ S(f)·sin²(π·f/fs) df en la banda (a 48 kHz y
+        // a fs), con S = 1/f (rosa) o 1 (blanco; además su densidad cae con 1/fs). Réplica: Blue -5,1 dB y Violet -7,9 dB a 96 kHz
+        // sin esta corrección
+        if (velvetIn)
+            noiseFsGain = (float) std::max (1.0, fs / 48000.0);
+        else if ((blueIn || violetIn) && fs > 48000.0)
+        {
+            const auto band = [violetIn] (double rate)
+            {
+                double sum = 0.0;
+                constexpr int steps = 400;
+                for (int i = 0; i < steps; ++i) // integración en escala logarítmica de 20 Hz a 20 kHz (df = f·d ln f)
+                {
+                    const auto f = 20.0 * std::pow (1000.0, (i + 0.5) / steps);
+                    const auto s = std::sin (juce::MathConstants<double>::pi * f / rate);
+                    sum += (violetIn ? f / rate : 1.0) * s * s;
+                }
+                return sum;
+            };
+            noiseFsGain = (float) std::sqrt (band (48000.0) / band (fs));
+        }
+        // Velvet: densidad con Tone (como Crackle): 2000·20^t impulsos por segundo (-100 %: 100/s; 0: 2000/s, ya suena liso;
+        // +100 %: 40000/s), como mucho fs / 2
+        if (velvetIn)
+            velvetTd = (float) (fs / std::min (0.5 * fs, 2000.0 * std::pow (20.0, (double) params.noiseTone->load())));
 
         const auto t = params.noiseTone->load();
         if (crackle)
@@ -1366,7 +1592,7 @@ private:
             crackleProb = (float) (2.0 * std::pow (1000.0, 0.5 * (t + 1.0f)) / fs);
             crackleCoef = (float) std::exp (-1.0 / (0.00025 * fs));
         }
-        noiseToneMode = crackle || std::abs (t) < 1.0e-4f ? 0 : t < 0.0f ? 1 : 2;
+        noiseToneMode = crackle || velvetIn || std::abs (t) < 1.0e-4f ? 0 : t < 0.0f ? 1 : 2;
         if (noiseToneMode != 0)
         {
             // Oscuro: pasa-bajos de 1 polo de 200 kHz (sin efecto) a 50 Hz (-6 dB/oct encima: ruido "marrón"), exponencial en |t|.
@@ -1378,6 +1604,40 @@ private:
                 const auto F = [fc, t] (double f) { const auto l = std::log1p ((f / fc) * (f / fc));
                                                      return t < 0.0f ? std::log (f) - 0.5 * l : 0.5 * l; };
                 frac = (F (b) - F (lo)) / std::log (b / lo);
+            }
+            else if (brownIn)
+            {
+                // Densidad 1/f²: ∫ 1/(f²(1 + f²/fc²)) df = -1/f - atan (f/fc)/fc; total ∫ 1/f² = 1/lo - 1/b
+                const auto total = 1.0 / lo - 1.0 / b;
+                const auto lpPart = (total - (std::atan (b / fc) - std::atan (lo / fc)) / fc) / total;
+                frac = t < 0.0f ? lpPart : 1.0 - lpPart;
+            }
+            else if (blueIn)
+            {
+                // Densidad f: ∫ f/(1 + f²/fc²) df = (fc²/2)·ln (1 + f²/fc²); total (b² - lo²)/2
+                const auto lpPart = fc * fc * (std::log1p ((b / fc) * (b / fc)) - std::log1p ((lo / fc) * (lo / fc))) / (b * b - lo * lo);
+                frac = t < 0.0f ? lpPart : 1.0 - lpPart;
+            }
+            else if (violetIn)
+            {
+                // Densidad f²: ∫ f²/(1 + f²/fc²) df = fc²·(f - fc·atan (f/fc)); total (b³ - lo³)/3
+                const auto F = [fc] (double f) { return fc * fc * (f - fc * std::atan (f / fc)); };
+                const auto lpPart = 3.0 * (F (b) - F (lo)) / (b * b * b - lo * lo * lo);
+                frac = t < 0.0f ? lpPart : 1.0 - lpPart;
+            }
+            else if (greyIn)
+            {
+                // Densidad |H_grey|² (sin forma cerrada): integración numérica en escala logarítmica, 200 puntos
+                double num = 0.0, den = 0.0;
+                for (int i = 0; i < 200; ++i)
+                {
+                    const auto f = lo * std::pow (b / lo, (i + 0.5) / 200.0);
+                    const auto s = greyMag2 (f) * f; // df = f·d ln f
+                    const auto lp = 1.0 / (1.0 + (f / fc) * (f / fc));
+                    num += s * lp;
+                    den += s;
+                }
+                frac = t < 0.0f ? num / den : 1.0 - num / den;
             }
             else
             {
@@ -1404,7 +1664,22 @@ private:
             const auto q = (double) juce::jmax (0.5f, params.noiseWidth->load());
             noiseBandRatio = std::exp2 ((double) st / 12.0);
             noiseBandK = (float) (1.0 / q);
-            noiseBandWhiteNum = (float) ((b - lo) * 2.0 * q / juce::MathConstants<double>::pi);
+            // Ganancia² = potencia total / (densidad en f0 · (π/2)·f0/Q). Blanco: (b - lo)·2Q/(π·f0); marrón (1/f²):
+            // (1/lo - 1/b)·2Q·f0/π; azul (f): (b² - lo²)·Q/(π·f0²). Por muestra: noiseBandWhiteNum · f0^noiseBandPow
+            // Violeta (f²): (b³ - lo³)·2Q/(3π·f0³). Gris: potencia total (numérica) · 2Q/(π·f0·|H_grey (f0)|²), con |H|² por muestra
+            double greyTotal = 0.0;
+            if (greyIn)
+                for (int i = 0; i < 200; ++i)
+                {
+                    const auto f = lo * std::pow (b / lo, (i + 0.5) / 200.0);
+                    greyTotal += greyMag2 (f) * f * std::log (b / lo) / 200.0;
+                }
+            noiseBandWhiteNum = (float) (brownIn ? (1.0 / lo - 1.0 / b) * 2.0 * q / juce::MathConstants<double>::pi
+                                         : blueIn ? (b * b - lo * lo) * q / juce::MathConstants<double>::pi
+                                         : violetIn ? (b * b * b - lo * lo * lo) * 2.0 * q / (3.0 * juce::MathConstants<double>::pi)
+                                         : greyIn ? greyTotal * 2.0 * q / juce::MathConstants<double>::pi
+                                                  : (b - lo) * 2.0 * q / juce::MathConstants<double>::pi);
+            noiseBandPow = brownIn ? 1 : blueIn ? -2 : violetIn ? -3 : greyIn ? 0 : -1; // 0: gris (|H_grey| por muestra)
             noiseBandPinkGain = pinkIn ? (float) std::min (100.0, std::sqrt (q * std::log (b / lo) * 2.0 / juce::MathConstants<double>::pi)) : 0.0f;
         }
 
@@ -1474,8 +1749,10 @@ private:
             const auto v2 = noiseBandIc2 + g * v1;
             noiseBandIc1 = 2.0f * v1 - noiseBandIc1;
             noiseBandIc2 = 2.0f * v2 - noiseBandIc2;
-            const auto gain = noiseBandPinkGain > 0.0f ? noiseBandPinkGain
-                                                       : std::min (100.0f, std::sqrt (noiseBandWhiteNum / (float) (f0 * noiseFs)));
+            const auto hz = (float) (f0 * noiseFs);
+            const auto perF0 = noiseBandPow == -1 ? 1.0f / hz : noiseBandPow == 1 ? hz : noiseBandPow == -2 ? 1.0f / (hz * hz)
+                             : noiseBandPow == -3 ? 1.0f / (hz * hz * hz) : 1.0f / (hz * (float) greyMag2 (hz));
+            const auto gain = noiseBandPinkGain > 0.0f ? noiseBandPinkGain : std::min (100.0f, std::sqrt (noiseBandWhiteNum * perF0));
             x = k * v1 * gain;
         }
         return x * noiseEnv;
@@ -1990,10 +2267,11 @@ private:
         const auto oldMode = stringMode;
         const auto wasActive = stringActive;
         const auto oldHarm = stringHarm;
-        stringActive = preview || params.stringLevel->load() > 0.0f; // la vista previa suena aunque Level esté a 0
+        // la vista previa suena aunque Level esté a 0; None (stringExcite 0) no arranca la capa
+        stringActive = (preview || params.stringLevel->load() > 0.0f) && params.stringExcite->load() >= 0.5f;
         if (! stringActive)
             return;
-        stringMode = (int) params.stringExcite->load();
+        stringMode = (int) params.stringExcite->load() - 1; // excNoise..excMallet: el índice del parámetro menos None
         stringHarm = 1 + (int) params.stringHarmonic->load();
         stringGate = true;
 
@@ -2222,7 +2500,7 @@ private:
 
         std::array<float, stringSize> burst {};
         float lp = 0.0f, peak = 1.0e-9f;
-        if ((int) params.stringExcite->load() == 1)
+        if (stringMode == excPick)
         {
             // Pick: desplazamiento inicial triangular con el vértice en la púa (armónicos ∝ sin(π·k·β)/k²); el paso bajo de
             // Brightness redondea el vértice, en las dos direcciones (sin retardo neto). No gasta números aleatorios
@@ -3006,7 +3284,7 @@ private:
     int pickupWrite = 0;
     bool stringPickupUsed = false;
     bool stringActive = false;
-    // Excitación de la nota (índices de stringExcite), armónico (1 = cuerda al aire), tecla pulsada (Bow, E-Bow) y Buzz
+    // Excitación de la nota (índice de stringExcite menos 1: el 0 es None), armónico (1 = cuerda al aire), tecla pulsada (Bow, E-Bow) y Buzz
     static constexpr int excNoise = 0, excPick = 1, excBow = 2, excHammer = 3, excEbow = 4, excModal = 5;
     static constexpr int excReed = 6, excFlute = 7, excBrass = 8, excBanded = 9, excShaker = 10, excMallet = 11;
     static bool isGuideMode (int m) { return m >= excBow && m <= excEbow; }
@@ -3139,6 +3417,16 @@ private:
     bool noiseBandOn = false;
     double noiseBandRatio = 1.0;
     float noiseBandK = 0.5f, noiseBandWhiteNum = 0.0f, noiseBandPinkGain = 0.0f, noiseBandIc1 = 0.0f, noiseBandIc2 = 0.0f;
+    int noiseBandPow = -1; // exponente de f0 en la ganancia de Band: -1 blanco, +1 marrón, -2 azul
+    float brownA = 0.997385f, brownK = 0.072266f, brownZ = 0.0f, bluePrev = 0.0f, violetPrev = 0.0f; // Brown, Blue y Violet (nextNoise)
+    // Grey: ceros de la inversa de A (Hz) y sus 4 secciones (coeficientes por fs en prepareNoise)
+    static constexpr std::array<double, 4> greyZeros { 20.6, 20.6, 107.7, 737.9 };
+    std::array<float, 4> greyB0 {}, greyB1 {}, greyA1 {}, greyX1 {}, greyY1 {};
+    float greyGain = 0.0f;
+    double greyFs = 0.0;
+    // Velvet: longitud de celda (muestras), lo que queda de la celda y muestras hasta su impulso
+    float velvetTd = 24.0f, velvetRemain = 0.0f;
+    int velvetHit = -1;
     float noiseEnv = 1.0f, noiseAttInc = 1.0f, noiseDecCoef = 1.0f;
     int noiseEnvStage = 1; // 0 ataque, 1 caída (o sostenido con Decay Off)
     bool noiseDecayOn = false, noiseEnvActive = false;
@@ -3154,12 +3442,16 @@ private:
     float vcaFeedFactor = 0.0f, vcaHpfX = 0.0f, vcaHpfY = 0.0f; // VCA Click: factor de la voz y paso alto del feedthrough
     VoiceSat::Channel satL, satR; // saturación por voz (estado ADAA y bloqueador de continua del modo Diode)
     double satGain = 0.0, satOut = 1.0;
+    VoiceSat::Shape satShape;   // Bias, Tone, Mix y Output interpolados (los k de Tone se derivan de satTone)
+    double satTone = 0.0;
     float satWet = 0.0f;
+    float fbL = 0.0f, fbR = 0.0f, fbHpXL = 0.0f, fbHpYL = 0.0f, fbHpXR = 0.0f, fbHpYR = 0.0f; // Feedback: toma y su paso alto
     float staticCents = 0.0f, cutoffSpread = 1.0f;
     // Deriva (updateDrift): cents por unidad de Drift, valor actual y paso de la rampa
     static constexpr int driftHop = 128; // 2,7 ms a 48 kHz (la deriva corta hacia 10 Hz)
-    KoniRandom::Pink voicePink, osc2Pink;
+    KoniRandom::Pink voicePink, osc2Pink, osc3Pink;
     float tempco = 0.0f, osc2StaticCents = 0.0f, driftCents = 0.0f, osc2DriftCents = 0.0f, driftStep = 0.0f, osc2DriftStep = 0.0f;
+    float osc3StaticCents = 0.0f, osc3DriftCents = 0.0f, osc3DriftStep = 0.0f;
     int driftCountdown = 0;
 
     // Deriva en cents por unidad de Drift en el instante t (s, de la línea de tiempo; Dsp/RandomClock.h):
@@ -3167,15 +3459,16 @@ private:
     //    concentra su energía por debajo de ~f/2; medido en réplica, pendiente -1,2 de 0,02 a 1 Hz con 8 bandas y -2,9 por encima);
     //  común a todas las voces de la instancia (fuente y temperatura): 1/f, σ 2 ct, 0,005-0,64 Hz;
     //  error de escala térmico: tempco de la voz · octavas desde C4 · temperatura común (1/f, σ 1, 0,002-0,032 Hz);
-    //  Osc 2: 1/f propia, σ 2 ct, mismas 10 bandas.
+    //  Osc 2 y Osc 3: 1/f propia de cada uno, σ 2 ct, mismas 10 bandas.
     // Con Drift al 20 % (por defecto): σ de la voz + común = √(0,6² + 0,4²) = 0,72 ct (antes: 0,8 ct de ruido blanco filtrado a 0,5 Hz)
     // offset: muestra del bloque actual (puede pasar del final: la parte común se extrapola con la misma recta)
-    void updateDrift (int offset, float& voiceCents, float& osc2Cents) const
+    void updateDrift (int offset, float& voiceCents, float& osc2Cents, float& osc3Cents) const
     {
         const auto& clock = params.randomClock;
         const auto t = clock.seconds (offset);
         voiceCents = (float) (3.0 * voicePink.at (t) + 2.0 * clock.common (offset) + tempco * keyOctaves * clock.temperature (offset));
         osc2Cents = (float) (2.0 * osc2Pink.at (t));
+        osc3Cents = (float) (2.0 * osc3Pink.at (t));
     }
     float voicePanL = 1.0f, voicePanR = 1.0f; // Voice Pan: ganancias equal-power (1, 1 = centro)
     // Matriz de modulación: ranuras del bloque y fuentes propias de la voz

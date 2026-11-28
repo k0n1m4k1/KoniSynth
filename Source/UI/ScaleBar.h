@@ -31,9 +31,9 @@ public:
     {
         const auto r = getLocalBounds().toFloat();
         g.setColour (Skin::c (0xff1b1f24));
-        g.fillRoundedRectangle (r, 4.0f);
+        g.fillRoundedRectangle (r, 0.0f);
         g.setColour (Skin::c (0xff3a434d));
-        g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
+        g.drawRoundedRectangle (r.reduced (0.5f), 0.0f, 1.0f);
         // Notas de la escala (o "every note" con Mode Off), en su raíz
         const auto on = (int) s.getRawParameterValue ("scaleMode")->load() != ScaleQuantizer::off;
         juce::String text = "ALL NOTES";

@@ -636,9 +636,9 @@ private:
     void paintBar (juce::Graphics& g, const Palette& pal, juce::Rectangle<float> r, float value, float a, float b, float markA) const
     {
         g.setColour (pal.lcd);
-        g.fillRoundedRectangle (r, r.getHeight() * 0.5f);
+        g.fillRoundedRectangle (r, 0.0f);
         g.setColour (juce::Colours::black.withAlpha (0.6f));
-        g.drawRoundedRectangle (r, r.getHeight() * 0.5f, 1.0f);
+        g.drawRoundedRectangle (r, 0.0f, 1.0f);
         if (b > a && a >= 0.0f)
         {
             const auto zone = juce::Rectangle<float>::leftTopRightBottom (r.getX() + r.getWidth() * a, r.getY(), r.getX() + r.getWidth() * b, r.getBottom());
@@ -651,7 +651,7 @@ private:
         else if (a < 0.0f && markA < 0.0f)
         {
             g.setColour (pal.accent.withAlpha (0.85f));
-            g.fillRoundedRectangle (r.withWidth (r.getWidth() * juce::jlimit (0.0f, 1.0f, value)), r.getHeight() * 0.5f);
+            g.fillRoundedRectangle (r.withWidth (r.getWidth() * juce::jlimit (0.0f, 1.0f, value)), 0.0f);
         }
         if (markA >= 0.0f)
         {
@@ -686,17 +686,17 @@ private:
         else if (topaz) g.setGradientFill (juce::ColourGradient (juce::Colour (over ? 0xffe4a448 : 0xffd08a30), 0.0f, r.getY(), juce::Colour (0xff3e1c04), 0.0f, r.getBottom(), false));
         else if (light) g.setGradientFill (juce::ColourGradient (juce::Colour (over ? 0xffeef1f4 : 0xffdde1e5), 0.0f, r.getY(), juce::Colour (0xff7f868e), 0.0f, r.getBottom(), false));
         else            g.setGradientFill (juce::ColourGradient (Skin::c (over ? 0xff5a616b : 0xff515861), 0.0f, r.getY(), Skin::c (0xff23272d), 0.0f, r.getBottom(), false));
-        g.fillRoundedRectangle (r, 3.0f);
+        g.fillRoundedRectangle (r, 0.0f);
         if (topaz)
         {
             g.setGradientFill (juce::ColourGradient (juce::Colour (0xffffc45a).withAlpha (0.4f), r.getCentreX(), r.getBottom() - 2.0f,
                                                      juce::Colour (0xffffc45a).withAlpha (0.0f), r.getCentreX(), r.getCentreY() - 2.0f, false));
-            g.fillRoundedRectangle (r, 3.0f);
+            g.fillRoundedRectangle (r, 0.0f);
         }
         g.setColour (juce::Colours::white.withAlpha (light || topaz ? 0.5f : bake ? 0.28f : 0.16f));
         g.drawHorizontalLine (juce::roundToInt (r.getY() + 1.0f), r.getX() + 2.0f, r.getRight() - 2.0f);
         g.setColour (bake ? juce::Colour (0xff6a655d) : juce::Colours::black.withAlpha (0.7f));
-        g.drawRoundedRectangle (r, 3.0f, 1.0f);
+        g.drawRoundedRectangle (r, 0.0f, 1.0f);
     }
     static juce::Colour capInk()
     {
@@ -758,7 +758,7 @@ private:
         if (on && (b.id == bModePlay || b.id == bModeWait || b.id == bModeFollow || b.id == bSetA || b.id == bSetB || b.id == bList || b.id == bGm)) // contorno de acento
         {
             g.setColour (pal.accent.withAlpha (0.9f));
-            g.drawRoundedRectangle (rr.reduced (0.5f), 3.0f, 1.2f);
+            g.drawRoundedRectangle (rr.reduced (0.5f), 0.0f, 1.2f);
         }
         const auto ink = b.id == bPlay && on ? pal.accent : capInk();
         g.setColour (ink);

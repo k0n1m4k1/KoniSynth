@@ -194,55 +194,80 @@ public:
                       .withKnob (s, "symmetry", "Symmetry").withKnob (s, "timbreMod", "T.Mod").withKnob (s, "modLp", "Mod LP")
                       .withControlRows (2); // 2 filas de 4 (la segunda, 3): a su derecha, el panel PATCH
         // Perillas en 368 px (4 de 92); el panel ocupa el resto: de x = 10 + 368 + 14 al borde, bajo la línea de título
+        osc2SmpView.showInfo = osc3SmpView.showInfo = true; // su fichero, dentro del display
         complexSection.controlsWidth = 368;
         complexSection.addAndMakeVisible (complexBay);
         complexBay.dockFrom (392, 24, 8);
         // Segundo grupo de pestañas (Osc 2 | Osc 3 | Noise), con Mute/Solo como las fuentes de Osc 1. El Sync de Osc 2 y el de
         // Osc 3 no son botones: son conexiones del panel PATCH del Complex (OSC 1 -> SYNC 2 / SYNC 3)
+        // Osc 2 y Osc 3: el oscilador; su Wavetable y su Sample (fuentes propias desde el formato 8), en sus pestañas como las de
+        // Osc 1 (Wavetable, después Sample), con su desplegable de tabla y su editor
         osc2Section.withCombo (s, "osc2Wave")
-                   .withHeaderButton ("Osc 2 Sample...", "Open the sample editor of Osc 2 (Sample waveform): load its own file, see its waveform, "
-                                      "set Root, Start, Length and Loop.", [this] { openSamplePanel (KoniSynthProcessor::osc2Sample); }).withResetSource (panelParams ([this] { return std::make_unique<SamplePanel> (koni, SampleIds::of (KoniSynthProcessor::osc2Sample), [] {}); }))
-                   .withHeaderButton ("Osc 2 Table...", "Open the wavetable editor of Osc 2 (Wavetable waveform): its own table, "
-                                      "independent of the Wavetable tab; see the frames, load your own file.",
-                                      [this] { openWavetablePanel (KoniSynthProcessor::wtOsc2); }).withResetSource (panelParams ([this] { return std::make_unique<WavetablePanel> (koni, KoniSynthProcessor::wtOsc2, [] {}); }))
-                   // Familia: el nivel de su WT y de su Sample, al final de cada fila (formato 8)
-                   .withKnob (s, "osc2Level", "Level").withKnob (s, "osc2Semi", "Semi").withKnob (s, "osc2WtPosition", "WT Pos")
-                   .withKnob (s, "osc2WtLevel", "WT Lvl")
-                   .withKnob (s, "osc2Octave", "Oct").withKnob (s, "osc2Fine", "Fine")
-                   .withKnob (s, "osc2TriSym", "Tri Sym").withKnob (s, "osc2TriRound", "Tri Round")
-                   .withKnob (s, "osc2SampleLevel", "Smp Lvl")
-                   .withControlRows (2); // 5 + 4 perillas
-        osc3Section.withCombo (s, "osc3Wave")
-                   .withHeaderButton ("Osc 3 Sample...", "Open the sample editor of Osc 3 (Sample waveform): load its own file, see its waveform, "
-                                      "set Root, Start, Length and Loop.", [this] { openSamplePanel (KoniSynthProcessor::osc3Sample); }).withResetSource (panelParams ([this] { return std::make_unique<SamplePanel> (koni, SampleIds::of (KoniSynthProcessor::osc3Sample), [] {}); }))
-                   .withHeaderButton ("Osc 3 Table...", "Open the wavetable editor of Osc 3 (Wavetable waveform): its own table, "
-                                      "independent of the Wavetable tab and of Osc 2; see the frames, load your own file.",
-                                      [this] { openWavetablePanel (KoniSynthProcessor::wtOsc3); }).withResetSource (panelParams ([this] { return std::make_unique<WavetablePanel> (koni, KoniSynthProcessor::wtOsc3, [] {}); }))
-                   // Mismo orden que Osc 2 (las perillas con el mismo nombre, en el mismo sitio)
-                   .withKnob (s, "subLevel", "Level").withKnob (s, "osc3Semi", "Semi").withKnob (s, "osc3WtPosition", "WT Pos")
-                   .withKnob (s, "osc3WtLevel", "WT Lvl")
-                   .withKnob (s, "osc3Octave", "Oct").withKnob (s, "osc3Fine", "Fine")
-                   .withKnob (s, "osc3TriSym", "Tri Sym").withKnob (s, "osc3TriRound", "Tri Round")
-                   .withKnob (s, "osc3SampleLevel", "Smp Lvl")
-                   .withControlRows (2); // 5 + 4 perillas
+                   .withKnob (s, "osc2Level", "Level").withKnob (s, "osc2Semi", "Semi").withKnob (s, "osc2Octave", "Oct")
+                   .withKnob (s, "osc2Fine", "Fine").withKnob (s, "osc2TriSym", "Tri Sym").withKnob (s, "osc2TriRound", "Tri Round")
+                   .withControlRows (3); // módulo vertical: 3 filas de 2 perillas
+        osc3Section.withCombo (s, "osc3Wave") // mismo orden que Osc 2 (las perillas con el mismo nombre, en el mismo sitio)
+                   .withKnob (s, "subLevel", "Level").withKnob (s, "osc3Semi", "Semi").withKnob (s, "osc3Octave", "Oct")
+                   .withKnob (s, "osc3Fine", "Fine").withKnob (s, "osc3TriSym", "Tri Sym").withKnob (s, "osc3TriRound", "Tri Round")
+                   .withControlRows (3);
+        osc2WtSection.withCombo (s, "osc2WtTable")
+                     .withHeaderButton ("Edit Table...", "Open the wavetable editor of Osc 2: its own table, independent of the Wavetable "
+                                        "tab of Osc 1; see the frames, load your own file.",
+                                        [this] { openWavetablePanel (KoniSynthProcessor::wtOsc2); }).withResetSource (panelParams ([this] { return std::make_unique<WavetablePanel> (koni, KoniSynthProcessor::wtOsc2, [] {}); }))
+                     .withBody (osc2WtView, Section::bodyHalfAboveControls, 0) // módulo vertical: el display arriba
+                     .withKnob (s, "osc2WtLevel", "Level").withKnob (s, "osc2WtPosition", "Position");
+        osc3WtSection.withCombo (s, "osc3WtTable")
+                     .withHeaderButton ("Edit Table...", "Open the wavetable editor of Osc 3: its own table, independent of the Wavetable "
+                                        "tabs of Osc 1 and Osc 2; see the frames, load your own file.",
+                                        [this] { openWavetablePanel (KoniSynthProcessor::wtOsc3); }).withResetSource (panelParams ([this] { return std::make_unique<WavetablePanel> (koni, KoniSynthProcessor::wtOsc3, [] {}); }))
+                     .withBody (osc3WtView, Section::bodyHalfAboveControls, 0)
+                     .withKnob (s, "osc3WtLevel", "Level").withKnob (s, "osc3WtPosition", "Position");
+        osc2SmpSection.withHeaderButton ("Edit Sample...", "Open the sample editor of Osc 2: load its own file, see its waveform, set Root, "
+                                         "Start, Length and Loop.",
+                                         [this] { openSamplePanel (KoniSynthProcessor::osc2Sample); }).withResetSource (panelParams ([this] { return std::make_unique<SamplePanel> (koni, SampleIds::of (KoniSynthProcessor::osc2Sample), [] {}); }))
+                      .withExtraToggle (s, "osc2SampleLoop", "Loop") // LED en la cabecera, como en Edit Sample...
+                      .withBody (osc2SmpView, Section::bodyHalfAboveControls, 0)
+                      .withKnob (s, "osc2SampleLevel", "Level").withKnob (s, "osc2SampleRoot", "Root").withKnob (s, "osc2SampleStart", "Start")
+                      .withKnob (s, "osc2SampleLength", "Length").withControlRows (2);
+        osc3SmpSection.withHeaderButton ("Edit Sample...", "Open the sample editor of Osc 3: load its own file, see its waveform, set Root, "
+                                         "Start, Length and Loop.",
+                                         [this] { openSamplePanel (KoniSynthProcessor::osc3Sample); }).withResetSource (panelParams ([this] { return std::make_unique<SamplePanel> (koni, SampleIds::of (KoniSynthProcessor::osc3Sample), [] {}); }))
+                      .withExtraToggle (s, "osc3SampleLoop", "Loop")
+                      .withBody (osc3SmpView, Section::bodyHalfAboveControls, 0)
+                      .withKnob (s, "osc3SampleLevel", "Level").withKnob (s, "osc3SampleRoot", "Root").withKnob (s, "osc3SampleStart", "Start")
+                      .withKnob (s, "osc3SampleLength", "Length").withControlRows (2);
         // Noise: bloque propio junto a las pestañas Osc 2 / Osc 3 (su Mute y su Solo, en el Mixer)
-        // Dos filas: Level, Tone, Band, Width / Attack, Decay y la palanca Path (Knob::asLever: POST arriba, PRE abajo)
-        noiseSection.withCombo (s, "noiseColor").withKnob (s, "noiseLevel", "Level").withKnob (s, "noiseTone", "Tone")
+        // Módulo vertical: 3 filas de 2 (Level, Tone / Band, Width / Attack, Decay) y, junto al selector, el interruptor
+        // deslizante Path (PRE <-> POST); el módulo no se mueve en el rack: la ruta la muestra la tira SIGNAL
+        noiseSection.withCombo (s, "noiseColor").withHeaderControl ({}, noisePathSwitch, noisePathSwitch.compactWidth())
+                    .withKnob (s, "noiseLevel", "Level").withKnob (s, "noiseTone", "Tone")
                     .withKnob (s, "noiseBand", "Band").withKnob (s, "noiseWidth", "Width")
-                    .withKnob (s, "noiseAttack", "Attack").withKnob (s, "noiseDecay", "Decay").withKnob (s, "noisePath", "Path")
-                    .withControlRows (2); // 4 + 3
-        if (auto* k = noiseSection.knobFor ("noisePath"))
-            k->asLever();
-        mixerTabs = std::make_unique<SourceTabs> (s, std::vector<SourceTabs::Source> {
-            { "Osc 2", &osc2Section, "osc2Level", "osc2Mute" }, { "Osc 3", &osc3Section, "subLevel", "osc3Mute" } },
+                    .withKnob (s, "noiseAttack", "Attack").withKnob (s, "noiseDecay", "Decay")
+                    .withControlRows (3);
+        // Osc 2 y Osc 3: pestañas oscilador / Wavetable / Sample (su LED, Mute / Solo y Reset con el clic derecho), módulos
+        // separados en el rack. WT y Sample son las fuentes srcOscNWt / srcOscNSample (índice explícito: no van seguidas)
+        const auto noTable = [this] (int which) { return [this, which] { return ! koni.hasWavetable (which); }; };
+        const auto noSample = [this] (int which) { return [this, which] { return ! koni.hasSample (which); }; };
+        osc2Tabs = std::make_unique<SourceTabs> (s, std::vector<SourceTabs::Source> {
+            { "Osc 2", &osc2Section, "osc2Level", "osc2Mute" },
+            { "Wavetable", &osc2WtSection, "osc2WtLevel", "osc2WtMute", Params::srcOsc2Wt, noTable (KoniSynthProcessor::wtOsc2) },
+            { "Sample", &osc2SmpSection, "osc2SampleLevel", "osc2SampleMute", Params::srcOsc2Sample, noSample (KoniSynthProcessor::osc2Sample) } },
             Params::srcOsc2, koni.getParams().soloSource);
+        osc3Tabs = std::make_unique<SourceTabs> (s, std::vector<SourceTabs::Source> {
+            { "Osc 3", &osc3Section, "subLevel", "osc3Mute" },
+            { "Wavetable", &osc3WtSection, "osc3WtLevel", "osc3WtMute", Params::srcOsc3Wt, noTable (KoniSynthProcessor::wtOsc3) },
+            { "Sample", &osc3SmpSection, "osc3SampleLevel", "osc3SampleMute", Params::srcOsc3Sample, noSample (KoniSynthProcessor::osc3Sample) } },
+            Params::srcOsc3, koni.getParams().soloSource);
         // Sample, Wavetable y Sequencer: sección compacta + panel de edición propio (Edit Sample..., Edit Table..., Edit Steps...)
         sampleSection.withHeaderButton ("Edit Sample...", "Open the sample editor: load a file, see its waveform, set Start, Length and Loop.",
                                         [this] { openSamplePanel (KoniSynthProcessor::sourceSample); }).withResetSource (panelParams ([this] { return std::make_unique<SamplePanel> (koni, SampleIds::of (KoniSynthProcessor::sourceSample), [] {}); }))
+                     .withExtraToggle (s, "sampleLoop", "Loop") // LED en la cabecera, como en Edit Sample...
+                     .withRightBody (sampleWaveView, 160)      // la onda, en el sitio que dejan las perillas
                      .withKnob (s, "sampleLevel", "Level").withKnob (s, "sampleRoot", "Root").withKnob (s, "sampleStart", "Start")
-                     .withKnob (s, "sampleLength", "Length").withKnob (s, "sampleLoop", "Loop"); // también en Edit Sample...
+                     .withKnob (s, "sampleLength", "Length");
         wavetableSection.withCombo (s, "wtTable")
                         .withHeaderButton ("Edit Table...", "Open the wavetable editor: see the frames, load your own table.", [this] { openWavetablePanel(); }).withResetSource (panelParams ([this] { return std::make_unique<WavetablePanel> (koni, KoniSynthProcessor::wtMain, [] {}); }))
+                        .withRightBody (wtView, 160) // los fotogramas, en el sitio que dejan las perillas
                         .withKnob (s, "wtLevel", "Level").withKnob (s, "wtPosition", "Position");
         seqSection.withToggle (s, "seqOn")
                   .withHeaderButton ("Edit Steps...", "Open the step sequencer: pitch, on/off and tie for each of the 16 steps.", [this] { openSequencerPanel(); }).withResetSource (panelParams ([this] { return std::make_unique<SequencerPanel> (koni); }))
@@ -250,13 +275,13 @@ public:
         // Math Models: cada modelo con el primer autor y el año del modelo publicado en que se basa (adaptado: Formula... y
         // docs/engines/synth.md)
         stringSection.withCombo (s, "stringExcite")
-                     .withItemLabels ({ "Noise Burst (Karplus 1983)", "Pick (Jaffe 1983)", "Bow (McIntyre 1983)", "Hammer (Hall 1992)",
+                     .withItemLabels ({ "None", "Noise Burst (Karplus 1983)", "Pick (Jaffe 1983)", "Bow (McIntyre 1983)", "Hammer (Hall 1992)",
                                         "E-Bow (Heet 1978)", "Modal (Adrien 1991)", "Reed (Guillemain 2005)", "Flute (Karjalainen 1991)",
                                         "Brass (Cook 1991)", "Banded (Essl 1999)", "Shaker (Cook 1997)", "Mallet (Avanzini 2001)" })
-                     // El desplegable, por año del modelo publicado (a igual año, en el orden del parámetro): E-Bow 1978; Noise
-                     // Burst, Pick y Bow 1983; Modal, Flute y Brass 1991; Hammer 1992; Shaker 1997; Banded 1999; Mallet 2001;
-                     // Reed 2005. El índice del parámetro (presets, automatización) no cambia
-                     .withItemOrder ({ 4, 0, 1, 2, 5, 7, 8, 3, 10, 9, 11, 6 })
+                     // El desplegable: None primero y después por año del modelo publicado (a igual año, en el orden del
+                     // parámetro): E-Bow 1978; Noise Burst, Pick y Bow 1983; Modal, Flute y Brass 1991; Hammer 1992; Shaker 1997;
+                     // Banded 1999; Mallet 2001; Reed 2005. El índice del parámetro (presets, automatización) no cambia
+                     .withItemOrder ({ 0, 5, 1, 2, 3, 6, 8, 9, 4, 11, 10, 12, 7 })
                      .withHeaderButton ("Formula...", "Show the formula of the selected model, the published model it is based on, "
                                         "what KoniSynth adapts and the wave it gives with the current settings; with Modal, "
                                         "edit its modes.",
@@ -276,44 +301,83 @@ public:
                      .withKnob (s, "malletHardness", "Hardness").withKnob (s, "malletMass", "Mass").withKnob (s, "malletDamp", "Damp")
                      // Solo las del modelo elegido (updateInert), en este orden fijo; como mucho 10 (Noise Burst y Pick): 2 filas de 5
                      // huecos, el mismo ancho con cualquier modelo
+                     .withRightBody (mathView, 160) // la onda real con estos ajustes (MathMiniView)
                      .withSlotsPerRow (5).withControlRows (2);
         // Fuentes en pestañas: suenan sumadas; cada una con su nivel, LED y Mute/Solo
         sourceTabs = std::make_unique<SourceTabs> (s, std::vector<SourceTabs::Source> {
-            { "Osc 1", &osc, "osc1Level", "osc1Mute" }, { "Wavetable", &wavetableSection, "wtLevel", "wtMute" },
-            { "Sample", &sampleSection, "sampleLevel", "sampleMute" }, { "Math Model", &stringSection, "stringLevel", "stringMute" } },
+            { "Osc 1", &osc, "osc1Level", "osc1Mute" },
+            { "Wavetable", &wavetableSection, "wtLevel", "wtMute", -1, noTable (KoniSynthProcessor::wtMain) },
+            { "Sample", &sampleSection, "sampleLevel", "sampleMute", -1, noSample (KoniSynthProcessor::sourceSample) },
+            { "Math Model", &stringSection, "stringLevel", "stringMute", -1, [this] { return koni.apvts.getRawParameterValue ("stringExcite")->load() < 0.5f; } } },
             Params::srcOsc1, koni.getParams().soloSource);
         // Display de onda: muestra la fuente de la pestaña elegida (vistas en el orden de Params::SourceIndex) y sus etiquetas
         // eligen la pestaña. 420 px de ancho mínimo: dos ciclos legibles y la lectura de una línea
-        waveSection.withBody (waveView, 0, 420);
+        waveSection.withBody (waveView, 0, 710); // 710: las pastillas de su cabecera enteras (OSC 1 ... POST FILTER) y 150 px más de traza
+        // Pin: Wave queda fijo a la izquierda del rack mientras el resto se desplaza (estado del panel, se guarda con él). Botón
+        // pequeño en la línea del título, a la derecha (el cuerpo de Wave ocupa el marco entero: no lleva botones de cabecera)
+        wavePin.setTooltip ("Pin the wave display: it stays on the left while the rest of the rack scrolls. Click again to release it.");
+        wavePin.onClick = [this] { koni.apvts.state.setProperty ("wavePinned", ! (bool) koni.apvts.state.getProperty ("wavePinned", false), nullptr);
+                                   updateMode(); };
+        waveSection.addAndMakeVisible (wavePin);
         waveSection.stretchToFill = true; // el resto del ancho de la fila, para el display
         waveSection.bodyFlush = true;     // a ras del marco, como los displays de envolventes y LFO
         // Pestañas, vistas del display y fichas de la tira de señal van juntas: elegir en uno elige en los otros
-        const auto pickSource = [this] (int v)
+        // src: fuente (Params::SourceIndex); también las vistas del display hasta NOISE (mismos índices). WT y Sample de Osc 2 /
+        // Osc 3 no tienen vista propia: la de su oscilador, con su pestaña y su ficha
+        const auto viewOf = [] (int src)
         {
+            return src == Params::srcOsc2Wt || src == Params::srcOsc2Sample ? (int) Params::srcOsc2
+                 : src == Params::srcOsc3Wt || src == Params::srcOsc3Sample ? (int) Params::srcOsc3 : src;
+        };
+        const auto pickSource = [this, viewOf] (int src)
+        {
+            const auto v = viewOf (src);
             waveView.setView (v);
             if (v < Params::srcOsc2) sourceTabs->show (v);
-            else if (v < Params::srcNoise) mixerTabs->show (v - Params::srcOsc2); // Noise no es pestaña: su bloque está a la vista
-            signalStrip.setSelectedSource (v < WaveView::mix ? v : -1);
+            if (v == Params::srcOsc2) osc2Tabs->show (src == Params::srcOsc2Wt ? 1 : src == Params::srcOsc2Sample ? 2 : 0);
+            if (v == Params::srcOsc3) osc3Tabs->show (src == Params::srcOsc3Wt ? 1 : src == Params::srcOsc3Sample ? 2 : 0);
+            signalStrip.setSelectedSource (v < WaveView::mix ? src : -1);
         };
         sourceTabs->onSelect = [pickSource] (int k) { pickSource (Params::srcOsc1 + k); };
-        mixerTabs->onSelect = [pickSource] (int k) { pickSource (Params::srcOsc2 + k); };
-        waveView.onViewPicked = pickSource;
-        signalStrip.onSourcePicked = [this, pickSource] (int src)
+        osc2Tabs->onSelect = [pickSource] (int k) { pickSource (k == 1 ? (int) Params::srcOsc2Wt : k == 2 ? (int) Params::srcOsc2Sample : (int) Params::srcOsc2); };
+        osc3Tabs->onSelect = [pickSource] (int k) { pickSource (k == 1 ? (int) Params::srcOsc3Wt : k == 2 ? (int) Params::srcOsc3Sample : (int) Params::srcOsc3); };
+        // Desde el display: OSC 2 / OSC 3 con la pestaña de la familia ya elegida (WT o Sample) no la cambian
+        waveView.onViewPicked = [this, pickSource] (int v)
         {
-            // WT y Sample de Osc 2 / Osc 3: la pestaña y la vista de su oscilador (la ficha elegida sigue siendo la suya)
-            const auto v = src == Params::srcOsc2Wt || src == Params::srcOsc2Sample ? (int) Params::srcOsc2
-                         : src == Params::srcOsc3Wt || src == Params::srcOsc3Sample ? (int) Params::srcOsc3 : src;
+            // MIX (vista 7) no es una fuente: el 7 de Params::SourceIndex es Osc 2 WT y pickSource lo llevaba a OSC 2
+            if (v >= WaveView::mix)
+            {
+                waveView.setView (v);
+                signalStrip.setSelectedSource (-1);
+                return;
+            }
+            if ((v == Params::srcOsc2 && osc2Tabs->selected() != 0) || (v == Params::srcOsc3 && osc3Tabs->selected() != 0))
+            {
+                waveView.setView (v);
+                return;
+            }
             pickSource (v);
-            if (v != src)
-                signalStrip.setSelectedSource (src);
+        };
+        signalStrip.onSourcePicked = [this, pickSource, viewOf] (int src)
+        {
+            const auto v = viewOf (src);
+            pickSource (src);
             // Desde la tira, además, el área con scroll sube (o baja) hasta las pestañas o el bloque de esa fuente
             scrollIntoView (v < Params::srcOsc2 ? static_cast<juce::Component*> (sourceTabs.get())
-                          : v < Params::srcNoise ? static_cast<juce::Component*> (mixerTabs.get()) : &noiseSection);
+                          : v == Params::srcOsc2 ? static_cast<juce::Component*> (osc2Tabs.get())
+                          : v == Params::srcOsc3 ? static_cast<juce::Component*> (osc3Tabs.get()) : &noiseSection);
         };
         signalStrip.onMixer = [this] { openPanel ("Mixer", std::make_unique<MixerPanel> (koni), 1180, 460); };
-        signalStrip.onSaturation = [this] { if (auto* b = filter.headerButton (0)) b->triggerClick(); }; // Saturation... de Filter
-        signalStrip.onFx = [this] { scrollToFx(); };
-        signalStrip.onOut = [this] { scrollToFx ("OUTPUT"); };
+        signalStrip.onSaturation = [this] { slideToComponent (&satSection); }; // módulo Saturation del rack
+        signalStrip.onFxBlock = [this] (const juce::String& block) { slideToBlock (block); };
+        signalStrip.onNavigate = [this] (const juce::String& anchor, const juce::StringArray& ids)
+        {
+            const auto id = anchor.isNotEmpty() ? anchor : ids[0];
+            auto* c = id.isNotEmpty() ? findParamControl (rows, id) : nullptr;
+            slideToComponent (c);
+        };
+        signalStrip.onShowControls = [this] (const juce::String& title, const juce::String& anchor, const juce::StringArray& ids,
+                                             juce::Rectangle<int> area) { showStripControls (title, anchor, ids, area); };
 
         // 2. Forma: filtro + envolventes (sliders verticales, como en un panel de hardware)
         qualitySelector.addItemList ({ "Classic", "Balanced", "High Quality" }, 1);
@@ -324,23 +388,19 @@ public:
                                     "Each mode has its own tone: the oversampled ones are brighter above the cutoff, Balanced a little less "
                                     "than High Quality. Saved with the project, not with presets. A change waits until all voices are silent "
                                     "(or use Apply now). Dimmed with the other filter modes: it can still be set, and applies to the ladder modes.");
-        qualitySelector.onOpen = [this] { showQualityMenu(); };
+        qualitySelector.onOpen = [this]
+        {
+            showQualityMenu (qualitySelector, "Ladder Quality", { "Classic (original, 1x)", "Balanced (2x + antialiased drive)", "High Quality (4x)" },
+                             koni.getFilterQuality(), koni.isFilterQualityPending(),
+                             [this] (int q) { koni.setFilterQuality (q); }, [this] { koni.applyFilterQualityNow(); });
+        };
         filter.withToggle (s, "filterOn").withCombo (s, "filterMode")
-              .withHeaderButton ("Saturation...", "Saturation: clean filter input (Drive 0 % linear) and per-voice saturation after or "
-                                           "before the filter (curve Soft, Diode, Hard, Fold, drive and position).", paramDialog ("Saturation", [this] (ParamPanel& p, APVTS& st)
-                  {
-                      // Solo el interruptor: Drive es la perilla del bloque Filter (aquí era un duplicado del mismo parámetro)
-                      p.add ("Clean Filter Input").withToggle (st, "filterCleanDrive");
-                      auto& voice = p.add ("Voice Saturation").withCombo (st, "voiceSatMode").withKnob (st, "voiceSatDrive", "Drive")
-                                                              .withKnob (st, "voiceSatPos", "Position").withSideBody (voiceSatView, 150, true);
-                      if (auto* k = voice.knobFor ("voiceSatPos"))
-                          k->asLever(); // PRE arriba, POST abajo
-                  }))
+              .withExtraToggle (s, "filterCleanDrive", "Clean") // Clean Filter Input (antes en el diálogo Saturation...)
               .withHeaderControl ("Ladder quality", qualitySelector, 190)
               .withKnob (s, "cutoff", "Cutoff").withKnob (s, "resonance", "Reso").withKnob (s, "filterDrive", "Drive")
               .withKnob (s, "filterEnv", "Env").withKnob (s, "filterKey", "Key").withKnob (s, "velToFilter", "Vel")
-              .withKnob (s, "filterSpread", "Spread").withKnob (s, "voiceSatDrive", "Sat")
-              .withSideBody (filterView, 240).withControlRows (2) // respuesta del filtro a la izquierda; 4 + 4 perillas
+              .withKnob (s, "filterSpread", "Spread").withKnob (s, "filterBassComp", "Bass Comp")
+              .withSideBody (filterView, 240).withControlRows (2) // respuesta del filtro a la izquierda; 4 + 3 perillas
               .withItemTooltips ({ "Ladder, 4 poles (24 dB/oct): the classic Moog low-pass.", "Ladder, 2 poles (12 dB/oct).",
                                    "Ladder band-pass.", "Ladder high-pass.", "State-variable low-pass (12 dB/oct), smooth like the Oberheim SEM.",
                                    "State-variable band-pass.", "State-variable high-pass.", "State-variable notch: removes a band.",
@@ -349,16 +409,43 @@ public:
                                    "Comb with negative feedback: odd harmonics only (hollow, like a closed pipe).",
                                    "Two band-pass filters in parallel, Spread apart: vowel-like formants.",
                                    "Two low-pass filters in series, Spread apart." });
+        // Saturation: módulo propio (antes diálogo de Filter): en la cabecera la curva y Position (interruptor PRE <-> POST, como
+        // Path de Noise); la curva de transferencia a la izquierda, a la altura del panel como las envolventes, con su punto de
+        // Drive, y la perilla Drive. En el rack, sobre Amp Envelope / VCA (una fila cada uno, como Filter y Filter Envelope); la
+        // tira SIGNAL dibuja la ruta (antes o después del filtro)
+        satQualitySelector.addItemList ({ "Classic", "High", "Ultra" }, 1);
+        satQualitySelector.setSelectedId (1, juce::dontSendNotification);
+        satQualitySelector.setTooltip ("Saturation quality: how much the curve is oversampled against aliasing (inharmonic tones "
+                                       "on high notes with a lot of Drive). Classic (default): 2x. High: 4x, about 20 dB less "
+                                       "aliasing, about twice the CPU of the saturation. Ultra: 8x, about 40-60 dB less, about four "
+                                       "times the CPU. The tone is the same; only the aliasing changes. Saved with the project, not "
+                                       "with presets. A change waits until all voices are silent (or use Apply now).");
+        satQualitySelector.onOpen = [this]
+        {
+            showQualityMenu (satQualitySelector, "Saturation Quality", { "Classic (2x)", "High (4x)", "Ultra (8x)" },
+                             koni.getSatQuality(), koni.isSatQualityPending(),
+                             [this] (int q) { koni.setSatQuality (q); }, [this] { koni.applyFilterQualityNow(); });
+        };
+        satSection.withCombo (s, "voiceSatMode").withHeaderControl ({}, satPosSwitch, satPosSwitch.compactWidth())
+                  .withHeaderControl ("Quality", satQualitySelector, 120)
+                  .withKnob (s, "voiceSatDrive", "Drive").withKnob (s, "voiceSatBias", "Bias").withKnob (s, "voiceSatTone", "Focus")
+                  .withKnob (s, "voiceSatMix", "Mix").withKnob (s, "voiceSatOutput", "Output").withKnob (s, "voiceSatPlate", "Plate").withKnob (s, "voiceSatClipFreq", "RC")
+                  .withControlRows (2)
+                  .withSideBody (voiceSatView, 160, true);
         // Las dos envolventes con la misma caja: Env Curve en la cabecera (es una sola curva para las dos: Synth.h,
-        // updateEnvelopes), display de 160 px y 4 faders; el paneo por voz del VCA va al diálogo Voice Pan... de Amp Envelope
+        // updateEnvelopes), display de 160 px y 4 faders; el paneo por voz y el VCA analógico (Click, Leak) van al diálogo VCA... de
+        // Amp Envelope / VCA (el módulo del VCA)
         filterEnvSection.withCombo (s, "envCurve")
                         .withSlider (s, "filterAttack", "A").withSlider (s, "filterDecay", "D")
                         .withSlider (s, "filterSustain", "S").withSlider (s, "filterRelease", "R")
                         .withSideBody (filterEnvView, 160, true); // curva con asas A, D/S, R (UI/ModViews.h)
         ampEnvSection.withCombo (s, "envCurve")
-                     .withHeaderButton ("Voice Pan...", "Per-voice panning after the VCA: V.Pan (how far the voices spread) and Pan Mode.", paramDialog ("Amp Envelope", [] (ParamPanel& p, APVTS& st)
+                     .withHeaderButton ("VCA...", "The VCA: per-voice panning after it (V.Pan, Pan Mode), the analog VCA flaws (Click, "
+                                        "Leak) and Feedback (its output back into the mixer).", paramDialog ("VCA", [] (ParamPanel& p, APVTS& st)
                          {
                              p.add ("Voice Pan").withKnob (st, "voicePan", "V.Pan").withKnob (st, "voicePanMode", "Pan Mode");
+                             p.add ("Analog VCA").withKnob (st, "vcaClick", "Click").withKnob (st, "vcaLeak", "Leak");
+                             p.add ("Feedback").withKnob (st, "voiceFeedback", "Feedback");
                          }))
                      .withSlider (s, "attack", "A").withSlider (s, "decay", "D")
                      .withSlider (s, "sustain", "S").withSlider (s, "release", "R")
@@ -625,31 +712,29 @@ public:
                       .withKnob (s, "vocoderMix", "Mix").withKnob (s, "vocoderFormant", "Formant");
         // Destinos de LFO 1 y LFO 2: cables del panel MOD PATCH (lfoPatchSection), no desplegables
         lfo.withToggle (s, "lfoOn")
+           .withBody (lfoView, Section::bodyAboveControls, 0) // forma, alcance en el destino, Depth y Rate arrastrables (UI/ModViews.h)
            .withKnob (s, "lfoRate", "Rate").withKnob (s, "lfoDepth", "Depth").withKnob (s, "lfoShape", "Shape").withKnob (s, "lfoSync", "Sync")
-           .withSideBody (lfoView, 170, true); // forma, alcance en el destino, Depth y Rate arrastrables (UI/ModViews.h)
-        lfoPatchSection.withBody (lfoBay, 0, 40 + 52 * 6); // 6 entradas a 52 px (PatchBay::preferredWidth con LFO 2)
+           .withControlRows (2); // módulo vertical: la forma arriba, 2 × 2 perillas
+        lfoPatchSection.withBody (lfoBay, 0, lfoBay.preferredWidth()); // parrilla: columna de salidas + 6 columnas de 58 px
         // El botón Matrix... está en la barra MOD (con las fuentes de la matriz y Random Fade), no en LFO 2
         modBar.onMatrix = [this] { openPanel ("Modulation Matrix", std::make_unique<MatrixPanel> (koni), 1100, 520); };
         modBar.matrixIds = panelParams ([this] { return std::make_unique<MatrixPanel> (koni); });
         lfo2Section.withToggle (s, "lfo2On")
+                   .withBody (lfo2View, Section::bodyAboveControls, 0)
                    .withKnob (s, "lfo2Rate", "Rate").withKnob (s, "lfo2Depth", "Depth").withKnob (s, "lfo2Shape", "Shape").withKnob (s, "lfo2Sync", "Sync")
-                   .withSideBody (lfo2View, 170, true);
+                   .withControlRows (2);
         formantSection.withToggle (s, "formantOn").withCombo (s, "formantVoice")
                       .withKnob (s, "formantVowel", "Vowel").withKnob (s, "formantShift", "Shift").withKnob (s, "formantRate", "Morph")
                       .withKnob (s, "formantDepth", "Depth").withKnob (s, "formantMix", "Mix");
-        controllerSection.withCombo (s, "voiceMode")
-                         .withHeaderButton ("Voice...", "Voice settings of the Synth engine: aftertouch, MPE, voice assignment, oscillator "
-                                            "phase, tolerances and analog VCA. MIDI channel, fine tune, bend range and controller "
-                                            "profiles are global: the MIDI button left of the engine selector.", paramDialog ("Synth Voice", [] (ParamPanel& p, APVTS& st)
-                             {
-                                 p.add ("Aftertouch").withKnob (st, "atFilter", "AT Filt").withKnob (st, "atVibrato", "AT Vib").withKnob (st, "atAmp", "AT Vol");
-                                 p.add ("MPE").withToggle (st, "mpeOn").withKnob (st, "mpeBendRange", "Bend");
-                                 p.add ("Voice Assign").withCombo (st, "voiceAssign");
-                                 p.add ("Osc Phase").withCombo (st, "oscPhase");
-                                 p.add ("Tolerances").withCombo (st, "voiceTolerance");
-                                 p.add ("Analog VCA").withKnob (st, "vcaClick", "Click").withKnob (st, "vcaLeak", "Leak");
-                             }))
-                         .withKnob (s, "glide", "Glide").withKnob (s, "modWheelDepth", "Mod Wheel");
+        // Voice MIDI Control: cómo responde el Synth a lo que se toca (modo de voz, glide, rueda, aftertouch, MPE) y cómo reparte
+        // las voces (asignación, fase de los osciladores, tolerancias); antes, parte en el diálogo Voice... Un solo desplegable
+        // por sección: el modo en la cabecera, las otras tres elecciones como perillas. Canal MIDI, afinación fina, rango de
+        // bend y perfiles de controlador son globales (botón MIDI junto al selector de motor)
+        controllerSection.withCombo (s, "voiceMode").withExtraToggle (s, "mpeOn", "MPE")
+                         .withKnob (s, "glide", "Glide").withKnob (s, "modWheelDepth", "Mod Wheel").withKnob (s, "mpeBendRange", "MPE Bend")
+                         .withKnob (s, "atFilter", "AT Filt").withKnob (s, "atVibrato", "AT Vib").withKnob (s, "atAmp", "AT Vol")
+                         .withKnob (s, "voiceAssign", "Assign").withKnob (s, "oscPhase", "Phase").withKnob (s, "voiceTolerance", "Toler.")
+                         .withControlRows (3); // módulo vertical: 3 × 3
         // Arpegiador: todos sus mandos en el panel; su tempo (arpBpm) es la perilla Tempo de Master
         arpSection.withToggle (s, "arpOn").withCombo (s, "arpMode").withExtraToggle (s, "arpLatch", "Latch")
                   .withKnob (s, "arpRate", "Rate").withKnob (s, "arpOctaves", "Octaves").withKnob (s, "arpGate", "Gate")
@@ -679,25 +764,17 @@ public:
         eqMiniCurve.rate = [this] { return koni.getSampleRate(); };
         eqMiniCurve.onClick = [this] { openPanel ("Equalizer", std::make_unique<EqPanel> (koni), 1180, 640); };
         // Ampli: modelo y mandos de un ampli en el panel; Presence, Sag y Output en Cabinet...
-        // Amp con su pantalla (la pantalla solo actúa con el ampli encendido): en el panel lo que se toca tocando, incluida la
-        // mezcla de la pantalla (Cab); tipo de pantalla e IR del usuario en Cabinet...
+        // Amp con su pantalla (la pantalla solo actúa con el ampli encendido): todo en el módulo, sin diálogo (antes Cabinet...),
+        // a todo el alto del rack (rackFull): previo y tone stack, etapa de potencia, válvula y pantalla. Un solo desplegable por
+        // sección (el modelo): el tipo de pantalla y la válvula, como perillas; Load IR... en la cabecera y el nombre de la IR
+        // cargada en la cabecera (refreshCabIrInfo)
         ampSection.withToggle (s, "ampOn").withCombo (s, "ampModel")
-                  .withHeaderButton ("Cabinet...", "Amp: presence, power supply sag and output level; speaker cabinet type and your own "
-                                     "impulse response.", paramDialog ("Amp and Cabinet", [this] (ParamPanel& p, APVTS& st)
-                      {
-                          p.add ("Amp").withKnob (st, "ampPresence", "Presence").withKnob (st, "ampSag", "Sag").withKnob (st, "ampOutput", "Output");
-                          auto& cab = p.add ("Cabinet").withCombo (st, "cabType")
-                                          .withHeaderButton ("Load IR...", "Load your own cabinet impulse response (WAV, AIFF, FLAC; up to 3 s) "
-                                                             "and select User IR. The file is referenced by user presets, like samples.",
-                                                             [this] { chooseCabIr(); })
-                                          .withKnob (st, "cabMix", "Mix");
-                          if (p.dryRun)
-                              return; // en seco (Reset de la sección): el panel temporal no es el diálogo abierto
-                          cabDialogSection = &cab;
-                          refreshCabIrInfo();
-                      }))
-                  .withKnob (s, "ampGain", "Gain").withKnob (s, "ampBass", "Bass").withKnob (s, "ampMid", "Mid")
-                  .withKnob (s, "ampTreble", "Treble").withKnob (s, "ampMaster", "Master").withKnob (s, "cabMix", "Cab");
+                  .withHeaderButton ("Load IR...", "Load your own cabinet impulse response (WAV, AIFF, FLAC; up to 3 s) and select User "
+                                     "IR in Cab Type. The file is referenced by user presets, like samples.", [this] { chooseCabIr(); })
+                  .withKnob (s, "ampGain", "Gain").withKnob (s, "ampBass", "Bass").withKnob (s, "ampMid", "Mid").withKnob (s, "ampTreble", "Treble")
+                  .withKnob (s, "ampMaster", "Master").withKnob (s, "ampPresence", "Presence").withKnob (s, "ampSag", "Sag").withKnob (s, "ampOutput", "Output")
+                  .withKnob (s, "ampValve", "Valve").withKnob (s, "cabType", "Cab Type").withKnob (s, "cabMix", "Cab Mix")
+                  .withControlRows (3);
         // Dinámica: en el panel lo que se toca tocando; tiempos, rodilla, llave y curva de transferencia en Sidechain...
         transSection.withToggle (s, "transOn").withKnob (s, "transAttack", "Attack").withKnob (s, "transSustain", "Sustain");
         compSection.withToggle (s, "compOn").withCombo (s, "compMode")
@@ -745,22 +822,38 @@ public:
                          &transSection, &compSection, &limiterSection, &ampSection })
             rows.addAndMakeVisible (*c);
         rows.addChildComponent (*sourceTabs);
-        rows.addChildComponent (*mixerTabs);
+        rows.addChildComponent (*osc2Tabs);
+        rows.addChildComponent (*osc3Tabs);
         content.addChildComponent (modBar);
         for (auto* c : std::initializer_list<juce::Component*> { &signalStrip, &waveSection, &filter, &complexSection, &noiseSection, &thereminSection,
                                                                  &vl1Section, &vl1RhythmSection, &vl1DisplaySection, &styloSection, &genxOscSection, &genxFxSection, &omniSection, &omniRhythmSection,
                                                                  &drumSection, &drumPatternSection, &fmSection, &fmLfoSection, &fmDisplaySection, &chipSection, &chipDriverSection, &chipStereoSection, &chipVrc6Section, &mdSection, &mdLfoSection, &mdVoiceSection, &mdPsgSection, &snesSection, &snesEnvSection, &snesEchoSection, &n64Section, &n64EnvSection, &n64FxSection, &oplSection, &oplRhythmSection, &oplLfoSection, &opllSection, &mt32Section, &mt32DisplaySection, &gusSection, &fm1Section, &pvOscSection, &pvFilterSection,
-                                                                 &pvFEnvSection, &pvAEnvSection, &pvLfoSection, &ansSection, &filterEnvSection,
+                                                                 &pvFEnvSection, &pvAEnvSection, &pvLfoSection, &ansSection, &filterEnvSection, &satSection,
                                                                  &ampEnvSection })
             rows.addChildComponent (*c);
         for (auto* c : std::initializer_list<juce::Component*> { &keyboard, &pad, &styloPad })
             content.addChildComponent (*c);
         rowsView.setViewedComponent (&rows, false);
-        rowsView.setScrollBarsShown (true, false); // solo vertical
-        rowsView.setScrollBarThickness (22);       // 22 px (antes 12, luego 32 y 27): fácil de agarrar sin robar ancho
+        rowsView.horizontal = true;                // rack: módulos de izquierda a derecha (layoutRack)
+        rowsView.wheelScroll = false;              // la rueda no mueve el rack: arrastre en zonas sin función y barra
+        rowsView.setScrollBarsShown (false, true); // solo horizontal: el rack toma el alto disponible
+        rowsView.setScrollBarThickness (rackScrollBar);
         // Desplazamiento solo con la barra y la rueda: arrastrar el fondo no mueve el panel (un arrastre que empieza en un
         // hueco, un marco o un cable no debe desplazar las filas)
         rowsView.setScrollOnDragMode (juce::Viewport::ScrollOnDragMode::never);
+        // Salvo en lo que no hace nada: el fondo del rack, el marco y el título de una sección, la celda de una perilla fuera
+        // del dial y los rótulos fijos; ahí,
+        // arrastrar desplaza el rack (WheelGate.h, enableInertDrag)
+        rowsView.enableInertDrag (rows, [this] (juce::Component* c)
+        {
+            if (c == &rows || dynamic_cast<Section*> (c) != nullptr || dynamic_cast<juce::GroupComponent*> (c) != nullptr
+                || dynamic_cast<Knob*> (c) != nullptr) // la celda de una perilla fuera del dial y su caja (DialSlider)
+                return true;
+            if (auto* l = dynamic_cast<juce::Label*> (c))
+                return ! l->isEditableOnSingleClick() && ! l->isEditableOnDoubleClick() && l->getParentComponent() != nullptr
+                    && dynamic_cast<juce::Slider*> (l->getParentComponent()) == nullptr;
+            return false;
+        });
         content.addAndMakeVisible (rowsView);
         content.addAndMakeVisible (scaleBar);
         content.addAndMakeVisible (scope);
@@ -1250,7 +1343,8 @@ private:
         styloPad.setVisible (engine == 3 && padMode() == 0);
         padTab->setVisible (engine == 1 || engine == 3);
         syncFloatingPad();
-        for (auto* c : std::initializer_list<juce::Component*> { &signalStrip, &waveSection, sourceTabs.get(), &filter, &complexSection, mixerTabs.get(), &noiseSection, &filterEnvSection, &ampEnvSection,
+        signalStrip.setVisible (true); // la tira SIGNAL, en todos los motores (layoutContent la oculta si ENGINE está plegado)
+        for (auto* c : std::initializer_list<juce::Component*> { &waveSection, sourceTabs.get(), &filter, &complexSection, osc2Tabs.get(), osc3Tabs.get(), &noiseSection, &filterEnvSection, &satSection, &ampEnvSection,
                                                                  &lfo2Section, &controllerSection, &modBar })
             c->setVisible (synthMode); // layoutContent las vuelve a ocultar si su grupo está plegado
         lfo.setVisible (synthMode || thereminMode); // LFO 1 solo actúa en el Synth y el Theremin (filas de ENGINE)
@@ -1362,24 +1456,17 @@ private:
     // alta de esos bloques que esté a la vista en el panel; plegados y flotantes no cuentan). Si no hay ninguna, no hace nada
     void scrollToFx (const char* onlyBlock = nullptr)
     {
-        int top = -1;
-        for (const auto& block : blocks)
-            if (block.fx && (onlyBlock == nullptr || juce::String (block.name) == onlyBlock))
-                for (auto* sec : block.sections)
-                    if (sec->isVisible() && sec->getParentComponent() == &rows && (top < 0 || sec->getY() < top))
-                        top = sec->getY();
-        if (top >= 0)
-            rowsView.setViewPosition (0, juce::jmax (0, top - 8));
+        for (const auto& place : rackPlaces) // rack: el primer bloque de efectos (o el pedido)
+            if (place.block >= 0 && blocks[(size_t) place.block].fx
+                && (onlyBlock == nullptr || juce::String (blocks[(size_t) place.block].name) == onlyBlock))
+            {
+                slideToPlace (place);
+                return;
+            }
     }
 
     // Si el componente está en el área con scroll y no se ve entero, la mueve para que quede arriba (8 px de margen)
-    void scrollIntoView (juce::Component* c)
-    {
-        if (c == nullptr || c->getParentComponent() != &rows)
-            return;
-        if (! rowsView.getViewArea().contains (c->getBounds()))
-            rowsView.setViewPosition (0, juce::jmax (0, c->getY() - 8));
-    }
+    void scrollIntoView (juce::Component* c) { slideToComponent (c); } // rack: desliza hasta su módulo
 
     void openSamplePanel (int which)
     {
@@ -1659,8 +1746,8 @@ private:
             overlay = Overlay::create (*this, "Sample", error, std::nullopt, "OK", {}, [this] (bool, const juce::String&, int) { overlay.reset(); });
             return;
         }
-        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (which == KoniSynthProcessor::osc2Sample ? &osc2Section
-                                                                            : which == KoniSynthProcessor::osc3Sample ? &osc3Section : &sampleSection),
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (which == KoniSynthProcessor::osc2Sample ? &osc2SmpSection
+                                                                            : which == KoniSynthProcessor::osc3Sample ? &osc3SmpSection : &sampleSection),
             [safe = SafePointer<KoniSynthEditor> (this), file, items, which] (int result)
             {
                 if (safe != nullptr && result > 0 && result <= items->size())
@@ -1744,6 +1831,7 @@ private:
     unsigned lastLiveTick = 0;
     int liveQuietFrames = 100, ringScanCountdown = 0, inertCountdown = 0, lastLearning = -1, shownRoutes = 0;
     int shownQuality = 0, shownQualityPending = 0; // selector Ladder quality (inicial: Classic, sin cambio pendiente)
+    int shownSatQuality = 0, shownSatQualityPending = 0; // ídem, Quality de Saturation
 
     // Selector Ladder quality: aspecto de desplegable, pero abre un menú propio (los modos, el aviso de cambio pendiente y
     // Apply now). No es un parámetro: el modo es de la instancia (KoniSynth.cpp, setFilterQuality)
@@ -1752,36 +1840,37 @@ private:
         std::function<void()> onOpen;
         void showPopup() override { if (onOpen) onOpen(); }
     };
-    QualitySelector qualitySelector;
+    QualitySelector qualitySelector, satQualitySelector; // Ladder quality (Filter) y Quality (Saturation)
 
-    static juce::String qualityText (int q, bool pending)
+    // Texto del selector: el modo (su primer item, sin el detalle entre paréntesis) y, si espera, "(pending)"
+    static void showQualityText (QualitySelector& box, int q, bool pending)
     {
-        static const char* names[] { "Classic", "Balanced", "High Quality" };
-        return juce::String (names[juce::jlimit (0, 2, q)]) + (pending ? " (pending)" : "");
+        box.setSelectedId (q + 1, juce::dontSendNotification);
+        if (pending)
+            box.setText (box.getItemText (q) + " (pending)", juce::dontSendNotification);
     }
 
-    // Menú del selector: los tres modos y, si el cambio espera a que callen las voces, aplicarlo ya (corta el sonido)
-    void showQualityMenu()
+    // Menú de un selector de calidad: los tres modos y, si el cambio espera a que callen las voces, aplicarlo ya (corta el
+    // sonido; Apply now es el mismo panic para los dos selectores: aplica a la vez lo pendiente de ambos)
+    void showQualityMenu (QualitySelector& box, const juce::String& menuTitle, const juce::StringArray& items, int q, bool pending,
+                          std::function<void (int)> set, std::function<void()> applyNow)
     {
-        const auto q = koni.getFilterQuality();
-        const auto pending = koni.isFilterQualityPending();
         juce::PopupMenu m;
-        m.addSectionHeader ("Ladder Quality");
-        m.addItem (1, "Classic (original, 1x)", true, q == 0);
-        m.addItem (2, "Balanced (2x + antialiased drive)", true, q == 1);
-        m.addItem (3, "High Quality (4x)", true, q == 2);
+        m.addSectionHeader (menuTitle);
+        for (int k = 0; k < items.size(); ++k)
+            m.addItem (k + 1, items[k], true, q == k);
         if (pending)
         {
             m.addSeparator();
-            m.addItem (4, "Pending: applies when all voices are silent", false, false);
-            m.addItem (5, "Apply now (cuts the sound, like PANIC)");
+            m.addItem (100, "Pending: applies when all voices are silent", false, false);
+            m.addItem (101, "Apply now (cuts the sound, like PANIC)");
         }
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&qualitySelector).withMinimumWidth (qualitySelector.getWidth()),
-                         [this] (int r)
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&box).withMinimumWidth (box.getWidth()),
+                         [&box, n = items.size(), set, applyNow] (int r)
         {
-            qualitySelector.hidePopup(); // el ComboBox marcó su menú como abierto antes de llamar a showPopup
-            if (r >= 1 && r <= 3) koni.setFilterQuality (r - 1);
-            else if (r == 5) koni.applyFilterQualityNow();
+            box.hidePopup(); // el ComboBox marcó su menú como abierto antes de llamar a showPopup
+            if (r >= 1 && r <= n) set (r - 1);
+            else if (r == 101) applyNow();
         });
     }
 
@@ -1807,8 +1896,19 @@ private:
         // Complex con Osc 2, Osc 3 o el ruido de modulador: Mod Wave y Ratio no actúan, y esa fuente cuenta aunque su nivel sea 0
         const auto externalMod = (int) v ("complexModSource") != 0;
         const auto complexOn = v ("complexOn") > 0.5f;
-        const auto osc2Sounds = v ("osc2Level") > 0.0f || targeted (ModMatrix::dstOsc2Level) || (complexOn && (int) v ("complexModSource") == 1);
-        const auto osc3Sounds = v ("subLevel") > 0.0f || targeted (ModMatrix::dstOsc3Level) || (complexOn && (int) v ("complexModSource") == 2);
+        // Fuente de la matriz con cantidad (Osc 2, Osc 3, Noise): cuenta aunque su nivel sea 0
+        const auto mtxUses = [this] (int source)
+        {
+            for (int i = 0; i < ModMatrix::numSlots; ++i)
+                if ((int) koni.getParams().mtxSrc[(size_t) i]->load() == source && (int) koni.getParams().mtxDst[(size_t) i]->load() > 0
+                    && std::abs (koni.getParams().mtxAmt[(size_t) i]->load()) > 1.0e-5f)
+                    return true;
+            return false;
+        };
+        const auto osc2Sounds = v ("osc2Level") > 0.0f || targeted (ModMatrix::dstOsc2Level) || (complexOn && (int) v ("complexModSource") == 1)
+                             || mtxUses (ModMatrix::srcOsc2);
+        const auto osc3Sounds = v ("subLevel") > 0.0f || targeted (ModMatrix::dstOsc3Level) || (complexOn && (int) v ("complexModSource") == 2)
+                             || mtxUses (ModMatrix::srcOsc3);
         const auto noiseSounds = v ("noiseLevel") > 0.0f || targeted (ModMatrix::dstNoiseLevel) || (complexOn && (int) v ("complexModSource") == 3);
         dim (complexSection.knobFor ("modRatio"), externalMod);
         dim (&complexSection.comboComponent(), externalMod);
@@ -1828,6 +1928,10 @@ private:
         dim (osc.knobFor ("unisonDetune"), ! unison);
         dim (osc.knobFor ("unisonSpread"), ! unison);
         dim (osc.knobFor ("pitchEnvDecay"), std::abs (v ("pitchEnvAmount")) < 1.0e-4f);
+        for (const auto* id : { "voiceSatBias", "voiceSatTone", "voiceSatMix", "voiceSatOutput" }) // sin Drive, la saturación no está
+            dim (satSection.knobFor (id), v ("voiceSatDrive") < 0.05f);
+        dim (satSection.knobFor ("voiceSatPlate"), v ("voiceSatDrive") < 0.05f || (int) v ("voiceSatMode") != 4); // solo Triode
+        dim (satSection.knobFor ("voiceSatClipFreq"), v ("voiceSatDrive") < 0.05f || (int) v ("voiceSatMode") != 5); // solo Diode Clipper
         for (auto* id : { "osc2Octave", "osc2Semi", "osc2Fine" })
             dim (osc2Section.knobFor (id), ! family2);
         dim (&osc2Section.comboComponent(), ! osc2Sounds);
@@ -1835,18 +1939,15 @@ private:
             dim (osc3Section.knobFor (id), ! family3);
         dim (&osc3Section.comboComponent(), ! osc3Sounds);
         // Noise: el color cuenta también si la matriz usa la fuente Noise; Tone, Band, envolvente y Path, solo si el ruido suena
-        auto noiseSource = false;
-        for (int i = 0; i < ModMatrix::numSlots; ++i)
-            noiseSource = noiseSource || ((int) koni.getParams().mtxSrc[(size_t) i]->load() == ModMatrix::srcNoise
-                                          && std::abs (koni.getParams().mtxAmt[(size_t) i]->load()) > 1.0e-5f);
+        const auto noiseSource = mtxUses (ModMatrix::srcNoise);
         dim (&noiseSection.comboComponent(), ! noiseSounds && ! noiseSource);
         const auto noiseHeard = v ("noiseLevel") > 0.0f || targeted (ModMatrix::dstNoiseLevel);
         for (const auto* id : { "noiseTone", "noiseBand", "noiseAttack", "noiseDecay", "noisePath" })
             dim (noiseSection.knobFor (id), ! noiseHeard);
         dim (noiseSection.knobFor ("noiseWidth"), ! noiseHeard || v ("noiseBand") < -24.5f); // Width, solo con Band
         const auto osc3Wave = osc2WaveFromChoice ((int) v ("osc3Wave")); // mismos códigos que Osc 2
-        dim (osc2Section.knobFor ("osc2WtPosition"), ! wt2); // solo si su WT suena
-        dim (osc3Section.knobFor ("osc3WtPosition"), ! wt3);
+        dim (osc2WtSection.knobFor ("osc2WtPosition"), ! wt2); // solo si su WT suena
+        dim (osc3WtSection.knobFor ("osc3WtPosition"), ! wt3);
         // Forma del triángulo: solo con la forma Triangle (índice 1 en las tres listas); en Osc 1, no con el oscilador complejo
         const auto tri1 = (int) v ("wave") == 1 && osc1Sounds && ! complexOn;
         const auto tri2 = osc2Wave == triangle && osc2Sounds;
@@ -1854,10 +1955,11 @@ private:
         dim (osc.knobFor ("osc1TriSym"), ! tri1);         dim (osc.knobFor ("osc1TriRound"), ! tri1);
         dim (osc2Section.knobFor ("osc2TriSym"), ! tri2); dim (osc2Section.knobFor ("osc2TriRound"), ! tri2);
         dim (osc3Section.knobFor ("osc3TriSym"), ! tri3); dim (osc3Section.knobFor ("osc3TriRound"), ! tri3);
-        dim (osc2Section.headerButton (0), ! smp2); // Osc 2 Sample... (su fichero): atenuado si su Sample no suena
-        dim (osc2Section.headerButton (1), ! wt2);  // Osc 2 Table... (su tabla)
-        dim (osc3Section.headerButton (0), ! smp3); // Osc 3 Sample...
-        dim (osc3Section.headerButton (1), ! wt3);  // Osc 3 Table...
+        // Root, Start, Length y Loop del Sample de Osc 2 / Osc 3: solo si su Sample suena
+        for (const auto* id : { "osc2SampleRoot", "osc2SampleStart", "osc2SampleLength", "osc2SampleLoop" })
+            dim (osc2SmpSection.knobFor (id), ! smp2);
+        for (const auto* id : { "osc3SampleRoot", "osc3SampleStart", "osc3SampleLength", "osc3SampleLoop" })
+            dim (osc3SmpSection.knobFor (id), ! smp3);
         const auto theremin = engine == 1; // el Theremin usa LFO 1 con seno fijo y su propia velocidad (sin Shape ni Sync)
         dim (lfo.knobFor ("lfoRate"), ! theremin && v ("lfoSync") > 0.5f);
         dim (lfo.knobFor ("lfoShape"), theremin);
@@ -1866,13 +1968,16 @@ private:
         dim (echo.knobFor ("echoTime"), v ("echoSync") > 0.5f);
         dim (ambient.knobFor ("reverbDecay"), v ("reverbFreeze") > 0.5f);
         dim (filter.knobFor ("filterSpread"), (int) v ("filterMode") < VoiceFilters::dualBp);
+        dim (filter.knobFor ("filterBassComp"), (int) v ("filterMode") >= VoiceFilters::svfLp); // solo el ladder
         // Math Models: solo las perillas que usa el modelo elegido (en el orden fijo de la sección). Damping solo actúa en el lazo
         // de Noise Burst y Pick (la guía de Bow, Hammer y E-Bow tiene su propio filtro, Bright); Buzz, igual; Modal usa Level y
         // Decay; los vientos, Level y los suyos; Banded, Level, Decay, Press (atenuada al golpear) y los suyos; Shaker, Level y los
         // suyos; Mallet, Level, Decay y los suyos
         {
-            const auto excite = (int) v ("stringExcite");
-            const auto pluck = excite <= 1, guide = excite >= 2 && excite <= 4, string = pluck || guide;
+            const auto excite = (int) v ("stringExcite") - 1; // -1: None (solo Level)
+            if (auto* formula = stringSection.headerButton (0)) // Formula...: None no tiene fórmula
+                formula->setEnabled (excite >= 0);
+            const auto pluck = excite == 0 || excite == 1, guide = excite >= 2 && excite <= 4, string = pluck || guide;
             const auto banded = excite == 9, shaker = excite == 10, mallet = excite == 11;
             const std::pair<const char*, bool> shown[] = {
                 { "stringLevel", true }, { "stringDecay", string || excite == 5 || banded || mallet }, { "stringBright", string },
@@ -1948,7 +2053,7 @@ private:
             dim (oplRhythmSection.knobFor (id), ! oplRhythm);
         dim (oplLfoSection.knobFor ("oplPan"), oplGm || opl2 || opll); // OPL2 y OPLL: mono
         opllSection.setExtraToggleAlpha ((int) v ("oplModel") == 4 ? 0.35f : 1.0f); // Rhythm: la VRC7 no tiene ritmo
-        // Synth.h: sin V.Pan no hay paneo que repartir (Pan Mode está en el diálogo Voice Pan... de Amp Envelope)
+        // Synth.h: sin V.Pan no hay paneo que repartir (Pan Mode está en el diálogo VCA... de Amp Envelope / VCA)
         dim (paramPanel != nullptr ? paramPanel->knobFor ("voicePanMode") : nullptr, std::abs (v ("voicePan")) < 1.0e-4f);
     }
 
@@ -1961,9 +2066,13 @@ private:
         {
             shownQuality = q;
             shownQualityPending = pending;
-            qualitySelector.setSelectedId (q + 1, juce::dontSendNotification);
-            if (pending != 0)
-                qualitySelector.setText (qualityText (q, true), juce::dontSendNotification);
+            showQualityText (qualitySelector, q, pending != 0);
+        }
+        if (const auto q = koni.getSatQuality(), pending = koni.isSatQualityPending() ? 1 : 0; q != shownSatQuality || pending != shownSatQualityPending)
+        {
+            shownSatQuality = q;
+            shownSatQualityPending = pending;
+            showQualityText (satQualitySelector, q, pending != 0);
         }
         if (--ringScanCountdown <= 0)
         {
@@ -2194,18 +2303,20 @@ private:
             });
     }
 
+    // Nombre de la IR cargada en la cabecera de Amp (solo si hay una o ya se mostró: sin IR no ocupa sitio)
     void refreshCabIrInfo()
     {
-        if (auto* cab = cabDialogSection.getComponent()) // solo con el diálogo Amp and Cabinet abierto
-        {
-            const auto text = koni.getCabIrInfo();
-            cab->setInfo (text.isEmpty() ? juce::String ("(no IR)") : text);
-        }
+        const auto text = koni.getCabIrInfo();
+        if (text.isEmpty() && ! cabInfoShown)
+            return;
+        cabInfoShown = true;
+        ampSection.setInfo (text.isEmpty() ? juce::String ("no IR") : "IR: " + text);
     }
-    juce::Component::SafePointer<Section> cabDialogSection; // sección Cabinet del diálogo de Amp
+    bool cabInfoShown = false;
 
     void refreshSampleInfo()
     {
+        // Osc 2 / Osc 3: el nombre va dentro de su display (SampleWaveView::showInfo): la cabecera queda en dos columnas
         const auto text = koni.getSampleInfo();
         sampleSection.setInfo (text.isEmpty() ? juce::String ("(no sample)") : text);
     }
@@ -2215,8 +2326,18 @@ private:
     // chainStart .. chainStart + chain - 2 (índices de 'sections'), con rótulo opcional bajo la flecha
     struct RowSpec { float weight; std::vector<Section*> sections; int chain; int chainStart = 0; const char* arrowLabel = nullptr; };
 
-    // Filas del grupo Engine según el motor (la de fuentes del Synth pesa 1,35: pestañas + controles)
+    // Filas del grupo Engine: las del motor y, con ENGINE flotante o plegado (tira no fija), la tira SIGNAL como primera fila
+    // (en el Synth ya la pone engineRowsOf, con la barra MOD)
     std::vector<RowSpec> engineRows()
+    {
+        auto r = engineRowsOf();
+        if (engine != 0 && ! stripFixed())
+            r.insert (r.begin(), RowSpec { 0.39f, { &signalStrip }, 0 });
+        return r;
+    }
+
+    // Filas del grupo Engine según el motor (la de fuentes del Synth pesa 1,35: pestañas + controles)
+    std::vector<RowSpec> engineRowsOf()
     {
         switch (engine)
         {
@@ -2229,12 +2350,12 @@ private:
             {
                 const auto fixedBars = synthBarsFixed();
                 std::vector<RowSpec> r;
-                if (! fixedBars) r.push_back ({ 0.24f, { &signalStrip }, 0 });
+                if (! fixedBars) r.push_back ({ 0.39f, { &signalStrip }, 0 }); // tira SIGNAL (~64 px)
                 if (! fixedBars) r.push_back ({ 0.21f, { &modBar }, 0 }); // barra MOD: fichas de las fuentes (~35 px)
                 r.push_back ({ 1.85f, { &waveSection, sourceTabs.get() }, 0 });
-                r.push_back ({ 1.35f, { mixerTabs.get(), &noiseSection, &complexSection }, 0 });
-                r.push_back ({ 1.3f, { &filter, &filterEnvSection, &ampEnvSection }, 0 }); // 1,3: el filtro, con display y 2 filas
-                r.push_back ({ 1.0f, { &controllerSection, &lfo, &lfo2Section, &lfoPatchSection }, 0 }); // voz y modulación: solo en el Synth
+                r.push_back ({ 1.35f, { osc2Tabs.get(), osc3Tabs.get(), &noiseSection, &complexSection }, 0 });
+                r.push_back ({ 1.3f, { &filter, &satSection, &filterEnvSection, &ampEnvSection }, 0 }); // 1,3: el filtro, con display y 2 filas
+                r.push_back ({ 1.0f, { &lfo, &lfo2Section, &lfoPatchSection, &controllerSection }, 0 }); // modulación y voz: solo en el Synth
                 return r;
             }
             case 1:  return { { 1.0f, { &thereminSection, &lfo, &lfoPatchSection }, 1 } };    // el Theremin usa LFO 1 (vibrato / trémolo)
@@ -2464,8 +2585,60 @@ private:
     static constexpr const char* displayFoldId = "foldDisplay";
     static constexpr const char* engineFoldId = "foldEngine";
     bool engineCollapsed() const { return dockMode (engineFoldId) != 0; }
-    // Synth con ENGINE acoplado: la tira de señal y la barra de fuentes de la matriz quedan fijas sobre el área con scroll
-    bool synthBarsFixed() const { return engine == 0 && dockMode (engineFoldId) == 0; }
+    // ENGINE acoplado: la tira SIGNAL (todos los motores) queda fija sobre el área con scroll; en el Synth, también la barra
+    // de fuentes de la matriz
+    bool stripFixed() const { return dockMode (engineFoldId) == 0; }
+    // Wave fijado a la izquierda del rack (botón Pin de su cabecera): solo con el Synth y ENGINE acoplado
+    bool wavePinned() const { return engine == 0 && dockMode (engineFoldId) == 0 && (bool) koni.apvts.state.getProperty ("wavePinned", false); }
+    bool synthBarsFixed() const { return engine == 0 && stripFixed(); }
+
+    // Mando del parámetro id (el que lleva su ParamMenu, paramIdTag) dentro de c, fuera de la tira SIGNAL; solo los visibles
+    juce::Component* findParamControl (juce::Component& c, const juce::String& id)
+    {
+        if (&c == &signalStrip || ! c.isVisible())
+            return nullptr;
+        if (const auto* v = c.getProperties().getVarPointer (paramIdTag); v != nullptr && v->toString() == id)
+            return &c;
+        for (auto* child : c.getChildren())
+            if (auto* f = findParamControl (*child, id))
+                return f;
+        return nullptr;
+    }
+
+    // IDs de los mandos visibles de c (en su orden), sin la tira SIGNAL
+    void visibleParamIds (juce::Component& c, juce::StringArray& ids)
+    {
+        if (&c == &signalStrip || ! c.isVisible())
+            return;
+        if (const auto* v = c.getProperties().getVarPointer (paramIdTag))
+            ids.addIfNotAlreadyThere (v->toString());
+        for (auto* child : c.getChildren())
+            visibleParamIds (*child, ids);
+    }
+
+    // Etiqueta de una ficha de la tira SIGNAL: sus controles en una ventana anclada a la ficha (CallOutBox), con los mismos
+    // parámetros que el panel. Sin lista propia (operadores), los de la sección que contiene el mando de anchor (en el
+    // panel o en la ventana de ENGINE). Se cierra al pulsar fuera; no cambia el panel ni el scroll
+    void showStripControls (const juce::String& heading, const juce::String& anchor, juce::StringArray ids, juce::Rectangle<int> area)
+    {
+        if (ids.isEmpty() && anchor.isNotEmpty())
+        {
+            auto* c = findParamControl (rows, anchor);
+            if (c == nullptr && engineWindow != nullptr)
+                c = findParamControl (*engineWindow, anchor);
+            while (c != nullptr && dynamic_cast<Section*> (c) == nullptr)
+                c = c->getParentComponent();
+            if (c != nullptr)
+                visibleParamIds (*c, ids);
+        }
+        if (ids.isEmpty())
+            return;
+        auto* parent = content.isParentOf (&signalStrip) ? static_cast<juce::Component*> (&content) : signalStrip.getTopLevelComponent();
+        if (parent == nullptr)
+            return;
+        juce::CallOutBox::launchAsynchronously (std::make_unique<StripControls> (koni.apvts, heading, ids), parent->getLocalArea (&signalStrip, area), parent);
+    }
+
 
     // Ventana flotante de componentes del editor (secciones de un bloque, LED de BPM): los reparte en horizontal según su
     // peso; redimensionable y siempre encima. Al cerrar, el elemento vuelve al panel. Los componentes no son suyos: al
@@ -2954,14 +3127,14 @@ private:
             r.removeFromBottom (8);
         }
 
-        // Synth acoplado: tira SIGNAL (40 px) y barra MOD con las fichas de las fuentes (34 px) fijas, fuera del scroll; con las
-        // mismas sangrías laterales que las filas (7 px) y 1 px arriba y abajo: el alto va a las fichas y su texto. Si no
-        // (ENGINE en su ventana o plegado), son filas del
-        // motor: vuelven a 'rows' solo si estaban fijas (en la ventana flotante ya están en ella)
-        const auto fixedBars = synthBarsFixed();
+        // ENGINE acoplado: tira SIGNAL (64 px, todos los motores) y, en el Synth, barra MOD con las fichas de las fuentes
+        // (34 px), fijas fuera del scroll; con las mismas sangrías laterales que las filas (7 px) y 1 px arriba y abajo. Si no
+        // (ENGINE en su ventana o plegado), son filas del motor: vuelven a 'rows' solo si estaban fijas (en la ventana
+        // flotante ya están en ella)
+        const auto fixedStrip = stripFixed(), fixedBars = synthBarsFixed();
         for (auto* bar : std::initializer_list<juce::Component*> { &signalStrip, &modBar })
         {
-            if (fixedBars)
+            if (bar == &signalStrip ? fixedStrip : fixedBars)
             {
                 reparent (content, *bar);
                 bar->setVisible (true);
@@ -2969,77 +3142,307 @@ private:
             else if (bar->getParentComponent() == &content)
                 rows.addChildComponent (*bar);
         }
+        // Desde el borde de la columna de pestañas (como el rack): sin la sangría de las secciones a la izquierda
+        if (fixedStrip)
+            signalStrip.setBounds (full (r.removeFromTop (SignalStrip::preferredHeight)).reduced (0, 1));
         if (fixedBars)
-        {
-            signalStrip.setBounds (r.removeFromTop (40).reduced (7, 1));
-            modBar.setBounds (r.removeFromTop (34).reduced (7, 1));
+            modBar.setBounds (full (r.removeFromTop (34)).reduced (0, 1));
+        if (fixedStrip)
             r.removeFromTop (4);
-        }
 
-        // ENGINE (pestaña en la columna) y debajo los bloques abiertos en líneas, dentro del Viewport. Alto por unidad de peso:
-        // el libre repartido entre las filas del motor (según su peso) y las líneas de bloques (peso 1), y nunca menos de
-        // minLineHeight; si así no caben, scroll vertical (la barra quita su ancho: se recalculan las líneas con él)
-        const juce::Rectangle<int> viewArea (tabColumn.getX(), r.getY(), r.getRight() - tabColumn.getX(), r.getHeight());
+        // RACK (layoutRack): ENGINE y los bloques abiertos de izquierda a derecha, en el orden de la señal, en dos filas;
+        // el Viewport solo se desplaza en horizontal (la tira SIGNAL lleva a cada módulo con un deslizamiento animado)
+        // Alto del rack: todo el disponible hasta el margen del teclado (sin barra vertical), con el reparto 58 / 42 de las
+        // dos filas (la proporción de la captura del autor)
+        const auto viewH = r.getHeight();
+        const auto rackH = viewH - rackScrollBar - 2;
+        juce::Rectangle<int> viewArea (tabColumn.getX(), r.getY(), r.getRight() - tabColumn.getX(), viewH);
+        // Wave fijado (Pin): fuera del rack, a la izquierda, con el alto del rack; el rack empieza a su derecha
+        const auto pinned = wavePinned();
+        wavePin.setToggleState (pinned, juce::dontSendNotification); // icono: tumbada = suelto; vertical y de acento = fijado
+        if (pinned)
+        {
+            reparent (content, waveSection);
+            waveSection.setVisible (true);
+            const auto w = juce::roundToInt (waveSection.naturalWidth()) + 14;
+            waveSection.setBounds (viewArea.removeFromLeft (w).withHeight (rackH).reduced (7, 3));
+            viewArea.removeFromLeft (4);
+        }
+        else if (waveSection.getParentComponent() == &content)
+            rows.addChildComponent (waveSection);
         rowsView.setBounds (viewArea);
-        const auto engineRowsNow = engineRows();
-        float weights = 0.0f, unit = 0.0f;
-        int rowsWidth = viewArea.getWidth();
-        for (int pass = 0; pass < 2; ++pass)
-        {
-            weights = (float) blockLines (rowsWidth).size();
-            if (! engineCollapsed())
-                for (const auto& row : engineRowsNow) weights += row.weight;
-            unit = weights > 0.0f ? juce::jmax ((float) minLineHeight, (float) viewArea.getHeight() / weights) : 0.0f;
-            const auto scrolls = juce::roundToInt (unit * weights) > viewArea.getHeight();
-            const auto w = viewArea.getWidth() - (scrolls ? rowsView.getScrollBarThickness() + 4 : 0);
-            if (w == rowsWidth) break;
-            rowsWidth = w;
-        }
-        rows.setSize (rowsWidth, juce::jmax (viewArea.getHeight(), juce::roundToInt (unit * weights)));
-        // De aquí en adelante, coordenadas de 'rows': la columna de pestañas en x = 0 y las secciones a su derecha
-        tabColumn = juce::Rectangle<int> (0, 0, tabColumn.getWidth(), rows.getHeight());
-        r = juce::Rectangle<int> (tabColumn.getRight() + 6, 0, rowsWidth - tabColumn.getRight() - 6, rows.getHeight());
-        if (engineCollapsed())
-        {
-            if (dockMode (engineFoldId) == 1) // flotante: sus secciones están en la ventana
-                for (const auto& row : engineRowsNow)
-                    for (auto* sec : row.sections) if (sec != nullptr) sec->setVisible (false);
-        }
-        else
-        {
-            const auto y0 = r.getY();
-            for (const auto& row : engineRowsNow)
-            {
-                for (auto* sec : row.sections) if (sec != nullptr) sec->setVisible (true);
-                layoutRow (r.removeFromTop (juce::roundToInt (unit * row.weight)).reduced (0, 3), row);
-            }
-            if (engine == 0)
-                alignComplex();
-            reparent (rows, *groupTabs[0]);
-            groupTabs[0]->setFolded (false);
-            groupTabs[0]->setFloating (false);
-            groupTabs[0]->setBounds (tabColumn.withY (y0).withBottom (r.getY()).reduced (0, 3));
-        }
-        layoutBlocks (juce::Rectangle<int> (tabColumn.getX(), r.getY(), r.getRight() - tabColumn.getX(), r.getHeight()),
-                      juce::roundToInt (unit));
+        layoutRack (rackH);
+        wavePin.setBounds (waveSection.getWidth() - 44, 3, 20, 18); // en la línea del título, antes del punto de plegar (3 px
+                                                                     // abajo: a 0 se salía del marco en algunos skins)
         content.repaint();
         rows.repaint();
     }
 
-    // Synth: el complejo, bajo las pestañas de Osc 1 (misma x y ancho); a su izquierda, Noise con su ancho natural y las
-    // pestañas Osc 2 / Osc 3 con el resto (14 px entre bloques)
+    //==========================================================================
+    // Rack, como un Eurorack: cada módulo (con su pestaña a la izquierda: ENGINE o la del bloque) es una o varias columnas.
+    // Columna 2U: una sección con el alto entero (displays grandes: GUS, FM-1, la placa del ANS, la curva del EQ, el patch).
+    // Columna 1U + 1U: fila alta arriba (58 % del alto) y fila baja debajo; en cada fila, una o varias secciones. Los
+    // displays van arriba del bloque (Wave, DX7, MT-32, VL-1) y sus mandos debajo. Ancho de columna: el mayor de sus dos
+    // filas a ancho natural (Section::naturalWidth); el sobrante de la fila corta va a sus secciones elásticas (o se
+    // reparte). Los bloques plegados o flotantes no ocupan sitio (barra inferior)
+    // full: top ocupa el alto entero (2U); split: fracción del alto para top (0 = la del rack, 58 %)
+    struct RackColumn { std::vector<Section*> top, bottom; bool full = false; float split = 0.0f; };
+    // tab: su GroupTab; flush: paneles casi a tope (3 px de margen, 6 px entre paneles) con los vecinos que también lo son
+    struct RackModule { std::vector<RackColumn> columns; juce::Component* tab = nullptr; int block = -1; bool flush = false; };
+    struct RackPlace { juce::Rectangle<int> bounds; std::vector<Section*> sections; int block = -1; };
+    std::vector<RackPlace> rackPlaces;
+    static constexpr int rackScrollBar = 14, rackGap = 10;
+
+    // Secciones que ocupan las dos filas (2U) si van solas en su columna
+    bool rackFull (const Section* s) const
+    {
+        return s == &gusSection || s == &fm1Section || s == &ansSection || s == &eqSection || s == &ampSection || s == &lfoPatchSection || s == &lfo
+            || s == &lfo2Section;
+    }
+    // Displays que van arriba de su bloque, con la primera sección de mandos debajo
+    bool rackDisplay (const Section* s) const
+    {
+        return s == &fmDisplaySection || s == &mt32DisplaySection || s == &vl1DisplaySection;
+    }
+
+    // Columnas de una lista de secciones en orden: el display primero (arriba) con la sección siguiente debajo; las 2U
+    // solas; el resto de dos en dos (arriba y abajo); una suelta al final, arriba
+    std::vector<RackColumn> pairColumns (std::vector<Section*> secs) const
+    {
+        std::stable_partition (secs.begin(), secs.end(), [this] (const Section* s) { return rackDisplay (s); });
+        std::vector<RackColumn> cols;
+        for (size_t k = 0; k < secs.size();)
+        {
+            if (rackFull (secs[k]))
+            {
+                cols.push_back ({ { secs[k] }, {}, true });
+                ++k;
+                continue;
+            }
+            RackColumn c;
+            c.top = { secs[k++] };
+            if (k < secs.size() && ! rackFull (secs[k]))
+                c.bottom = { secs[k++] };
+            cols.push_back (c);
+        }
+        return cols;
+    }
+
+    // Módulos en el orden de la señal. Synth: OSCILLATORS (Wave + Osc 1 arriba, el Complex debajo; Osc 2 / Osc 3 arriba y
+    // Noise debajo), FILTER (el filtro con su display / Filter Env), VCA (Amp Env / Voice), MODULATION (LFO 1 / LFO 2 y el
+    // patch, 2U). Los demás motores: con dos filas, las dos tal cual; con una, pairColumns. Después, los bloques en el
+    // orden de la cadena (pairColumns) y PLAY, IN y MACROS
+    std::vector<RackModule> rackModules()
+    {
+        std::vector<RackModule> m;
+        if (! engineCollapsed())
+        {
+            if (engine == 0)
+            {
+                // OSCILLATOR 1: Wave a la izquierda (2U) y, a su derecha, Osc 1 (pestañas) con el Complex debajo; después Osc 2,
+                // Osc 3 y Noise, cada uno su módulo vertical (2U), en el orden de la tira SIGNAL
+                RackModule osc1;
+                if (! wavePinned()) // fijado, Wave está fuera del rack
+                    osc1.columns.push_back ({ { &waveSection }, {}, true });
+                osc1.columns.push_back ({ { sourceTabs.get() }, { &complexSection } });
+                m.push_back (osc1);
+                m.push_back ({ { { { osc2Tabs.get() }, {}, true } } });
+                m.push_back ({ { { { osc3Tabs.get() }, {}, true } } });
+                // Noise: sitio fijo entre las fuentes, también con Path = Post. El rack es dónde están los mandos; la ruta la
+                // cuenta la tira SIGNAL (y el interruptor PRE / POST de su cabecera): un parámetro no mueve módulos
+                m.push_back ({ { { { &noiseSection }, {}, true } } });
+                // Filter con Saturation debajo (sitio fijo, pre o post: la tira) y a su derecha las dos envolventes, una
+                // sobre otra; las dos columnas al 50 % del alto
+                m.push_back ({ { { { &filter }, { &satSection }, false, 0.5f }, { { &filterEnvSection }, { &ampEnvSection }, false, 0.5f } } });
+                // Modulación: LFO 1 y LFO 2 verticales, uno al lado del otro, y el patch en horizontal debajo de los dos
+                m.push_back ({ { { { &lfo, &lfo2Section }, { &lfoPatchSection } } } });
+                m.push_back ({ { { { &controllerSection }, {}, true } } }); // Voice MIDI Control: al final del bloque ENGINE
+                for (auto& mod : m)
+                    mod.flush = true; // prueba: el Synth con márgenes estrechos entre paneles
+            }
+            else
+            {
+                const auto er = engineRowsOf();
+                std::vector<Section*> first, second;
+                for (auto* s : er[0].sections) if (s != nullptr) first.push_back (s);
+                if (er.size() > 1)
+                {
+                    for (auto* s : er[1].sections) if (s != nullptr) second.push_back (s);
+                    m.push_back ({ { { first, second } } });
+                }
+                else
+                    m.push_back ({ pairColumns (first) });
+            }
+            if (! m.empty())
+                m.front().tab = groupTabs[0].get();
+        }
+        for (const auto b : blockOrder())
+        {
+            if (blockCollapsed (b))
+                continue;
+            RackModule mod;
+            mod.columns = pairColumns (blocks[b].sections);
+            mod.tab = blockTabs[b].get();
+            mod.block = (int) b;
+            m.push_back (mod);
+        }
+        return m;
+    }
+
+    void layoutRack (int height)
+    {
+        for (size_t b = 0; b < blocks.size(); ++b)
+            if (blockCollapsed (b) && ! blockFloating (b))
+                for (auto* sec : blocks[b].sections) sec->setVisible (false);
+        if (dockMode (engineFoldId) == 1) // ENGINE plegado: sus secciones no se ven (flotante: están en su ventana)
+            for (const auto& row : engineRowsOf())
+                for (auto* sec : row.sections) if (sec != nullptr) sec->setVisible (false);
+
+        setOscJoined (false); // solo en el rack, con el Complex bajo Osc 1 (no en la ventana flotante)
+        setLfoJoined (false); // ídem, LFO 1 y LFO 2 sobre el patch
+        const auto topH = juce::roundToInt ((float) height * 0.58f);
+        const auto natural = [] (const std::vector<Section*>& v) { float w = 0.0f; for (auto* s : v) w += s->naturalWidth(); return w; };
+        rackPlaces.clear();
+        int x = 0;
+        bool prevFlush = false;
+        for (auto& mod : rackModules())
+        {
+            if (x > 0 && ! (mod.flush && prevFlush))
+                x += rackGap;
+            prevFlush = mod.flush;
+            const auto inset = mod.flush ? juce::Point<int> { 3, 3 } : juce::Point<int> { 7, 3 };
+            const auto start = x;
+            if (auto* tab = static_cast<GroupTab*> (mod.tab))
+            {
+                reparent (rows, *tab);
+                tab->setFolded (false);
+                tab->setFloating (false);
+                tab->setVisible (true);
+                tab->setBounds (x, 3, tabStrip, height - 6);
+                x += tabStrip + 6;
+            }
+            RackPlace place;
+            place.block = mod.block;
+            for (const auto& col : mod.columns)
+            {
+                auto w = juce::roundToInt (juce::jmax (natural (col.top), natural (col.bottom))) - (mod.flush ? 8 : 0);
+                // FM-1: su columna llega hasta el borde derecho de lo visible (los bloques de efectos siguen a su derecha, con
+                // el scroll); con ese ancho la pantalla del aparato ocupa todo el alto
+                if (col.full && col.top.size() == 1 && col.top[0] == &fm1Section)
+                    w = juce::jmax (w, rowsView.getWidth() - x);
+                const auto colTopH = col.split > 0.0f ? juce::roundToInt ((float) height * col.split) : topH;
+                placeRackRow ({ x, 0, w, col.full ? height : colTopH }, col.top, inset);
+                if (! col.full && ! col.bottom.empty())
+                    placeRackRow ({ x, colTopH, w, height - colTopH }, col.bottom, inset);
+                // Complex bajo Osc 1: un solo bloque (canto de unión sin esquinas ni sombra, Widgets.h): empieza donde acaban las
+                // pestañas
+                if (col.bottom.size() == 1 && col.bottom[0] == &complexSection && col.top.size() == 1 && col.top[0] == sourceTabs.get())
+                {
+                    setOscJoined (true);
+                    complexSection.setBounds (complexSection.getBounds().withTop (sourceTabs->getBottom()));
+                }
+                // LFO 1 y LFO 2 sobre el patch: un solo módulo de rack con tres paneles de mandos independientes (sin los 14 px
+                // entre LFO 1 y LFO 2 ni los 6 px hasta el patch; el canto común, a mitad del hueco)
+                if (! col.full && col.top.size() == 2 && col.top[0] == &lfo && col.top[1] == &lfo2Section
+                    && col.bottom.size() == 1 && col.bottom[0] == &lfoPatchSection)
+                {
+                    setLfoJoined (true);
+                    const auto mid = (lfo.getRight() + lfo2Section.getX()) / 2;
+                    lfo.setBounds (lfo.getBounds().withRight (mid));
+                    lfo2Section.setBounds (lfo2Section.getBounds().withLeft (mid));
+                    lfoPatchSection.setBounds (lfoPatchSection.getBounds().withTop (lfo.getBottom()));
+                }
+                x += w;
+                place.sections.insert (place.sections.end(), col.top.begin(), col.top.end());
+                place.sections.insert (place.sections.end(), col.bottom.begin(), col.bottom.end());
+            }
+            place.bounds = { start, 0, x - start, height };
+            rackPlaces.push_back (place);
+        }
+        rows.setSize (juce::jmax (x, rowsView.getWidth()), height);
+    }
+
+    // Unión de marcos (Widgets.h, drawGroupComponentOutline): pone o quita la propiedad de cada canto y repinta si cambia
+    static void setJoin (juce::Component& sec, std::initializer_list<const char*> sides, bool on)
+    {
+        bool changed = false;
+        for (const auto* side : sides)
+            if (sec.getProperties().contains (side) != on)
+            {
+                if (on) sec.getProperties().set (side, true); else sec.getProperties().remove (side);
+                changed = true;
+            }
+        if (changed)
+            sec.repaint();
+    }
+
+    // Osc 1 (sus cuatro pestañas) y el Complex como un solo bloque: propiedades joinBottom / joinTop del marco
+    void setOscJoined (bool on)
+    {
+        for (auto* sec : { &osc, &wavetableSection, &sampleSection, &stringSection })
+            setJoin (*sec, { "joinBottom" }, on);
+        setJoin (complexSection, { "joinTop" }, on);
+    }
+
+    // LFO 1 | LFO 2 arriba y el patch debajo como un solo módulo de rack
+    void setLfoJoined (bool on)
+    {
+        setJoin (lfo, { "joinBottom", "joinRight" }, on);
+        setJoin (lfo2Section, { "joinBottom", "joinLeft" }, on);
+        setJoin (lfoPatchSection, { "joinTop" }, on);
+    }
+
+    void placeRackRow (juce::Rectangle<int> row, const std::vector<Section*>& secs, juce::Point<int> inset = { 7, 3 })
+    {
+        float naturalW = 0.0f;
+        int stretchers = 0;
+        for (auto* s : secs) { naturalW += s->naturalWidth(); if (s->stretchToFill) ++stretchers; }
+        const auto extra = juce::jmax (0.0f, (float) row.getWidth() - naturalW);
+        for (size_t k = 0; k < secs.size(); ++k)
+        {
+            auto* s = secs[k];
+            auto w = s->naturalWidth() + (stretchers > 0 ? (s->stretchToFill ? extra / (float) stretchers : 0.0f) : extra / (float) secs.size());
+            const auto cell = k + 1 == secs.size() ? row : row.removeFromLeft (juce::roundToInt (w)); // el último, hasta el final
+            s->setVisible (true);
+            s->setBounds (cell.reduced (inset.x, inset.y));
+        }
+    }
+
+    // Desliza el rack hasta un módulo (a la izquierda de la vista, 8 px de margen) y lo resalta
+    void slideToPlace (const RackPlace& place)
+    {
+        rowsView.animateTo (place.bounds.getX() - 8);
+        rows.flash (place.bounds.toFloat().reduced (1.0f));
+    }
+    void slideToComponent (juce::Component* c)
+    {
+        if (c == nullptr)
+            return;
+        for (const auto& place : rackPlaces)
+            for (auto* s : place.sections)
+                if (s == c || s->isParentOf (c)) { slideToPlace (place); return; }
+    }
+    void slideToBlock (const juce::String& name)
+    {
+        for (const auto& place : rackPlaces)
+            if (place.block >= 0 && juce::String (blocks[(size_t) place.block].name) == name) { slideToPlace (place); return; }
+    }
+
+    // Synth en la ventana flotante de ENGINE: el complejo, bajo las pestañas de Osc 1 (misma x y ancho); a su izquierda,
+    // Noise con su ancho natural y Osc 2 / Osc 3 a medias con el resto (14 px entre bloques)
     void alignComplex()
     {
         const auto top = sourceTabs->getBounds();
         complexSection.setBounds (complexSection.getBounds().withX (top.getX()).withWidth (top.getWidth()));
-        // Noise: su ancho natural, o su parte del hueco por peso si no cabe con las pestañas Osc 2 / Osc 3 (las dos con 4 mandos
-        // por fila: se reparten a medias)
-        const auto room = top.getX() - 14 - mixerTabs->getX() - 14;
-        const auto wNoise = noiseSection.layoutWeight(), wTabs = mixerTabs->layoutWeight();
+        const auto left = osc2Tabs->getX();
+        const auto room = top.getX() - 14 - left - 14;
+        const auto wNoise = noiseSection.layoutWeight(), wTabs = osc2Tabs->layoutWeight() + osc3Tabs->layoutWeight();
         const auto noiseW = juce::jmin (juce::roundToInt (noiseSection.naturalWidth()) - 14, // sin el margen de celda (layoutRow)
                                         juce::roundToInt ((float) room * wNoise / juce::jmax (0.01f, wNoise + wTabs)));
         noiseSection.setBounds (noiseSection.getBounds().withX (top.getX() - 14 - noiseW).withWidth (noiseW));
-        mixerTabs->setBounds (mixerTabs->getBounds().withRight (noiseSection.getX() - 14));
+        const auto tabsW = (noiseSection.getX() - 14 - left - 14) / 2;
+        osc2Tabs->setBounds (osc2Tabs->getBounds().withX (left).withWidth (tabsW));
+        osc3Tabs->setBounds (osc3Tabs->getBounds().withX (left + tabsW + 14).withWidth (tabsW));
     }
 
     // Ancho de cada sección proporcional a su peso (≈ número de controles). Las primeras chainLength secciones forman
@@ -3289,7 +3692,7 @@ private:
         {
             const auto r = getLocalBounds().toFloat();
             g.setColour (Skin::c (isFolded ? 0xff1b1f24 : 0xff2c333b).brighter (highlighted ? 0.12f : 0.0f));
-            g.fillRoundedRectangle (r, 4.0f);
+            g.fillRoundedRectangle (r, 0.0f);
             g.setColour (Skin::c (0xff42a2c8).withAlpha (isFolded ? 0.5f : 1.0f));
             g.fillRect (r.withWidth (2.0f));
             // Triángulo: abajo = abierto, derecha = plegado (plegada: a la izquierda, con el nombre en horizontal)
@@ -3326,7 +3729,7 @@ private:
             if (! dropTarget)
                 return;
             g.setColour (Skin::accent());
-            g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (1.0f), 4.0f, 2.0f); // destino del arrastre
+            g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (1.0f), 0.0f, 2.0f); // destino del arrastre
         }
         bool isFolded = false, isFloating = false;
     };
@@ -3660,12 +4063,20 @@ private:
     juce::Component::SafePointer<juce::Component> hookedWindow, hookedOptions, hookedNotification;
     PresetBar presetBar;
     std::unique_ptr<SourceTabs> sourceTabs; // contiene osc, wavetableSection, sampleSection y stringSection (se crea en el constructor)
-    std::unique_ptr<SourceTabs> mixerTabs;  // contiene osc2Section y osc3Section (Noise es un bloque aparte)
+    std::unique_ptr<SourceTabs> osc2Tabs, osc3Tabs; // oscilador, Wavetable y Sample de Osc 2 / Osc 3 (Noise es un bloque aparte)
     Visualizer scope;
     std::unique_ptr<VisualizerWindow> displayWindow;
     BpmDisplay bpmDisplay { koni };
     WaveView waveView { koni }; // antes que waveSection (cuerpo de la sección): se destruye después
-    SignalStrip signalStrip { koni }; // tira del recorrido de la señal (fila superior del Synth)
+    // Displays de las pestañas Wavetable, Sample y Math Model (cuerpo de sus secciones; antes que ellas: se destruyen después)
+    WavetableView wtView { koni, KoniSynthProcessor::wtMain }, osc2WtView { koni, KoniSynthProcessor::wtOsc2 },
+                  osc3WtView { koni, KoniSynthProcessor::wtOsc3 };
+    SampleWaveView sampleWaveView { koni, SampleIds::of (KoniSynthProcessor::sourceSample) }, // showInfo: Osc 2 / Osc 3 (constructor)
+                   osc2SmpView { koni, SampleIds::of (KoniSynthProcessor::osc2Sample) },
+                   osc3SmpView { koni, SampleIds::of (KoniSynthProcessor::osc3Sample) };
+    MathMiniView mathView { koni };
+    SignalStrip signalStrip { koni }; // tira del recorrido de la señal (todos los motores)
+    PresetBar::IconButton wavePin { PresetBar::IconButton::Icon::pin, "Pin" }; // fija Wave a la izquierda del rack (wavePinned)
     FilterView filterView { koni };   // antes que filter (cuerpo lateral de la sección): se destruye después
     EnvView filterEnvView { koni.apvts, "filterAttack", "filterDecay", "filterSustain", "filterRelease" }; // ídem, envolventes
     EnvView ampEnvView { koni.apvts, "attack", "decay", "sustain", "release" };
@@ -3674,11 +4085,13 @@ private:
     StageEnvView vl1EnvView { koni.apvts, EngineEnv::vl1() }, genxEnvView { koni.apvts, EngineEnv::genx() },
                  n64EnvView { koni.apvts, EngineEnv::n64() }, mdPsgEnvView { koni.apvts, EngineEnv::mdPsg() },
                  pvFEnvView { koni.apvts, EngineEnv::polivoks ("pvF") }, pvAEnvView { koni.apvts, EngineEnv::polivoks ("pvA") };
-    // Curvas de transferencia: saturación por voz (diálogo Saturation...), Crush y Tube
+    // Curvas de transferencia: saturación por voz (módulo Saturation), Crush y Tube
     ShaperView voiceSatView { koni.apvts, Shapers::voiceSat() }, crushView { koni.apvts, Shapers::crush() }, tubeView { koni.apvts, Shapers::tube() };
     EqCurve eqMiniCurve { koni.apvts, true }; // curva del EQ en su bloque (UI/EqPanel.h)
     ParamToggle oplMultiToggle { koni.apvts, "oplGm", "Multitimbral" }; // antes que oplSection (componente de su cabecera)
     SlideSwitch oplOutputSwitch { koni.apvts, "oplOutput", "Mono", "Stereo", true }; // 1 = Mono: a la izquierda
+    SlideSwitch noisePathSwitch { koni.apvts, "noisePath", "Pre", "Post" };         // Path de Noise: 0 = Pre, a la izquierda
+    SlideSwitch satPosSwitch { koni.apvts, "voiceSatPos", "Pre-filter", "Post-filter", true };     // Position de Saturation: 1 = Pre-filter, a la izquierda
     ParamToggle drumCh10Toggle { koni.apvts, "drumCh10", "Ch 10" };     // antes que drumSection
     AnsPlateView ansMiniPlate { koni, true }; // placa del ANS en su bloque (UI/AnsPanel.h)
     // Paneles de conexiones (UI/PatchBay.h): el del complejo (dentro de su sección) y el de los destinos de los LFO
@@ -3711,9 +4124,11 @@ private:
             echo { "Tape Echo" }, crushSection { "Crush" }, phaserSection { "Phaser" }, lfo2Section { "LFO 2" },
             formantSection { "Formant" }, ambient { "Plate Reverb" }, tube { "Tube" }, thereminSection { "Theremin" },
             chorusSection { "Chorus" }, mediaSection { "Media" }, complexSection { "Complex Oscillator" },
-            osc2Section { "Osc 2" }, osc3Section { "Osc 3" }, noiseSection { "Noise" }, vl1Section { "Casio VL-1" }, vl1RhythmSection { "VL-1 Rhythm" },
+            osc2Section { "Osc 2" }, osc3Section { "Osc 3" }, osc2WtSection { "Osc 2 Wavetable" }, osc3WtSection { "Osc 3 Wavetable" },
+            osc2SmpSection { "Osc 2 Sample" }, osc3SmpSection { "Osc 3 Sample" }, noiseSection { "Noise" }, vl1Section { "Casio VL-1" }, vl1RhythmSection { "VL-1 Rhythm" },
             sampleSection { "Sample" }, vocoderSection { "Vocoder" }, inputSection { "Input" },
-            filterEnvSection { "Filter Envelope" }, ampEnvSection { "Amp Envelope" }, controllerSection { "Voice" },
+            filterEnvSection { "Filter Envelope" }, ampEnvSection { "Amp Envelope / VCA" }, controllerSection { "Voice MIDI Control" },
+            satSection { "Saturation" },
             stringSection { "Math Model" }, arpSection { "Arpeggiator" }, wavetableSection { "Wavetable" },
             seqSection { "Sequencer" }, macroSection { "Macros" }, styloSection { "Stylophone" }, genxOscSection { "Gen X-2 Osc / Envelope (experimental)" }, genxFxSection { "Gen X-2 LFO / Filter / Delay" }, omniSection { "Omnichord" },
             omniRhythmSection { "Omnichord Rhythm" }, drumSection { "Drum Kit" }, drumPatternSection { "Pattern" },

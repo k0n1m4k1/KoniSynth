@@ -137,7 +137,7 @@ private:
             if (selected)
             {
                 g.setColour (Skin::c (0xff42a2c8).withAlpha (0.35f));
-                g.fillRoundedRectangle (juce::Rectangle<float> (4.0f, 1.0f, (float) w - 8.0f, (float) h - 2.0f), 4.0f);
+                g.fillRoundedRectangle (juce::Rectangle<float> (4.0f, 1.0f, (float) w - 8.0f, (float) h - 2.0f), 0.0f);
             }
             g.setColour (Skin::white().withAlpha (n > 0 || selected ? 0.9f : 0.3f));
             g.setFont (juce::FontOptions (14.0f));

@@ -47,11 +47,11 @@ public:
     {
         const auto r = getLocalBounds().toFloat();
         g.setColour (Skin::black().withAlpha (0.55f));
-        g.fillRoundedRectangle (r, 6.0f);
+        g.fillRoundedRectangle (r, 0.0f);
         if (overview.empty() || length <= 0)
         {
             g.setColour (Skin::white().withAlpha (0.4f));
-            g.drawText ("No sample loaded: press Load", r, juce::Justification::centred);
+            g.drawText (showInfo ? "No sample: Edit Sample..." : "No sample loaded: press Load", r, juce::Justification::centred);
             return;
         }
 
@@ -89,7 +89,11 @@ public:
         g.setColour (Skin::white().withAlpha (0.7f));
         g.drawText (juce::String ((double) length / rate, 2) + " s  |  " + juce::String (rate / 1000.0, 1) + " kHz",
                     r.reduced (8.0f, 4.0f), juce::Justification::bottomRight);
+        if (showInfo) // el fichero (módulos estrechos, sin texto en la cabecera)
+            g.drawFittedText (lastInfo, r.reduced (8.0f, 4.0f).withTrimmedTop (r.getHeight() - 24.0f).withWidth (r.getWidth() * 0.55f).toNearestInt(), juce::Justification::bottomLeft, 1, 0.7f);
     }
+
+    bool showInfo = false; // nombre del fichero abajo a la izquierda
 
     void resized() override { refresh(); }
 

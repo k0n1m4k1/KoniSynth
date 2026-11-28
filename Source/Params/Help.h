@@ -35,14 +35,14 @@ static juce::String paramHelp (const juce::String& id)
         { "osc2SampleMute", "Silences the sample of Osc 2 without changing its level (Mixer: M / S)." },
         { "osc3WtMute", "Silences the wavetable of Osc 3 without changing its level (Mixer: M / S)." },
         { "osc3SampleMute", "Silences the sample of Osc 3 without changing its level (Mixer: M / S)." },
-        { "osc2WtLevel", "Volume of the wavetable of Osc 2: its own table (Osc 2 Table... in the header) at its own position (WT Pos), "
+        { "osc2WtLevel", "Volume of the wavetable of Osc 2: its own table (its Wavetable tab) at its own position (Position), "
                          "played with the tuning, phase, drift and sync of Osc 2, together with the oscillator. Default 0 %." },
-        { "osc2SampleLevel", "Volume of the sample of Osc 2: its own audio file (Osc 2 Sample... in the header: Load, Root, Start, "
+        { "osc2SampleLevel", "Volume of the sample of Osc 2: its own audio file (its Sample tab and Edit Sample...: Load, Root, Start, "
                              "Length, Loop), played with the tuning, drift and sync of Osc 2 (Sync restarts it from Start), together "
                              "with the oscillator. Default 0 %." },
-        { "osc3WtLevel", "Volume of the wavetable of Osc 3: its own table (Osc 3 Table...) at its own position (WT Pos), with the "
+        { "osc3WtLevel", "Volume of the wavetable of Osc 3: its own table (its Wavetable tab) at its own position (Position), with the "
                          "tuning, phase and sync of Osc 3. Default 0 %." },
-        { "osc3SampleLevel", "Volume of the sample of Osc 3: its own audio file (Osc 3 Sample...), with the tuning and sync of Osc 3. "
+        { "osc3SampleLevel", "Volume of the sample of Osc 3: its own audio file (its Sample tab), with the tuning and sync of Osc 3. "
                              "Default 0 %." },
         { "noiseMute", "Silences the noise without changing its level (tab right-click: Mute / Solo)." },
         { "monoOut", "Sums left and right to mono at the very end, to check how the sound holds up in mono." },
@@ -225,7 +225,7 @@ static juce::String paramHelp (const juce::String& id)
         { "styloTuning", "Vintage: the original resistor chain, about 33 cents stretched over the 20 keys (low keys flat). Equal: in tune." },
         { "styloOutput", "Speaker: the small built-in speaker (bright, no bass). Line: the line output, darkened by its 154 Hz low-pass." },
         { "styloClick", "Stylus click when it touches a key." },
-        { "wave", "Oscillator 1 waveform. Sine: pure; triangle: soft; saw: bright; square: hollow; Tri-Saw: the Minimoog triangle-sawtooth (mostly triangle with a little saw): softer than saw, with a bit more edge than triangle. "
+        { "wave", "Oscillator 1 waveform. Sine: pure; triangle: soft; Saw Up / Saw Down: bright (rising or falling ramp: they sound the same alone, but not mixed with another oscillator, synced or in the Complex); square: hollow; Tri-Saw (Minimoog): the Minimoog triangle-sawtooth (mostly triangle with a little saw): softer than saw, with a bit more edge than triangle. "
                   "Saw+Pulse, Saw+Tri, Tri+Pulse, Saw+Tri+Pulse: waveforms switched on together in one Prophet-5 oscillator, mixed in its "
                   "proportions (the pulse follows Pulse Width). Saw+Pulse (Juno): the Juno-106 saw and pulse together, at equal level. Default: Sine." },
         { "attack", "Time for the volume to rise when you press a key." },
@@ -239,13 +239,13 @@ static juce::String paramHelp (const juce::String& id)
         { "pwmDepth", "How much LFO 1 moves the pulse width (PWM): adds motion and body to the square wave and the pulse mixes. "
                       "It is the attenuator of the LFO 1 -> PWM cable in Mod Patch (0 % = no cable). Default: 0 %." },
         { "osc2Wave", "Oscillator 2 waveform. Tri-Saw: the Minimoog triangle-sawtooth. Saw+Pulse, Saw+Tri, Tri+Pulse, "
-                      "Saw+Tri+Pulse: Prophet-5 waveform mixes; Saw+Pulse (Juno): the Juno-106 mix (see Wave). Its own wavetable "
+                      "Saw+Tri+Pulse (Prophet 5): Prophet-5 waveform mixes; Saw+Pulse 1:1 (Juno-106): the Juno-106 mix (see Wave). Its own wavetable "
                       "and sample play alongside, at their own levels (WT Lvl, Smp Lvl). Default: Saw." },
-        { "osc2WtPosition", "Position in the wavetable of Osc 2 (the table is chosen in Osc 2 Table...; heard with WT Lvl). "
+        { "osc2WtPosition", "Position in the wavetable of Osc 2 (its Wavetable tab; heard with its Level). "
                             "Default 0 %." },
-        { "osc2WtTable", "Wavetable of Osc 2 (heard with WT Lvl), independent of the Wavetable tab: built-in "
-                         "tables or your own file (Osc 2 Table... > Load: WAV with 2048 samples per frame, the Serum format, "
-                         "or a single cycle). Default: Basic Shapes." },
+        { "osc2WtTable", "Wavetable of Osc 2 (heard with its Level), independent of the Wavetable tab of Osc 1: None (no table, "
+                         "silent), built-in tables or your own file (Edit Table... > Load: WAV with 2048 samples per frame, the "
+                         "Serum format, or a single cycle). Default: None." },
         { "osc2Octave", "Oscillator 2 octave relative to oscillator 1." },
         { "osc2Semi", "Oscillator 2 offset in semitones (7 = fifth, 12 = octave)." },
         { "osc2Fine", "Oscillator 2 fine detune in cents: a few cents give a thick beating sound." },
@@ -263,11 +263,11 @@ static juce::String paramHelp (const juce::String& id)
         { "osc3Sync", "Hard-syncs oscillator 3 to oscillator 1: every cycle of Osc 1 restarts it (its table from the start of the "
                       "cycle, its sample from Start); raise its tuning for the metallic sync sound. Patch it in the PATCH panel of "
                       "the Complex Oscillator (OSC 1 -> SYNC 3). Default: Off." },
-        { "osc3WtPosition", "Position in the wavetable of Osc 3 (the table is chosen in Osc 3 Table...; heard with WT Lvl). "
+        { "osc3WtPosition", "Position in the wavetable of Osc 3 (its Wavetable tab; heard with its Level). "
                             "Matrix destination: Osc 3 WT Position. Default 0 %." },
-        { "osc3WtTable", "Wavetable of Osc 3 (heard with WT Lvl), independent of the Wavetable tab and of Osc 2: "
-                         "built-in tables or your own file (Osc 3 Table... > Load: WAV with 2048 samples per frame, the Serum "
-                         "format, or a single cycle). Default: Basic Shapes." },
+        { "osc3WtTable", "Wavetable of Osc 3 (heard with its Level), independent of the Wavetable tabs of Osc 1 and Osc 2: "
+                         "None (no table, silent), built-in tables or your own file (Edit Table... > Load: WAV with 2048 samples "
+                         "per frame, the Serum format, or a single cycle). Default: None." },
         { "osc3SampleRoot", "Osc 3 Sample: the note at which its file plays at its original pitch (before the Oct, Semi "
                             "and Fine of Osc 3: at Oct -1 it sounds one octave lower). Default: C4." },
         { "osc3SampleStart", "Osc 3 Sample: playback start point, also where Sync restarts it. Default: 0 %." },
@@ -289,7 +289,7 @@ static juce::String paramHelp (const juce::String& id)
         { "osc3TriRound", "Rounds the tips of the Oscillator 3 triangle (Triangle waveform only): softer, with weaker odd harmonics; "
                           "100 % is a sine. The filter already rounds them a little: about 0-20 % matches a Minimoog Model D (30-50 % with Filter off). Default 0 % (sharp tips)." },
         { "noiseLevel", "Noise volume in the mixer (wind, percussion, breath)." },
-        { "noiseColor", "Noise colour: white (bright hiss), pink (darker, like rain), LFSR digital noise from 8-bit game chips (Short = metallic, tonal noise that follows the key) or Crackle (random clicks, like dust on a record; Tone sets how many)." },
+        { "noiseColor", "Noise colour: white (bright hiss), pink (darker, like rain), LFSR digital noise from 8-bit game chips (Short = metallic, tonal noise that follows the key) Crackle (random clicks, like dust on a record; Tone sets how many), brown (-6 dB per octave: a deep rumble, like surf), blue (+3 dB per octave: a thin, airy hiss), violet (+6 dB per octave: very thin), grey (shaped by the inverse A-weighting curve: every band sounds about equally loud, so it has deep lows) or velvet (sparse +1/-1 clicks; Tone sets how many, from 100 to 40000 per second, 2000 by default: smooth like white noise but lighter). All except velvet at the same level as white. Default: White." },
         { "noiseTone", "Noise tone: below 0 darker (down to a deep rumble), above 0 brighter (thin hiss); the level is kept about the same. "
                        "With Crackle it sets how many clicks per second (2 to 2000). Default 0 (unchanged)." },
         { "noiseBand", "Resonant band on the noise, tuned to the key plus this interval: whistling wind, pitched air, metallic hats. "
@@ -301,7 +301,8 @@ static juce::String paramHelp (const juce::String& id)
         { "noisePath", "Where the noise enters: Pre Filter (default, through the filter like the oscillators) or Post Filter (after it: "
                        "the hiss stays bright even in a dark patch)." },
         { "wtLevel", "Wavetable oscillator volume in the mixer: a stack of waveforms you can sweep through (Position)." },
-        { "wtTable", "Wavetable: built-in tables or your own file (WAV with 2048 samples per frame, the Serum format, or a single cycle)." },
+        { "wtTable", "Wavetable: None (no table, silent), built-in tables or your own file (WAV with 2048 samples per frame, the "
+                     "Serum format, or a single cycle). Default: None." },
         { "wtPosition", "Position inside the wavetable: sweeps from the first to the last waveform. LFO 2 can move it." },
         { "stringLevel", "Math Model volume in the mixer: a sound computed in real time from a formula (not a sample): a string "
                          "plucked, bowed, struck or driven, or a set of fading modes (Modal)." },
@@ -373,14 +374,15 @@ static juce::String paramHelp (const juce::String& id)
         { "chorusMix", "Chorus level against the original signal." },
         { "chorusDepth", "Chorus modulation depth." },
         { "filterOn", "Turns the 4-pole ladder filter (Moog style) on." },
-        { "filterMode", "Filter model and response. LP 24 / LP 12 / BP 12 / HP 12: Moog-style ladder. SVF: state-variable "
+        { "filterMode", "Filter model and response. LP 24 / LP 18 / LP 12 / LP 6 / BP 12 / HP 12: Moog-style ladder (LP 18 and LP 6: the outputs of its 3rd and 1st stage, with the same resonance). SVF: state-variable "
                         "(Oberheim SEM style), smooth, with notch. MS-20: Korg35 Sallen-Key, aggressive resonance that screams. Comb: "
                         "tuned resonator (Cutoff = pitch; with Key at 100 % it follows the notes), Reso = feedback. Dual: two SVF "
                         "filters spaced by Spread (BP in parallel: vowel-like peaks; LP in series)." },
         { "stringPickup", "Magnetic pickup position, as a fraction of the string length from the bridge (Off: the string itself). "
                           "Each harmonic k is shaped by 2·|sin(π·k·position)|: at 25 % harmonics 2 and 3 stand out and the 4th "
                           "vanishes, like the bridge pickup of an electric bass." },
-        { "stringExcite", "The model. All are published models adapted to KoniSynth (Formula... shows each one). "
+        { "stringExcite", "The model. None (default) turns the layer off: silent, and its LED in the SIGNAL strip stays dark "
+                          "whatever its Level. All the others are published models adapted to KoniSynth (Formula... shows each one). "
                           "Noise Burst (Karplus 1983): a burst of filtered noise, classic and a bit grainy. Pick (Jaffe 1983): "
                           "the shape of a plucked string, a triangle with its tip at Pick Position. Bow (McIntyre 1983): a bow "
                           "rubs the string while the key is held (stick-slip friction). Hammer (Hall 1992): a felt hammer strikes "
@@ -451,6 +453,7 @@ static juce::String paramHelp (const juce::String& id)
                       "envelope chips (CEM3310): the attack rushes up and bends into the peak, decay and release fall fast then slow. "
                       "Snappier and more natural at the same times." },
         { "filterRelease", "Filter envelope release after you let go of the key." },
+        { "filterBassComp", "Ladder only: how much of the bass the ladder loses with resonance is given back. 0 %: none (the Moog loses bass as Reso goes up; -14 dB at the top); 50 % (default): half; 100 %: all (the level below the cutoff stays the same at any Reso, so the peak gets louder)." },
         { "filterKey", "Keyboard tracking: higher notes open the filter more (at 100 % it follows note for note)." },
         { "velToFilter", "Playing harder opens the filter more." },
         { "thereminRange", "Theremin span in octaves across the pad." },
@@ -496,6 +499,10 @@ static juce::String paramHelp (const juce::String& id)
         { "ampTreble", "Treble control of the tone stack." },
         { "ampPresence", "Presence: upper treble boost in the power amp feedback loop (up to +8 dB around 3 kHz and above)." },
         { "ampMaster", "Power amp drive: low = clean power stage, high = power tube saturation and compression." },
+        { "ampValve", "Valve model of the preamp stages. Classic (default): the original stage, a smooth asymmetric curve that "
+                      "imitates grid conduction on the positive side. Koren 12AX7: Norman Koren's physical triode model (150 kOhm "
+                      "plate load, 350 V): it runs into cut-off on the negative side sooner and has more room on the positive one, "
+                      "and distorts less at the same Gain (raise Gain to compensate). Grid conduction is not modelled." },
         { "ampSag", "Power supply sag: the headroom drops on loud passages (spongy feel, more with the tube rectifier amps like the Bassman)." },
         { "ampOutput", "Output level of the amp, to match the level with the amp off." },
         { "cabType", "Speaker cabinet: built-in approximations of typical cabinets (filters, not measured from a specific one), or User IR to load your own impulse response (Load IR...). Off = amp only (direct out)." },
@@ -544,7 +551,7 @@ static juce::String paramHelp (const juce::String& id)
         { "lfoOn", "Turns the LFO (slow modulation oscillator) on." },
         { "lfoTarget", "What the LFO modulates: pitch (vibrato), volume (tremolo) or filter (wah)." },
         { "lfoRate", "LFO speed (up to 100 Hz: audio-rate wobble and buzz). Also sets the speed of the mod wheel vibrato." },
-        { "lfoShape", "LFO waveform. S&H jumps to a new random value every cycle; Random glides smoothly between random values." },
+        { "lfoShape", "LFO waveform. Saw Up rises and drops; Saw Down drops and rises. S&H jumps to a new random value every cycle; Random glides smoothly between random values." },
         { "lfoSync", "Locks the LFO to the tempo as a note value (Free = use Rate in Hz). Uses the host tempo, or Arp BPM in the standalone." },
         { "lfo2On", "Turns the second LFO on." },
         { "lfo2Target", "What LFO 2 modulates: pitch, volume, filter, pulse width, the pitch of oscillator 2 only, or the wavetable position." },
@@ -583,28 +590,28 @@ static juce::String paramHelp (const juce::String& id)
         { "pitchEnvDecay", "How fast the pitch envelope returns to the note's pitch." },
         { "atFilter", "Aftertouch to filter: pressing harder on held keys opens the filter (up to +3 octaves)." },
         { "atVibrato", "Aftertouch to vibrato: pressing harder adds vibrato (up to +/-1 semitone at the LFO 1 rate)." },
-        { "mtxSrc1", "Modulation matrix slot 1: the source (LFOs, envelopes, velocity, key, wheel, aftertouch, MPE timbre, a random value per note, pitch bend)." },
+        { "mtxSrc1", "Modulation matrix slot 1: the source (LFOs, envelopes, velocity, key, wheel, aftertouch, MPE timbre, a random value per note, pitch bend, and at audio rate Osc 2, Osc 3 and Noise: their waveform, whatever their mixer level, for FM-like growl on the cutoff, pitch or pulse width)." },
         { "mtxDst1", "Modulation matrix slot 1: what the source moves, for each voice separately (pitch, cutoff, resonance, levels, pan...)." },
         { "mtxAmt1", "Modulation matrix slot 1: how much and in which direction (negative inverts). At 100 %: pitch ±24 semitones, cutoff ±5 octaves, full range for the rest." },
-        { "mtxSrc2", "Modulation matrix slot 2: the source (LFOs, envelopes, velocity, key, wheel, aftertouch, MPE timbre, a random value per note, pitch bend)." },
+        { "mtxSrc2", "Modulation matrix slot 2: the source (LFOs, envelopes, velocity, key, wheel, aftertouch, MPE timbre, a random value per note, pitch bend, and at audio rate Osc 2, Osc 3 and Noise: their waveform, whatever their mixer level, for FM-like growl on the cutoff, pitch or pulse width)." },
         { "mtxDst2", "Modulation matrix slot 2: what the source moves, for each voice separately (pitch, cutoff, resonance, levels, pan...)." },
         { "mtxAmt2", "Modulation matrix slot 2: how much and in which direction (negative inverts). At 100 %: pitch ±24 semitones, cutoff ±5 octaves, full range for the rest." },
-        { "mtxSrc3", "Modulation matrix slot 3: the source (LFOs, envelopes, velocity, key, wheel, aftertouch, MPE timbre, a random value per note, pitch bend)." },
+        { "mtxSrc3", "Modulation matrix slot 3: the source (LFOs, envelopes, velocity, key, wheel, aftertouch, MPE timbre, a random value per note, pitch bend, and at audio rate Osc 2, Osc 3 and Noise: their waveform, whatever their mixer level, for FM-like growl on the cutoff, pitch or pulse width)." },
         { "mtxDst3", "Modulation matrix slot 3: what the source moves, for each voice separately (pitch, cutoff, resonance, levels, pan...)." },
         { "mtxAmt3", "Modulation matrix slot 3: how much and in which direction (negative inverts). At 100 %: pitch ±24 semitones, cutoff ±5 octaves, full range for the rest." },
-        { "mtxSrc4", "Modulation matrix slot 4: the source (LFOs, envelopes, velocity, key, wheel, aftertouch, MPE timbre, a random value per note, pitch bend)." },
+        { "mtxSrc4", "Modulation matrix slot 4: the source (LFOs, envelopes, velocity, key, wheel, aftertouch, MPE timbre, a random value per note, pitch bend, and at audio rate Osc 2, Osc 3 and Noise: their waveform, whatever their mixer level, for FM-like growl on the cutoff, pitch or pulse width)." },
         { "mtxDst4", "Modulation matrix slot 4: what the source moves, for each voice separately (pitch, cutoff, resonance, levels, pan...)." },
         { "mtxAmt4", "Modulation matrix slot 4: how much and in which direction (negative inverts). At 100 %: pitch ±24 semitones, cutoff ±5 octaves, full range for the rest." },
-        { "mtxSrc5", "Modulation matrix slot 5: the source (LFOs, envelopes, velocity, key, wheel, aftertouch, MPE timbre, a random value per note, pitch bend)." },
+        { "mtxSrc5", "Modulation matrix slot 5: the source (LFOs, envelopes, velocity, key, wheel, aftertouch, MPE timbre, a random value per note, pitch bend, and at audio rate Osc 2, Osc 3 and Noise: their waveform, whatever their mixer level, for FM-like growl on the cutoff, pitch or pulse width)." },
         { "mtxDst5", "Modulation matrix slot 5: what the source moves, for each voice separately (pitch, cutoff, resonance, levels, pan...)." },
         { "mtxAmt5", "Modulation matrix slot 5: how much and in which direction (negative inverts). At 100 %: pitch ±24 semitones, cutoff ±5 octaves, full range for the rest." },
-        { "mtxSrc6", "Modulation matrix slot 6: the source (LFOs, envelopes, velocity, key, wheel, aftertouch, MPE timbre, a random value per note, pitch bend)." },
+        { "mtxSrc6", "Modulation matrix slot 6: the source (LFOs, envelopes, velocity, key, wheel, aftertouch, MPE timbre, a random value per note, pitch bend, and at audio rate Osc 2, Osc 3 and Noise: their waveform, whatever their mixer level, for FM-like growl on the cutoff, pitch or pulse width)." },
         { "mtxDst6", "Modulation matrix slot 6: what the source moves, for each voice separately (pitch, cutoff, resonance, levels, pan...)." },
         { "mtxAmt6", "Modulation matrix slot 6: how much and in which direction (negative inverts). At 100 %: pitch ±24 semitones, cutoff ±5 octaves, full range for the rest." },
-        { "mtxSrc7", "Modulation matrix slot 7: the source (LFOs, envelopes, velocity, key, wheel, aftertouch, MPE timbre, a random value per note, pitch bend)." },
+        { "mtxSrc7", "Modulation matrix slot 7: the source (LFOs, envelopes, velocity, key, wheel, aftertouch, MPE timbre, a random value per note, pitch bend, and at audio rate Osc 2, Osc 3 and Noise: their waveform, whatever their mixer level, for FM-like growl on the cutoff, pitch or pulse width)." },
         { "mtxDst7", "Modulation matrix slot 7: what the source moves, for each voice separately (pitch, cutoff, resonance, levels, pan...)." },
         { "mtxAmt7", "Modulation matrix slot 7: how much and in which direction (negative inverts). At 100 %: pitch ±24 semitones, cutoff ±5 octaves, full range for the rest." },
-        { "mtxSrc8", "Modulation matrix slot 8: the source (LFOs, envelopes, velocity, key, wheel, aftertouch, MPE timbre, a random value per note, pitch bend)." },
+        { "mtxSrc8", "Modulation matrix slot 8: the source (LFOs, envelopes, velocity, key, wheel, aftertouch, MPE timbre, a random value per note, pitch bend, and at audio rate Osc 2, Osc 3 and Noise: their waveform, whatever their mixer level, for FM-like growl on the cutoff, pitch or pulse width)." },
         { "mtxDst8", "Modulation matrix slot 8: what the source moves, for each voice separately (pitch, cutoff, resonance, levels, pan...)." },
         { "mtxAmt8", "Modulation matrix slot 8: how much and in which direction (negative inverts). At 100 %: pitch ±24 semitones, cutoff ±5 octaves, full range for the rest." },
         { "mtxRandomFade", "Random Fade: how much the matrix Random source fades out with the filter envelope. 0 % = each note keeps its random offset; 100 % = the offset follows the filter envelope, so with sustain 0 every note starts off target and settles on it during the decay (random pitch that converges, varied attacks). Default 0 %." },
@@ -624,11 +631,35 @@ static juce::String paramHelp (const juce::String& id)
                               "keep their own core saturation (3rd harmonic about -34 dB)." },
         { "voiceSatMode", "Curve of the per-voice saturation (after or before the filter, see Position; each note on its own: chords stay clean of "
                           "intermodulation). Soft: tanh, like an overdriven OTA. Diode: asymmetric, adds even harmonics. Hard: clipping. "
-                          "Fold: sine wavefolder (West Coast); more drive = more folds. Antialiased (ADAA), no added latency." },
+                          "Fold: sine wavefolder (West Coast); more drive = more folds. Triode: a 12AX7 valve gain stage (Koren's model): "
+                          "it squashes the half that drives it towards cut-off sooner than the other half, so it adds even harmonics "
+                          "and sounds warm; its supply voltage is the Plate knob. Diode Clipper: the diode limiter of distortion pedals "
+                          "(silicon 1N4148 diodes across an RC low-pass), solved as a circuit: the louder the note, the more treble "
+                          "gets through the clipping; RC sets the filter. Antialiased (ADAA; Diode Clipper: oversampling only), no "
+                          "added latency." },
         { "voiceSatDrive", "Per-voice saturation drive. Off at 0 dB; fades in over the first 3 dB. Level is compensated for Soft, Diode "
-                           "and Hard (a full-scale oscillator keeps its peak level); Fold is not. Curve: Saturation... in the Filter header." },
+                           "and Hard (a full-scale oscillator keeps its peak level); Fold is not. Curve: the Saturation module." },
+        { "voiceSatBias", "Shifts the working point of the saturation curve: the two halves of the wave are bent differently, which adds "
+                          "even harmonics (warmer, like a valve or a transistor that is not centred). The offset it creates is removed. "
+                          "0 % = symmetric curve. Default: 0 %." },
+        { "voiceSatTone", "Focus: chooses which band the saturation hits hardest, without changing the clean sound (the signal is "
+                          "tilted before the curve and tilted back after it: shelf at 500 Hz, up to 12 dB). Lows: the bass distorts and "
+                          "is squashed, so the result gets thinner and brighter. Highs: the treble distorts and is squashed, so the "
+                          "result gets darker. No effect at low drive. Default: Even." },
+        { "voiceSatMix", "Blend of the saturated sound with the clean one (parallel saturation: body and grit while keeping the "
+                         "attack). The clean part is time-aligned with the saturated one. Default: 100 %." },
+        { "voiceSatPlate", "Triode only: the supply voltage (B+) of the valve stage. Lower = the valve runs out of room sooner: it "
+                           "compresses and distorts earlier and more unevenly (a starved plate). Default: 350 V." },
+        { "voiceSatClipFreq", "Diode Clipper only: cutoff of the RC low-pass the diodes sit across (with quiet notes; when the diodes "
+                              "clip, more treble passes). Lower = darker, smoother distortion. Default: 7.23 kHz (2.2 kOhm, 10 nF)." },
+        { "voiceSatOutput", "Level after the saturation (Soft, Diode and Hard are already level-compensated; useful for Fold or Mix). "
+                            "Default: 0 dB." },
         { "voiceSatPos", "Where the per-voice saturation sits. Post-filter: between filter and amp, it adds harmonics to the "
                          "filtered sound. Pre-filter: the filter smooths the harmonics it adds (drive into the filter). Default: Post-filter." },
+        { "voiceFeedback", "Feeds each voice's output (after the VCA) back into its mixer, like the classic Minimoog trick of patching "
+                           "the headphone out into External In: thicker, compressed and growling as it goes up, unstable near the top. "
+                           "It follows the amp envelope, not the velocity. Easiest to hear on a sustained low note with the filter partly closed: "
+                           "louder, fatter and more compressed. Default: 0 % (off)." },
         { "vcaClick", "Analog VCA control feedthrough: the amp envelope leaks into the audio and the output coupling turns it into a "
                       "thump at each note (strongest with fast attacks). 4 %: worst case of a modern AS3360 (10 mV in 10 Vpp); 100 %: an "
                       "untrimmed vintage VCA. Polarity and amount vary per voice (per voice card with Tolerances = Per Voice Card)." },

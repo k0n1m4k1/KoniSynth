@@ -146,7 +146,7 @@ public:
                 colour = blink ? hot : ink;
             const auto box = juce::Rectangle<float>::leftTopRightBottom (x0, y - stepPx * 0.48f, x1, y + stepPx * 0.48f);
             g.setColour (colour.withAlpha (st == PlayAlongSong::pending ? 0.85f : 0.65f));
-            g.fillRoundedRectangle (box, stepPx * 0.4f);
+            g.fillRoundedRectangle (box, 0.0f);
             const auto name = noteName (n.pitch);
             if (sharp (n.pitch))
             {
@@ -206,9 +206,9 @@ public:
                     int t, double pos, bool flash, juce::Colour ink, juce::Colour hot) const
     {
         g.setColour (ink.withAlpha (0.07f));
-        g.fillRoundedRectangle (r, 4.0f);
+        g.fillRoundedRectangle (r, 0.0f);
         g.setColour (ink.withAlpha (0.3f));
-        g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
+        g.drawRoundedRectangle (r.reduced (0.5f), 0.0f, 1.0f);
         auto inner = r.reduced (4.0f, 3.0f);
         g.setColour (ink.withAlpha (0.6f));
         g.setFont (juce::FontOptions (10.0f, juce::Font::bold));

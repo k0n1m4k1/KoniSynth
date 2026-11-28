@@ -40,7 +40,7 @@ public:
         // Contorno: intervalos de -24 a +24; los silencios cortan la línea; la ligadura une con el siguiente
         const auto cont = contourArea().toFloat();
         g.setColour (Skin::black().withAlpha (0.3f));
-        g.fillRoundedRectangle (cont, 4.0f);
+        g.fillRoundedRectangle (cont, 0.0f);
         g.setColour (Skin::white().withAlpha (0.12f));
         g.drawHorizontalLine (juce::roundToInt (yForInterval (0)), cont.getX(), cont.getRight());
         juce::Path line;
@@ -70,16 +70,16 @@ public:
                 auto base = Skin::black().withAlpha (beatStart ? 0.55f : 0.35f);
                 if (i == playing && active) base = Skin::c (0xff42a2c8).withAlpha (0.45f);
                 g.setColour (base);
-                g.fillRoundedRectangle (cell, 3.0f);
+                g.fillRoundedRectangle (cell, 0.0f);
                 if (! active)
                 {
                     g.setColour (Skin::black().withAlpha (0.35f));
-                    g.fillRoundedRectangle (cell, 3.0f);
+                    g.fillRoundedRectangle (cell, 0.0f);
                 }
                 if (selected (i))
                 {
                     g.setColour (Skin::c (0xffffb000).withAlpha (hasKeyboardFocus (true) ? 0.9f : 0.5f));
-                    g.drawRoundedRectangle (cell, 3.0f, 1.5f);
+                    g.drawRoundedRectangle (cell, 0.0f, 1.5f);
                 }
                 juce::String text;
                 switch (row)
@@ -388,7 +388,7 @@ public:
             const auto active = i < steps;
             g.setColour (i == playing ? Skin::c (0xff42a2c8).withAlpha (0.35f)
                                       : Skin::black().withAlpha (active ? 0.25f : 0.55f));
-            g.fillRoundedRectangle (b, 4.0f);
+            g.fillRoundedRectangle (b, 0.0f);
         }
     }
 

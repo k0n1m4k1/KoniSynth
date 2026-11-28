@@ -7,17 +7,22 @@
 // Las fuentes son las que ya calcula la voz (sin avanzar nada dos veces): LFO 1 y 2 (±1), envolventes de filtro y de amplitud
 // (0..1), velocidad (0..1), seguimiento de teclado (±1 = ±5 octavas desde C4), rueda (0..1), aftertouch (máximo de poly y
 // canal, 0..1), timbre MPE (CC74 del canal de la nota, 0..1), aleatorio por nota (±1, fijo desde el note-on y sembrado:
-// Dsp/RandomClock.h), pitch bend (±1) y ruido (±1, el generador de Noise con su color, a frecuencia de audio; 1.0.1).
+// Dsp/RandomClock.h), pitch bend (±1), Osc 2 y Osc 3 (±1, su forma de onda a frecuencia de audio, independiente de su nivel
+// en el mezclador, como el Osc 3 del Minimoog con su interruptor de modulación; 1.1.0) y ruido (±1, el generador de Noise con su
+// color, a frecuencia de audio; 1.0.1).
 // Cada destino suma la contribución de todas las ranuras que lo apuntan; el alcance a cantidad 100 % y fuente 1 está en
 // destinationRange. Las ranuras vacías (fuente o destino None, o cantidad 0) no cuestan nada.
 namespace ModMatrix
 {
 constexpr int numSlots = 8;
 
+// Los presets guardan el índice. Fuentes de audio en el orden del mezclador (Osc 2, Osc 3, Noise): Osc 2 y Osc 3 entran
+// delante de Noise en la 1.1.0 (formato de preset 15, marca de proyecto oscModSources; PresetManager::modSourceFromFormat14)
 enum Source { srcNone = 0, srcLfo1, srcLfo2, srcFilterEnv, srcAmpEnv, srcVelocity, srcKeyTrack, srcModWheel, srcAftertouch,
               srcTimbre, srcRandom, srcPitchBend,
-              srcNoise, // 1.0.1
-              numSources }; // los presets guardan el índice: solo se añade al final
+              srcOsc2, srcOsc3, // 1.1.0
+              srcNoise,         // 1.0.1
+              numSources };
 
 enum Destination { dstNone = 0, dstPitch, dstOsc2Pitch, dstCutoff, dstResonance, dstDrive, dstPulseWidth, dstOsc1Level,
                    dstOsc2Level, dstNoiseLevel, dstVolume, dstPan, dstFmIndex, dstTimbre, dstWtPosition, dstOsc2WtPosition,
@@ -27,7 +32,7 @@ enum Destination { dstNone = 0, dstPitch, dstOsc2Pitch, dstCutoff, dstResonance,
 inline const juce::StringArray& sourceNames()
 {
     static const juce::StringArray n { "None", "LFO 1", "LFO 2", "Filter Env", "Amp Env", "Velocity", "Key Track", "Mod Wheel",
-                                       "Aftertouch", "MPE Timbre", "Random", "Pitch Bend", "Noise" };
+                                       "Aftertouch", "MPE Timbre", "Random", "Pitch Bend", "Osc 2", "Osc 3", "Noise" };
     return n;
 }
 

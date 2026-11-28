@@ -27,7 +27,7 @@ environment is ready.
 
 - **Download it automatically:** click *Copy install command* and paste it in a terminal (cmd, PowerShell or bash). It is
   a single Python line that downloads this folder from the release tag of your KoniSynth version (for example
-  `v1.0.0`) to the bridge folder, creates its Python environment (`.venv`), installs `requirements.txt` and writes the
+  `v1.1.0`) to the bridge folder, creates its Python environment (`.venv`), installs `requirements.txt` and writes the
   version to `version.txt`. KoniSynth itself never connects to the internet: the command you run does.
 - **Copy it:** copy the `KoniSynth-mcp` folder of the release zip (the same version as your KoniSynth) into the bridge
   folder above, for example to use it offline. KoniSynth detects it there. Then run *Copy install command* as well: with
@@ -81,7 +81,7 @@ registration in your agent stays valid: the paths do not change.
 | `list_instances` | Running KoniSynth instances with Agent control (one port each, 47800-47899) |
 | `describe_parameters(match)` | Id, name, value, range, options and help of matching parameters (without `match`: groups and counts) |
 | `get_parameters(ids)` | Current values: displayed text, exact real value, normalized position (0-1) and unit |
-| `set_parameters(values)` | Batch change; text in the parameter's format ("2 kHz", "Saw"), real numbers, true/false or `{"normalized": x}`. The whole batch is validated first (an invalid value changes nothing); one undo step |
+| `set_parameters(values)` | Batch change; text in the parameter's format ("2 kHz", "Saw Up"), real numbers, true/false or `{"normalized": x}`. The whole batch is validated first (an invalid value changes nothing); one undo step |
 | `list_presets(category, match)` / `load_preset` / `save_preset(name, category, play_hint, play_low, play_high)` | Presets (the list gives the engine, how to play it and the recommended range; saving creates a new user preset, with an optional hint and range) |
 | `play_notes(notes)` / `stop_notes` | Play a note, a chord ("C4 E4 G4") or a timed list, sample-accurate on the audio clock; times in seconds or, with `bpm`, in beats (an invalid note rejects the whole list) / release all notes and cancel the scheduled ones |
 | `panic` | The PANIC button: silence, engines and effect tails reset, transport paused, rhythms stopped (also closes the agent session) |

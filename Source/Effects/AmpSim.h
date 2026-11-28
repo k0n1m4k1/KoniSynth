@@ -86,6 +86,15 @@ inline StackCoeffs stackCoeffs (const Stack& k, double t, double m, double bassK
 // Etapa de triodo: asimétrica (positivo: tanh, satura a 1; negativo: margen 1,6 y curva más suave). Pendiente 1 en el origen
 inline double triode (double v) { return v >= 0.0 ? std::tanh (v) : 1.6 * std::tanh (v / 1.6); }
 
+// Válvula "Koren 12AX7" (parámetro ampValve): la curva del modo Triode de la saturación por voz (Dsp/VoiceSaturator.h,
+// TriodeModel: ecuaciones y valores del 12AX7 de Koren, carga de 150 kΩ) a 350 V, el valor de su recta de carga. Una unidad
+// de la señal = 1 V de rejilla alrededor del punto de trabajo; pendiente 1 en el origen, como triode(). Comprime hacia el
+// corte (negativo: 10 % a -1,38 V) antes que hacia el fondo de la placa (+2,41 V); sin corriente de rejilla (no la modela).
+// La tensión de placa de cada ampli no está verificada: 350 V para todos
+constexpr double korenPlate = 350.0;
+inline double triodeKoren (double v) { return VoiceSat::TriodeModel::tables().curve (v, korenPlate); }
+inline double triodeKorenAntiderivative (double v) { return VoiceSat::TriodeModel::tables().antiderivative (v, korenPlate); }
+
 // Antialiasing por antiderivada de 1.er orden (Parker, Zavalishin y Le Bivic, "Reducing the Aliasing of Nonlinear
 // Waveshaping Using Continuous-Time Convolution", DAFx-16): y[n] = (F(x[n]) - F(x[n-1])) / (x[n] - x[n-1]), F' = f.
 // Con |dx| pequeño, f en el punto medio. Retrasa media muestra (a 4·fs: 1/8 de muestra del host).
@@ -138,7 +147,7 @@ struct AmpSim
 {
     struct Settings
     {
-        int model = 0, cab = Amp::cab4x12Closed;
+        int model = 0, cab = Amp::cab4x12Closed, valve = 0; // valve: 0 Classic, 1 Koren 12AX7
         float gain = 0.5f, bass = 0.5f, mid = 0.5f, treble = 0.5f, presence = 0.3f, master = 0.5f, sag = 0.5f, outputDb = 0.0f,
               cabMix = 1.0f;
     };
@@ -231,6 +240,14 @@ private:
         const auto n = (int) block.getNumSamples();
         const auto& model = Amp::models()[(size_t) juce::jlimit (0, (int) Amp::models().size() - 1, s.model)];
         if (! primed) { cur = s; primed = true; }
+        const auto koren = s.valve == 1;
+        if (s.valve != lastValve) // otra curva: la antiderivada guardada de cada etapa, con la nueva (el ADAA no da un salto)
+        {
+            for (auto& c : chan)
+                for (auto& a : c.adaa)
+                    a.f1 = koren ? Amp::triodeKorenAntiderivative (a.x1) : Amp::triodeAntiderivative (a.x1);
+            lastValve = s.valve;
+        }
 
         // --- Parte no lineal a 4·fs ---
         auto up = oversampling->processSamplesUp (block);
@@ -261,7 +278,8 @@ private:
                     {
                         for (int g = first; g < first + count; ++g)
                         {
-                            v = st.adaa[(size_t) g].process (v * stageGain, Amp::triode, Amp::triodeAntiderivative);
+                            v = koren ? st.adaa[(size_t) g].process (v * stageGain, Amp::triodeKoren, Amp::triodeKorenAntiderivative)
+                                      : st.adaa[(size_t) g].process (v * stageGain, Amp::triode, Amp::triodeAntiderivative);
                             auto& h = st.hp[(size_t) g]; // paso alto de 1.er orden (acoplo): y = a·(y₁ + x - x₁)
                             const auto y = hpA * (h.second + v - h.first);
                             h.first = v; h.second = y; v = y;
@@ -359,7 +377,7 @@ private:
     std::array<Channel, 2> chan {};
     Settings cur;
     bool primed = false;
-    int lastCab = -1;
+    int lastCab = -1, lastValve = 0;
     bool hasIr = false;  // solo el hilo de audio (takeIrOrder)
     std::atomic<IrOrder*> irPending { nullptr }, irSpent { nullptr };
 };

@@ -40,12 +40,12 @@ async def run():
             await s.call_tool("load_preset", {"name": "Init"})
 
             # --- Valores exactos y unidad ---
-            d = await tool("set_parameters", {"values": {"cutoff": "2 kHz", "attack": "350 ms", "resonance": "40 %", "wave": "Saw"}})
+            d = await tool("set_parameters", {"values": {"cutoff": "2 kHz", "attack": "350 ms", "resonance": "40 %", "wave": "Saw Up"}})
             c, a, r, w = d["cutoff"], d["attack"], d["resonance"], d["wave"]
             check(c["unit"] == "Hz" and abs(c["value"] - 2000) < 1, "cutoff \"2 kHz\": %s = %.3f %s, normalizado %.4f" % (c["text"], c["value"], c["unit"], c["normalized"]))
             check(a["unit"] == "s" and abs(a["value"] - 0.35) < 1e-3, "attack \"350 ms\": %s = %.5f %s" % (a["text"], a["value"], a["unit"]))
             check(r["unit"] == "ratio" and abs(r["value"] - 0.4) < 1e-4, "resonance \"40 %%\": %s = %.4f %s" % (r["text"], r["value"], r["unit"]))
-            check(w["unit"] == "index" and w["value"] == 2 and w["text"] == "Saw", "wave \"Saw\": índice %s (%s)" % (w["value"], w["unit"]))
+            check(w["unit"] == "index" and w["value"] == 2 and w["text"] == "Saw Up", "wave \"Saw Up\": índice %s (%s)" % (w["value"], w["unit"]))
             g = await tool("get_parameters", {"ids": ["cutoff"]})
             check(g["cutoff"] == c, "get_parameters devuelve el mismo detalle que set")
             n = await tool("set_parameters", {"values": {"cutoff": 1234.5}})

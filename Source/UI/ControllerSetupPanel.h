@@ -55,7 +55,7 @@ public:
         if (juce::isPositiveAndBelow (step, (int) rows.size()))
         {
             g.setColour (Skin::c (0xff42a2c8).withAlpha (0.3f));
-            g.fillRoundedRectangle (rows[(size_t) step]->control.getBounds().getUnion (rows[(size_t) step]->cc.getBounds()).toFloat(), 4.0f);
+            g.fillRoundedRectangle (rows[(size_t) step]->control.getBounds().getUnion (rows[(size_t) step]->cc.getBounds()).toFloat(), 0.0f);
         }
     }
 

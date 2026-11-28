@@ -135,15 +135,16 @@ inline juce::Colour trace()
 // los monocromos) y líneas de barrido en los monocromos. El contenido se dibuja encima y glass() va al final
 inline void screen (juce::Graphics& g, juce::Rectangle<float> r, float radius = 8.0f)
 {
+    juce::ignoreUnused (radius); // esquinas rectas en toda la UI
     g.setGradientFill (juce::ColourGradient (map (juce::Colour (0xff4a525c)), 0.0f, r.getY(), map (juce::Colour (0xff15181c)), 0.0f, r.getBottom(), false));
-    g.fillRoundedRectangle (r, radius);
+    g.fillRoundedRectangle (r, 0.0f);
     const auto glassArea = r.reduced (4.0f);
     const auto tint = trace();
     g.setGradientFill (juce::ColourGradient (tint.interpolatedWith (juce::Colours::black, 0.9f), glassArea.getCentreX(), glassArea.getCentreY(),
                                              juce::Colour (0xff020304), glassArea.getX(), glassArea.getY(), true));
-    g.fillRoundedRectangle (glassArea, juce::jmax (2.0f, radius - 3.0f));
+    g.fillRoundedRectangle (glassArea, 0.0f);
     g.setColour (juce::Colours::black);
-    g.drawRoundedRectangle (glassArea, juce::jmax (2.0f, radius - 3.0f), 1.5f);
+    g.drawRoundedRectangle (glassArea, 0.0f, 1.5f);
     scanlines (g, glassArea.toNearestInt());
 }
 
@@ -169,12 +170,13 @@ inline const juce::Image& grainTile()
 // pseudoaleatoria. Coste: un relleno en mosaico por repintado y, durante el glitch, dos rectángulos
 inline void crtNoise (juce::Graphics& g, juce::Rectangle<float> a, float radius)
 {
+    juce::ignoreUnused (radius); // esquinas rectas en toda la UI
     if (current() != vintage || a.isEmpty())
         return;
     const auto now = juce::Time::getMillisecondCounter();
     const juce::Graphics::ScopedSaveState state (g);
     juce::Path clip;
-    clip.addRoundedRectangle (a, radius);
+    clip.addRoundedRectangle (a, 0.0f);
     g.reduceClipRegion (clip);
     const auto step = now / 50u;
     g.setTiledImageFill (grainTile(), (int) a.getX() - (int) ((step * 37u) % 128u), (int) a.getY() - (int) ((step * 71u) % 128u), 1.0f);
@@ -202,11 +204,11 @@ inline void glass (juce::Graphics& g, juce::Rectangle<float> r, float radius = 8
     juce::ColourGradient vignette (juce::Colours::transparentBlack, c.x, c.y, juce::Colours::black.withAlpha (0.55f), a.getX(), a.getY(), true);
     vignette.addColour (0.55, juce::Colours::transparentBlack);
     g.setGradientFill (vignette);
-    g.fillRoundedRectangle (a, rr);
+    g.fillRoundedRectangle (a, 0.0f);
     juce::ColourGradient sheen (juce::Colours::white.withAlpha (0.13f), a.getX(), a.getY(), juce::Colours::transparentWhite,
                                 a.getX() + a.getWidth() * 0.35f, a.getY() + a.getHeight() * 0.65f, false);
     g.setGradientFill (sheen);
-    g.fillRoundedRectangle (a, rr);
+    g.fillRoundedRectangle (a, 0.0f);
     // (sin la curva de reflejo: se confundía con un trazo del display)
 }
 
@@ -453,15 +455,16 @@ inline void paintBackground (juce::Graphics& g, juce::Rectangle<int> area, juce:
 // que la ventana (paintBackground recortado al rectángulo). Los monocromos conservan el color plano mapeado
 inline void dialogFace (juce::Graphics& g, juce::Rectangle<float> r, float radius, juce::Colour plain)
 {
+    juce::ignoreUnused (radius); // esquinas rectas en toda la UI
     if (current() != metal)
     {
         g.setColour (plain);
-        g.fillRoundedRectangle (r, radius);
+        g.fillRoundedRectangle (r, 0.0f);
         return;
     }
     const juce::Graphics::ScopedSaveState state (g);
     juce::Path clip;
-    clip.addRoundedRectangle (r, radius);
+    clip.addRoundedRectangle (r, 0.0f);
     g.reduceClipRegion (clip);
     paintBackground (g, r.getSmallestIntegerContainer(), plain);
 }

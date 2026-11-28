@@ -1801,12 +1801,12 @@ int main (int argc, char** argv)
                                                                              { "Comp On", 1.0f }, { "Limiter On", 1.0f },
                                                                              { "Limiter Lookahead", 0.0f, "5 ms" } }, 8 },
         // Osc 2: sierra frente a su wavetable (fuente propia desde el formato 8: Osc2 WT Level), con sync
-        { "17. Osc 2 sierra + sync, 8 notas", { { "Osc2 Wave", 0.0f, "Saw" }, { "Osc2 Level", 1.0f }, { "Osc2 Sync", 1.0f }, { "Osc2 Semi", 0.8f } }, 8 },
+        { "17. Osc 2 sierra + sync, 8 notas", { { "Osc2 Wave", 0.0f, "Saw Up" }, { "Osc2 Level", 1.0f }, { "Osc2 Sync", 1.0f }, { "Osc2 Semi", 0.8f } }, 8 },
         { "18. Osc 2 Wavetable + sync, 8 notas", { { "Osc2 Level", 0.0f }, { "Osc2 WT Level", 1.0f }, { "Osc2 Sync", 1.0f }, { "Osc2 Semi", 0.8f },
-                                                    { "Osc2 WT Position", 0.5f }, { "Osc2 Wavetable", 0.4f } }, 8 },
+                                                    { "Osc2 WT Position", 0.5f }, { "Osc2 Wavetable", 0.5f } }, 8 }, // Harmonic Sweep: 3 / 6 (con None)
         // El 2 con Osc 3 en sierra a +1 octava (Osc3 Octave +1: normalizado 0,75 de -2..+2; Semi 0: 0,5): coste de Osc 3 frente al 2
         { "19. Unisono 7 + filtro + Osc 3 sierra, 8 notas", { { "Unison Voices", 1.0f }, { "Resonance", 0.5f }, { "Filter Drive", 0.5f },
-                                                              { "Osc3 Level", 1.0f }, { "Osc3 Wave", 0.0f, "Saw" }, { "Osc3 Octave", 0.75f }, { "Osc3 Semi", 0.5f } }, 8 },
+                                                              { "Osc3 Level", 1.0f }, { "Osc3 Wave", 0.0f, "Saw Up" }, { "Osc3 Octave", 0.75f }, { "Osc3 Semi", 0.5f } }, 8 },
         // El 3 con Osc 2 / Osc 3 como modulador del Complex (Complex Mod Source: Osc 2 = 1/2, Osc 3 = 2/2), a nivel 0: coste del
         // modulador externo frente al interno
         { "20. Complex 2x + unisono 7, modulador Osc 2 sierra + sync", { { "Complex On", 1.0f }, { "Unison Voices", 1.0f }, { "FM Index", 0.5f },
@@ -1820,24 +1820,24 @@ int main (int argc, char** argv)
         { "22b. Init, 8 notas + pitch bend cada 8 muestras", {}, 8, 8 },
         { "22c. Init, 8 notas + pitch bend cada muestra", {}, 8, 1 },
         { "23. Unisono 7 + filtro, 8 notas + pitch bend cada 8 muestras", { { "Unison Voices", 1.0f }, { "Resonance", 0.5f }, { "Filter Drive", 0.5f } }, 8, 8 },
-        // Math Models (String Excite normalizado, 12 opciones: índice / 11), solo esa fuente: Osc 1 a 0 y String Level al 100 %
-        { "24a. Math Models Noise Burst, 8 notas", { { "Osc1 Level", 0.0f }, { "String Level", 1.0f }, { "String Excite", 0.0f } }, 8 },
-        { "24b. Math Models Pick, 8 notas", { { "Osc1 Level", 0.0f }, { "String Level", 1.0f }, { "String Excite", 1.0f / 11.0f } }, 8 },
-        { "24c. Math Models Pick + Buzz 50 %, 8 notas", { { "Osc1 Level", 0.0f }, { "String Level", 1.0f }, { "String Excite", 1.0f / 11.0f },
+        // Math Models (String Excite normalizado, 13 opciones con None: índice / 12), solo esa fuente: Osc 1 a 0 y String Level al 100 %
+        { "24a. Math Models Noise Burst, 8 notas", { { "Osc1 Level", 0.0f }, { "String Level", 1.0f }, { "String Excite", 1.0f / 12.0f } }, 8 },
+        { "24b. Math Models Pick, 8 notas", { { "Osc1 Level", 0.0f }, { "String Level", 1.0f }, { "String Excite", 2.0f / 12.0f } }, 8 },
+        { "24c. Math Models Pick + Buzz 50 %, 8 notas", { { "Osc1 Level", 0.0f }, { "String Level", 1.0f }, { "String Excite", 2.0f / 12.0f },
                                                          { "String Buzz", 0.5f } }, 8 },
-        { "24d. Math Models Bow, 8 notas", { { "Osc1 Level", 0.0f }, { "String Level", 1.0f }, { "String Excite", 2.0f / 11.0f } }, 8 },
-        { "24e. Math Models Hammer, 8 notas", { { "Osc1 Level", 0.0f }, { "String Level", 1.0f }, { "String Excite", 3.0f / 11.0f } }, 8 },
-        { "24f. Math Models E-Bow, 8 notas", { { "Osc1 Level", 0.0f }, { "String Level", 1.0f }, { "String Excite", 4.0f / 11.0f } }, 8 },
-        { "24g. Math Models Modal (Soft Key, 4 modos), 8 notas", { { "Osc1 Level", 0.0f }, { "String Level", 1.0f }, { "String Excite", 5.0f / 11.0f } }, 8 },
-        { "24i. Math Models Reed, 8 notas", { { "Osc1 Level", 0.0f }, { "String Level", 1.0f }, { "String Excite", 6.0f / 11.0f } }, 8 },
-        { "24j. Math Models Flute, 8 notas", { { "Osc1 Level", 0.0f }, { "String Level", 1.0f }, { "String Excite", 7.0f / 11.0f } }, 8 },
-        { "24k. Math Models Brass, 8 notas", { { "Osc1 Level", 0.0f }, { "String Level", 1.0f }, { "String Excite", 8.0f / 11.0f } }, 8 },
-        { "24l. Math Models Banded (Tuned Bar), 8 notas", { { "Osc1 Level", 0.0f }, { "String Level", 1.0f }, { "String Excite", 9.0f / 11.0f } }, 8 },
-        { "24m. Math Models Shaker (Maraca), 8 notas", { { "Osc1 Level", 0.0f }, { "String Level", 1.0f }, { "String Excite", 10.0f / 11.0f } }, 8 },
+        { "24d. Math Models Bow, 8 notas", { { "Osc1 Level", 0.0f }, { "String Level", 1.0f }, { "String Excite", 3.0f / 12.0f } }, 8 },
+        { "24e. Math Models Hammer, 8 notas", { { "Osc1 Level", 0.0f }, { "String Level", 1.0f }, { "String Excite", 4.0f / 12.0f } }, 8 },
+        { "24f. Math Models E-Bow, 8 notas", { { "Osc1 Level", 0.0f }, { "String Level", 1.0f }, { "String Excite", 5.0f / 12.0f } }, 8 },
+        { "24g. Math Models Modal (Soft Key, 4 modos), 8 notas", { { "Osc1 Level", 0.0f }, { "String Level", 1.0f }, { "String Excite", 6.0f / 12.0f } }, 8 },
+        { "24i. Math Models Reed, 8 notas", { { "Osc1 Level", 0.0f }, { "String Level", 1.0f }, { "String Excite", 7.0f / 12.0f } }, 8 },
+        { "24j. Math Models Flute, 8 notas", { { "Osc1 Level", 0.0f }, { "String Level", 1.0f }, { "String Excite", 8.0f / 12.0f } }, 8 },
+        { "24k. Math Models Brass, 8 notas", { { "Osc1 Level", 0.0f }, { "String Level", 1.0f }, { "String Excite", 9.0f / 12.0f } }, 8 },
+        { "24l. Math Models Banded (Tuned Bar), 8 notas", { { "Osc1 Level", 0.0f }, { "String Level", 1.0f }, { "String Excite", 10.0f / 12.0f } }, 8 },
+        { "24m. Math Models Shaker (Maraca), 8 notas", { { "Osc1 Level", 0.0f }, { "String Level", 1.0f }, { "String Excite", 11.0f / 12.0f } }, 8 },
         { "24o. Math Models Pick + Stiff 50 % + Tension 50 %, 8 notas", { { "Osc1 Level", 0.0f }, { "String Level", 1.0f },
-                                                                         { "String Excite", 1.0f / 11.0f }, { "String Stiffness", 0.5f },
+                                                                         { "String Excite", 2.0f / 12.0f }, { "String Stiffness", 0.5f },
                                                                          { "String Tension Modulation", 0.5f } }, 8 },
-        { "24n. Math Models Mallet (Soft Key), 8 notas", { { "Osc1 Level", 0.0f }, { "String Level", 1.0f }, { "String Excite", 1.0f } }, 8 },
+        { "24n. Math Models Mallet (Soft Key), 8 notas", { { "Osc1 Level", 0.0f }, { "String Level", 1.0f }, { "String Excite", 12.0f / 12.0f } }, 8 },
         { "24h. Init sin Osc 1 (referencia de los 24)", { { "Osc1 Level", 0.0f } }, 8 },
     };
 

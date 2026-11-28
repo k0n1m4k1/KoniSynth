@@ -12,7 +12,7 @@ struct Params
         mpeOn = get ("mpeOn"); mpeBendRange = get ("mpeBendRange");
         voiceAssign = get ("voiceAssign"); oscPhase = get ("oscPhase"); voiceTolerance = get ("voiceTolerance");
         vcaClick = get ("vcaClick"); vcaLeak = get ("vcaLeak");
-        voiceSatMode = get ("voiceSatMode"); filterCleanDrive = get ("filterCleanDrive"); voiceSatDrive = get ("voiceSatDrive"); voiceSatPos = get ("voiceSatPos"); filterSpread = get ("filterSpread");
+        voiceSatMode = get ("voiceSatMode"); voiceFeedback = get ("voiceFeedback"); filterCleanDrive = get ("filterCleanDrive"); voiceSatDrive = get ("voiceSatDrive"); voiceSatPos = get ("voiceSatPos"); voiceSatBias = get ("voiceSatBias"); voiceSatTone = get ("voiceSatTone"); voiceSatMix = get ("voiceSatMix"); voiceSatOutput = get ("voiceSatOutput"); voiceSatPlate = get ("voiceSatPlate"); voiceSatClipFreq = get ("voiceSatClipFreq"); filterSpread = get ("filterSpread");
         stringPickup = get ("stringPickup"); stringDamping = get ("stringDamping"); stringExcite = get ("stringExcite");
         stringBowPressure = get ("stringBowPressure"); stringHammerFelt = get ("stringHammerFelt"); stringEbowDrive = get ("stringEbowDrive");
         stringBuzz = get ("stringBuzz"); stringHarmonic = get ("stringHarmonic");
@@ -78,14 +78,14 @@ struct Params
         chorusOn = get ("chorusOn"); chorusMode = get ("chorusMode"); chorusMix = get ("chorusMix"); chorusDepth = get ("chorusDepth");
         mediaOn = get ("mediaOn"); mediaType = get ("mediaType"); mediaAge = get ("mediaAge");
         mediaNoise = get ("mediaNoise"); mediaWow = get ("mediaWow"); mediaDrive = get ("mediaDrive");
-        filterOn = get ("filterOn"); filterMode = get ("filterMode"); cutoff = get ("cutoff"); resonance = get ("resonance");
+        filterOn = get ("filterOn"); filterMode = get ("filterMode"); filterBassComp = get ("filterBassComp"); cutoff = get ("cutoff"); resonance = get ("resonance");
         filterDrive = get ("filterDrive"); filterEnv = get ("filterEnv"); filterAttack = get ("filterAttack");
         filterDecay = get ("filterDecay"); filterKey = get ("filterKey");
         tubeOn = get ("tubeOn"); tubeDrive = get ("tubeDrive"); tubeBias = get ("tubeBias");
         eqOn = get ("eqOn"); eqLowCut = get ("eqLowCut"); eqLowCutSlope = get ("eqLowCutSlope"); eqLowFreq = get ("eqLowFreq"); eqLowGain = get ("eqLowGain"); eqMid1Freq = get ("eqMid1Freq"); eqMid1Gain = get ("eqMid1Gain"); eqMid1Q = get ("eqMid1Q"); eqMid2Freq = get ("eqMid2Freq"); eqMid2Gain = get ("eqMid2Gain"); eqMid2Q = get ("eqMid2Q"); eqHighFreq = get ("eqHighFreq"); eqHighGain = get ("eqHighGain"); eqHighCut = get ("eqHighCut"); eqHighCutSlope = get ("eqHighCutSlope"); eqOutput = get ("eqOutput");
         { const char* ids[6] = { "eqLowCutOn", "eqLowOn", "eqMid1On", "eqMid2On", "eqHighOn", "eqHighCutOn" }; for (size_t b = 0; b < 6; ++b) eqBandOn[b] = get (ids[b]); }
         transOn = get ("transOn"); transAttack = get ("transAttack"); transSustain = get ("transSustain"); compOn = get ("compOn"); compMode = get ("compMode"); compThreshold = get ("compThreshold"); compRatio = get ("compRatio"); compAttack = get ("compAttack"); compRelease = get ("compRelease"); compKnee = get ("compKnee"); compMakeup = get ("compMakeup"); compMix = get ("compMix"); compScHpf = get ("compScHpf"); compSource = get ("compSource"); limOn = get ("limOn"); limCeiling = get ("limCeiling"); limRelease = get ("limRelease"); limLookahead = get ("limLookahead");
-        ampOn = get ("ampOn"); ampModel = get ("ampModel"); ampGain = get ("ampGain"); ampBass = get ("ampBass"); ampMid = get ("ampMid"); ampTreble = get ("ampTreble"); ampPresence = get ("ampPresence"); ampMaster = get ("ampMaster"); ampSag = get ("ampSag"); ampOutput = get ("ampOutput"); cabType = get ("cabType"); cabMix = get ("cabMix");
+        ampOn = get ("ampOn"); ampModel = get ("ampModel"); ampGain = get ("ampGain"); ampBass = get ("ampBass"); ampMid = get ("ampMid"); ampTreble = get ("ampTreble"); ampPresence = get ("ampPresence"); ampMaster = get ("ampMaster"); ampSag = get ("ampSag"); ampValve = get ("ampValve"); ampOutput = get ("ampOutput"); cabType = get ("cabType"); cabMix = get ("cabMix");
         phaserOn = get ("phaserOn"); phaserRate = get ("phaserRate"); phaserDepth = get ("phaserDepth");
         phaserFeedback = get ("phaserFeedback"); phaserMix = get ("phaserMix");
         crushOn = get ("crushOn"); crushBits = get ("crushBits"); crushRate = get ("crushRate"); crushMix = get ("crushMix"); crushDrive = get ("crushDrive");
@@ -231,6 +231,9 @@ struct Params
     // Calidad del ladder del Synth aplicada (0 Classic 1x, 1 Balanced 2x + ADAA, 2 High Quality 4x). No es un parámetro: la
     // escribe el hilo de audio solo cuando no suena ninguna voz del Synth (todas las voces usan siempre el mismo modo)
     std::atomic<int> ladderQuality { 0 };
+    // Calidad de la saturación por voz aplicada (0 Classic 2x, 1 High 4x, 2 Ultra 8x): como ladderQuality, la escribe el hilo
+    // de audio solo sin voces del Synth sonando (Dsp/VoiceSaturator.h)
+    std::atomic<int> satQuality { 0 };
     // Frecuencia de la última nota pulsada (origen del glide); la escriben las voces en startNote (hilo de audio)
     mutable std::atomic<double> lastNoteHz { 0.0 };
     mutable RandomClock randomClock; // Dsp/RandomClock.h: hilo de audio
@@ -240,7 +243,7 @@ struct Params
     std::array<std::atomic<float>*, ModMatrix::numSlots> mtxSrc {}, mtxDst {}, mtxAmt {}; // matriz de modulación (Dsp/ModMatrix.h)
     std::atomic<float>* mtxRandomFade {}; // Random de la matriz × (1 - f + f·envolvente de filtro)
     std::array<std::atomic<float>*, 6> eqBandOn {}; // bypass por etapa del EQ (Effects/Equalizer.h, Eq::bypass)
-    std::atomic<float>* mpeOn {}, *mpeBendRange {}, *voiceAssign {}, *oscPhase {}, *voiceTolerance {}, *vcaClick {}, *vcaLeak {}, *voiceSatMode {}, *voiceSatDrive {}, *voiceSatPos {}, *filterCleanDrive {}, *filterSpread {}, *stringPickup {}, *stringDamping {}, *stringExcite {};
+    std::atomic<float>* mpeOn {}, *mpeBendRange {}, *voiceAssign {}, *oscPhase {}, *voiceTolerance {}, *vcaClick {}, *voiceFeedback {}, *vcaLeak {}, *voiceSatMode {}, *voiceSatDrive {}, *voiceSatPos {}, *voiceSatBias {}, *voiceSatTone {}, *voiceSatMix {}, *voiceSatOutput {}, *voiceSatPlate {}, *voiceSatClipFreq {}, *filterCleanDrive {}, *filterSpread {}, *stringPickup {}, *stringDamping {}, *stringExcite {};
     std::atomic<float>* stringBowPressure {}, *stringHammerFelt {}, *stringEbowDrive {}, *stringBuzz {}, *stringHarmonic {}, *stringStiff {}, *stringTension {};
     std::atomic<float>* reedEmbouchure {}, *reedNoise {}, *fluteJet {}, *fluteNoise {}, *brassLip {}, *brassSlide {};
     std::atomic<float>* bandedShape {}, *bandedExcite {}, *shakerType {}, *shakerObjects {}, *shakerShake {}, *shakerTone {};
@@ -341,9 +344,9 @@ struct Params
                        *filterSustain {}, *filterRelease {}, *velToFilter {},
                        *chorusOn {}, *chorusMode {}, *chorusMix {}, *chorusDepth {},
                        *mediaOn {}, *mediaType {}, *mediaAge {}, *mediaNoise {}, *mediaWow {}, *mediaDrive {},
-                       *filterOn {}, *filterMode {}, *cutoff {}, *resonance {}, *filterDrive {},
+                       *filterOn {}, *filterMode {}, *filterBassComp {}, *cutoff {}, *resonance {}, *filterDrive {},
                        *filterEnv {}, *filterAttack {}, *filterDecay {}, *filterKey {},
-                       *tubeOn {}, *tubeDrive {}, *tubeBias {}, *eqOn {}, *eqLowCut {}, *eqLowCutSlope {}, *eqLowFreq {}, *eqLowGain {}, *eqMid1Freq {}, *eqMid1Gain {}, *eqMid1Q {}, *eqMid2Freq {}, *eqMid2Gain {}, *eqMid2Q {}, *eqHighFreq {}, *eqHighGain {}, *eqHighCut {}, *eqHighCutSlope {}, *eqOutput {}, *transOn {}, *transAttack {}, *transSustain {}, *compOn {}, *compMode {}, *compThreshold {}, *compRatio {}, *compAttack {}, *compRelease {}, *compKnee {}, *compMakeup {}, *compMix {}, *compScHpf {}, *compSource {}, *limOn {}, *limCeiling {}, *limRelease {}, *limLookahead {}, *ampOn {}, *ampModel {}, *ampGain {}, *ampBass {}, *ampMid {}, *ampTreble {}, *ampPresence {}, *ampMaster {}, *ampSag {}, *ampOutput {}, *cabType {}, *cabMix {}, *crushOn {}, *crushBits {}, *crushRate {}, *crushMix {}, *crushDrive {},
+                       *tubeOn {}, *tubeDrive {}, *tubeBias {}, *eqOn {}, *eqLowCut {}, *eqLowCutSlope {}, *eqLowFreq {}, *eqLowGain {}, *eqMid1Freq {}, *eqMid1Gain {}, *eqMid1Q {}, *eqMid2Freq {}, *eqMid2Gain {}, *eqMid2Q {}, *eqHighFreq {}, *eqHighGain {}, *eqHighCut {}, *eqHighCutSlope {}, *eqOutput {}, *transOn {}, *transAttack {}, *transSustain {}, *compOn {}, *compMode {}, *compThreshold {}, *compRatio {}, *compAttack {}, *compRelease {}, *compKnee {}, *compMakeup {}, *compMix {}, *compScHpf {}, *compSource {}, *limOn {}, *limCeiling {}, *limRelease {}, *limLookahead {}, *ampOn {}, *ampModel {}, *ampGain {}, *ampBass {}, *ampMid {}, *ampTreble {}, *ampPresence {}, *ampMaster {}, *ampSag {}, *ampValve {}, *ampOutput {}, *cabType {}, *cabMix {}, *crushOn {}, *crushBits {}, *crushRate {}, *crushMix {}, *crushDrive {},
                        *phaserOn {}, *phaserRate {}, *phaserDepth {}, *phaserFeedback {}, *phaserMix {},
                        *engine {}, *thereminRange {}, *thereminGlide {}, *thereminTone {}, *thereminPitch {}, *thereminVolume {},
                        *thereminModel {}, *thereminField {}, *thereminLock {}, *thereminZero {},

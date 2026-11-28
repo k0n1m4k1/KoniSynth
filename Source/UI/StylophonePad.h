@@ -23,13 +23,13 @@ public:
     {
         const auto r = getLocalBounds().toFloat();
         g.setColour (juce::Colours::black.withAlpha (0.6f));
-        g.fillRoundedRectangle (r, 6.0f);
+        g.fillRoundedRectangle (r, 0.0f);
         if (genx)
         {
             // Tira de expresión: centro marcado; modo en la etiqueta
             const auto strip = stripArea();
             g.setColour (juce::Colour (0xff2a2a2e));
-            g.fillRoundedRectangle (strip, 4.0f);
+            g.fillRoundedRectangle (strip, 0.0f);
             g.setColour (juce::Colours::white.withAlpha (0.25f));
             g.drawVerticalLine (juce::roundToInt (strip.getCentreX()), strip.getY() + 2.0f, strip.getBottom() - 2.0f);
             static const char* modes[3] = { "STRIP: FILTER (wah)", "STRIP: OSC (pitch)", "STRIP: LFO (vibrato, right half)" };
@@ -48,9 +48,9 @@ public:
             const juce::ColourGradient metal (juce::Colour (active ? 0xfffff3c4 : 0xffeccb6e), k.area.getX(), k.area.getY(),
                                               juce::Colour (active ? 0xffd9a94a : 0xff9c7426), k.area.getX(), k.area.getBottom(), false);
             g.setGradientFill (metal);
-            g.fillRoundedRectangle (k.area, 3.0f);
+            g.fillRoundedRectangle (k.area, 0.0f);
             g.setColour (juce::Colours::black.withAlpha (0.55f));
-            g.drawRoundedRectangle (k.area, 3.0f, 1.0f);
+            g.drawRoundedRectangle (k.area, 0.0f, 1.0f);
             g.setFont (juce::FontOptions (10.0f));
             g.drawText (juce::MidiMessage::getMidiNoteName (k.note, true, true, 4), k.area.reduced (2.0f, 3.0f), juce::Justification::centredBottom);
         }

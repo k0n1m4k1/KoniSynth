@@ -98,7 +98,7 @@ public:
         if (framed)
             r = paintBezel (g, r);
         g.setColour (style == 0 ? juce::Colours::black.withAlpha (framed ? 0.85f : 0.6f) : ink().withMultipliedBrightness (0.08f).withAlpha (1.0f));
-        g.fillRoundedRectangle (r, framed ? screenRadius : 6.0f);
+        g.fillRoundedRectangle (r, 0.0f);
         const auto full = r;
         r = r.reduced (6.0f);
         annunciatorArea = {};
@@ -258,7 +258,7 @@ private:
             if (level > 0.0f)
             {
                 g.setColour (colour.withAlpha (0.18f * level));
-                g.fillRoundedRectangle (cell, 3.0f);
+                g.fillRoundedRectangle (cell, 0.0f);
             }
             g.setColour (colour.withAlpha (level > 0.0f ? 0.2f + 0.8f * level : 0.4f)); // apagado: tenue pero legible
             g.drawText (annunciatorLabel (i), cell, juce::Justification::centred, false);
@@ -289,7 +289,7 @@ private:
                                                                      juce::GlyphArrangement::getStringWidth (lineFont, line)));
         auto box = r.removeFromBottom (44.0f).removeFromRight (w);
         g.setColour (juce::Colours::black.withAlpha (0.6f * alpha));
-        g.fillRoundedRectangle (box, 5.0f);
+        g.fillRoundedRectangle (box, 0.0f);
         box = box.reduced (12.0f, 4.0f);
         g.setColour (ink().withAlpha (0.75f * alpha));
         g.setFont (titleFont);
@@ -344,13 +344,13 @@ private:
             default:                 top = Skin::c (0xff3d434b);      bottom = Skin::c (0xff131519); lip = 0.25f; break;
         }
         g.setGradientFill (juce::ColourGradient (top, 0.0f, r.getY(), bottom, 0.0f, r.getBottom(), false));
-        g.fillRoundedRectangle (r, 8.0f);
+        g.fillRoundedRectangle (r, 0.0f);
         if (m == Material::steel)
         {
             // Vetas horizontales del cepillado: una línea por píxel con su brillo (±6 %), semilla fija
             juce::Graphics::ScopedSaveState save (g);
             juce::Path outer;
-            outer.addRoundedRectangle (r, 8.0f);
+            outer.addRoundedRectangle (r, 0.0f);
             g.reduceClipRegion (outer);
             juce::Random rng (0xB0A5);
             for (auto y = r.getY(); y < r.getBottom(); y += 1.0f)
@@ -365,17 +365,17 @@ private:
             // Plástico mate: un brillo ancho y muy tenue en la mitad superior
             g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.06f), 0.0f, r.getY(), juce::Colours::transparentWhite,
                                                      0.0f, r.getCentreY(), false));
-            g.fillRoundedRectangle (r, 8.0f);
+            g.fillRoundedRectangle (r, 0.0f);
         }
         g.setColour (juce::Colours::white.withAlpha (lip));
         g.drawLine (r.getX() + 8.0f, r.getY() + 0.8f, r.getRight() - 8.0f, r.getY() + 0.8f, 1.2f);
         g.setColour (juce::Colours::black.withAlpha (0.8f));
-        g.drawRoundedRectangle (r.reduced (0.5f), 8.0f, 1.0f);
+        g.drawRoundedRectangle (r.reduced (0.5f), 0.0f, 1.0f);
 
         // Chaflán interior: el marco baja hacia el cristal (oscuro arriba, luz en el labio inferior)
         const auto screen = r.reduced (bw);
         g.setColour (juce::Colours::black.withAlpha (0.85f));
-        g.fillRoundedRectangle (screen.expanded (2.0f), screenRadius + 2.0f);
+        g.fillRoundedRectangle (screen.expanded (2.0f), 0.0f);
         g.setColour (juce::Colours::white.withAlpha (m == Material::steel ? 0.35f : 0.12f));
         g.drawLine (screen.getX() + screenRadius, screen.getBottom() + 1.6f, screen.getRight() - screenRadius, screen.getBottom() + 1.6f, 1.0f);
 
@@ -400,19 +400,19 @@ private:
     {
         const auto bw = bezelWidth (r);
         g.setGradientFill (juce::ColourGradient (juce::Colour (0xffe8c874), 0.0f, r.getY(), juce::Colour (0xff6e4d12), 0.0f, r.getBottom(), false));
-        g.fillRoundedRectangle (r, 8.0f);
+        g.fillRoundedRectangle (r, 0.0f);
         juce::ColourGradient sheen (juce::Colours::white.withAlpha (0.0f), r.getX(), 0.0f, juce::Colours::white.withAlpha (0.0f), r.getRight(), 0.0f, false);
         sheen.addColour (0.3, juce::Colours::white.withAlpha (0.18f)); // brillo de latón pulido
         sheen.addColour (0.7, juce::Colours::black.withAlpha (0.12f));
         g.setGradientFill (sheen);
-        g.fillRoundedRectangle (r, 8.0f);
+        g.fillRoundedRectangle (r, 0.0f);
         g.setColour (juce::Colour (0xfffff2c0).withAlpha (0.7f));
         g.drawLine (r.getX() + 8.0f, r.getY() + 0.8f, r.getRight() - 8.0f, r.getY() + 0.8f, 1.2f); // arista superior
         g.setColour (juce::Colour (0xff2e1f05));
-        g.drawRoundedRectangle (r.reduced (0.5f), 8.0f, 1.0f);
+        g.drawRoundedRectangle (r.reduced (0.5f), 0.0f, 1.0f);
         const auto screen = r.reduced (bw);
         g.setColour (juce::Colour (0xff1c1204)); // rebaje
-        g.fillRoundedRectangle (screen.expanded (1.5f), screenRadius + 1.5f);
+        g.fillRoundedRectangle (screen.expanded (1.5f), 0.0f);
         g.setColour (juce::Colour (0xffd9b25a).withAlpha (0.5f));
         g.drawLine (screen.getX() + 4.0f, screen.getBottom() + 1.8f, screen.getRight() - 4.0f, screen.getBottom() + 1.8f, 1.0f); // luz en el labio inferior
         const auto rivet = [&g, bw] (float x, float y)
@@ -445,7 +445,7 @@ private:
     {
         juce::Graphics::ScopedSaveState save (g);
         juce::Path glass;
-        glass.addRoundedRectangle (screen, screenRadius);
+        glass.addRoundedRectangle (screen, 0.0f);
         g.reduceClipRegion (glass);
         const auto x = screen.getX(), y = screen.getY(), w = screen.getWidth(), h = screen.getHeight();
         const auto c = screen.getCentre();
@@ -490,7 +490,7 @@ private:
             g.fillRect (r.getX(), y, r.getWidth(), 1.0f);
         g.setGradientFill (juce::ColourGradient (juce::Colours::transparentBlack, r.getCentreX(), r.getCentreY(),
                                                  juce::Colours::black.withAlpha (0.55f), r.getX(), r.getY(), true));
-        g.fillRoundedRectangle (r, 6.0f);
+        g.fillRoundedRectangle (r, 0.0f);
     }
 
     static constexpr int historySize = 2048, displaySize = 1024, fftOrder = 11, fftSize = 1 << fftOrder;
@@ -693,7 +693,7 @@ private:
             const auto face = style == 0 ? juce::Colour (0xfff0e6c8) : ink().withMultipliedBrightness (0.12f);
             const auto needle = style == 0 ? juce::Colours::black : ink();
             g.setColour (face);
-            g.fillRoundedRectangle (m, 4.0f);
+            g.fillRoundedRectangle (m, 0.0f);
             // Geometría limitada por ancho y alto: el arco (±0,75 rad) cabe en la esfera con cualquier proporción de ventana
             const auto radius = juce::jmin (m.getWidth() * 0.5f / std::sin (0.75f) * 0.9f, m.getHeight() * 1.25f);
             const auto pivot = juce::Point<float> (m.getCentreX(), m.getY() + m.getHeight() * 0.12f + radius);

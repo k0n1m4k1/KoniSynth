@@ -60,7 +60,7 @@ peak.
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Wave menu | Oscillator 1 waveform: sine pure, triangle soft, saw bright, square hollow, Tri-Saw and the Saw/Tri/Pulse mixes (see below). | Sine, Triangle, Saw, Square, Tri-Saw, Saw+Pulse, Saw+Tri, Tri+Pulse, Saw+Tri+Pulse, Saw+Pulse (Juno) / Sine |
+| Wave menu | Oscillator 1 waveform: sine pure, triangle soft, saw bright (Saw Up rises, Saw Down falls: alone they sound the same; mixed with another oscillator, synced or in the Complex they do not), square hollow, Tri-Saw (Minimoog) and the Saw/Tri/Pulse mixes of the Prophet 5 and the Juno-106 (see below). | Sine, Triangle, Saw Up, Saw Down, Square, Tri-Saw (Minimoog), Saw+Pulse (Prophet 5), Saw+Tri (Prophet 5), Tri+Pulse (Prophet 5), Saw+Tri+Pulse (Prophet 5), Saw+Pulse 1:1 (Juno-106) / Sine |
 | Level | Oscillator 1 volume in the mixer. | 0-100 % / 100 % |
 | Voices | Oscillators per note (unison): wider and thicker, more CPU. | 1-7 / 1 |
 | Detune | Detune between the unison oscillators. | 0-50 ct / 12 ct |
@@ -83,7 +83,7 @@ a stereo file is mixed to mono)
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Table menu | Built-in tables or your own file. | Basic Shapes, PWM Sweep, Harmonic Sweep, Sync Sweep, Formant Sweep, User File / Basic Shapes |
+| Table menu | None (no table: the layer is silent and its LED stays dark), built-in tables or your own file. | None, Basic Shapes, PWM Sweep, Harmonic Sweep, Sync Sweep, Formant Sweep, User File / None |
 | Level | Wavetable volume in the mixer. | 0-100 % / 0 % |
 | Position | Sweeps from the first to the last waveform; LFO 2 can move it. | 0-100 % / 0 % |
 
@@ -104,6 +104,7 @@ mallet); the panel shows only the chosen model's controls, and Formula... shows 
 
 | Model | Published model | Own controls |
 |---|---|---|
+| None (default) | - | The layer is off: silent, and its LED in the SIGNAL strip stays dark whatever its Level |
 | Noise Burst | Karplus & Strong 1983; Jaffe & Smith 1983 | Decay, Bright, Position, Damping, Pickup, Buzz, Harmonic, Stiff, Tension |
 | Pick | Jaffe & Smith 1983 | as Noise Burst |
 | Bow | McIntyre, Schumacher & Woodhouse 1983; Smith 1986 | Decay, Bright, Position, Pickup, Press, Harmonic, Stiff, Tension |
@@ -119,7 +120,7 @@ mallet); the panel shows only the chosen model's controls, and Formula... shows 
 
 Full reference, formulas and history: [Math Models](maths.md)
 
-**Tri-Saw** (all four waveform menus) is the triangle-sawtooth of the Minimoog oscillators 1 and 2: the saw and triangle
+**Tri-Saw (Minimoog)** (all four waveform menus) is the triangle-sawtooth of the Minimoog oscillators 1 and 2: the saw and triangle
 mixed passively at the waveform switch, 10/57 saw and 47/57 triangle (47 kΩ and 10 kΩ resistors). Checked against a recorded
 Model D: harmonics 2 to 10 within 1.05 dB RMS. Softer than Saw, with a little more edge than Triangle; it aliases like the
 triangle (its saw jump is corrected, its corners are not).
@@ -140,13 +141,13 @@ include it. The pulse is high at the end of the ramp and follows Pulse Width and
 
 | Waveform | Saw | Triangle | Pulse |
 |---|---|---|---|
-| Saw+Pulse | 0.571 | - | 0.429 |
-| Saw+Tri | 0.239 | 0.761 | - |
-| Tri+Pulse | - | 0.809 | 0.191 |
-| Saw+Tri+Pulse | 0.126 | 0.780 | 0.094 |
-| Saw+Pulse (Juno) | 0.5 | - | 0.5 |
+| Saw+Pulse (Prophet 5) | 0.571 | - | 0.429 |
+| Saw+Tri (Prophet 5) | 0.239 | 0.761 | - |
+| Tri+Pulse (Prophet 5) | - | 0.809 | 0.191 |
+| Saw+Tri+Pulse (Prophet 5) | 0.126 | 0.780 | 0.094 |
+| Saw+Pulse 1:1 (Juno-106) | 0.5 | - | 0.5 |
 
-**Saw+Pulse (Juno)** is the Juno-106 saw and pulse switched on together. Its mix happens inside the voice chip, so it was
+**Saw+Pulse 1:1 (Juno-106)** is the Juno-106 saw and pulse switched on together. Its mix happens inside the voice chip, so it was
 measured on a recording (C1, chorus off): pulse and saw at equal peak level (0.99 ± 0.02), in phase, which lifts the odd
 harmonics 9.5 dB above the even ones (8.0 dB in the Prophet-5 mix). The jumps of all the mixes are corrected with minBLEP;
 the ones with triangle alias like the triangle (its corners are not corrected).
@@ -176,7 +177,7 @@ is off (they have no effect then).
 |---|---|---|
 | On (header) | Turns the complex oscillator on for oscillator 1. | Off / On / Off |
 | Mod Src (PATCH: MOD) | Which source is the modulator: the internal one (Mod Wave and Ratio), the oscillator of Osc 2 / Osc 3 exactly as tuned in its tab (wave, Oct, Semi, Fine, drift, and its sync), Noise (the voice's noise with its Color, held over the two oversampled steps; FM Index scaled by the note frequency; Sync has no effect), or the wavetable or the sample of Osc 2 / Osc 3 (with the tuning of their oscillator and WT Pos). All of them modulate even at level 0 or muted. With any of them Mod Wave and Ratio are dimmed. See the notes below. | Internal, Osc 2, Osc 3, Noise, Osc 2 WT, Osc 2 Sample, Osc 3 WT, Osc 3 Sample / Internal |
-| Mod Wave menu | Modulator waveform. | Sine, Triangle, Saw, Square, Tri-Saw, Saw+Pulse, Saw+Tri, Tri+Pulse, Saw+Tri+Pulse, Saw+Pulse (Juno) / Sine |
+| Mod Wave menu | Modulator waveform. | Sine, Triangle, Saw Up, Saw Down, Square, Tri-Saw (Minimoog), Saw+Pulse (Prophet 5), Saw+Tri (Prophet 5), Tri+Pulse (Prophet 5), Saw+Tri+Pulse (Prophet 5), Saw+Pulse 1:1 (Juno-106) / Sine |
 | Sync (PATCH: SYNC) | Hard-syncs the main oscillator to the modulator. | Off / On / Off |
 | Ratio | Modulator/main frequency ratio: whole numbers harmonic, others bell-like. | 0.125x-16x / 1.000x |
 | FM | Linear through-zero FM amount. | I 0-10 / 0 |
@@ -216,18 +217,24 @@ another source's solo).
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Wave menu | Oscillator 2 waveform. | Sine, Triangle, Saw, Square, Tri-Saw, Saw+Pulse, Saw+Tri, Tri+Pulse, Saw+Tri+Pulse, Saw+Pulse (Juno) / Saw |
-| Osc 2 Sample... (header) | Opens the sample editor of Osc 2: its own file, Smp Lvl, Root, Start, Length, Loop (dimmed while its sample is silent). | - |
-| Osc 2 Table... (header) | Opens the wavetable editor of Osc 2: its own table (built-in or your file, Load), WT Lvl and Position (dimmed while its wavetable is silent). | - |
+| Wave menu | Oscillator 2 waveform. | Sine, Triangle, Saw Up, Saw Down, Square, Tri-Saw (Minimoog), Saw+Pulse (Prophet 5), Saw+Tri (Prophet 5), Tri+Pulse (Prophet 5), Saw+Tri+Pulse (Prophet 5), Saw+Pulse 1:1 (Juno-106) / Saw |
 | Sync (PATCH: OSC 1 -> SYNC 2) | Hard-syncs oscillator 2 to oscillator 1: raise its tuning for the sync lead. Set in the PATCH panel of the Complex Oscillator, not in this tab. | Off / On / Off |
 | Level | Oscillator 2 level. | 0-100 % / 0 % |
 | Oct | Octave relative to oscillator 1. | -2 to +2 / 0 |
 | Semi | Offset in semitones (7 = fifth, 12 = octave). | -12 to +12 / 0 |
 | Fine | Fine detune; a few cents give beating. | -50 to +50 ct / 0 ct |
-| WT Lvl | Level of the wavetable of Osc 2: its own table (Osc 2 Table...), independent of the Wavetable tab, played with the tuning, drift, phase and Sync of Osc 2, together with the oscillator. With bright positions Sync aliases more than Saw or Square (the reset leaves a corner that is not corrected, as with Sine and Triangle). | 0-100 % / 0 % |
-| WT Pos | Position in the wavetable of Osc 2. | 0-100 % / 0 % |
-| Smp Lvl | Level of the sample of Osc 2: see **Osc 2 Sample** below. | 0-100 % / 0 % |
 | Tri Sym / Tri Round | Analog triangle of Osc 2 (Triangle waveform only), as in Oscillator 1. | 0-100 % / 0 % |
+
+**Osc 2 > Wavetable** tab (its own table, independent of the Wavetable tab of Osc 1)
+
+| Control | What it does | Range / default |
+|---|---|---|
+| Table menu | None (no table: the layer is silent and its LED stays dark), a built-in table or User File (your file). | None, Basic Shapes, PWM Sweep, Harmonic Sweep, Sync Sweep, Formant Sweep, User File / None |
+| Edit Table... (header) | Opens the wavetable editor of Osc 2: see the frames, load your own file. | - |
+| Level | Level of the wavetable of Osc 2, played with the tuning, drift, phase and Sync of Osc 2, together with the oscillator. With bright positions Sync aliases more than Saw or Square (the reset leaves a corner that is not corrected, as with Sine and Triangle). | 0-100 % / 0 % |
+| Position | Position in the wavetable of Osc 2 (dimmed while its wavetable is silent). | 0-100 % / 0 % |
+
+**Osc 2 > Sample** tab: Level, Root, Start, Length and Loop of its own file, and Edit Sample... (see **Osc 2 Sample** below).
 
 Osc 2, its wavetable and its sample are one **family**: they share the tuning (Oct, Semi, Fine), drift, phase and Sync of
 Osc 2 and sound together, each at its own level, with its own Mute and Solo in the Mixer, its own meter and its own step in
@@ -237,7 +244,7 @@ WT Lvl or Smp Lvl, Osc 2 at 0 and its wave back to Saw, so they sound the same. 
 in 1.0.0-beta or earlier shifts.
 
 **Osc 2 Sample** (Smp Lvl). A second sample player with its own file, independent of the Sample tab: two different
-files can sound at once. It uses the Oct, Semi, Fine and drift of Osc 2 with its own level and Mute; Osc 2 Sample... opens
+files can sound at once. It uses the Oct, Semi, Fine and drift of Osc 2 with its own level and Mute; Edit Sample... in its tab opens
 the same sample editor as the Sample tab (waveform, Load, Clear, Level, Root, Start, Length, Loop), working on the Osc 2 file.
 
 | Control | What it does | Range / default |
@@ -272,20 +279,19 @@ Oct -1, it is the classic sub-oscillator)
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Wave menu | Waveform; the square and the pulse of the mixes stay at 50 % (they do not follow PW). By default it is the classic sub (square one octave down); the Init preset sets Sine, and presets saved before Osc 3 keep the Square. | Sine, Triangle, Saw, Square, Tri-Saw, Saw+Pulse, Saw+Tri, Tri+Pulse, Saw+Tri+Pulse, Saw+Pulse (Juno) / Square |
-| Osc 3 Sample... (header) | Opens the sample editor of Osc 3: Load, Clear, Smp Lvl, Root, Start, Length, Loop (dimmed while its sample is silent). | - |
-| Osc 3 Table... (header) | Opens the wavetable editor of Osc 3: its own table (built-in or your file, Load), WT Lvl and Position (dimmed while its wavetable is silent). | - |
+| Wave menu | Waveform; the square and the pulse of the mixes stay at 50 % (they do not follow PW). By default it is the classic sub (square one octave down); the Init preset sets Sine, and presets saved before Osc 3 keep the Square. | Sine, Triangle, Saw Up, Saw Down, Square, Tri-Saw (Minimoog), Saw+Pulse (Prophet 5), Saw+Tri (Prophet 5), Tri+Pulse (Prophet 5), Saw+Tri+Pulse (Prophet 5), Saw+Pulse 1:1 (Juno-106) / Square |
 | Sync (PATCH: OSC 1 -> SYNC 3) | Hard-syncs oscillator 3 to oscillator 1, as Sync of Osc 2 (also with Wavetable and Sample). Set in the PATCH panel of the Complex Oscillator. | Off / On / Off |
 | Level | Oscillator 3 level. Matrix destination: Osc 3 Level. | 0-100 % / 0 % |
 | Oct | Octave relative to Osc 1. -1 is the classic sub; above 0 it suits Sync (SYNC 3) and the Complex modulator (OSC 3 -> MOD). | -2 to +2 / -1 |
 | Semi | Semitones (7 = fifth, 12 = octave). Matrix destination: Osc 3 Pitch (+/-24 st). | -12 to +12 / 0 |
 | Fine | Fine detune. | -50 to +50 ct / 0 ct |
-| WT Lvl | Level of the wavetable of Osc 3 (its own table, independent of the Wavetable tab and of Osc 2), with the tuning, phase and Sync of Osc 3. | 0-100 % / 0 % |
-| WT Pos | Position in the wavetable of Osc 3. Matrix destination: Osc 3 WT Position. | 0-100 % / 0 % |
-| Smp Lvl | Level of the sample of Osc 3 (its own file, Osc 3 Sample...), as **Osc 2 Sample**, with the tuning of Osc 3. | 0-100 % / 0 % |
 | Tri Sym / Tri Round | Analog triangle of Osc 3 (Triangle waveform only), as in Oscillator 1. | 0-100 % / 0 % |
 
-Osc 3 has no drift of its own (it follows the drift of Osc 1) and its Sample root sounds at its octave: with Oct -1,
+**Osc 3 > Wavetable** and **Osc 3 > Sample** tabs: as those of Osc 2 (table menu with None by default, Edit Table...,
+Level, Position; Edit Sample..., Level, Root, Start, Length, Loop), with its own table and file and the tuning, phase and
+Sync of Osc 3. Matrix destination of its Position: Osc 3 WT Position.
+
+Osc 3 drifts on its own, like Osc 2 (besides following Osc 1; see Drift), and its Sample root sounds at its octave: with Oct -1,
 Semi 0 and Root C4, C4 plays the file one octave down. Up to 1.0.0-beta, Osc 3 had a base octave of -1 or -2 and
 Semi +/-24; older presets and projects load with the same tuning in Oct and Semi (from -36 to +12 semitones every
 value is kept; below -36, it stays at -36). Presets save the paths of the Osc 3 file and table
@@ -297,14 +303,14 @@ Wave menu of format 7.
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Color menu | White, pink, LFSR digital noise of 8-bit chips (Short = metallic, tonal, follows the key) or Crackle (random clicks, like dust on a record). | White, Pink, LFSR, LFSR Short, Crackle / White |
+| Color menu | White, pink (-3 dB/oct), LFSR digital noise of 8-bit chips (Short = metallic, tonal, follows the key), Crackle (random clicks, like dust on a record), brown (-6 dB/oct, a deep rumble), blue (+3 dB/oct, a thin hiss), violet (+6 dB/oct), grey (inverse A-weighting, IEC 61672: about equally loud in every band; within 1.3 dB of the curve from 63 Hz to 4 kHz, flat above 8 kHz) or velvet (one +1/-1 impulse at a random place in each slot; Tone sets 100-40000 impulses per second, 2000 at 0 %; 9 dB below white at 2000/s and 48 kHz). All except velvet at the RMS level of white. | White, Pink, LFSR, LFSR Short, Crackle, Brown, Blue, Violet, Grey, Velvet / White |
 | Level | Noise level. | 0-100 % / 0 % |
 | Tone | Below 0 darker: a 1-pole low-pass sweeping down to 50 Hz (a deep, "brown" rumble); above 0 brighter: a 1-pole high-pass sweeping up to 5 kHz (thin hiss). The audible level is compensated (within 0.5 dB, calculated). With Crackle it sets the clicks per second instead. | -100..+100 % / 0 % |
 | Band | A resonant band-pass tuned to the played note plus this interval; it follows pitch bend, glide and vibrato: whistling wind, pitched air, metallic hats. Level compensated (0 to -2.5 dB, calculated). | Off, -24..+36 st / Off |
 | Width | Q of the band: low = wide and airy, high = almost a whistle. Only with Band on. | Q 0.5-30 / Q 2 |
 | Attack | Fade-in of the noise at each note. | 0-5 s / 0 |
 | Decay | The noise fades out on its own in this time (to -60 dB): a burst at the start of the note (flute chiff, snare). Off = it lasts as long as the note (the Amp Envelope still applies). | 1 ms-10 s, Off / Off |
-| Path lever | PRE: the noise goes through the filter like the oscillators. POST: it is added after the filter, so the hiss stays bright in a dark patch (it still goes through post-filter saturation and the VCA); the SIGNAL strip then shows Noise right after Filter. | Pre Filter, Post Filter / Pre Filter |
+| Path switch (header, next to the colour menu) | PRE: the noise goes through the filter like the oscillators. POST: it is added after the filter, so the hiss stays bright in a dark patch (it still goes through post-filter saturation and the VCA); the SIGNAL strip shows Noise right after Filter (the Noise module keeps its place in the rack). | Pre Filter, Post Filter / Pre Filter |
 
 With everything at its default the noise sounds exactly as before. The level of white noise and Crackle no longer drops
 at high sample rates (in 1.0.0-beta or earlier it was 3 dB lower at 96 kHz and 6 dB lower at 192 kHz than at 48 kHz). Crackle was
@@ -313,15 +319,14 @@ shifts.
 
 ### Filter
 
-The **Saturation...** header button opens the **Saturation** dialog: *Clean Filter Input* (a lever switch; it changes how the Drive knob of the Filter block behaves) and *Voice
-Saturation* (curve menu, Drive and Position, with the transfer curve of the chosen curve and drive: drag its point for the
-drive). The **Ladder quality** selector next to it chooses how the ladder modes are processed; see
-*Ladder quality* below.
+The **Clean** LED in the header is *Clean Filter Input* (it changes how the Drive knob behaves). The per-voice saturation has its
+own **Saturation** module under Filter in the rack: curve menu, the Pre-filter / Post-filter switch and the **Quality**
+selector in the header, the transfer curve (drag its point for the drive) and Drive. The **Ladder quality** selector chooses how the ladder modes are processed; see *Ladder quality* below.
 
 | Control | What it does | Range / default |
 |---|---|---|
 | On (header) | Turns the filter on. | Off / On / **On** |
-| Mode menu | Filter model and response (14 modes, below). | / LP 24 |
+| Mode menu | Filter model and response (16 modes, below). | / LP 24 |
 | Cutoff | Cutoff frequency. | 20 Hz-20 kHz / 20 kHz |
 | Reso | Emphasis at the cutoff; at maximum the filter self-oscillates. | 0-100 % / 0 % |
 | Drive | Saturation at the filter input. | 0-100 % / 0 % |
@@ -329,15 +334,25 @@ drive). The **Ladder quality** selector next to it chooses how the ladder modes 
 | Key | Keyboard tracking; 100 % follows note for note (reference C4). | 0-100 % / 0 % |
 | Vel | Playing harder opens the filter more. | 0-100 % / 0 % |
 | Spread | Distance between the two filters of the Dual modes, centred on Cutoff. | 0-4 oct / 1.00 oct |
-| Sat | Per-voice saturation drive (same parameter as in Saturation...). | Off-36 dB / Off |
-| Clean Drive (Saturation...) | Off: the input stage always saturates a little, even at Drive 0 %. On: Drive 0 % is linear and saturation fades in over the first 25 % of Drive. | Off / On / **Off** |
-| Voice Sat curve (Saturation...) | Soft (tanh, overdriven OTA), Diode (asymmetric, even harmonics), Hard (clipping), Fold (sine wavefolder). | Soft, Diode, Hard, Fold / Soft |
-| Position (Saturation...) | Where the per-voice saturation sits: after the filter (it adds harmonics to the filtered sound) or before it (drive into the filter, which smooths what it adds). | Post-filter, Pre-filter / Post-filter |
+| Bass Comp | Ladder modes only: how much of the bass lost with resonance is given back (input × (1 + c·k)). 0 %: none, the Moog behaviour (DC gain 1/(1+k), -14 dB at k = 4); 50 %: half (the sound up to 1.0.0); 100 %: all (0 dB below the cutoff at any Reso: the peak gets louder). | 0-100 % / 50 % |
+| Clean (header) | Off: the input stage always saturates a little, even at Drive 0 %. On: Drive 0 % is linear and saturation fades in over the first 25 % of Drive. | Off / On / **Off** |
+| Saturation: curve menu | Soft (tanh, overdriven OTA), Diode (asymmetric, even harmonics), Hard (clipping), Fold (sine wavefolder), Triode (a 12AX7 common-cathode stage), Diode Clipper (the diode limiter of distortion pedals, solved as a circuit); both below. | Soft, Diode, Hard, Fold, Triode, Diode Clipper / Soft |
+| Saturation: Plate | Triode only: supply voltage (B+) of the valve stage. Lower squashes earlier. | 150-400 V / 350 V |
+| Saturation: RC | Diode Clipper only: cutoff of the RC low-pass the diodes sit across (with quiet notes; louder notes let more treble through). | 1-20 kHz / 7.23 kHz |
+| Saturation: Drive | Per-voice saturation drive. | Off-36 dB / Off |
+| Saturation: Bias | Shifts the working point of the curve: even harmonics (Soft 12 dB, sine: 2nd harmonic -32 dB at 10 %, -18 dB at 50 %, -12 dB at 100 %). The offset it creates is removed. | 0-100 % / 0 % |
+| Saturation: Focus | Which band the saturation hits hardest: tilt before the curve (shelf at 500 Hz, up to 12 dB) and the exact inverse after it, so the clean sound does not change. Lows: the bass distorts and is squashed, the result is thinner and brighter (saw C3, Soft 24 dB: 60-300 Hz -11.7 dB, 2-8 kHz -1.5 dB). Highs: the treble distorts and is squashed, the result is darker (2-18 kHz about -12 dB, 60-300 Hz -3.2 dB). Named Focus and not Tone because the result is the opposite of a tone control. | Lows 100 %-Even-Highs 100 % / Even |
+| Saturation: Mix | Saturated / clean blend (parallel saturation). The clean part is time-aligned with the saturated one: at 50 % every harmonic changes by the same amount (within 0.003 dB from 130 Hz to 17 kHz, no comb filtering). | 0-100 % / 100 % |
+| Saturation: Output | Level after the saturation. | -12 to +12 dB / 0 dB |
+| Saturation: Quality (header) | Oversampling of the saturation against aliasing; saved with the project, not with presets (see *Per-voice saturation* below). | Classic (2x), High (4x), Ultra (8x) / Classic |
+| Saturation: Pre-filter / Post-filter switch (header) | Where the per-voice saturation sits: after the filter (it adds harmonics to the filtered sound) or before it (drive into the filter, which smooths what it adds). | Post-filter, Pre-filter / Post-filter |
 
 | Mode | Description (item tooltip) |
 |---|---|
 | LP 24 | Ladder, 4 poles (24 dB/oct): the classic Moog low-pass. |
+| LP 18 | Ladder, output of the 3rd stage (18 dB/oct), with the same resonance loop. |
 | LP 12 | Ladder, 2 poles (12 dB/oct). |
+| LP 6 | Ladder, output of the 1st stage (6 dB/oct), with the same resonance loop: a gentle slope with a resonant peak. |
 | BP 12 / HP 12 | Ladder band-pass / high-pass. |
 | SVF LP / BP / HP / Notch | State-variable (Oberheim SEM style), 12 dB/oct, smooth; Notch removes a band. |
 | MS-20 LP | Korg35 low-pass of the MS-20: biting resonance that screams. |
@@ -347,17 +362,20 @@ drive). The **Ladder quality** selector next to it chooses how the ladder modes 
 | Dual BP | Two band-pass filters in parallel, Spread apart: vowel-like formants. |
 | Dual LP | Two low-pass filters in series, Spread apart. |
 
-### Filter Envelope and Amp Envelope
+### Filter Envelope and Amp Envelope / VCA
 
 | Control | What it does | Range / default |
 |---|---|---|
 | Filter A / D / S / R | Filter envelope attack, decay, sustain level, release. | A 0.2 ms-5 s / 5 ms; D 0.2 ms-20 s / 300 ms; S 0-100 % / 0 %; R 0.2 ms-20 s / 300 ms |
 | Curve menu (Amp header) | Shape of both envelopes. Linear: straight ramps. Analog RC: CEM3310 curves (attack bends into the peak, decay and release fall fast then slow). | Linear, Analog RC / Linear |
 | Amp A / D / S / R | Volume attack, decay to Sustain, sustain level, release. | A 0.2 ms-5 s / 10 ms; D 0.2 ms-20 s / 100 ms; S 0-100 % / 80 %; R 0.2 ms-20 s / 300 ms |
-| V.Pan | Spreads notes across the stereo field; each new note gets its own position. 0 = all centred. | 0-100 % / 0 % |
-| Pan Mode | Alternate (L, R, L...), Keyboard (C2 left .. C6 right) or Random. | Alternate, Keyboard, Random / Alternate |
+| V.Pan (VCA...) | Spreads notes across the stereo field; each new note gets its own position. 0 = all centred. | 0-100 % / 0 % |
+| Pan Mode (VCA...) | Alternate (L, R, L...), Keyboard (C2 left .. C6 right) or Random. | Alternate, Keyboard, Random / Alternate |
+| Click (VCA...) | Analog VCA control feedthrough: a thump at each note (strongest with fast attacks). 4 % = worst case of a modern AS3360; 100 % = untrimmed vintage VCA. | 0-100 % / 0 % |
+| Leak (VCA...) | Analog VCA bleed: the VCA never closes, after the release each voice keeps sounding at this level until reused. Uses CPU. | Off, -100 to -30 dB / Off |
+| Feedback (VCA...) | Each voice's output (after the VCA) back into its mixer, like patching a Minimoog's headphone out into External In: thicker and compressed, growling and unstable near the top. Soft-clipped and AC-coupled (10 Hz) at the tap; follows the amp envelope, not the velocity (saw C2, LP 24 at 1 kHz, Reso 30 %: +5.6 dB RMS and +6 dB below 200 Hz at 100 %). | 0-100 % / 0 % |
 
-### Voice
+### Voice MIDI Control
 
 | Control | What it does | Range / default |
 |---|---|---|
@@ -365,20 +383,18 @@ drive). The **Ladder quality** selector next to it chooses how the ladder modes 
 | Glide | Portamento from the last note played (any voice); 0 = off. | 0-2000 ms / 0 ms |
 | Mod Wheel | Mod wheel (CC 1) depth: vibrato up to +/-1 semitone at the LFO 1 rate; works even with LFO 1 off. | 0-100 % / 50 % |
 
-**Voice...** opens the **Synth Voice** dialog:
+The rest of its controls, all in the module (before 1.1.0, in a Voice... dialog); Assign, Phase and Toler. are stepped knobs:
 
 | Group | Control | What it does | Range / default |
 |---|---|---|---|
 | Aftertouch | AT Filt | Pressure opens the filter (up to +3 octaves). | 0-100 % / 0 % |
 | | AT Vib | Pressure adds vibrato (up to +/-1 st at the LFO 1 rate). | 0-100 % / 0 % |
 | | AT Vol | Pressure makes the note louder (up to +6 dB), like the CS-80. | 0-100 % / 0 % |
-| MPE | MPE switch | Lower zone: channel 1 master, channels 2-16 one note each with its own bend, pressure and CC74 timbre. | Off / On / Off |
-| | Bend | Per-note pitch bend range in MPE mode (MPE standard default 48). | 0-96 st / 48 |
-| Voice Assign | menu | Lowest Free: first idle voice. Reuse Same Note: a repeated key retriggers its own voice (Prophet-5). Round Robin: every note moves to the next voice (Prophet-5 Rev 4 option). | / Lowest Free |
-| Osc Phase | menu | Auto: random if Drift is up, else from zero. Reset: always from zero. Free Running: oscillators keep running between notes. Random: random phase per note. | / Auto |
-| Tolerances | menu | Where the Drift tolerances live. Per Note: new values each note. Per Voice Card: fixed per physical voice. | / Per Note |
-| Analog VCA | Click | Control feedthrough: a thump at each note (strongest with fast attacks). 4 % = worst case of a modern AS3360; 100 % = untrimmed vintage VCA. | 0-100 % / 0 % |
-| | Leak | The VCA never closes: after the release each voice keeps sounding at this level until reused. Uses CPU. | Off, -100 to -30 dB / Off |
+| MPE | MPE LED (header) | Lower zone: channel 1 master, channels 2-16 one note each with its own bend, pressure and CC74 timbre. | Off / On / Off |
+| | MPE Bend | Per-note pitch bend range in MPE mode (MPE standard default 48). | 0-96 st / 48 |
+| Voice Assign | Assign | Lowest Free: first idle voice. Reuse Same Note: a repeated key retriggers its own voice (Prophet-5). Round Robin: every note moves to the next voice (Prophet-5 Rev 4 option). | / Lowest Free |
+| Osc Phase | Phase | Auto: random if Drift is up, else from zero. Reset: always from zero. Free Running: oscillators keep running between notes. Random: random phase per note. | / Auto |
+| Tolerances | Toler. | Where the Drift tolerances live. Per Note: new values each note. Per Voice Card: fixed per physical voice. | / Per Note |
 
 Aftertouch uses channel or polyphonic pressure, whichever is larger. MIDI channel, fine tune, bend range (0-24 st,
 default 2) and controller profiles are global: the MIDI button left of the engine selector.
@@ -393,7 +409,7 @@ Both LFOs run per voice and restart at each note.
 | Target (cable in Mod Patch) | PITCH, AMP, CUTOFF / PITCH | PITCH, AMP, CUTOFF, PWM, PITCH 2 (Osc 2), WT POS / CUTOFF |
 | Rate | 0.02-100 Hz / 5.00 Hz (also the speed of mod wheel and aftertouch vibrato) | 0.02-100 Hz / 0.50 Hz |
 | Depth | 0-100 % / 30 % | 0-100 % / 30 % |
-| Shape | Sine, Triangle, Saw, Square, S&H (new random value each cycle), Random (smooth glide between random values) / Sine | same / Sine |
+| Shape | Sine, Triangle, Saw Up (rises, then drops), Saw Down (drops, then rises), Square, S&H (new random value each cycle), Random (smooth glide between random values) / Sine | same / Sine |
 | Sync | Free (Rate in Hz) or 4/1, 2/1, 1/1, 1/2, 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32 of the host tempo (Arp BPM in the standalone) / Free | same / Free |
 
 Reach at Depth 100 %: vibrato +/-2 st, tremolo full depth, filter +/-2 octaves; LFO 2 also PWM +/-45 % of width and
@@ -423,7 +439,7 @@ envelope.
 
 | Sources | Destinations (reach at 100 %) |
 |---|---|
-| LFO 1, LFO 2, Filter Env, Amp Env, Velocity, Key Track, Mod Wheel, Aftertouch, MPE Timbre, Random (one value per note; fixed during the note, or fading with Random Fade), Pitch Bend, Noise (the noise generator with its Color, at audio rate: roughness on the cutoff, pitch or pulse width) | Pitch, Osc 2 Pitch and Osc 3 Pitch (+/-24 st), Cutoff (+/-5 oct), Resonance (full range), Drive, Pulse Width (+/-0.45), Osc 1 Level, Osc 2 Level, Osc 3 Level, Noise Level, Volume, Pan, FM Index (+/-5), Timbre, WT Position, Osc 2 WT Position, Osc 3 WT Position |
+| LFO 1, LFO 2, Filter Env, Amp Env, Velocity, Key Track, Mod Wheel, Aftertouch, MPE Timbre, Random (one value per note; fixed during the note, or fading with Random Fade), Pitch Bend, Osc 2 and Osc 3 (their waveform at audio rate, +/-1, whatever their mixer level or Mute, like the Minimoog's Osc 3 as a modulation source: FM growl on the cutoff, pitch or pulse width; the triangle's Tri Sym / Tri Round shaping is not applied), Noise (the noise generator with its Color, at audio rate: roughness on the cutoff, pitch or pulse width) | Pitch, Osc 2 Pitch and Osc 3 Pitch (+/-24 st), Cutoff (+/-5 oct), Resonance (full range), Drive, Pulse Width (+/-0.45), Osc 1 Level, Osc 2 Level, Osc 3 Level, Noise Level, Volume, Pan, FM Index (+/-5), Timbre, WT Position, Osc 2 WT Position, Osc 3 WT Position |
 
 The Noise source was added at the end of the source list in 1.0.0: presets keep their routes, but host automation of a
 Matrix Source recorded in 1.0.0-beta or earlier shifts.
@@ -462,9 +478,9 @@ Recipe, LA-style attack:
 
 These are the Synth's own design choices, not an emulation of a particular unit.
 
-- **Drift** (default 20 %). At 100 %: static detune +/-3 ct and cutoff tolerance +/-10 % per voice; Osc 2 fixed offset
-  +/-2 ct from Osc 1; slow 1/f drift per voice (σ 3 ct), common to all voices of the instance (σ 2 ct) and per Osc 2
-  (σ 2 ct); a thermal scale error of +/-0.52 ct per octave from C4 (residual after the AS3310 exponential converter's
+- **Drift** (default 20 %). At 100 %: static detune +/-3 ct and cutoff tolerance +/-10 % per voice; Osc 2 and Osc 3 fixed
+  offset +/-2 ct each from Osc 1; slow 1/f drift per voice (σ 3 ct), common to all voices of the instance (σ 2 ct) and per
+  Osc 2 and per Osc 3 (σ 2 ct each, independent: three oscillators beat against each other); a thermal scale error of +/-0.52 ct per octave from C4 (residual after the AS3310 exponential converter's
   compensation: estimated, not measured). At the default 20 %, voice + common drift = 0.72 ct (σ). With Drift up, the
   oscillators start at a random phase (Osc Phase = Auto).
 - **Tolerances = Per Voice Card** fixes those values per physical voice, like the voice cards of a vintage polysynth;
@@ -472,7 +488,7 @@ These are the Synth's own design choices, not an emulation of a particular unit.
 - **Filter input saturation.** By default the input stage always saturates a little (3rd harmonic of a full-scale sine
   at about -29 dB). Clean Drive makes Drive 0 % linear for the SVF, comb and dual modes; the ladder and MS-20 keep
   their core saturation (about -34 dB). The ladder self-oscillates from Reso of about 91 %.
-- **Ladder quality** (Filter header > Ladder quality; LP 24, LP 12, BP 12 and HP 12 only; the other modes are not affected:
+- **Ladder quality** (Filter header > Ladder quality; LP 24, LP 18, LP 12, LP 6, BP 12 and HP 12 only; the other modes are not affected:
   with them the selector is dimmed but can still be set).
   With Drive, high notes fold harmonics back below 20 kHz as inharmonic tones (aliasing). Measured at 48 kHz, sine
   with Drive 100 %, Reso 80 %, energy of the folded tones relative to the harmonics:
@@ -496,6 +512,45 @@ These are the Synth's own design choices, not an emulation of a particular unit.
   stay free of intermodulation.
   Off at 0 dB, it fades in over the first 3 dB; level is compensated for Soft, Diode and Hard, not for Fold. Antialiased
   (ADAA), no added latency.
+  **Triode** is a static model of a 12AX7 common-cathode stage: Norman Koren's triode equations ("Improved vacuum tube
+  models for SPICE simulations", normankoren.com) with his 12AX7 values (MU 100, EX 1.4, KG1 1060, KP 600, KVB 300), a
+  150 kΩ plate load and the grid biased for the plate at half the supply (at 350 V: -1.07 V, 1.17 mA, gain 37 dB).
+  The stage squashes towards cut-off (about 1.4 V of grid swing) sooner than towards the bottom of the plate (2.4 V),
+  so at moderate drive it adds mostly even harmonics; driven hard both sides clip and the odd ones take over. Sine C4:
+
+  | Plate, Drive | 2nd harmonic | 3rd harmonic |
+  |---|---|---|
+  | 350 V, 6 dB | -27 dB | -32 dB |
+  | 350 V, 12 dB | -33 dB | -16 dB |
+  | 350 V, 24 dB | -45 dB | -10 dB |
+  | 200 V, 6 dB | -34 dB | -18 dB |
+
+  Not modelled: grid current (positive grid), coupling capacitors and the Miller capacitance (no frequency
+  dependence), heater hum and noise.
+
+  **Diode Clipper** is the limiter at the heart of diode distortion and overdrive pedals: an RC low-pass (2.2 kΩ,
+  10 nF: 7.23 kHz) with two silicon diodes back to back across the capacitor, after D. T. Yeh, J. S. Abel and J. O.
+  Smith, "Simulation of the Diode Limiter in Guitar Distortion Circuits by Numerical Solution of Ordinary Differential
+  Equations" (DAFx-07). Diodes: 1N4148 (Nexperia's SPICE model). Unlike the other curves it has memory: when the diodes
+  conduct, the filter opens, so louder notes keep more treble. It is solved sample by sample (trapezoidal rule), so it has
+  no antiderivative antialiasing: use High or Ultra with high notes and a lot of drive (sine at 5274 Hz, Drive 24 dB:
+  -20 / -50 / -75 dB of aliasing in Classic / High / Ultra). It costs about three times as much CPU as Soft. Measured
+  against an accurate solver: within -49 dB (Classic, Drive 36 dB) to -100 dB (Ultra, Drive 0 dB). Germanium diodes are not
+  offered: no reliable model of one was found.
+
+  The **Quality** selector (Saturation header) sets the oversampling. Measured at 48 kHz, sine at E8 (5274 Hz), energy
+  of the folded (inharmonic) tones between 20 Hz and 18 kHz relative to the harmonics:
+
+  | Quality | Soft 24 dB | Soft 36 dB | Hard 36 dB | Fold 24 dB | Fold 36 dB | Render time, 8 voices (relative) |
+  |---|---|---|---|---|---|---|
+  | **Classic** (default): 2x | -40 dB | -37 dB | -37 dB | -12 dB | -18 dB | 1 |
+  | **High**: 4x | -62 dB | -50 dB | -50 dB | -78 dB | -16 dB | 1.7 |
+  | **Ultra**: 8x | -99 dB | -70 dB | -68 dB | -75 dB | -57 dB | 3.2 |
+
+  Up to 24 dB of drive and notes up to about 2 kHz, Classic already stays below -60 dB. The tone does not change, only
+  the aliasing. High and Ultra delay the saturated sound by about 2 and 3 samples more (0.04-0.06 ms at 48 kHz), not
+  reported as latency. Like Ladder quality, the setting belongs to the project and a change waits until every voice is
+  silent (*Apply now* in its menu applies it at once).
 - **Analog VCA** (both off by default): Click polarity and amount vary per voice; Leak keeps finished voices sounding.
 - **Reproducible randomness.** Main menu (right-click on the title; Options in the standalone) > **Randomness**:
   *Reproducible randomness (bounce = what you heard)*, on by default, reseeds every random generator at each transport

@@ -19,11 +19,11 @@ public:
     {
         const auto r = getLocalBounds().toFloat();
         g.setColour (Skin::black().withAlpha (0.55f));
-        g.fillRoundedRectangle (r, 6.0f);
+        g.fillRoundedRectangle (r, 0.0f);
         if (frames.empty())
         {
             g.setColour (Skin::white().withAlpha (0.4f));
-            g.drawText ("Generating wavetable...", r, juce::Justification::centred);
+            g.drawText (koni.hasWavetable (which) ? "Generating wavetable..." : "No table (None)", r, juce::Justification::centred);
             return;
         }
         const auto n = (int) frames.size();
@@ -53,7 +53,9 @@ public:
                 drawFrame (k, Skin::white().withAlpha (0.12f), 1.0f);
         drawFrame (current, Skin::c (0xff42a2c8), 2.2f);
         g.setColour (Skin::white().withAlpha (0.7f));
-        g.drawText (koni.getWavetableName (which) + "  |  Position " + juce::String (juce::roundToInt (position * 100.0f)) + " %  (up to 32 frames drawn)",
+        // Estrecho (pestañas y módulos del rack): solo el nombre y la posición
+        g.drawText (koni.getWavetableName (which) + "  |  " + (r.getWidth() < 420.0f ? juce::String() : juce::String ("Position "))
+                        + juce::String (juce::roundToInt (position * 100.0f)) + " %" + (r.getWidth() < 420.0f ? "" : "  (up to 32 frames drawn)"),
                     r.reduced (8.0f, 4.0f), juce::Justification::topLeft);
     }
 

@@ -48,9 +48,9 @@ public:
         const auto r = getLocalBounds().toFloat();
         // LED rojo fijo, como el del BPM: no sigue el skin
         g.setColour (juce::Colour (0xff120607));
-        g.fillRoundedRectangle (r, 6.0f);
+        g.fillRoundedRectangle (r, 0.0f);
         g.setColour (juce::Colours::white.withAlpha (0.08f));
-        g.drawRoundedRectangle (r.reduced (0.5f), 6.0f, 1.0f);
+        g.drawRoundedRectangle (r.reduced (0.5f), 0.0f, 1.0f);
         const auto lit = juce::Colour (0xffff2a1a), dim = juce::Colour (0xff7a2a22);
         const auto recording = transport.isRecording();
         // Tiempo: grabado (REC) o posición / duración de la fuente
@@ -103,7 +103,7 @@ private:
         {
             const auto r = getLocalBounds().toFloat().reduced (1.0f);
             g.setColour (Skin::c (0xff2c333b).brighter (down ? 0.2f : highlighted ? 0.1f : 0.0f));
-            g.fillRoundedRectangle (r, 4.0f);
+            g.fillRoundedRectangle (r, 0.0f);
             const auto s = juce::jmin (r.getWidth(), r.getHeight()) * 0.45f;
             const auto b = juce::Rectangle<float> (s, s).withCentre (r.getCentre());
             const auto ink = Skin::white().withAlpha (0.85f);

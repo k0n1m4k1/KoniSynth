@@ -10,7 +10,10 @@
 class SourceTabs : public Section, private juce::Timer
 {
 public:
-    struct Source { const char* name; Section* section; const char* levelId; const char* muteId; };
+    // global: índice de la fuente (Params::SourceIndex) si no es firstSource + su posición (WT y Sample de Osc 2 / Osc 3 no
+    // van seguidos de su oscilador). empty: la capa no tiene contenido (sin tabla, sin sample, sin modelo): su LED, apagado
+    struct Source { const char* name; Section* section; const char* levelId; const char* muteId; int global = -1;
+                    std::function<bool()> empty {}; };
 
     // firstSource: índice global (Params::SourceIndex) de la primera pestaña del grupo
     SourceTabs (APVTS& s, std::vector<Source> list, int firstSource, std::atomic<int>& soloState)
@@ -26,7 +29,8 @@ public:
         {
             auto& t = tabs.emplace_back (std::make_unique<Tab> (*this, (int) k));
             t->setTooltip (juce::String (sources[k].name) + ": click to show its controls. Right-click: Mute / Solo / Reset (to the loaded preset, or to defaults without one). "
-                           "The red LED is lit while this source sounds (level above 0 and not muted). All sources play together.");
+                           "The red LED is lit while this source sounds (level above 0, not muted, and with a table, sample or model "
+                           "to play). All sources play together.");
             addAndMakeVisible (*t);
         }
         select (0);
@@ -37,6 +41,7 @@ public:
     // sin llamar a onSelect
     std::function<void (int index)> onSelect;
     void show (int k) { if (k >= 0 && k < (int) sources.size() && k != current) select (k); }
+    int selected() const { return current; }
 
     // Ancho en la fila: el de la pestaña más ancha (todas comparten el sitio)
     float layoutWeight() const override
@@ -79,7 +84,7 @@ private:
             const auto r = selected ? full.withTrimmedTop (1.0f) : full.withTrimmedTop (3.0f).withBottom (cardTop);
             const auto face = Skin::panelFace().top.overlaidWith (juce::Colours::white.withAlpha (0.035f));
             juce::Path shape;
-            shape.addRoundedRectangle (r.getX(), r.getY(), r.getWidth(), r.getHeight(), 4.0f, 4.0f, true, true, false, false);
+            shape.addRoundedRectangle (r.getX(), r.getY(), r.getWidth(), r.getHeight(), 0.0f, 0.0f, true, true, false, false);
             g.setColour ((selected ? face : face.darker (0.45f)).brighter (highlighted ? 0.1f : 0.0f));
             g.fillPath (shape);
             {
@@ -122,7 +127,7 @@ private:
             {
                 const auto tag = label.removeFromRight (18.0f).reduced (1.0f, selected ? 4.0f : 2.0f);
                 g.setColour (soloed ? Skin::c (0xffd8c040) : Skin::c (0xffc8a020).withAlpha (0.85f));
-                g.fillRoundedRectangle (tag, 2.0f);
+                g.fillRoundedRectangle (tag, 0.0f);
                 g.setColour (Skin::black());
                 g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
                 g.drawText (tagText, tag, juce::Justification::centred);
@@ -156,10 +161,12 @@ private:
 
     float value (const char* id) const { return apvts.getRawParameterValue (id)->load(); }
     bool muted (int k) const { return value (sources[(size_t) k].muteId) > 0.5f; }
-    bool soloed (int k) const { return solo.load() == first + k; }
-    // Audible: con Solo (de cualquiera de los dos grupos), solo la fuente del Solo; sin Solo, según su Mute (como Synth.h)
-    bool audible (int k) const { const auto s = solo.load(); return s >= 0 ? s == first + k : ! muted (k); }
-    bool sounding (int k) const { return value (sources[(size_t) k].levelId) > 0.0f && audible (k); }
+    int globalIndex (int k) const { const auto g = sources[(size_t) k].global; return g >= 0 ? g : first + k; }
+    bool soloed (int k) const { return solo.load() == globalIndex (k); }
+    // Audible: con Solo (de cualquiera de los grupos), solo la fuente del Solo; sin Solo, según su Mute (como Synth.h)
+    bool audible (int k) const { const auto s = solo.load(); return s >= 0 ? s == globalIndex (k) : ! muted (k); }
+    bool isEmpty (int k) const { const auto& e = sources[(size_t) k].empty; return e && e(); }
+    bool sounding (int k) const { return value (sources[(size_t) k].levelId) > 0.0f && audible (k) && ! isEmpty (k); }
 
     void setMute (int k, bool on)
     {
@@ -195,7 +202,7 @@ private:
                              if (safe == nullptr || id == 0) return;
                              if (id == 1) safe->setMute (k, ! safe->muted (k));
                              else if (id == 3) resetParamsToReference (safe->apvts, ids);
-                             else safe->solo.store (safe->soloed (k) ? -1 : safe->first + k); // el otro grupo lo ve en su temporizador
+                             else safe->solo.store (safe->soloed (k) ? -1 : safe->globalIndex (k)); // los otros grupos lo ven en su temporizador
                          });
     }
 

@@ -265,14 +265,14 @@ private:
 
     void timerCallback() override
     {
-        if ((int) koni.apvts.getRawParameterValue ("stringExcite")->load() != mode)
+        if ((int) koni.apvts.getRawParameterValue ("stringExcite")->load() - 1 != mode)
             refresh();
         renderIfChanged();
     }
 
     void refresh()
     {
-        mode = (int) koni.apvts.getRawParameterValue ("stringExcite")->load();
+        mode = (int) koni.apvts.getRawParameterValue ("stringExcite")->load() - 1; // -1: None
         const auto all = formulation (mode);
         const auto first = all.upToFirstOccurrenceOf ("\n", false, false);
         modelName = first.upToFirstOccurrenceOf (" - ", false, false);
@@ -327,9 +327,9 @@ private:
     {
         const auto card = cardArea.toFloat();
         g.setColour (juce::Colour (0xfff7f4ec));
-        g.fillRoundedRectangle (card, 6.0f);
+        g.fillRoundedRectangle (card, 0.0f);
         g.setColour (juce::Colours::black.withAlpha (0.35f));
-        g.drawRoundedRectangle (card.reduced (0.5f), 6.0f, 1.0f);
+        g.drawRoundedRectangle (card.reduced (0.5f), 0.0f, 1.0f);
         auto inner = card.reduced (18.0f, 14.0f);
         if (buzzFormula != nullptr)
         {
@@ -547,6 +547,8 @@ private:
             "term), and the pole sits at the note (the paper gives no value).";
         switch (m)
         {
+            case -1: return "None - no model\nThe Math Models layer is off: it makes no sound and its LED in the SIGNAL strip stays "
+                            "dark, whatever its Level. Choose a model to hear it.";
             case 0: return "Noise Burst - Karplus & Strong (1983), with the extensions of Jaffe & Smith (1983)\n"
                            "Start: one period of white noise, low-pass filtered (Bright) and comb filtered at Position (beta). "
                            "Loop: each period the string is averaged with its neighbour sample (S) and scaled by rho; S and rho "

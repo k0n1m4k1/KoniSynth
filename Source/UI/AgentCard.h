@@ -50,12 +50,12 @@ public:
     {
         const auto r = getLocalBounds().toFloat().reduced (1.0f);
         g.setColour (juce::Colours::black.withAlpha (0.45f)); // sombra proyectada
-        g.fillRoundedRectangle (r.translated (0.0f, 3.0f), 8.0f);
+        g.fillRoundedRectangle (r.translated (0.0f, 3.0f), 0.0f);
         const auto face = Skin::panelFace();
         g.setGradientFill (juce::ColourGradient (face.top, 0.0f, r.getY(), face.bottom, 0.0f, r.getBottom(), false));
-        g.fillRoundedRectangle (r, 8.0f);
+        g.fillRoundedRectangle (r, 0.0f);
         g.setColour (juce::Colours::black.withAlpha (0.6f));
-        g.drawRoundedRectangle (r, 8.0f, 1.0f);
+        g.drawRoundedRectangle (r, 0.0f, 1.0f);
         g.setColour (juce::Colours::white.withAlpha (0.1f));
         g.drawHorizontalLine (juce::roundToInt (r.getY() + 1.0f), r.getX() + 8.0f, r.getRight() - 8.0f);
 
@@ -118,9 +118,9 @@ public:
             area.removeFromTop (6);
             const auto bar = area.removeFromTop (3).toFloat();
             g.setColour (juce::Colours::white.withAlpha (0.08f));
-            g.fillRoundedRectangle (bar, 1.5f);
+            g.fillRoundedRectangle (bar, 0.0f);
             g.setColour (Skin::accent());
-            g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * (float) (mode == Mode::asking ? session.askFraction() : session.noticeFraction())), 1.5f);
+            g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * (float) (mode == Mode::asking ? session.askFraction() : session.noticeFraction())), 0.0f);
         }
     }
 

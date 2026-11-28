@@ -23,6 +23,9 @@ open(k4, 'w', encoding='utf-8').write('<?xml version="1.0" encoding="UTF-8"?>\n<
 # Formato 5: el SNES usaba la fuente Sample (fichero y región); se pasa a su sample propio
 k5s = os.path.join(PRE, 'zzKoniTest snes5.xml')
 open(k5s, 'w', encoding='utf-8').write('<?xml version="1.0" encoding="UTF-8"?>\n<KoniSynthPreset formatVersion="5" pluginVersion="1.0.0" presetCategory="8-Bit" engine="11" snesSource="6" sampleStart="0.25" sampleRoot="67" samplePath=""/>\n')
+# Formato 14: fuentes de la matriz sin Osc 2 / Osc 3 (Noise = 12); en el 15, Noise = 14 y Pitch Bend (11) no cambia
+k14 = os.path.join(PRE, 'zzKoniTest mtx14.xml')
+open(k14, 'w', encoding='utf-8').write('<?xml version="1.0" encoding="UTF-8"?>\n<KoniSynthPreset formatVersion="14" pluginVersion="1.0.0" presetCategory="Lead" engine="0" mtxSrc1="12" mtxDst1="3" mtxAmt1="0.5" mtxSrc2="11" mtxDst2="1" mtxAmt2="0.1"/>\n')
 open(k4l, 'w', encoding='utf-8').write('<?xml version="1.0" encoding="UTF-8"?>\n<KoniSynthPreset formatVersion="4" pluginVersion="1.0.0" presetCategory="Keys" engine="13" oplModel="2" opl2Ksl="1"/>\n')
 open(v1, 'w', encoding='utf-8').write('<?xml version="1.0" encoding="UTF-8"?>\n<KoniSynthPreset presetCategory="Lead" thereminOn="1" cutoff="1000"/>\n')
 open(v3, 'w', encoding='utf-8').write('<?xml version="1.0" encoding="UTF-8"?>\n<KoniSynthPreset formatVersion="99" pluginVersion="9.9.0" presetCategory="Pad" engine="0" cutoff="2000" futureKnob="0.5"/>\n')
@@ -67,13 +70,16 @@ try:
     r = call('load_preset', name='zzKoniTest snes5')
     g = call('get', ids=['snesSampleStart', 'snesSampleRoot', 'sampleStart'])['result']
     check(r['ok'] and g['snesSampleStart'] == '25 %' and g['snesSampleRoot'] == 'G4', 'formato 5, SNES: región de la fuente Sample -> la suya (%s)' % g)
+    r = call('load_preset', name='zzKoniTest mtx14')
+    g = call('get', ids=['mtxSrc1', 'mtxSrc2'])['result']
+    check(r['ok'] and g == {'mtxSrc1': 'Noise', 'mtxSrc2': 'Pitch Bend'}, 'formato 14, matriz: Noise (12) -> 14, Pitch Bend igual (%s)' % g)
     r = call('presets')
     names = [x['name'] if isinstance(x, dict) else x for x in r['result']]
-    check(r['ok'] and sum(1 for x in names if str(x).startswith('zzKoniTest')) == 6, 'presets: %d en total, 6 de prueba' % len(names))
+    check(r['ok'] and sum(1 for x in names if str(x).startswith('zzKoniTest')) == 7, 'presets: %d en total, 7 de prueba' % len(names))
     f.close(); s.close()
 finally:
     if p: p.kill(); p.wait()
-    for x in (v1, v3, saved, k4, k4l, k5s):
+    for x in (v1, v3, saved, k4, k4l, k5s, k14):
         if os.path.exists(x): os.remove(x)
     for fl, b in bak.items(): shutil.copy2(b, fl)
     for a in glob.glob(os.path.join(AGENT, '*.json')): os.remove(a)

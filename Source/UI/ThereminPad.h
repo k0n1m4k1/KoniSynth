@@ -28,7 +28,7 @@ public:
     {
         const auto r = getLocalBounds().toFloat();
         g.setColour (juce::Colours::black.withAlpha (0.6f));
-        g.fillRoundedRectangle (r, 6.0f);
+        g.fillRoundedRectangle (r, 0.0f);
         g.setFont (juce::FontOptions (12.0f));
 
         const auto topHz = (double) Theremin::lowHz * std::exp2 ((double) rangeValue);

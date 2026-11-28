@@ -153,7 +153,7 @@ c.check(a_wt30 < -50, 'Osc 2 Wavetable con sync, posición 30 %%, C4: aliasing %
 # --- Osc 3: f3 = f1 · 2^(octava + (semi + fine/100)/12), Oct -2..+2 (por defecto -1) y Semi ±12; por defecto, la cuadrada del
 # sub de siempre (bit a bit: comprobado contra el binario anterior en 5 configuraciones del Sub al integrarlo) ---
 O3 = ['Filter On=Off', 'Attack=1 ms', 'Sustain=100%', 'Release=5 ms', 'Drift=0%', 'Osc1 Level=0%', 'Osc3 Level=100%']
-SHAPE = {'Sine': [None, None, None, None], 'Triangle': [None, -19.08, None, -27.96], 'Saw': [-6.02, -9.54, -12.04, -13.98],
+SHAPE = {'Sine': [None, None, None, None], 'Triangle': [None, -19.08, None, -27.96], 'Saw Up': [-6.02, -9.54, -12.04, -13.98],
          'Square': [None, -9.54, None, -13.98]}  # h2..h5 respecto a h1 (dB); None = ausente (< -100)
 for wave, shape in SHAPE.items():
     x, fs = render(O3 + ['Osc3 Wave=' + wave, 'Osc3 Semi=12', 'Osc3 Fine=10.0 ct'], 1.5, ['57:0.05:1.4:127'], 'osc3.wav')
@@ -166,7 +166,7 @@ ct = 1200 * np.log2(pitch(x, fs) / 110.0)
 c.check(abs(ct) < 0.05, 'Osc 3 en el extremo grave (-2 oct - 12 st = -3 oct de A5): %.3f Hz (110, %+.3f ct)' % (pitch(x, fs), ct))
 # Agudo (+1 oct de C7 = 4186 Hz): sierra y cuadrada con minBLEP; el triángulo, sin corregir su pendiente, igual que el de Osc 2
 f8 = 440 * 2 ** (39 / 12)  # C8, una octava sobre la nota C7 tocada
-for wave in ('Saw', 'Square', 'Triangle'):
+for wave in ('Saw Up', 'Square', 'Triangle'):
     a3 = alias_ratio(render(O3 + ['Osc3 Wave=' + wave, 'Osc3 Octave=1'], 1.5, ['96:0.05:1.4:127'], 'osc3.wav')[0], fs, f8)
     if wave != 'Triangle':
         c.check(a3 < -90, 'Osc 3 %s a %.0f Hz: aliasing %.1f dB (< -90, minBLEP)' % (wave, f8, a3))
@@ -184,7 +184,7 @@ c.check(sha(render(WT + WTS + O2W + ['Wavetable Mute=On'], 1.2, MN, 'mute.wav')[
         'Mute de Wavetable con Osc 2 en la misma tabla: suena solo Osc 2 (bit a bit)')
 c.check(sha(render(WT + WTS + O2W + ['Osc2 WT Mute=On'], 1.2, MN, 'mute.wav')[0]) == sha(render(WT + WTS, 1.2, MN, 'mute.wav')[0]),
         'Mute del WT de Osc 2: suena solo la fuente Wavetable (bit a bit)')
-O3S = ['Osc3 Level=100%', 'Osc3 Wave=Saw']
+O3S = ['Osc3 Level=100%', 'Osc3 Wave=Saw Up']
 c.check(sha(render(WT + O3S + ['Noise Level=50%', 'Noise Mute=On', 'Osc2 Level=60%', 'Osc2 Mute=On'], 1.2, MN, 'mute.wav')[0])
         == sha(render(WT + O3S, 1.2, MN, 'mute.wav')[0]), 'Mute de Osc 2 y Noise: igual que sin ellos (bit a bit)')
 # La matriz no devuelve el nivel a una fuente en Mute (antes de los Mute de Osc 2 / Osc 3 / Noise, Osc 1 sí sonaba: RMS 0,054)
@@ -235,10 +235,10 @@ res = db(np.sqrt(np.mean((seg - np.dot(seg, r) / np.dot(r, r) * r) ** 2)) / np.s
 c.check(res < -100, 'ring con Osc 2 en sync (880 Hz, +1 oct +7 st): residuo frente al oráculo con el reinicio exacto %.1f dB (< -100)' % res)
 # AVX2 frente a escalar con modulador externo: la ruta se fija por proceso con KONISYNTH_SIMD (sin tocar config.settings)
 import os
-XS = {'Osc 2 sierra con sync, FM, unísono 5': ['Unison Voices=5', 'Wave=Saw', 'FM Index=I 2.00', 'Complex Mod Source=Osc 2', 'Osc2 Wave=Saw',
+XS = {'Osc 2 sierra con sync, FM, unísono 5': ['Unison Voices=5', 'Wave=Saw Up', 'FM Index=I 2.00', 'Complex Mod Source=Osc 2', 'Osc2 Wave=Saw Up',
                                               'Osc2 Sync=On', 'Osc2 Semi=7', 'Osc2 Level=30%', 'Mod Sync=On'],
       'Osc 2 Wavetable, AM, unísono 7': ['Unison Voices=7', 'Wave=Square', 'AM Depth=100%', 'FM Index=I 1.00', 'Complex Mod Source=Osc 2 WT',
-                                         'Wavetable=Harmonic Sweep', 'Osc2 WT Position=40%'],
+                                         'Wavetable=Harmonic Sweep', 'Osc2 Wavetable=Basic Shapes', 'Osc2 WT Position=40%'],
       'Osc 3 triángulo, FM, unísono 3': ['Unison Voices=3', 'FM Index=I 3.00', 'Complex Mod Source=Osc 3', 'Osc3 Wave=Triangle', 'Osc3 Octave=1', 'Osc3 Semi=-5',
                                          'Mod Sync=On']}
 XN = ['48:0.05:0.9:110', '55:0.3:0.7:90', '64:0.6:0.6:127']
@@ -359,54 +359,54 @@ NT = ['57:0.05:1.4:100']
 for name, pre, wid in (('Osc 1', [], 'Wave'), ('Osc 2', ['Osc1 Level=0%', 'Osc2 Level=100%'], 'Osc2 Wave'),
                        ('Osc 3', ['Osc1 Level=0%', 'Osc3 Level=100%', 'Osc3 Semi=12'], 'Osc3 Wave'),
                        ('modulador del Complex (ring: lineal en el modulador)', ['Complex On=On', 'AM Depth=100%', 'Wave=Sine'], 'Mod Wave')):
-    part = {w: render(TS + pre + ['%s=%s' % (wid, w)], 1.5, NT, 'trisaw.wav')[0] for w in ('Saw', 'Triangle', 'Tri-Saw')}
-    d = rel(part['Tri-Saw'], (10 * part['Saw'] + 47 * part['Triangle']) / 57)
+    part = {w: render(TS + pre + ['%s=%s' % (wid, w)], 1.5, NT, 'trisaw.wav')[0] for w in ('Saw Up', 'Triangle', 'Tri-Saw (Minimoog)')}
+    d = rel(part['Tri-Saw (Minimoog)'], (10 * part['Saw Up'] + 47 * part['Triangle']) / 57)
     c.check(d < -100, 'Tri-Saw en %s = 10/57 de sierra + 47/57 de triángulo: %.1f dB (< -100)' % (name, d))
 # Contra un Model D grabado ("The Moog Minimoog Sawtooth-Triangular Waveform", AutomaticGainsay, YouTube; h2..h10 medidos en
 # 26 ventanas estables): -21 -19 -27,3 -27,1 -31,4 -31,3 -34,3 -35,2 -36,6 dB. El minBLEP de fase mínima retrasa la parte de
 # sierra 2,76 muestras (57,5 µs) respecto al triángulo: los impares altos quedan hasta 4 dB bajo el modelo ideal (h9), con el
 # mismo error frente a la grabación (1,05 dB RMS frente a 1,04 del modelo sin retraso)
-x, fs = render(TS + ['Wave=Tri-Saw'], 1.5, NT, 'trisaw.wav')
+x, fs = render(TS + ['Wave=Tri-Saw (Minimoog)'], 1.5, NT, 'trisaw.wav')
 h = harmonics(x, fs, 220.0, 10); p = db(h[1:] / h[0])
 rms = np.sqrt(np.mean((p - np.array([-21, -19, -27.3, -27.1, -31.4, -31.3, -34.3, -35.2, -36.6])) ** 2))
 c.check(rms < 1.5, 'Tri-Saw frente al Model D grabado: h2..h10 %s dB, %.2f dB RMS (< 1,5)' % (' '.join('%.1f' % v for v in p), rms))
-al = {w: alias_ratio(render(TS + ['Wave=' + w], 1.5, ['84:0.05:1.4:100'], 'trisaw.wav')[0], fs, 440 * 2 ** (15 / 12)) for w in ('Triangle', 'Tri-Saw')}
-c.check(abs(al['Tri-Saw'] - al['Triangle']) < 1.0, 'Tri-Saw a C6: aliasing %.1f dB, como el triángulo %.1f dB (±1; el salto va con minBLEP, las esquinas no)'
-        % (al['Tri-Saw'], al['Triangle']))
+al = {w: alias_ratio(render(TS + ['Wave=' + w], 1.5, ['84:0.05:1.4:100'], 'trisaw.wav')[0], fs, 440 * 2 ** (15 / 12)) for w in ('Triangle', 'Tri-Saw (Minimoog)')}
+c.check(abs(al['Tri-Saw (Minimoog)'] - al['Triangle']) < 1.0, 'Tri-Saw a C6: aliasing %.1f dB, como el triángulo %.1f dB (±1; el salto va con minBLEP, las esquinas no)'
+        % (al['Tri-Saw (Minimoog)'], al['Triangle']))
 
 # --- Mezclas Saw/Tri/Pulse (Prophet-5 rev 1/2 y Juno-106; derivación en Dsp/OscillatorCore.h) ---
 # Pulso de la mezcla, alto al final de la rampa con ancho d = -Square(PW = 1 - d) / 0,7; triángulo del Prophet-5 invertido
 buf, tri = 3.3 / 13.3, 5 * 10 / 13.3
 sO, pO, sB, pB = 5 * 200 / 210 * buf, 3.75 * 200 / 210 * buf, 5 / 2.05 * buf, 3.75 / 2.05 * buf
-MIX = {'Saw+Pulse': (5 / 8.75, 0, 3.75 / 8.75), 'Saw+Tri': (sO / (sO + tri), -tri / (sO + tri), 0),
-       'Tri+Pulse': (0, -tri / (pO + tri), pO / (pO + tri)),
-       'Saw+Tri+Pulse': (sB / (sB + pB + tri), -tri / (sB + pB + tri), pB / (sB + pB + tri)), 'Saw+Pulse (Juno)': (0.5, 0, 0.5)}
+MIX = {'Saw+Pulse (Prophet 5)': (5 / 8.75, 0, 3.75 / 8.75), 'Saw+Tri (Prophet 5)': (sO / (sO + tri), -tri / (sO + tri), 0),
+       'Tri+Pulse (Prophet 5)': (0, -tri / (pO + tri), pO / (pO + tri)),
+       'Saw+Tri+Pulse (Prophet 5)': (sB / (sB + pB + tri), -tri / (sB + pB + tri), pB / (sB + pB + tri)), 'Saw+Pulse 1:1 (Juno-106)': (0.5, 0, 0.5)}
 for name, pre, wid in (('Osc 1', [], 'Wave'), ('Osc 2', ['Osc1 Level=0%', 'Osc2 Level=100%'], 'Osc2 Wave'),
                        ('Osc 3', ['Osc1 Level=0%', 'Osc3 Level=100%', 'Osc3 Semi=12'], 'Osc3 Wave'),
                        ('modulador del Complex (ring)', ['Complex On=On', 'AM Depth=100%', 'Wave=Sine'], 'Mod Wave')):
-    part = {w: render(TS + pre + ['%s=%s' % (wid, w)], 1.5, NT, 'mixwave.wav')[0] for w in ['Saw', 'Triangle', 'Square'] + list(MIX)}
-    worst = max(rel(part[w], ws * part['Saw'] + wt * part['Triangle'] - wp * part['Square'] / 0.7) for w, (ws, wt, wp) in MIX.items())
+    part = {w: render(TS + pre + ['%s=%s' % (wid, w)], 1.5, NT, 'mixwave.wav')[0] for w in ['Saw Up', 'Triangle', 'Square'] + list(MIX)}
+    worst = max(rel(part[w], ws * part['Saw Up'] + wt * part['Triangle'] - wp * part['Square'] / 0.7) for w, (ws, wt, wp) in MIX.items())
     c.check(worst < -100, 'mezclas en %s = suma ponderada de sierra, triángulo y pulso: peor %.1f dB (< -100)' % (name, worst))
 # El pulso de las mezclas sigue a Pulse Width (Osc 1): Saw+Pulse con PW 30 % = sierra - Square(PW 70 %) con sus pesos
-x30 = render(TS + ['Wave=Saw+Pulse', 'Pulse Width=30%'], 1.5, NT, 'mixwave.wav')[0]
+x30 = render(TS + ['Wave=Saw+Pulse (Prophet 5)', 'Pulse Width=30%'], 1.5, NT, 'mixwave.wav')[0]
 q70 = render(TS + ['Wave=Square', 'Pulse Width=70%'], 1.5, NT, 'mixwave.wav')[0]
-saw = render(TS + ['Wave=Saw'], 1.5, NT, 'mixwave.wav')[0]
-d = rel(x30, MIX['Saw+Pulse'][0] * saw - MIX['Saw+Pulse'][2] * q70 / 0.7)
+saw = render(TS + ['Wave=Saw Up'], 1.5, NT, 'mixwave.wav')[0]
+d = rel(x30, MIX['Saw+Pulse (Prophet 5)'][0] * saw - MIX['Saw+Pulse (Prophet 5)'][2] * q70 / 0.7)
 c.check(d < -100, 'Saw+Pulse con PW 30 %%: pulso alto en el 30 %% final de la rampa: %.1f dB (< -100)' % d)
 # Juno-106 grabado (YouTube luUkWW8j7HQ, Do1, sin chorus): mezcla/sierra sola, impares frente a pares = 9,47 ± 0,19 dB (h1..h16)
-jm, js = (harmonics(render(TS + ['Wave=' + w], 1.5, ['36:0.05:1.4:100'], 'mixwave.wav')[0], fs, 65.41, 16) for w in ('Saw+Pulse (Juno)', 'Saw'))
+jm, js = (harmonics(render(TS + ['Wave=' + w], 1.5, ['36:0.05:1.4:100'], 'mixwave.wav')[0], fs, 65.41, 16) for w in ('Saw+Pulse 1:1 (Juno-106)', 'Saw Up'))
 r = jm / js; k = np.arange(1, 17); g = db(r[k % 2 == 1] / np.median(r[k % 2 == 0]))
-c.check(abs(g.mean() - 9.47) < 0.5, 'Saw+Pulse (Juno): impares/pares %.2f dB frente a 9,47 del Juno-106 grabado (±0,5)' % g.mean())
+c.check(abs(g.mean() - 9.47) < 0.5, 'Saw+Pulse 1:1 (Juno-106): impares/pares %.2f dB frente a 9,47 del Juno-106 grabado (±0,5)' % g.mean())
 # Aliasing a C6: los saltos van con minBLEP (Saw+Pulse como la sierra); con triángulo mandan sus esquinas sin corregir
 al = {w: alias_ratio(render(TS + ['Wave=' + w], 1.5, ['84:0.05:1.4:100'], 'mixwave.wav')[0], fs, 440 * 2 ** (15 / 12))
-      for w in ('Saw', 'Triangle', 'Saw+Pulse', 'Saw+Pulse (Juno)', 'Saw+Tri', 'Tri+Pulse', 'Saw+Tri+Pulse')}
-c.check(max(al['Saw+Pulse'], al['Saw+Pulse (Juno)']) < al['Saw'] + 1.0, 'Saw+Pulse a C6: aliasing %.1f / %.1f dB (Juno), no mayor que la sierra %.1f dB (+1)'
-        % (al['Saw+Pulse'], al['Saw+Pulse (Juno)'], al['Saw']))
-c.check(max(al['Saw+Tri'], al['Tri+Pulse'], al['Saw+Tri+Pulse']) < al['Triangle'] + 1.0,
+      for w in ('Saw Up', 'Triangle', 'Saw+Pulse (Prophet 5)', 'Saw+Pulse 1:1 (Juno-106)', 'Saw+Tri (Prophet 5)', 'Tri+Pulse (Prophet 5)', 'Saw+Tri+Pulse (Prophet 5)')}
+c.check(max(al['Saw+Pulse (Prophet 5)'], al['Saw+Pulse 1:1 (Juno-106)']) < al['Saw Up'] + 1.0, 'Saw+Pulse a C6: aliasing %.1f / %.1f dB (Juno), no mayor que la sierra %.1f dB (+1)'
+        % (al['Saw+Pulse (Prophet 5)'], al['Saw+Pulse 1:1 (Juno-106)'], al['Saw Up']))
+c.check(max(al['Saw+Tri (Prophet 5)'], al['Tri+Pulse (Prophet 5)'], al['Saw+Tri+Pulse (Prophet 5)']) < al['Triangle'] + 1.0,
         'mezclas con triángulo a C6: aliasing %.1f / %.1f / %.1f dB, no mayor que el triángulo %.1f dB (+1)'
-        % (al['Saw+Tri'], al['Tri+Pulse'], al['Saw+Tri+Pulse'], al['Triangle']))
+        % (al['Saw+Tri (Prophet 5)'], al['Tri+Pulse (Prophet 5)'], al['Saw+Tri+Pulse (Prophet 5)'], al['Triangle']))
 # --- Saturación por voz antes del filtro (Voice Sat Position = Pre-filter) ---
-SP = ['Wave=Saw'] + TONE[1:] + ['Voice Sat Mode=Soft', 'Voice Sat Drive=24 dB']
+SP = ['Wave=Saw Up'] + TONE[1:] + ['Voice Sat Mode=Soft', 'Voice Sat Drive=24 dB']
 post_off, fs = render(SP, 1.0, ['57:0.05:0.9:127'], 'satpos.wav')
 pre_off, _ = render(SP + ['Voice Sat Position=Pre-filter'], 1.0, ['57:0.05:0.9:127'], 'satpos.wav')
 c.check(np.array_equal(post_off, pre_off), 'Sat Position con el filtro apagado: antes = después (bit a bit)')
@@ -424,7 +424,7 @@ c.check(pre_hf < post_hf - 10, 'Sat antes del filtro LP 600 Hz: energía > 3 kHz
         % (pre_hf, post_hf))
 
 # --- Mod LP: pasa-bajos del modulador del Complex ---
-ML = ['Wave=Sine', 'Filter On=Off', 'Attack=1 ms', 'Sustain=100%', 'Release=5 ms', 'Drift=0%', 'Complex On=On', 'Mod Wave=Saw',
+ML = ['Wave=Sine', 'Filter On=Off', 'Attack=1 ms', 'Sustain=100%', 'Release=5 ms', 'Drift=0%', 'Complex On=On', 'Mod Wave=Saw Up',
       'FM Index=I 2.00']
 off, fs = render(ML, 1.5, ['57:0.05:1.4:127'], 'modlp.wav')
 off2, _ = render(ML + ['Mod LP=20000'], 1.5, ['57:0.05:1.4:127'], 'modlp.wav')
@@ -433,7 +433,7 @@ lp_hf = hf_ratio(render(ML + ['Mod LP=150'], 1.5, ['57:0.05:1.4:127'], 'modlp.wa
 off_hf = hf_ratio(off, fs)
 c.check(lp_hf < off_hf - 6, 'Mod LP 150 Hz sobre un modulador en sierra (FM I 2): energía > 3 kHz %.1f dB frente a %.1f dB sin él'
         % (lp_hf, off_hf))
-ext = ML[:-2] + ['Complex Mod Source=Osc 2', 'Osc2 Wave=Saw', 'Osc2 Level=0%', 'FM Index=I 2.00']
+ext = ML[:-2] + ['Complex Mod Source=Osc 2', 'Osc2 Wave=Saw Up', 'Osc2 Level=0%', 'FM Index=I 2.00']
 ext_off = hf_ratio(render(ext, 1.5, ['57:0.05:1.4:127'], 'modlp.wav')[0], fs)
 ext_lp = hf_ratio(render(ext + ['Mod LP=150'], 1.5, ['57:0.05:1.4:127'], 'modlp.wav')[0], fs)
 c.check(ext_lp < ext_off - 6, 'Mod LP con Osc 2 como modulador: energía > 3 kHz %.1f dB frente a %.1f dB sin él' % (ext_lp, ext_off))

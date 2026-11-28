@@ -6,8 +6,8 @@
 // Drive, g = tan(π·fc/fs), r = resonancia 0..1, fc en Hz (el peine lo necesita en muestras de retardo).
 namespace VoiceFilters
 {
-// Modos del parámetro filterMode (los 4 primeros, el ladder de siempre: los presets guardan el índice)
-enum Mode { ladderLp24 = 0, ladderLp12, ladderBp12, ladderHp12, svfLp, svfBp, svfHp, svfNotch, ms20Lp, ms20Hp, combPlus, combMinus,
+// Modos del parámetro filterMode (los 6 primeros, el ladder: el mismo orden que Ladder::Mode; los presets guardan el índice)
+enum Mode { ladderLp24 = 0, ladderLp18, ladderLp12, ladderLp6, ladderBp12, ladderHp12, svfLp, svfBp, svfHp, svfNotch, ms20Lp, ms20Hp, combPlus, combMinus,
             dualBp, dualLp, numModes };
 
 // State-variable TPT (Zavalishin, "The Art of VA Filter Design", 4.4): h = 1/(1 + 2R·g + g²);

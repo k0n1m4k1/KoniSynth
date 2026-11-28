@@ -167,7 +167,7 @@ void complexStepAvx2 (UnisonLanes& lanes, const ComplexArgs& args, double dtP, f
         auto phase = _mm256_load_pd (lanes.phase + h);
 
         // El modulador interno usa siempre ancho 0,5 (con PolyBLEP); el externo llega ya evaluado
-        const auto m = args.external ? set1 (args.extMod) : oscillator (args.modWave, modPhase, dtM, 0.5, true);
+        const auto m = args.external ? set1 (args.extMod) : _mm256_mul_pd (set1 (args.modSign), oscillator (args.modWave, modPhase, dtM, 0.5, true));
         if (h == 0)
             firstMod = (float) _mm_cvtsd_f64 (_mm256_castpd256_pd128 (m));
 

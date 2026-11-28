@@ -37,8 +37,13 @@ static float polyBlep (double t, double dt)
 // Formas mezcla, códigos 6..11 (konisimd::kWaveMix): en las listas de formas (wave, osc2Wave, osc3Wave, modWave) son las
 // opciones 4..9 (waveFromChoice). Los códigos 4 y 5 quedan libres: eran Wavetable y Sample de Osc 2 y Osc 3, fuentes propias
 // desde el formato de preset 8 (osc2WtLevel, osc2SampleLevel...); osc2WaveFromChoice es ya la misma correspondencia
+// Desde el formato 13 las opciones son 0 Sine, 1 Triangle, 2 Saw Up, 3 Saw Down, 4 Square, 5 Tri-Saw (Minimoog), 6..9
+// mezclas del Prophet 5, 10 Saw+Pulse 1:1 (Juno-106): códigos 0, 1, 2, 2, 3, 6..11. Saw Down es la sierra con el signo
+// cambiado (waveSign): cada oscilador multiplica su salida (o su nivel) por él; sola suena igual, cuenta al mezclarse con
+// otro oscilador, con sync, en la FM / AM del Complex o como modulador
 enum Wave { sine, triangle, saw, square, triSaw = 6, sawPulse, sawTri, triPulse, sawTriPulse, sawPulseJuno };
-static int waveFromChoice (int choice) { return choice >= 4 ? choice + 2 : choice; }
+static int waveFromChoice (int choice) { return choice == 3 ? saw : choice == 4 ? square : choice >= 5 ? choice + 1 : choice; }
+static float waveSign (int choice) { return choice == 3 ? -1.0f : 1.0f; }
 static int osc2WaveFromChoice (int choice) { return waveFromChoice (choice); }
 static bool isMixWave (int wave) { return wave >= konisimd::kFirstMixWave && wave <= konisimd::kLastMixWave; }
 static const konisimd::WaveMix& waveMix (int wave) { return konisimd::kWaveMix[wave - konisimd::kFirstMixWave]; }
@@ -164,7 +169,7 @@ static void complexStepScalar (konisimd::UnisonLanes& l, const konisimd::Complex
     {
         const auto dtPLane = dtP * l.ratio[u];
         const auto dtM = a.external ? a.extDtM : dtPLane * a.modRatio;
-        const auto m = a.external ? (float) a.extMod : oscillator (a.modWave, l.modPhase[u], dtM);
+        const auto m = a.external ? (float) a.extMod : (float) a.modSign * oscillator (a.modWave, l.modPhase[u], dtM);
         if (u == 0)
             firstMod = m;
         const auto dtInst = dtPLane + a.fmIndex * dtM * (double) m;

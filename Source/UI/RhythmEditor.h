@@ -102,14 +102,14 @@ public:
                 auto base = Skin::black().withAlpha (beatStart ? 0.55f : 0.35f);
                 if (i == playing) base = Skin::c (0xff42a2c8).withAlpha (0.45f);
                 g.setColour (base);
-                g.fillRoundedRectangle (cellBox, 3.0f);
+                g.fillRoundedRectangle (cellBox, 0.0f);
                 if (c == '.')
                     continue;
                 if (laneSlot == DrumSlot::Bass)
                 {
                     // Bajo: nota relativa al acorde pulsado
                     g.setColour (Skin::accent().withAlpha (0.75f));
-                    g.fillRoundedRectangle (cellBox.reduced (2.0f), 3.0f);
+                    g.fillRoundedRectangle (cellBox.reduced (2.0f), 0.0f);
                     g.setColour (Skin::black());
                     g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
                     g.drawText (c == 'r' ? "Root" : c == 'R' ? "Low" : c == 'f' ? "5th" : "3rd", cellBox, juce::Justification::centred, false);
@@ -117,11 +117,11 @@ public:
                 }
                 const auto a = c == 'X' ? 1.0f : c == 'x' ? 0.7f : 0.38f;
                 g.setColour (Skin::accent().withAlpha (a * (playable ? 1.0f : 0.35f)));
-                g.fillRoundedRectangle (cellBox.reduced (c == 'o' ? 4.0f : 2.0f), 3.0f);
+                g.fillRoundedRectangle (cellBox.reduced (c == 'o' ? 4.0f : 2.0f), 0.0f);
                 if (c == 'X')
                 {
                     g.setColour (Skin::white().withAlpha (playable ? 0.9f : 0.3f));
-                    g.drawRoundedRectangle (cellBox.reduced (1.0f), 3.0f, 1.5f);
+                    g.drawRoundedRectangle (cellBox.reduced (1.0f), 0.0f, 1.5f);
                 }
             }
         }

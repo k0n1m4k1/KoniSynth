@@ -94,9 +94,9 @@ public:
     {
         auto r = getLocalBounds().toFloat();
         g.setColour (juce::Colour (0xff120607));
-        g.fillRoundedRectangle (r, 6.0f);
+        g.fillRoundedRectangle (r, 0.0f);
         g.setColour (juce::Colours::white.withAlpha (0.08f));
-        g.drawRoundedRectangle (r.reduced (0.5f), 6.0f, 1.0f);
+        g.drawRoundedRectangle (r.reduced (0.5f), 0.0f, 1.0f);
 
         // Compacto (banda del display plegado, ~24 px): márgenes y etiquetas menores para que los dígitos se lean
         const auto compact = getHeight() < 40;
@@ -309,7 +309,7 @@ public:
         const auto pitch0 = juce::jmin ((r.getHeight() - 14.0f) / 9.0f, (r.getWidth() - ledW - 16.0f) / 121.0f);
         r = r.withSizeKeepingCentre (juce::jmin (r.getWidth(), 121.0f * pitch0 + 16.0f + ledW), juce::jmin (r.getHeight(), 9.0f * pitch0 + 14.0f));
         g.setColour (juce::Colour (0xff15170f)); // marco del panel
-        g.fillRoundedRectangle (r, 5.0f);
+        g.fillRoundedRectangle (r, 0.0f);
 
         // LED (rojo, como el BPM) con su rótulo
         auto ledArea = r.removeFromRight (ledW);
@@ -329,7 +329,7 @@ public:
         // Cristal: 20 celdas de 5×7 puntos con un punto de separación (120 columnas) y margen de un punto
         auto lcd = r.reduced (6.0f, 5.0f);
         g.setColour (glass);
-        g.fillRoundedRectangle (lcd, 2.0f);
+        g.fillRoundedRectangle (lcd, 0.0f);
         const auto pitch = juce::jmin ((lcd.getWidth() - 4.0f) / 121.0f, (lcd.getHeight() - 4.0f) / 9.0f);
         if (pitch <= 0.0f)
             return;
@@ -411,13 +411,13 @@ public:
         const auto ledW = 17.0f * pitch0 * 1.1f;
         r = r.withSizeKeepingCentre (97.0f * pitch0 + ledW + 16.0f, 17.0f * pitch0 + 14.0f);
         g.setColour (juce::Colour (0xff15170f));
-        g.fillRoundedRectangle (r, 5.0f);
+        g.fillRoundedRectangle (r, 0.0f);
         r = r.reduced (6.0f, 5.0f);
 
         // LED rojo: 2 dígitos de 7 segmentos con punto decimal (el del BPM, mismo tono)
         auto led = r.removeFromLeft (ledW).reduced (pitch0, pitch0 * 1.5f);
         g.setColour (juce::Colour (0xff120607));
-        g.fillRoundedRectangle (led.expanded (pitch0 * 0.6f), 2.0f);
+        g.fillRoundedRectangle (led.expanded (pitch0 * 0.6f), 0.0f);
         const auto lit = juce::Colour (0xffff2a1a), off = juce::Colour (0xff3a0d0a);
         const auto digitW = led.getWidth() * 0.36f;
         const int digits[2] = { number >= 10 ? number / 10 : -1, number > 0 ? number % 10 : -1 };
@@ -430,7 +430,7 @@ public:
         // LCD sin retroiluminación: gris verdoso reflectante, caracteres oscuros y puntos apagados apenas visibles
         r.removeFromLeft (pitch0);
         g.setColour (juce::Colour (0xffa7ad97));
-        g.fillRoundedRectangle (r, 2.0f);
+        g.fillRoundedRectangle (r, 0.0f);
         const auto dotOn = juce::Colour (0xff262a20), dotOff = juce::Colour (0xffa0a690);
         const auto pitch = juce::jmin ((r.getWidth() - 2.0f) / 97.0f, (r.getHeight() - 2.0f) / 17.0f);
         const auto dot = pitch * 0.82f;
@@ -696,12 +696,12 @@ public:
         const auto step = 0.8f * h, w = 0.52f * h;
         r = r.withSizeKeepingCentre (7.8f * h + 10.0f, 1.5f * h + 10.0f);
         g.setColour (juce::Colour (0xff15170f)); // marco
-        g.fillRoundedRectangle (r, 5.0f);
+        g.fillRoundedRectangle (r, 0.0f);
 
         // LCD reflectante: gris, segmentos casi negros y los apagados apenas visibles
         const auto glass = r.reduced (5.0f);
         g.setColour (juce::Colour (0xffaab09f));
-        g.fillRoundedRectangle (glass, 3.0f);
+        g.fillRoundedRectangle (glass, 0.0f);
         const auto on = juce::Colour (0xff1d211a), off = juce::Colour (0xffa5ab9a);
         const auto x0 = glass.getX() + 0.3f * h + (step - w) * 0.5f, y0 = glass.getY() + 0.3f * h;
         for (int k = 0; k < 9; ++k)
@@ -806,9 +806,9 @@ public:
         const auto hot = Skin::accent(), warn = juce::Colour (0xffff7a59);
         auto r = getLocalBounds().toFloat().reduced (2.0f);
         g.setColour (lcd);
-        g.fillRoundedRectangle (r, 4.0f);
+        g.fillRoundedRectangle (r, 0.0f);
         g.setColour (juce::Colours::black);
-        g.drawRoundedRectangle (r, 4.0f, 1.0f);
+        g.drawRoundedRectangle (r, 0.0f, 1.0f);
         r = r.reduced (8.0f, 6.0f);
 
         const auto mono = [] (float h) { return juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), h, juce::Font::plain); };
@@ -1096,6 +1096,13 @@ public:
 
     std::function<void()> onPopup; // clic derecho: el menú (MIDI Learn...)
 
+    // Giro que llegó por MIDI (un CC asignado; el procesador ya lo mandó al aparato): solo el dibujo
+    void showClicks (int d)
+    {
+        clicks += d;
+        repaint();
+    }
+
     void mouseDown (const juce::MouseEvent& e) override
     {
         popup = e.mods.isPopupMenu();
@@ -1162,9 +1169,9 @@ struct Fm1Button : juce::TextButton
         {
             const auto r = getLocalBounds().toFloat().reduced (2.0f);
             g.setColour (juce::Colour (0xffffa020).withAlpha (0.45f * led));
-            g.fillRoundedRectangle (r, 4.0f);
+            g.fillRoundedRectangle (r, 0.0f);
             g.setColour (juce::Colour (0xffffd080).withAlpha (led));
-            g.drawRoundedRectangle (r, 4.0f, 1.5f);
+            g.drawRoundedRectangle (r, 0.0f, 1.5f);
         }
     }
     void mouseDown (const juce::MouseEvent& e) override
@@ -1241,9 +1248,9 @@ struct Fm1Keys : juce::Component, juce::SettableTooltipClient
             const auto r = k.r.reduced (0.5f);
             g.setGradientFill (juce::ColourGradient (base.brighter (0.15f).interpolatedWith (amber, heat), r.getX(), r.getY(),
                                                      base.darker (0.25f).interpolatedWith (amber, heat * 0.8f), r.getX(), r.getBottom(), false));
-            g.fillRoundedRectangle (r, juce::jmin (r.getWidth(), r.getHeight()) / 2.0f);
+            g.fillRoundedRectangle (r, 0.0f);
             g.setColour (juce::Colour (0xff8f7c7e).interpolatedWith (juce::Colour (0xffffe2b0), k.id == held ? 1.0f : lit));
-            g.drawRoundedRectangle (r, juce::jmin (r.getWidth(), r.getHeight()) / 2.0f, 1.0f);
+            g.drawRoundedRectangle (r, 0.0f, 1.0f);
             if (*k.label != 0)
             {
                 // el rótulo impreso: blanco roto sobre la tecla (oscuro si está encendida, para que se lea sobre el ámbar)
@@ -1340,6 +1347,7 @@ public:
             {
                 processor.fm1Panel ({ fm1::PanelAction::Enc, (uint8_t) id, clicks });
             }));
+            encoderIds.push_back (id);
             e->onPopup = [this, e, id = id] { learnMenu (MidiLearn::fm1EncFirst + id, e, nullptr); };
             learnTargets.push_back ({ e, MidiLearn::fm1EncFirst + id });
             e->setTooltip (juce::String ("The FM-1's ") + name + " encoder (endless, in steps): drag up / down (one step every 24 px) "
@@ -1421,7 +1429,7 @@ public:
             if (waiting == MidiLearn::fm1Base + k)
             {
                 g.setColour (Skin::c (0xffffb000));
-                g.drawRoundedRectangle (c->getBounds().toFloat().reduced (1.0f), 4.0f, 2.0f);
+                g.drawRoundedRectangle (c->getBounds().toFloat().reduced (1.0f), 0.0f, 2.0f);
             }
     }
 
@@ -1505,6 +1513,9 @@ private:
         wasLive = live;
         if (const auto v = processor.fm1MasterFromMidi.exchange (-1); v >= 0)
             master.setValue (v, juce::dontSendNotification);
+        for (size_t i = 0; i < encoderIds.size(); ++i) // encoders movidos por un CC: giran lo mismo que el aparato
+            if (const auto d = processor.fm1EncFromMidi[(size_t) encoderIds[i]].exchange (0); d != 0)
+                encoders[(int) i]->showClicks (d);
         if (const auto waiting = processor.midiLearn.learning.load(); waiting != shownLearning)
         {
             shownLearning = waiting;
@@ -1552,6 +1563,7 @@ private:
     Fm1Keys noteKeys;
     uint64_t ledsRev = 0;
     juce::OwnedArray<Fm1Encoder> encoders;
+    std::vector<int> encoderIds; // encoder de la matriz de cada uno (mismo orden que encoders)
     Fm1Pot master;
     std::vector<std::pair<juce::Component*, int>> learnTargets; // mando y su k de MidiLearn (fm1Base + k)
     int shownLearning = -1;

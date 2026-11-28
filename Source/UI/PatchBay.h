@@ -19,8 +19,10 @@ public:
         juce::String name, sub, tip; // rótulo, mando equivalente (bajo las entradas) y ayuda
         bool output = false;
         const char* menuParam = nullptr; // parámetro del menú contextual de esta clavija (o ninguno)
+        juce::String group;              // entradas: grupo (rótulo sobre las clavijas seguidas del mismo grupo)
     };
-    struct Cable { int out, in; juce::Colour colour; bool faint; };
+    // thin: cable secundario (más fino); label: texto en su punto medio (p. ej. la cantidad)
+    struct Cable { int out, in; juce::Colour colour; bool faint; juce::String label {}; bool thin = false; };
     struct Model
     {
         juce::String title;
@@ -30,6 +32,16 @@ public:
         std::function<bool (int out, int in)> removable;        // ese cable, soltado fuera, se quita (si no, vuelve a su sitio)
         std::function<void (int out, int in)> unplug;           // quitar ese cable
         std::function<bool (int jack)> visible;                 // clavijas ocultas en este contexto (opcional)
+        // Opcionales: conectar sabiendo de qué entrada viene la clavija (-1 = cable nuevo desde una salida); en su lugar de
+        // connect si está. Menú del clic derecho en una entrada. Brillo 0..1 del LED de una salida (latido). Aviso de una
+        // conexión rechazada (lo escribe el modelo; el panel lo muestra 2,5 s)
+        std::function<bool (int out, int in, int fromIn)> connectFrom;
+        std::function<void (int in, juce::Component& anchor)> inputMenu;
+        std::function<float (int out)> activity;
+        std::shared_ptr<juce::String> note;
+        // > 0: disposición en parrilla, salidas en una columna a la izquierda y entradas en filas de gridColumns columnas,
+        // empaquetadas por grupos (un grupo no se parte si cabe en una fila: si no cabe en lo que queda, pasa a la siguiente)
+        int gridColumns = 0;
     };
 
     PatchBay (APVTS& s, Model m) : apvts (s), model (std::move (m))
@@ -48,8 +60,12 @@ public:
         startTimerHz (15);
     }
 
-    // Ancho que pide: 40 px de rótulos de fila y 52 por columna (la fila con más clavijas)
-    int preferredWidth() const { return 40 + 52 * juce::jmax (1, columns()); }
+    // Ancho que pide: 40 px de rótulos de fila y 52 por columna (la fila con más clavijas); en parrilla, la columna de
+    // salidas (gridLeft) y 58 por columna
+    int preferredWidth() const
+    {
+        return model.gridColumns > 0 ? (int) gridLeft + 6 + 58 * model.gridColumns : 40 + 52 * juce::jmax (1, columns());
+    }
 
     // Acoplado en su padre (oscilador complejo): de x = left hasta 10 px del borde derecho y de top hasta bottom px del de
     // abajo; todo el hueco que dejan los controles (Section::controlsWidth)
@@ -80,6 +96,12 @@ public:
         // (mínimo: título, si lo hay, y rótulo encima) e IN al 64 % (debajo, sus dos líneas de rótulo). Escala k de clavijas,
         // cables y rótulos: lo que dé el sitio respecto al tamaño base (52 px por columna, 150 px de alto), entre 1 y 1,6
         const auto r = getLocalBounds().toFloat().reduced (3.0f); // 3 px de margen: los rótulos no tocan el borde de la placa
+        if (model.gridColumns > 0)
+        {
+            layoutGrid (r);
+            placeHandles();
+            return;
+        }
         const auto colW = (r.getWidth() - 40.0f) / (float) juce::jmax (1, columns());
         k = juce::jlimit (1.0f, 1.6f, juce::jmin (colW / 52.0f, r.getHeight() / 150.0f));
         const auto top = model.title.isEmpty() ? 4.0f : 18.0f;
@@ -96,6 +118,57 @@ public:
             for (size_t n = 0; n < row.size(); ++n)
                 jacks[(size_t) row[n]] = { r.getX() + 40.0f + w * ((float) n + 0.5f), r.getY() + (output ? outY : inY) };
         }
+        placeHandles();
+    }
+
+    // Parrilla: columna de salidas de gridLeft px (LED + rótulo + clavija, repartidas en el alto) y, a su derecha, las
+    // entradas en celdas iguales. Cada celda: línea del grupo 19·k px sobre la clavija y dos rótulos hasta 35·k px debajo, así
+    // que la clavija va 6·k px por encima del centro de su fila. Escala k: la que den la celda (58 x 66 px base) y 1..1,6
+    void layoutGrid (juce::Rectangle<float> r)
+    {
+        const auto cols = model.gridColumns;
+        std::vector<std::pair<int, int>> cell (model.jacks.size(), { -1, -1 });
+        int row = 0, col = 0;
+        juce::String group;
+        bool first = true;
+        for (size_t j = 0; j < model.jacks.size(); ++j)
+        {
+            const auto& d = model.jacks[j];
+            if (d.output || ! shown ((int) j)) continue;
+            if (first || d.group != group) // empieza un grupo: si no cabe en lo que queda de la fila, a la siguiente
+            {
+                int n = 0;
+                for (auto m = j; m < model.jacks.size() && model.jacks[m].group == d.group; ++m)
+                    if (! model.jacks[m].output && shown ((int) m)) ++n;
+                if (col > 0 && col + juce::jmin (n, cols) > cols) { ++row; col = 0; }
+                group = d.group;
+                first = false;
+            }
+            if (col >= cols) { ++row; col = 0; }
+            cell[j] = { row, col++ };
+        }
+        const auto rows = row + 1;
+        const auto gridW = r.getWidth() - gridLeft, colW = gridW / (float) cols, rowH = r.getHeight() / (float) rows;
+        k = juce::jlimit (1.0f, 1.6f, juce::jmin (colW / 58.0f, rowH / 66.0f));
+        inLabelW = colW - 4.0f;
+        outLabelW = gridLeft - 30.0f; // a su izquierda, el LED
+        int outs = 0;
+        for (size_t j = 0; j < model.jacks.size(); ++j)
+            if (model.jacks[j].output && shown ((int) j)) ++outs;
+        int n = 0;
+        for (size_t j = 0; j < model.jacks.size(); ++j)
+        {
+            if (! shown ((int) j)) continue;
+            if (model.jacks[j].output) // rótulo 17·k encima: la clavija, 8·k por debajo del centro de su tramo
+                jacks[j] = { r.getX() + 0.5f * gridLeft + 6.0f, r.getY() + r.getHeight() * ((float) n++ + 0.5f) / (float) juce::jmax (1, outs) + 8.0f * k };
+            else
+                jacks[j] = { r.getX() + gridLeft + colW * ((float) cell[j].second + 0.5f),
+                             r.getY() + rowH * ((float) cell[j].first + 0.5f) - 6.0f * k };
+        }
+    }
+
+    void placeHandles()
+    {
         const auto handle = juce::roundToInt (18.0f * k);
         for (auto& h : handles)
         {
@@ -116,7 +189,32 @@ public:
                 continue;
             const auto it = wobbleStart.find (key (c));
             paintCable (g, jacks[(size_t) c.out], jacks[(size_t) c.in], c.colour.withMultipliedAlpha (c.faint ? 0.4f : 1.0f),
-                        k * (model.jacks[(size_t) c.out].name == "OSC 1" ? mainWidth : cableWidth), it != wobbleStart.end() ? wobble (now, it->second) : 1.0f);
+                        k * (c.thin ? thinWidth : model.jacks[(size_t) c.out].name == "OSC 1" ? mainWidth : cableWidth),
+                        it != wobbleStart.end() ? wobble (now, it->second) : 1.0f);
+        }
+        // Rótulos de los cables (cantidad de los secundarios): en el punto medio de la curva, en una pastilla del color del cable
+        g.setFont (juce::FontOptions (9.0f * k, juce::Font::bold));
+        for (const auto& c : current)
+        {
+            if (c.label.isEmpty() || ! shown (c.out) || ! shown (c.in) || (c.out == dragOut && c.in == pickedIn))
+                continue;
+            const auto a = jacks[(size_t) c.out], b = jacks[(size_t) c.in];
+            const auto drop = juce::jlimit (10.0f * k, 40.0f * k, 0.3f * a.getDistanceFrom (b));
+            const auto mid = (a + b) * 0.5f + juce::Point<float> (0.0f, 0.75f * drop);
+            const auto w = juce::GlyphArrangement::getStringWidth (juce::FontOptions (9.0f * k, juce::Font::bold), c.label) + 8.0f;
+            const auto box = juce::Rectangle<float> (w, 12.0f * k).withCentre (mid);
+            g.setColour (Skin::black().withAlpha (0.75f));
+            g.fillRect (box);
+            g.setColour (c.colour.withMultipliedAlpha (c.faint ? 0.5f : 1.0f));
+            g.drawRect (box, 1.0f);
+            g.drawText (c.label, box, juce::Justification::centred);
+        }
+        // Aviso de una conexión rechazada (p. ej. matriz llena), abajo a la derecha
+        if (model.note != nullptr && juce::Time::getMillisecondCounterHiRes() - noteSince < 2500.0)
+        {
+            g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
+            g.setColour (Skin::accent());
+            g.drawText (*model.note, getLocalBounds().toFloat().reduced (10.0f, 4.0f).removeFromBottom (14.0f), juce::Justification::centredRight);
         }
         if (dragFrom >= 0) // cable en la mano: del conector fijo al ratón
             paintCable (g, jacks[(size_t) dragFrom], dragPoint, dragColour, k * cableWidth, 1.0f);
@@ -126,7 +224,12 @@ public:
     {
         dragFrom = dragOut = pickedIn = -1;
         if (e.mods.isPopupMenu())
+        {
+            const auto j = nearestJack (e.position, 12.0f * k);
+            if (j >= 0 && ! model.jacks[(size_t) j].output && model.inputMenu)
+                model.inputMenu (j, *this);
             return;
+        }
         const auto j = nearestJack (e.position, 12.0f * k);
         if (j < 0) return;
         dragFrom = j;
@@ -159,7 +262,11 @@ public:
             const auto out = dragOut >= 0 ? dragOut : (model.jacks[(size_t) target].output ? target : -1);
             const auto in = targetIn ? target : (! model.jacks[(size_t) dragFrom].output ? dragFrom : -1);
             if (out >= 0 && in >= 0)
-                model.connect (out, in);
+            {
+                const auto ok = model.connectFrom ? model.connectFrom (out, in, pickedIn) : model.connect (out, in);
+                if (! ok && model.note != nullptr && model.note->isNotEmpty())
+                    noteSince = juce::Time::getMillisecondCounterHiRes();
+            }
         }
         dragFrom = dragOut = pickedIn = -1;
         timerCallback(); // el cambio se ve (y oscila) ya, sin esperar al temporizador
@@ -235,7 +342,7 @@ private:
         return (float) (1.0 + 0.8 * std::exp (-t / 0.08) * std::sin (juce::MathConstants<double>::twoPi * 6.0 * t));
     }
 
-    static constexpr float mainWidth = 4.5f, cableWidth = 3.6f; // grosor del cable (px): el de OSC 1, más grueso
+    static constexpr float mainWidth = 4.5f, cableWidth = 3.6f, thinWidth = 2.4f; // grosor (px): OSC 1, normal, secundario
 
     // Placa serigrafiada: fondo más oscuro con tornillos en las esquinas, título, rótulos de fila y, bajo cada clavija, su
     // nombre (salidas en recuadro claro encima, como en los paneles de módulos; entradas debajo, con el mando equivalente)
@@ -243,9 +350,9 @@ private:
     {
         const auto plate = getLocalBounds().toFloat();
         g.setColour (Skin::black().withAlpha (0.35f));
-        g.fillRoundedRectangle (plate, 5.0f);
+        g.fillRoundedRectangle (plate, 0.0f);
         g.setColour (Skin::white().withAlpha (0.12f));
-        g.drawRoundedRectangle (plate.reduced (0.5f), 5.0f, 1.0f);
+        g.drawRoundedRectangle (plate.reduced (0.5f), 0.0f, 1.0f);
         for (auto c : { plate.getTopLeft() + juce::Point<float> (7.0f, 7.0f), plate.getTopRight() + juce::Point<float> (-7.0f, 7.0f),
                         plate.getBottomLeft() + juce::Point<float> (7.0f, -7.0f), plate.getBottomRight() + juce::Point<float> (-7.0f, -7.0f) })
         {
@@ -262,14 +369,45 @@ private:
             g.drawText (model.title, plate.withHeight (16.0f).withTrimmedLeft (16.0f).translated (0.0f, 3.0f), juce::Justification::centredLeft);
         g.setFont (juce::FontOptions (9.5f * k, juce::Font::bold));
         g.setColour (Skin::white().withAlpha (0.5f));
+        if (model.gridColumns > 0) // parrilla: línea entre la columna de salidas y las entradas
+        {
+            g.setColour (Skin::white().withAlpha (0.12f));
+            g.drawVerticalLine (juce::roundToInt (3.0f + gridLeft - 4.0f), 10.0f, plate.getBottom() - 10.0f);
+        }
         for (const auto output : { true, false }) // rótulo de fila, una vez, a la altura de su primera clavija visible
-            for (size_t j = 0; j < jacks.size(); ++j)
+            for (size_t j = 0; j < (model.gridColumns > 0 ? 0 : jacks.size()); ++j)
                 if (shown ((int) j) && model.jacks[j].output == output)
                 {
                     g.drawText (output ? "OUT" : "IN", juce::Rectangle<float> (6.0f, jacks[j].y - 6.0f * k, 34.0f, 12.0f * k),
                                 juce::Justification::centredLeft);
                     break;
                 }
+        // Grupos de entradas: rótulo y una línea sobre las clavijas seguidas del mismo grupo (como la serigrafía de un panel)
+        for (size_t j = 0; j < jacks.size();)
+        {
+            const auto& d = model.jacks[j];
+            if (d.output || d.group.isEmpty() || ! shown ((int) j)) { ++j; continue; }
+            auto last = j;
+            for (auto n = j + 1; n < jacks.size() && model.jacks[n].group == d.group; ++n)
+                if (shown ((int) n))
+                {
+                    if (std::abs (jacks[n].y - jacks[j].y) > 1.0f) break; // otra fila de la parrilla
+                    last = n;
+                }
+            const auto x0 = jacks[j].x - 0.42f * inLabelW, x1 = jacks[last].x + 0.42f * inLabelW, y = jacks[j].y - 19.0f * k;
+            g.setColour (Skin::white().withAlpha (0.28f));
+            g.drawHorizontalLine (juce::roundToInt (y), x0, x1);
+            g.drawVerticalLine (juce::roundToInt (x0), y, y + 4.0f * k);
+            g.drawVerticalLine (juce::roundToInt (x1), y, y + 4.0f * k);
+            const auto tw = juce::GlyphArrangement::getStringWidth (juce::FontOptions (8.5f * k, juce::Font::bold), d.group) + 8.0f;
+            const auto label = juce::Rectangle<float> (tw, 10.0f * k).withCentre ({ 0.5f * (x0 + x1), y });
+            g.setColour (Skin::black().withAlpha (0.55f));
+            g.fillRect (label);
+            g.setColour (Skin::white().withAlpha (0.6f));
+            g.setFont (juce::FontOptions (8.5f * k, juce::Font::bold));
+            g.drawText (d.group, label, juce::Justification::centred);
+            for (j = last + 1; j < jacks.size() && ! shown ((int) j); ++j) {}
+        }
         for (size_t j = 0; j < jacks.size(); ++j)
         {
             if (! shown ((int) j)) continue;
@@ -278,8 +416,10 @@ private:
             if (d.output) // encima de la clavija: los cables bajan desde ella y no lo tapan
             {
                 const auto box = juce::Rectangle<float> (juce::jmin (46.0f * k, outLabelW), 12.0f * k).withCentre (at.translated (0.0f, -17.0f * k));
+                if (model.activity) // LED de actividad a la izquierda del rótulo: late con la salida
+                    paintLed (g, ledRect ((int) j), model.activity ((int) j));
                 g.setColour (Skin::white().withAlpha (0.78f));
-                g.fillRoundedRectangle (box, 2.0f);
+                g.fillRoundedRectangle (box, 0.0f);
                 g.setColour (Skin::black());
                 g.setFont (juce::FontOptions (9.5f * k, juce::Font::bold));
                 g.drawFittedText (d.name, box.toNearestInt(), juce::Justification::centred, 1, 0.7f);
@@ -293,6 +433,26 @@ private:
             g.setFont (juce::FontOptions (9.0f * k));
             g.drawFittedText (d.sub, juce::Rectangle<float> (juce::jmin (54.0f * k, inLabelW), 11.0f * k).withCentre (at.translated (0.0f, 29.0f * k)).toNearestInt(),
                               juce::Justification::centred, 1, 0.7f);
+        }
+    }
+
+    juce::Rectangle<float> ledRect (int j) const
+    {
+        const auto at = jacks[(size_t) j];
+        const auto half = 0.5f * juce::jmin (46.0f * k, outLabelW);
+        return juce::Rectangle<float> (7.0f * k, 7.0f * k).withCentre (at.translated (-half - 7.0f * k, -17.0f * k));
+    }
+    static void paintLed (juce::Graphics& g, juce::Rectangle<float> r, float level)
+    {
+        level = juce::jlimit (0.0f, 1.0f, level);
+        g.setColour (Skin::black().withAlpha (0.6f));
+        g.fillEllipse (r.expanded (1.0f));
+        g.setColour (juce::Colour (0xff3a0a0a).interpolatedWith (juce::Colour (0xffff3a2a), level));
+        g.fillEllipse (r);
+        if (level > 0.05f)
+        {
+            g.setColour (juce::Colour (0xffff5040).withAlpha (0.35f * level));
+            g.fillEllipse (r.expanded (2.5f));
         }
     }
 
@@ -419,7 +579,11 @@ private:
         for (const auto& w : wobbleStart) latest = juce::jmax (latest, w.second);
         const auto animating = now - latest < 400.0;
         if (animating) repaint();
-        const auto hz = animating ? 60 : 15;
+        if (model.activity) // LED: solo su rectángulo
+            for (size_t j = 0; j < model.jacks.size(); ++j)
+                if (model.jacks[j].output && shown ((int) j)) repaint (ledRect ((int) j).expanded (4.0f).toNearestInt());
+        if (model.note != nullptr && now - noteSince < 2600.0) repaint();
+        const auto hz = animating ? 60 : model.activity ? 30 : 15;
         if (getTimerInterval() != 1000 / hz) startTimerHz (hz);
     }
 
@@ -434,7 +598,9 @@ private:
     struct Dock { int left = 0, top = 0, bottom = 0; } dock;
     float k = 1.0f; // escala de clavijas, cables y rótulos (resized)
     float outLabelW = 46.0f, inLabelW = 54.0f; // ancho máximo de los rótulos: el de la columna de su fila (resized)
+    static constexpr float gridLeft = 84.0f;  // parrilla: ancho de la columna de salidas (LED, rótulo y clavija)
     int dragFrom = -1, dragOut = -1, pickedIn = -1;
+    double noteSince = -1.0e9; // cuándo se rechazó la última conexión (aviso)
     juce::Colour dragColour;
     juce::Point<float> dragPoint;
 };
@@ -503,55 +669,245 @@ inline PatchBay::Model complexPatch (APVTS& s)
     return m;
 }
 
-// Destinos de los LFO (lfoTarget, lfo2Target): cada LFO va siempre a un destino (un cable que se cambia de sitio, no se
-// quita). LFO 1: PITCH (vibrato), AMP (trémolo) o CUTOFF; LFO 2, además, PWM, PITCH 2 (Osc 2) y WT POS. Cable atenuado con
-// su LFO apagado. Además, LFO 1 -> PWM: la modulación del ancho de pulso de Osc 1 (Synth.h, pulseWidth + pwmDepth · LFO 1),
-// que actúa aparte del destino de LFO 1 y con el LFO apagado; la perilla PWM de Osc 1 es su atenuador. El cable existe si
-// pwmDepth > 0; conectarlo devuelve el último valor distinto de 0 (30 % la primera vez) y quitarlo lo pone a 0.
-// withLfo2 false (Theremin): solo LFO 1, a PITCH o AMP
+// Patch de los LFO: cada LFO tiene su destino principal (lfoTarget, lfo2Target; un cable grueso que se cambia de sitio, no se
+// quita) y, además, cables secundarios a cualquiera de los 18 destinos de la matriz: cada uno es una ranura de la matriz con
+// LFO 1 / LFO 2 de fuente (cable fino con su cantidad). Sacar un cable nuevo de una salida crea una ranura (en la primera
+// libre; si las 8 están ocupadas, avisa); quitar su clavija la libera; moverla a otra entrada cambia el destino y conserva
+// la cantidad. Clic derecho en una entrada: la cantidad de sus cables secundarios. LFO 1 -> PWM sigue siendo pwmDepth (la
+// perilla PWM de Osc 1, atenuador; existe si pwmDepth > 0). Principales: LFO 1 a PITCH (vibrato), AMP (trémolo) o CUTOFF;
+// LFO 2, además, a PWM, PITCH 2 y WT POS. LED de cada salida: late a la frecuencia de su LFO (fase de la interfaz, como
+// LfoView), apagado si el LFO no actúa. withLfo2 false (Theremin): solo LFO 1, a PITCH o AMP, sin matriz
 inline PatchBay::Model lfoPatch (APVTS& s, std::function<bool()> withLfo2)
 {
-    enum { lfo1, lfo2, pitch, amp, cutoff, pwm, pitch2, wtPos };
+    // Orden de las entradas = parrilla de 6 columnas por filas: OSC (4) + COMPLEX (2), MIXER (4) + AMP (2), WAVETABLE (3) + FILTER (3)
+    enum { lfo1, lfo2, pitch, pitch2, pitch3, pwm, fm, timbre, lvl1, lvl2, lvl3, noise, amp, pan, wt1, wt2, wt3, cutoff, reso, drive, numJacks };
+    // Destino de la matriz de cada entrada (ModMatrix::Destination)
+    static const std::map<int, int> dstOf { { pitch, ModMatrix::dstPitch }, { pitch2, ModMatrix::dstOsc2Pitch }, { pitch3, ModMatrix::dstOsc3Pitch },
+        { pwm, ModMatrix::dstPulseWidth }, { lvl1, ModMatrix::dstOsc1Level }, { lvl2, ModMatrix::dstOsc2Level }, { lvl3, ModMatrix::dstOsc3Level },
+        { noise, ModMatrix::dstNoiseLevel }, { fm, ModMatrix::dstFmIndex }, { timbre, ModMatrix::dstTimbre }, { wt1, ModMatrix::dstWtPosition },
+        { wt2, ModMatrix::dstOsc2WtPosition }, { wt3, ModMatrix::dstOsc3WtPosition }, { cutoff, ModMatrix::dstCutoff },
+        { reso, ModMatrix::dstResonance }, { drive, ModMatrix::dstDrive }, { amp, ModMatrix::dstVolume }, { pan, ModMatrix::dstPan } };
+    const auto inOf = [] (int dst) { for (const auto& [in, d] : dstOf) if (d == dst) return in; return -1; };
+    // Destinos principales: índice de lfoTarget / lfo2Target -> entrada
+    static constexpr int primary1[] { pitch, amp, cutoff };
+    static constexpr int primary2[] { pitch, amp, cutoff, pwm, pitch2, wt1 };
     PatchBay::Model m;
+    const auto osc = juce::String ("OSC"), mixer = juce::String ("MIXER"), cx = juce::String ("COMPLEX"), wt = juce::String ("WAVETABLE"),
+               flt = juce::String ("FILTER"), vca = juce::String ("AMP");
+    const auto in = [] (const char* name, const char* sub, const char* tip, const juce::String& group)
+    {
+        PatchBay::Jack j; j.name = name; j.sub = sub; j.tip = tip; j.group = group; return j;
+    };
     // Sin título en la placa: ya lo lleva su sección ("Mod Patch")
     m.jacks = {
-        { "LFO 1", {}, "LFO 1 output: drag its cable to PITCH, AMP or CUTOFF (LFO Target), and a second cable to PWM (pulse "
-                       "width of Osc 1, amount = PWM knob). Right-click: MIDI Learn, value, reset of LFO Target.",
-          true, "lfoTarget" },
-        { "LFO 2", {}, "LFO 2 output: drag its cable to PITCH, AMP, CUTOFF, PWM, PITCH 2 or WT POS (LFO 2 Target). Right-click: "
-                       "MIDI Learn, value, reset.", true, "lfo2Target" },
-        { "PITCH", "vibrato", "PITCH: the LFO moves the pitch of the voice (vibrato)." },
-        { "AMP", "tremolo", "AMP: the LFO moves the volume (tremolo)." },
-        { "CUTOFF", "filter", "CUTOFF: the LFO moves the filter cutoff." },
-        { "PWM", "pulse width", "PWM: the pulse width of Osc 1. From LFO 1: its amount is the PWM knob of Osc 1 (the "
-                                "attenuator); drag the plug out to turn it off. From LFO 2: LFO 2 Target = PWM, amount = its Depth." },
-        { "PITCH 2", "Osc 2", "PITCH 2: LFO 2 moves the pitch of Osc 2 only (LFO 2 only)." },
-        { "WT POS", "wavetable", "WT POS: LFO 2 moves the wavetable position (LFO 2 only)." } };
-    auto lastPwm = std::make_shared<float> (0.3f); // último pwmDepth distinto de 0 (para volver a conectar)
-    m.cables = [&s, lastPwm]
+        { "LFO 1", {}, "LFO 1 output. Its thick cable is its main target (PITCH, AMP or CUTOFF: LFO Target; move the plug to change "
+                       "it). Drag more cables from here to any input: each one is a slot of the modulation matrix (thin cable with its "
+                       "amount; right-click the input to set it, drag the plug out to remove it). A cable to PWM is the PWM knob of Osc 1. "
+                       "The lamp blinks at the LFO rate. Right-click: LFO Target (MIDI Learn, value, reset).", true, "lfoTarget" },
+        { "LFO 2", {}, "LFO 2 output. Its thick cable is its main target (PITCH, AMP, CUTOFF, PWM, PITCH 2 or WT POS: LFO 2 Target). "
+                       "Drag more cables to any input: each one is a slot of the modulation matrix (thin cable with its amount). The lamp "
+                       "blinks at the LFO rate. Right-click: LFO 2 Target.", true, "lfo2Target" },
+        in ("PITCH", "vibrato", "PITCH: the pitch of the voice (vibrato).", osc),
+        in ("PITCH 2", "Osc 2", "PITCH 2: the pitch of Osc 2 only.", osc),
+        in ("PITCH 3", "Osc 3", "PITCH 3: the pitch of Osc 3 only (matrix).", osc),
+        in ("PWM", "pulse width", "PWM: the pulse width of Osc 1. From LFO 1: the PWM knob of Osc 1 is its amount; drag the plug out "
+                                  "to turn it off.", osc),
+        in ("FM", "index", "FM: the FM index of the complex oscillator (matrix).", cx),
+        in ("TIMBRE", "folder", "TIMBRE: the wavefolder of the complex oscillator (matrix).", cx),
+        in ("LVL 1", "Osc 1", "LVL 1: the level of Osc 1 (matrix).", mixer),
+        in ("LVL 2", "Osc 2", "LVL 2: the level of Osc 2 (matrix).", mixer),
+        in ("LVL 3", "Osc 3", "LVL 3: the level of Osc 3 (matrix).", mixer),
+        in ("NOISE", "level", "NOISE: the noise level (matrix).", mixer),
+        in ("AMP", "tremolo", "AMP: the volume (tremolo).", vca),
+        in ("PAN", "stereo", "PAN: the voice panning (matrix).", vca),
+        in ("WT 1", "position", "WT 1: the wavetable position of Osc 1.", wt),
+        in ("WT 2", "position", "WT 2: the wavetable position of Osc 2 (matrix).", wt),
+        in ("WT 3", "position", "WT 3: the wavetable position of Osc 3 (matrix).", wt),
+        in ("CUTOFF", "filter", "CUTOFF: the filter cutoff.", flt),
+        in ("RESO", "filter", "RESO: the filter resonance (matrix).", flt),
+        in ("DRIVE", "filter", "DRIVE: the filter drive (matrix).", flt) };
+    m.gridColumns = 6;
+
+    const auto srcOfOut = [] (int out) { return out == lfo1 ? (int) ModMatrix::srcLfo1 : (int) ModMatrix::srcLfo2; };
+    const auto slotId = [] (const char* what, int i) { return juce::String (what) + juce::String (i + 1); };
+    const auto pval = [&s, slotId] (const char* what, int i) { return PatchBay::param (s, slotId (what, i).toRawUTF8()); };
+    const auto setSlot = [&s, slotId] (int i, int src, int dst, float amt)
     {
-        const auto t1 = juce::jlimit (0, 2, (int) PatchBay::param (s, "lfoTarget"));
-        const auto t2 = juce::jlimit (0, 5, (int) PatchBay::param (s, "lfo2Target"));
+        PatchBay::setParam (s, slotId ("mtxSrc", i).toRawUTF8(), (float) src);
+        PatchBay::setParam (s, slotId ("mtxDst", i).toRawUTF8(), (float) dst);
+        PatchBay::setParam (s, slotId ("mtxAmt", i).toRawUTF8(), amt);
+    };
+    // Ranura de la matriz con esa fuente y ese destino (-1 si no hay)
+    const auto findSlot = [pval] (int src, int dst)
+    {
+        for (int i = 0; i < ModMatrix::numSlots; ++i)
+            if (juce::roundToInt (pval ("mtxSrc", i)) == src && juce::roundToInt (pval ("mtxDst", i)) == dst) return i;
+        return -1;
+    };
+    // Cantidad inicial de un cable nuevo: medio semitono en las alturas, una octava en el corte, un tercio de la resonancia..
+    const auto defaultAmount = [] (int dst)
+    {
+        switch (dst)
+        {
+            case ModMatrix::dstPitch: case ModMatrix::dstOsc2Pitch: case ModMatrix::dstOsc3Pitch: return 0.02f; // 0,48 st
+            case ModMatrix::dstCutoff:    return 0.2f;  // 1 octava
+            case ModMatrix::dstFmIndex:   return 0.2f;  // índice 1
+            case ModMatrix::dstResonance: return 0.25f;
+            default:                      return 0.5f;
+        }
+    };
+    const auto pct = [] (float a) { return (a > 0.0f ? "+" : "") + juce::String (juce::roundToInt (a * 100.0f)) + " %"; };
+    auto lastAmount = std::make_shared<float> (0.0f); // cantidad del cable que se acaba de desenchufar (al moverlo, la conserva)
+    auto lastPwm = std::make_shared<float> (0.3f);    // último pwmDepth distinto de 0 (para volver a conectar)
+    const auto blue = Skin::c (0xff42a2c8), pink = Skin::c (0xffd070c0);
+    const auto t1 = [&s] { return juce::jlimit (0, 2, (int) PatchBay::param (s, "lfoTarget")); };
+    const auto t2 = [&s] { return juce::jlimit (0, 5, (int) PatchBay::param (s, "lfo2Target")); };
+
+    m.cables = [&s, lastPwm, pval, inOf, pct, blue, pink, t1, t2, withLfo2]
+    {
+        std::vector<PatchBay::Cable> c;
+        if (withLfo2()) // secundarios (matriz): debajo de los principales
+            for (int i = 0; i < ModMatrix::numSlots; ++i)
+            {
+                const auto src = juce::roundToInt (pval ("mtxSrc", i)), in = inOf (juce::roundToInt (pval ("mtxDst", i)));
+                if ((src != ModMatrix::srcLfo1 && src != ModMatrix::srcLfo2) || in < 0)
+                    continue;
+                const auto amt = pval ("mtxAmt", i);
+                c.push_back ({ src == ModMatrix::srcLfo1 ? (int) lfo1 : (int) lfo2, in, src == ModMatrix::srcLfo1 ? blue : pink,
+                               std::abs (amt) < 1.0e-4f, pct (amt), true });
+            }
+        if (withLfo2())
+            c.push_back ({ lfo2, primary2[t2()], pink, PatchBay::param (s, "lfo2On") < 0.5f });
+        c.push_back ({ lfo1, primary1[t1()], blue, PatchBay::param (s, "lfoOn") < 0.5f });
         const auto pwmDepth = PatchBay::param (s, "pwmDepth");
-        std::vector<PatchBay::Cable> c {
-            { lfo2, pitch + t2, Skin::c (0xffd070c0), PatchBay::param (s, "lfo2On") < 0.5f },
-            { lfo1, pitch + t1, Skin::c (0xff42a2c8), PatchBay::param (s, "lfoOn") < 0.5f } };
         if (pwmDepth > 0.0f) // el último: en la entrada PWM es el que se coge primero (y el que va encima)
         {
             *lastPwm = pwmDepth;
-            c.push_back ({ lfo1, pwm, Skin::c (0xff42a2c8), false });
+            c.push_back ({ lfo1, pwm, blue, false, pct (pwmDepth / 0.45f) });
         }
         return c;
     };
-    m.connect = [&s, lastPwm] (int out, int in)
+    const auto isPrimary = [t1, t2] (int out, int in) { return out == lfo1 ? primary1[t1()] == in : primary2[t2()] == in; };
+    const auto validPrimary1 = [] (int in) { for (auto p : primary1) if (p == in) return true; return false; };
+    const auto validPrimary2 = [] (int in) { for (auto p : primary2) if (p == in) return true; return false; };
+    auto note = std::make_shared<juce::String>();
+    m.note = note;
+    m.connect = [] (int, int) { return false; }; // sustituido por connectFrom
+    m.connectFrom = [&s, lastPwm, lastAmount, note, findSlot, pval, setSlot, defaultAmount, srcOfOut, isPrimary,
+                     validPrimary1, validPrimary2, withLfo2] (int out, int in, int fromIn)
     {
-        if (out == lfo1 && in == pwm)                   { PatchBay::setParam (s, "pwmDepth", *lastPwm); return true; }
-        if (out == lfo1 && in >= pitch && in <= cutoff) { PatchBay::setParam (s, "lfoTarget", (float) (in - pitch)); return true; }
-        if (out == lfo2 && in >= pitch && in <= wtPos)  { PatchBay::setParam (s, "lfo2Target", (float) (in - pitch)); return true; }
+        *note = {};
+        const auto dstIt = dstOf.find (in);
+        if (dstIt == dstOf.end()) return false;
+        // Mover el cable principal (en una entrada se coge el último dibujado: el principal va encima de los secundarios)
+        if (fromIn >= 0 && isPrimary (out, fromIn))
+        {
+            if (out == lfo1 && validPrimary1 (in)) { PatchBay::setParam (s, "lfoTarget", (float) (std::find (std::begin (primary1), std::end (primary1), in) - std::begin (primary1))); return true; }
+            if (out == lfo2 && validPrimary2 (in)) { PatchBay::setParam (s, "lfo2Target", (float) (std::find (std::begin (primary2), std::end (primary2), in) - std::begin (primary2))); return true; }
+            *note = "The main cable goes to " + juce::String (out == lfo1 ? "PITCH, AMP or CUTOFF" : "PITCH, AMP, CUTOFF, PWM, PITCH 2 or WT POS");
+            return false;
+        }
+        if (out == lfo1 && in == pwm && findSlot (ModMatrix::srcLfo1, ModMatrix::dstPulseWidth) < 0) // PWM de Osc 1 (pwmDepth)
+        {
+            PatchBay::setParam (s, "pwmDepth", fromIn >= 0 && *lastAmount != 0.0f ? juce::jlimit (0.0f, 0.45f, std::abs (*lastAmount) * 0.45f) : *lastPwm);
+            return true;
+        }
+        if (fromIn < 0 && isPrimary (out, in))
+            return true; // ya va ahí
+        if (! withLfo2()) return false; // Theremin: sin matriz
+        const auto src = srcOfOut (out), dst = dstIt->second;
+        if (findSlot (src, dst) >= 0)
+            return true; // ya hay un cable igual
+        for (int i = 0; i < ModMatrix::numSlots; ++i) // primera ranura libre: sin fuente o sin destino
+            if (juce::roundToInt (pval ("mtxSrc", i)) == ModMatrix::srcNone || juce::roundToInt (pval ("mtxDst", i)) == ModMatrix::dstNone)
+            {
+                setSlot (i, src, dst, fromIn >= 0 && *lastAmount != 0.0f ? *lastAmount : defaultAmount (dst));
+                return true;
+            }
+        *note = "Modulation matrix full (8 slots): free one in Matrix...";
         return false;
     };
-    m.removable = [] (int out, int in) { return out == lfo1 && in == pwm; }; // los destinos no se quitan: cambian de sitio
-    m.unplug = [&s] (int out, int in) { if (out == lfo1 && in == pwm) PatchBay::setParam (s, "pwmDepth", 0.0f); };
+    m.removable = [&s, findSlot, srcOfOut, isPrimary] (int out, int in)
+    {
+        if (out == lfo1 && in == pwm && PatchBay::param (s, "pwmDepth") > 0.0f) return true;
+        if (isPrimary (out, in)) return false; // el principal cambia de sitio, no se quita (su secundario: menú del clic derecho)
+        const auto it = dstOf.find (in);
+        return it != dstOf.end() && findSlot (srcOfOut (out), it->second) >= 0; // los secundarios; los principales cambian de sitio
+    };
+    m.unplug = [&s, lastAmount, findSlot, pval, setSlot, srcOfOut] (int out, int in)
+    {
+        const auto it = dstOf.find (in);
+        const auto slot = it != dstOf.end() ? findSlot (srcOfOut (out), it->second) : -1;
+        if (slot >= 0)
+        {
+            *lastAmount = pval ("mtxAmt", slot);
+            setSlot (slot, ModMatrix::srcNone, ModMatrix::dstNone, 0.0f);
+        }
+        else if (out == lfo1 && in == pwm)
+        {
+            *lastAmount = PatchBay::param (s, "pwmDepth") / 0.45f;
+            PatchBay::setParam (s, "pwmDepth", 0.0f);
+        }
+    };
+    // Clic derecho en una entrada: cantidad de cada cable secundario que llega (y quitarlo)
+    m.inputMenu = [&s, findSlot, pval, setSlot, pct] (int in, juce::Component& anchor)
+    {
+        const auto it = dstOf.find (in);
+        if (it == dstOf.end()) return;
+        juce::PopupMenu menu;
+        std::vector<std::pair<int, float>> actions; // (ranura o -1 para PWM, cantidad); quitar = NaN
+        const auto addFor = [&] (const juce::String& name, int slot, float current)
+        {
+            juce::PopupMenu sub;
+            for (const auto a : { -1.0f, -0.5f, -0.25f, -0.1f, -0.05f, -0.02f, 0.02f, 0.05f, 0.1f, 0.25f, 0.5f, 1.0f })
+            {
+                actions.push_back ({ slot, a });
+                sub.addItem ((int) actions.size(), pct (a), true, std::abs (current - a) < 1.0e-4f);
+            }
+            sub.addSeparator();
+            actions.push_back ({ slot, std::numeric_limits<float>::quiet_NaN() });
+            sub.addItem ((int) actions.size(), "Remove cable");
+            menu.addSubMenu (name + ": " + pct (current), sub);
+        };
+        for (const auto src : { (int) ModMatrix::srcLfo1, (int) ModMatrix::srcLfo2 })
+            if (const auto slot = findSlot (src, it->second); slot >= 0)
+                addFor (src == ModMatrix::srcLfo1 ? "LFO 1" : "LFO 2", slot, pval ("mtxAmt", slot));
+        if (in == pwm && PatchBay::param (s, "pwmDepth") > 0.0f)
+            addFor ("LFO 1 (PWM knob)", -1, PatchBay::param (s, "pwmDepth") / 0.45f);
+        if (actions.empty())
+        {
+            menu.addItem (1000, "No thin cables here: drag one from LFO 1 or LFO 2", false, false);
+        }
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&anchor).withTargetScreenArea (
+                                juce::Rectangle<int> (juce::Desktop::getMousePosition(), juce::Desktop::getMousePosition() + juce::Point<int> (1, 1))),
+                            [&s, actions, setSlot] (int r)
+        {
+            if (r < 1 || r > (int) actions.size()) return;
+            const auto [slot, a] = actions[(size_t) r - 1];
+            if (slot < 0) // PWM de Osc 1: pwmDepth (0..0,45; negativo no aplica)
+                PatchBay::setParam (s, "pwmDepth", std::isnan (a) ? 0.0f : juce::jlimit (0.0f, 0.45f, std::abs (a) * 0.45f));
+            else if (std::isnan (a))
+                setSlot (slot, ModMatrix::srcNone, ModMatrix::dstNone, 0.0f);
+            else
+                PatchBay::setParam (s, ("mtxAmt" + juce::String (slot + 1)).toRawUTF8(), a);
+        });
+    };
+    // LED: late a la frecuencia de su LFO (Params::lfoHz, con Sync al tempo), con la fase del reloj de la interfaz; apagado si
+    // el LFO no actúa (apagado y sin cables de la matriz; LFO 1 también actúa por el PWM)
+    m.activity = [&s, findSlot] (int out)
+    {
+        auto& params = dynamic_cast<KoniSynthProcessor&> (s.processor).getParams();
+        const auto one = out == lfo1;
+        auto used = PatchBay::param (s, one ? "lfoOn" : "lfo2On") > 0.5f || (one && PatchBay::param (s, "pwmDepth") > 0.0f);
+        for (int i = 0; i < ModMatrix::numSlots && ! used; ++i)
+            used = juce::roundToInt (PatchBay::param (s, ("mtxSrc" + juce::String (i + 1)).toRawUTF8())) == (one ? ModMatrix::srcLfo1 : ModMatrix::srcLfo2)
+                && juce::roundToInt (PatchBay::param (s, ("mtxDst" + juce::String (i + 1)).toRawUTF8())) != ModMatrix::dstNone;
+        if (! used) return 0.0f;
+        const auto hz = params.lfoHz ((int) PatchBay::param (s, one ? "lfoSync" : "lfo2Sync"), PatchBay::param (s, one ? "lfoRate" : "lfo2Rate"));
+        const auto t = juce::Time::getMillisecondCounterHiRes() / 1000.0;
+        return (float) (0.5 + 0.5 * std::sin (juce::MathConstants<double>::twoPi * std::fmod (juce::jmin (hz, 30.0) * t, 1.0)));
+    };
     m.visible = [withLfo2] (int j) { return withLfo2() || j == lfo1 || j == pitch || j == amp; }; // Theremin: sin filtro (Theremin.h:165)
     return m;
 }
+

@@ -58,7 +58,7 @@ public:
         {
             // Portadoras resaltadas: son las que se oyen con el algoritmo actual
             g.setColour (carrier[(size_t) i] ? Skin::c (0xff42a2c8).withAlpha (0.22f) : Skin::black().withAlpha (0.3f));
-            g.fillRoundedRectangle (columnArea (i).toFloat(), 4.0f);
+            g.fillRoundedRectangle (columnArea (i).toFloat(), 0.0f);
         }
     }
 

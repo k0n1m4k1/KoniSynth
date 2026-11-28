@@ -13,10 +13,12 @@ struct SynthSound : juce::SynthesiserSound
 // Cada etapa: y = G·x + s/(1+g), G = g/(1+g), g = tan(π·fc/fs). El lazo se resuelve linealmente:
 //   y4 = (G⁴·x + S) / (1 + k·G⁴),  S = (G³·s1 + G²·s2 + G·s3 + s4) / (1+g)
 // y después se satura u = tanh(x - k·y4): la resonancia queda acotada y con k >= 4 autooscila sin explotar.
-// Salidas mezcladas al estilo Oberheim Xpander a partir de u, y1..y4.
+// Salidas mezcladas al estilo Oberheim Xpander a partir de u, y1..y4. LP 18 y LP 6: las salidas de la 3.ª y la 1.ª etapa
+// (y3, y1; 18 y 6 dB/oct por encima del corte), dentro del mismo lazo: la resonancia sigue siendo la del LP 24 (su pico
+// sale con la fase y la pendiente de esa etapa)
 struct Ladder
 {
-    enum Mode { lp24, lp12, bp12, hp12 };
+    enum Mode { lp24, lp18, lp12, lp6, bp12, hp12 };
 
     void reset() { s = {}; }
 
@@ -45,7 +47,9 @@ struct Ladder
 
         switch (mode)
         {
+            case lp18: return y3;
             case lp12: return y2;
+            case lp6:  return y1;
             case bp12: return 2.0f * (y1 - y2);
             case hp12: return u - 2.0f * y1 + y2;
             default:   return out4;

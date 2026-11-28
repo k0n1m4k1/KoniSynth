@@ -7,6 +7,57 @@
 // Se incluye desde KoniSynth.cpp (mismo TU), tras UI/SourceTabs.h.
 #pragma once
 
+// Render de Math Models con los ajustes actuales: el mismo que Formula... (KoniSynthProcessor::renderMathPreview, Do4,
+// velocidad 100, MathModelPanel). Duraciones como allí: E-Bow, 1,5 s con la tecla pulsada; Banded con arco, 2 s con la tecla
+// soltada a 1,5 s; los demás, 0,7 s soltada a 0,5 s. Detalle desde 0,1 s (E-Bow y Banded con arco: 1,2 s). update recalcula
+// solo si cambia la clave (modelo, sus parámetros y la receta Modal) y dice si lo ha hecho. Hilo de mensajes (el render usa
+// la voz de vista previa del procesador)
+class MathPreviewCache
+{
+public:
+    static constexpr double note = 261.625565; // Do4
+    std::vector<float> wave;
+    double seconds = 0.7, gate = 0.5, detail = 0.1;
+    float peak = 1.0e-9f;
+    int model = -1; // índice de stringExcite menos None (-1 = None)
+
+    bool update (KoniSynthProcessor& koni)
+    {
+        const auto value = [&koni] (const char* id) { return koni.apvts.getRawParameterValue (id)->load(); };
+        const auto m = (int) value ("stringExcite") - 1;
+        juce::String k (m);
+        for (const auto* id : { "stringDecay", "stringBright", "stringPick", "stringDamping", "stringPickup", "stringBowPressure",
+                                "stringHammerFelt", "stringEbowDrive", "stringBuzz", "stringHarmonic", "stringStiff", "stringTension",
+                                "reedEmbouchure", "reedNoise", "fluteJet", "fluteNoise", "brassLip", "brassSlide", "bandedShape",
+                                "bandedExcite", "shakerType", "shakerObjects", "shakerShake", "shakerTone", "malletHardness",
+                                "malletMass", "malletDamp" })
+            k << ' ' << value (id);
+        if (m == 5 || m == 11)
+            k << ' ' << koni.getModalRecipe();
+        if (k == key)
+            return false;
+        key = k;
+        model = m;
+        wave.clear();
+        peak = 1.0e-9f;
+        if (m < 0) // None: sin modelo, nada que calcular
+            return true;
+        const auto ebow = m == 4, bowedBanded = m == 9 && value ("bandedExcite") > 0.5f;
+        seconds = ebow ? 1.5 : bowedBanded ? 2.0 : 0.7;
+        gate = ebow ? seconds : bowedBanded ? 1.5 : 0.5;
+        detail = ebow || bowedBanded ? 1.2 : 0.1;
+        const auto rate = KoniSynthProcessor::mathPreviewRate;
+        wave.assign ((size_t) std::round (seconds * rate), 0.0f);
+        koni.renderMathPreview (wave, note, 100.0f / 127.0f, (int) std::round (gate * rate));
+        for (auto v : wave)
+            peak = juce::jmax (peak, std::abs (v));
+        return true;
+    }
+
+private:
+    juce::String key { "-" };
+};
+
 class WaveView : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
 {
 public:
@@ -46,6 +97,8 @@ public:
         startTimerHz (20);
     }
 
+    ~WaveView() override { koni.liveEngineWanted.store (false); }
+
     // El editor sincroniza la vista con las pestañas: la pestaña elegida cambia la vista y una etiqueta de la vista elige
     // la pestaña (onViewPicked)
     std::function<void (int view)> onViewPicked;
@@ -62,14 +115,14 @@ public:
     void paint (juce::Graphics& g) override
     {
         const auto accent = Skin::accent();
-        // Etiquetas de vista y, tras MIX, el interruptor POST (la traza tras el filtro)
-        for (int v = 0; v <= numViews; ++v)
+        // Etiquetas de vista y, tras MIX, los interruptores POST FILTER y LIVE, y el punto de captura de LIVE
+        for (int v = 0; v <= liveChip + 1; ++v)
         {
             const auto r = chipBounds (v).toFloat();
-            const auto on = v == numViews ? showPost : v == view;
+            const auto on = v == numViews ? showPost && ! live : v == liveChip ? live : v == liveChip + 1 ? live : v == view && ! live;
             g.setColour (on ? accent : accent.withAlpha (0.35f));
-            if (on) g.fillRoundedRectangle (r, 3.0f);
-            else    g.drawRoundedRectangle (r.reduced (0.5f), 3.0f, 1.0f);
+            if (on) g.fillRoundedRectangle (r, 0.0f);
+            else    g.drawRoundedRectangle (r.reduced (0.5f), 0.0f, 1.0f);
             g.setColour (on ? juce::Colours::black : Skin::white().withAlpha (0.8f));
             g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 11.0f, juce::Font::plain));
             if (v == mix && mixPinned)
@@ -79,7 +132,8 @@ public:
                 g.drawText (viewName (v), r.withTrimmedRight (8.0f), juce::Justification::centred);
             }
             else
-                g.drawText (viewName (v), r, juce::Justification::centred);
+                g.drawText (v == liveChip + 1 ? juce::String (liveOutput ? "OUTPUT" : "ENGINE") : juce::String (viewName (v)), r,
+                            juce::Justification::centred);
         }
 
         // Pantalla: fondo, retícula y la vista
@@ -88,6 +142,13 @@ public:
         g.saveState();
         g.reduceClipRegion (screen.toNearestInt());
         grid (g, screen);
+        if (live)
+        {
+            paintLive (g, screen);
+            g.restoreState();
+            Skin::glass (g, screen, 8.0f);
+            return;
+        }
         switch (view)
         {
             case osc1: case osc2: case osc3: paintOsc (g, screen); break;
@@ -107,6 +168,22 @@ public:
 
     void mouseDown (const juce::MouseEvent& e) override
     {
+        if (chipBounds (liveChip).contains (e.getPosition()) || chipBounds (liveChip + 1).contains (e.getPosition()))
+        {
+            // LIVE: encender / apagar; la pastilla del punto alterna ENGINE / OUTPUT (y enciende LIVE)
+            if (chipBounds (liveChip + 1).contains (e.getPosition()))
+            {
+                liveOutput = live ? ! liveOutput : liveOutput;
+                live = true;
+            }
+            else
+                live = ! live;
+            koni.liveEngineWanted.store (live && ! liveOutput);
+            startTimerHz (live ? 30 : 20);
+            placeHandles();
+            repaint();
+            return;
+        }
         if (chipBounds (numViews).contains (e.getPosition()))
         {
             showPost = ! showPost;
@@ -117,6 +194,12 @@ public:
         for (int v = 0; v < numViews; ++v)
             if (chipBounds (v).contains (e.getPosition()))
             {
+                if (live) // elegir una vista vuelve a la simulación
+                {
+                    live = false;
+                    koni.liveEngineWanted.store (false);
+                    startTimerHz (20);
+                }
                 if (v != mix) mixPinned = false; // elegir otra vista aquí mismo suelta MIX
                 setView (v);
                 if (onViewPicked) onViewPicked (v);
@@ -159,9 +242,9 @@ private:
             {
                 const auto on = param->getValue() > 0.5f;
                 g.setColour (on ? accent : juce::Colours::black.withAlpha (0.7f));
-                g.fillRoundedRectangle (r, 3.0f);
+                g.fillRoundedRectangle (r, 0.0f);
                 g.setColour (on ? juce::Colours::black : accent);
-                g.drawRoundedRectangle (r, 3.0f, 1.2f);
+                g.drawRoundedRectangle (r, 0.0f, 1.2f);
                 g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 11.0f, juce::Font::bold));
                 g.drawText ("LOOP", r, juce::Justification::centred);
                 return;
@@ -173,8 +256,8 @@ private:
                 p.startNewSubPath (c.x, c.y - 7.0f); p.lineTo (c.x + 7.0f, c.y); p.lineTo (c.x, c.y + 7.0f); p.lineTo (c.x - 7.0f, c.y);
                 p.closeSubPath();
             }
-            else if (shape == level) p.addRoundedRectangle (juce::Rectangle<float> (18.0f, 10.0f).withCentre (c), 2.0f);
-            else p.addRoundedRectangle (juce::Rectangle<float> (10.0f, 18.0f).withCentre (c), 2.0f);
+            else if (shape == level) p.addRoundedRectangle (juce::Rectangle<float> (18.0f, 10.0f).withCentre (c), 0.0f);
+            else p.addRoundedRectangle (juce::Rectangle<float> (10.0f, 18.0f).withCentre (c), 0.0f);
             g.setColour (juce::Colours::black.withAlpha (0.8f));
             g.fillPath (p);
             g.setColour (dragging || isMouseOver() ? accent.brighter (0.4f) : accent);
@@ -251,27 +334,78 @@ private:
     static constexpr int chipH = 18, chipGap = 3;
     static const char* viewName (int v)
     {
-        static const char* names[] = { "OSC 1", "WT", "SMP", "MATH", "OSC 2", "OSC 3", "NOISE", "MIX", "POST FILTER" };
+        static const char* names[] = { "OSC 1", "WT", "SMP", "MATH", "OSC 2", "OSC 3", "NOISE", "MIX", "POST FILTER", "LIVE", "" };
         return names[v];
     }
-    juce::Rectangle<int> chipBounds (int v) const // v = numViews: el interruptor POST FILTER
+    static constexpr int liveChip = numViews + 1; // tras POST FILTER (numViews): LIVE y, después, su punto (ENGINE / OUTPUT)
+    juce::Rectangle<int> chipBounds (int v) const // v = numViews: el interruptor POST FILTER; liveChip, LIVE; liveChip + 1, el punto
     {
-        static const int widths[] = { 46, 30, 36, 42, 46, 46, 50, 36, 90 }; // MATH: Math Models
+        static const int widths[] = { 46, 30, 36, 42, 46, 46, 50, 36, 90, 40, 60 }; // MATH: Math Models
         int x = 0;
-        for (int i = 0; i < v; ++i) x += widths[i] + chipGap + (i == 3 || i == 6 ? 6 : i == 7 ? 14 : 0); // grupos A, B, MIX y POST
+        for (int i = 0; i < v; ++i) x += widths[i] + chipGap + (i == 3 || i == 6 ? 6 : i == 7 || i == 8 ? 14 : 0); // grupos A, B, MIX, POST y LIVE
         return { x, 0, widths[v], chipH };
+    }
+
+    //==========================================================================
+    // LIVE: el audio real, animado (30 Hz), del punto ENGINE (salida del motor, antes del vocoder y los efectos) o OUTPUT
+    // (salida del plugin; KoniSynthProcessor::readLive). Encuadre: dos ciclos de la nota más grave que suena (las que
+    // llegan por MIDI y el teclado en pantalla, keyboardState), afinación de 12-TET; sin nota, la última. Disparo: el paso
+    // por cero ascendente más reciente que deja ver los dos ciclos enteros, para que la onda no tiemble. Escala: el pico del
+    // trozo con caída lenta (1,5 dB por cuadro), con el pico en dBFS en la lectura
+    void paintLive (juce::Graphics& g, juce::Rectangle<float> screen)
+    {
+        for (int n = 0; n < 128; ++n)
+            if (koni.keyboardState.isNoteOnForChannels (0xffff, n))
+            {
+                liveFreq = 440.0 * std::exp2 ((n - 69) / 12.0);
+                liveNote = n;
+                break;
+            }
+        const auto sr = koni.getSampleRate() > 0.0 ? koni.getSampleRate() : 48000.0;
+        const auto period = juce::jlimit (8.0, 1800.0, sr / liveFreq);
+        const auto window = juce::jlimit (16, 3600, juce::roundToInt (2.0 * period));
+        const auto total = juce::jmin (KoniSynthProcessor::scopeSize - 1, window + juce::roundToInt (period) + 4);
+        liveBuf.resize ((size_t) total);
+        koni.readLive (liveOutput, liveBuf.data(), total);
+        // Disparo: el paso por cero ascendente más reciente que deja window muestras después
+        auto start = total - window;
+        for (int i = total - window; i > 0 && i > total - window - juce::roundToInt (period) - 2; --i)
+            if (liveBuf[(size_t) i - 1] < 0.0f && liveBuf[(size_t) i] >= 0.0f) { start = i; break; }
+        float peak = 0.0f;
+        for (int i = start; i < start + window && i < total; ++i)
+            peak = juce::jmax (peak, std::abs (liveBuf[(size_t) i]));
+        livePeak = juce::jmax (peak, livePeak * 0.84f); // 1,5 dB por cuadro
+        const auto r = inner();
+        const auto scale = livePeak > 1.0e-5f ? 0.92f / livePeak : 0.0f;
+        juce::Path path;
+        for (int i = 0; i < window && start + i < total; ++i)
+        {
+            const auto x = r.getX() + r.getWidth() * (float) i / (float) (window - 1);
+            const auto y = r.getCentreY() - liveBuf[(size_t) (start + i)] * scale * r.getHeight() * 0.5f;
+            if (i == 0) path.startNewSubPath (x, y); else path.lineTo (x, y);
+        }
+        strokeTrace (g, path, 1.0f);
+        // Lectura: punto, nota y pico
+        const auto noteName = juce::MidiMessage::getMidiNoteName (liveNote, true, true, 4);
+        const auto peakDb = livePeak > 1.0e-5f ? juce::String (juce::Decibels::gainToDecibels (livePeak), 1) + " dBFS" : juce::String ("silence");
+        g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 11.0f, juce::Font::plain));
+        g.setColour (Skin::white().withAlpha (0.85f));
+        g.drawText (juce::String ("LIVE ") + (liveOutput ? "OUTPUT" : "ENGINE") + " | " + noteName + " " + juce::String (liveFreq, 1)
+                        + " Hz, 2 cycles | PEAK " + peakDb,
+                    screen.reduced (10.0f, 6.0f).removeFromTop (14.0f), juce::Justification::topRight);
     }
     juce::Rectangle<int> plot() const { return getLocalBounds().withTrimmedTop (chipH + 5); }
     juce::Rectangle<float> inner() const { return plot().toFloat().reduced (14.0f, 16.0f); }
 
     // Onda de cada oscilador: código de forma del motor, ancho de pulso, triángulo, nivel y relación de frecuencia con Osc 1
-    struct OscSpec { int wave; float pw; TriShape tri; float level; double ratio; const char *symId, *roundId; };
+    struct OscSpec { int wave; float pw; TriShape tri; float level; double ratio; const char *symId, *roundId; float sign = 1.0f; }; // sign: Saw Down
     OscSpec spec (int v) const
     {
         OscSpec o {};
         if (v == osc2)
         {
             o.wave = osc2WaveFromChoice (choice ("osc2Wave")); // códigos del motor (mezclas 6..11)
+            o.sign = waveSign (choice ("osc2Wave"));
             o.pw = value ("pulseWidth");
             o.tri.set (value ("osc2TriSym"), value ("osc2TriRound"));
             o.level = value ("osc2Level");
@@ -281,6 +415,7 @@ private:
         else if (v == osc3)
         {
             o.wave = osc2WaveFromChoice (choice ("osc3Wave")); // mismos códigos que Osc 2
+            o.sign = waveSign (choice ("osc3Wave"));
             o.pw = 0.5f; // la cuadrada de Osc 3 va siempre al 50 % (Synth.h)
             o.tri.set (value ("osc3TriSym"), value ("osc3TriRound"));
             o.level = value ("subLevel");
@@ -290,6 +425,7 @@ private:
         else
         {
             o.wave = waveFromChoice (choice ("wave"));
+            o.sign = waveSign (choice ("wave"));
             o.pw = value ("pulseWidth");
             o.tri.set (value ("osc1TriSym"), value ("osc1TriRound"));
             o.level = value ("osc1Level");
@@ -311,7 +447,7 @@ private:
 
     static float sampleOsc (const OscSpec& o, double t) // t: fase en [0, 1)
     {
-        const auto x = oscillator (o.wave, t, 0.0, o.pw, false);
+        const auto x = o.sign * oscillator (o.wave, t, 0.0, o.pw, false);
         return o.tri.active && o.wave == triangle ? o.tri (x) : x;
     }
 
@@ -420,6 +556,7 @@ private:
         const auto ext = source == 1 ? spec (osc2) : spec (osc3);
         const auto extUsable = source == 1 || source == 2;
         const auto modWave = waveFromChoice (choice ("modWave"));
+        const auto modSign = waveSign (choice ("modWave"));
         const auto ratio = source == 0 ? (double) value ("modRatio") : ext.ratio;
         const auto dtM = dtP * ratio;
         const auto fm = (double) value ("fmIndex");
@@ -431,10 +568,10 @@ private:
         juce::Path p, mod;
         for (int i = 0; i <= n; ++i)
         {
-            float m = source == 0 ? oscillator (modWave, modPhase, 0.0) : extUsable ? sampleOsc (ext, modPhase) : 0.0f;
+            float m = source == 0 ? modSign * oscillator (modWave, modPhase, 0.0) : extUsable ? sampleOsc (ext, modPhase) : 0.0f;
             if (source == 0 && lpCoef > 0.0) { lp += lpCoef * ((double) m - lp); m = (float) lp; }
             const auto dtInst = dtP + fm * dtM * (double) m;
-            auto y = oscillator (o.wave, phase, 0.0, o.pw, false);
+            auto y = o.sign * oscillator (o.wave, phase, 0.0, o.pw, false);
             y *= (1.0f - am) + am * m;
             const auto t = juce::jlimit (0.0f, 1.0f, timbre + tMod * 0.5f * m);
             if (t > 0.0f)
@@ -514,9 +651,9 @@ private:
         // Raíl de Position a la derecha
         const auto rail = railBounds();
         g.setColour (juce::Colours::black.withAlpha (0.6f));
-        g.fillRoundedRectangle (rail, 6.0f);
+        g.fillRoundedRectangle (rail, 0.0f);
         g.setColour (Skin::trace().withAlpha (0.45f));
-        g.drawRoundedRectangle (rail, 6.0f, 1.0f);
+        g.drawRoundedRectangle (rail, 0.0f, 1.0f);
     }
     juce::Rectangle<float> railBounds() const { const auto r = inner(); return { r.getRight() - 14.0f, r.getY(), 12.0f, r.getHeight() }; }
 
@@ -585,15 +722,21 @@ private:
         const auto r = inner();
         // Arriba, la cuerda en el instante del ataque: con Pick, un triángulo con el vértice en Position (Help.h); con Noise
         // Burst, una ráfaga de ruido; con Bow, Hammer y E-Bow, la cuerda en reposo y una marca en Position (arco, martillo o
-        // bobina). Abajo, la caída: Decay es el T60 (s), dibujado en una ventana de 1,5·T60; con Bow y E-Bow, tras un tramo
-        // sostenido (la tecla pulsada)
+        // bobina). Abajo, la onda real con los ajustes actuales (mathPreview)
         const auto top = r.withHeight (r.getHeight() * 0.4f);
         const auto yRest = top.getBottom() - 6.0f;
         const auto pick = value ("stringPick");
         g.setColour (Skin::trace().withAlpha (0.25f));
         g.drawHorizontalLine (juce::roundToInt (yRest), top.getX(), top.getRight());
         juce::Path str;
-        const auto excite = choice ("stringExcite");
+        const auto excite = mathModel();
+        if (excite < 0) // None: sin modelo
+        {
+            g.setColour (Skin::trace().withAlpha (0.6f));
+            g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 11.0f, juce::Font::plain));
+            g.drawText ("NONE: NO MODEL, THE LAYER IS OFF", r, juce::Justification::centred);
+            return;
+        }
         const auto wind = excite >= 6 && excite <= 8;
         if (wind)
         {
@@ -652,90 +795,130 @@ private:
                 g.fillEllipse (shell.getX() + shell.getWidth() * (0.25f + 0.5f * beads.nextFloat()) - 2.0f,
                                shell.getY() + shell.getHeight() * (0.3f + 0.4f * beads.nextFloat()) - 2.0f, 4.0f, 4.0f);
         }
-        else if (excite >= 2)
+        else if (excite == 5)
         {
+            // Modal: los modos de la receta como en Formula... (x = Ratio en escala logarítmica de 0,25 a 32, alto = Level)
             str.startNewSubPath (top.getX(), yRest);
             str.lineTo (top.getRight(), yRest);
-            const auto x = top.getX() + pick * top.getWidth();
-            g.setColour (Skin::trace().withAlpha (0.8f));
-            if (excite == 2)      g.fillRect (x - 1.5f, top.getY() + 4.0f, 3.0f, yRest - top.getY() - 4.0f); // arco
-            else if (excite == 3) g.fillEllipse (x - 5.0f, yRest - 14.0f, 10.0f, 10.0f);              // martillo
-            else                  g.drawRect (x - 7.0f, yRest - 16.0f, 14.0f, 12.0f, 1.5f);             // bobina
-        }
-        else if (excite == 1)
-        {
-            str.startNewSubPath (top.getX(), yRest);
-            str.lineTo (top.getX() + pick * top.getWidth(), top.getY() + 6.0f);
-            str.lineTo (top.getRight(), yRest);
+            juce::String error;
+            if (const auto recipe = ModalRecipe::parse (koni.getModalRecipe(), error))
+            {
+                auto most = 1.0e-6f;
+                for (int k = 0; k < recipe->count; ++k) most = juce::jmax (most, std::abs (recipe->amp[(size_t) k]));
+                g.setColour (Skin::trace().withAlpha (0.8f));
+                for (int k = 0; k < recipe->count; ++k)
+                {
+                    const auto u = std::log (juce::jlimit (0.25f, 32.0f, recipe->ratio[(size_t) k]) / 0.25f) / std::log (128.0f);
+                    const auto x = top.getX() + 6.0f + u * (top.getWidth() - 12.0f);
+                    const auto h = std::abs (recipe->amp[(size_t) k]) / most * (yRest - top.getY() - 6.0f);
+                    g.fillRect (x - 1.5f, yRest - h, 3.0f, h);
+                }
+            }
         }
         else
         {
-            juce::Random rng (7);
-            for (int i = 0; i <= 120; ++i)
+            // Cuerda (Noise Burst, Pick, Bow, Hammer, E-Bow): esquema fijo, la cuerda del puente (izquierda) a la cejuela, con el
+            // excitador en Position y la pastilla en Pickup (las dos asas). La forma no se dibuja aquí: es la onda real de abajo
+            const auto yS = juce::jmin (yRest, top.getCentreY() + 6.0f);
+            str.startNewSubPath (top.getX() + 3.0f, yS);
+            str.lineTo (top.getRight() - 3.0f, yS);
+            g.setColour (Skin::trace().withAlpha (0.55f));
+            g.fillRect (top.getX(), yS - 7.0f, 3.0f, 14.0f);          // puente
+            g.fillRect (top.getRight() - 3.0f, yS - 7.0f, 3.0f, 14.0f); // cejuela
+            const auto x = top.getX() + pick * top.getWidth();
+            g.setColour (Skin::trace().withAlpha (0.85f));
+            if (excite == 0) // Noise Burst: una ráfaga (rayos) sobre el punto
             {
-                const auto x = top.getX() + top.getWidth() * (float) i / 120.0f;
-                const auto y = yRest - (i == 0 || i == 120 ? 0.0f : (rng.nextFloat() * 2.0f - 1.0f) * (top.getHeight() * 0.35f));
-                if (i == 0) str.startNewSubPath (x, y); else str.lineTo (x, y);
+                for (int k = 0; k < 7; ++k)
+                {
+                    const auto a = juce::MathConstants<float>::pi * (0.15f + 0.7f * (float) k / 6.0f);
+                    g.drawLine (x + 5.0f * std::cos (a), yS - 4.0f - 5.0f * std::sin (a), x + 12.0f * std::cos (a), yS - 4.0f - 12.0f * std::sin (a), 1.3f);
+                }
             }
+            else if (excite == 1) // Pick: púa con la punta en la cuerda
+            {
+                juce::Path plectrum;
+                plectrum.addTriangle (x - 6.0f, yS - 18.0f, x + 6.0f, yS - 18.0f, x, yS - 2.0f);
+                g.fillPath (plectrum);
+            }
+            else if (excite == 2) g.fillRect (x - 1.5f, yS - 22.0f, 3.0f, 30.0f);         // arco
+            else if (excite == 3) g.fillEllipse (x - 5.0f, yS - 15.0f, 10.0f, 10.0f);     // martillo
+            else                  g.drawRect (x - 7.0f, yS - 20.0f, 14.0f, 12.0f, 1.5f);   // bobina del E-Bow
+            // Pastilla: bajo la cuerda; Off, atenuada en el puente
+            const auto pu = value ("stringPickup");
+            const auto xp = top.getX() + pu * top.getWidth();
+            g.setColour (Skin::trace().withAlpha (pu > 0.005f ? 0.85f : 0.3f));
+            g.drawRect (xp - 7.0f, yS + 5.0f, 14.0f, 7.0f, 1.2f);
+            g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 9.0f, juce::Font::plain));
+            g.drawText (pu > 0.005f ? "PICKUP" : "PICKUP OFF", juce::Rectangle<float> (xp + 10.0f, yS + 3.0f, 80.0f, 11.0f), juce::Justification::left);
         }
         strokeTrace (g, str, value ("stringLevel") > 0.0f ? 1.0f : 0.45f);
 
-        const auto bottom = r.withTrimmedTop (r.getHeight() * 0.5f);
-        if (wind)
-        {
-            // Viento: el soplo de la envolvente de STK; sube, se sostiene con la tecla pulsada y se apaga al soltar
-            juce::Path breath;
-            breath.startNewSubPath (bottom.getX(), bottom.getBottom());
-            breath.lineTo (bottom.getX() + bottom.getWidth() * 0.08f, bottom.getY() + bottom.getHeight() * 0.15f);
-            breath.lineTo (bottom.getX() + bottom.getWidth() * 0.8f, bottom.getY() + bottom.getHeight() * 0.15f);
-            breath.lineTo (bottom.getX() + bottom.getWidth() * 0.86f, bottom.getBottom());
-            strokeTrace (g, breath, 0.7f);
-            g.setColour (Skin::trace().withAlpha (0.6f));
-            g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 10.0f, juce::Font::plain));
-            g.drawText ("KEY HELD", bottom.withTrimmedLeft (bottom.getWidth() * 0.1f).withHeight (12.0f), juce::Justification::left);
-            return;
-        }
-        if (excite == 10)
-        {
-            // Shaker: una sacudida; la energía cae (Shake) y los choques al azar la siguen
-            juce::Path shake;
-            juce::Random hits (5);
-            const auto fall = 3.0f + 6.0f * (1.0f - value ("shakerShake"));
-            shake.startNewSubPath (bottom.getX(), bottom.getBottom());
-            for (int i = 0; i <= 160; ++i)
-            {
-                const auto u = (float) i / 160.0f;
-                const auto a = std::exp (-fall * u) * (0.4f + 0.6f * hits.nextFloat());
-                shake.lineTo (bottom.getX() + bottom.getWidth() * u, bottom.getBottom() - a * bottom.getHeight());
-            }
-            strokeTrace (g, shake, 0.7f);
-            return;
-        }
-        const auto t60 = value ("stringDecay");
-        // Bow, E-Bow y Banded con arco: fracción del ancho con la tecla pulsada
-        const auto held = excite == 2 || excite == 4 || (excite == 9 && choice ("bandedExcite") == 1) ? 0.3f : 0.0f;
-        juce::Path decay;
-        for (int i = 0; i <= 160; ++i)
-        {
-            const auto u = (float) i / 160.0f;
-            const auto t = 1.5f * t60 * juce::jmax (0.0f, (u - held) / (1.0f - held));
-            const auto a = std::exp (-6.9078f * t / t60); // -60 dB en T60
-            const auto x = bottom.getX() + bottom.getWidth() * u;
-            if (i == 0) decay.startNewSubPath (x, bottom.getBottom() - a * bottom.getHeight());
-            else        decay.lineTo (x, bottom.getBottom() - a * bottom.getHeight());
-        }
-        strokeTrace (g, decay, 0.7f);
-        g.setColour (Skin::trace().withAlpha (0.6f));
+        // Abajo, la onda real (el mismo render que Formula...: mathPreview): a la izquierda, 2 periodos de Do4 a escala propia; a
+        // la derecha, la nota entera (envolvente mín./máx.) con la ventana del detalle y, si la hay, la tecla soltada
+        const auto bottom = r.withTrimmedTop (r.getHeight() * 0.46f);
+        const auto& mp = mathPreview();
         g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 10.0f, juce::Font::plain));
-        const auto xT60 = bottom.getX() + bottom.getWidth() * (held + (1.0f - held) / 1.5f);
-        g.drawVerticalLine (juce::roundToInt (xT60), bottom.getY(), bottom.getBottom());
-        g.drawText ("-60 dB", juce::Rectangle<float> (xT60 + 4.0f, bottom.getY(), 60.0f, 12.0f), juce::Justification::left);
+        if (excite < 0 || mp.wave.empty())
+        {
+            g.setColour (Skin::trace().withAlpha (0.6f));
+            g.drawText ("NONE: NO MODEL, THE LAYER IS OFF", bottom, juce::Justification::centred);
+            return;
+        }
+        const auto alpha = value ("stringLevel") > 0.0f ? 1.0f : 0.45f;
+        auto rest = bottom;
+        const auto detailBox = rest.removeFromLeft (rest.getWidth() * 0.42f).reduced (4.0f, 2.0f);
+        const auto overBox = rest.reduced (4.0f, 2.0f);
+        const auto rate = KoniSynthProcessor::mathPreviewRate;
+        const auto i0 = (size_t) (mp.detail * rate), count = (size_t) (2.0 / MathPreviewCache::note * rate);
+        if (i0 + count <= mp.wave.size())
+        {
+            auto local = 1.0e-9f;
+            for (size_t i = 0; i < count; ++i) local = juce::jmax (local, std::abs (mp.wave[i0 + i]));
+            juce::Path p;
+            for (size_t i = 0; i < count; ++i)
+            {
+                const auto x = detailBox.getX() + detailBox.getWidth() * (float) i / (float) (count - 1);
+                const auto y = detailBox.getCentreY() - mp.wave[i0 + i] / local * 0.46f * detailBox.getHeight();
+                if (i == 0) p.startNewSubPath (x, y); else p.lineTo (x, y);
+            }
+            strokeTrace (g, p, alpha);
+        }
+        {
+            const auto n = mp.wave.size();
+            const auto columns = juce::jmax (2, (int) overBox.getWidth());
+            const auto scale = 0.46f * overBox.getHeight() / mp.peak;
+            g.setColour (Skin::trace().withAlpha (0.45f * alpha));
+            for (int x = 0; x < columns; ++x)
+            {
+                const auto a0 = n * (size_t) x / (size_t) columns, a1 = juce::jmax (a0 + 1, n * (size_t) (x + 1) / (size_t) columns);
+                auto lo = mp.wave[a0], hi = mp.wave[a0];
+                for (auto i = a0; i < a1 && i < n; ++i) lo = juce::jmin (lo, mp.wave[i]), hi = juce::jmax (hi, mp.wave[i]);
+                g.drawVerticalLine ((int) (overBox.getX() + (float) x), overBox.getCentreY() - hi * scale, overBox.getCentreY() - lo * scale + 1.0f);
+            }
+            g.setColour (Skin::trace().withAlpha (0.14f));
+            g.fillRect (overBox.getX() + overBox.getWidth() * (float) (mp.detail / mp.seconds), overBox.getY(),
+                        juce::jmax (2.0f, overBox.getWidth() * (float) (2.0 / MathPreviewCache::note / mp.seconds)), overBox.getHeight());
+            g.setColour (Skin::trace().withAlpha (0.6f));
+            if (mp.gate < mp.seconds)
+            {
+                const auto xUp = overBox.getX() + overBox.getWidth() * (float) (mp.gate / mp.seconds);
+                g.drawVerticalLine (juce::roundToInt (xUp), overBox.getY(), overBox.getBottom());
+                g.drawText ("KEY UP", juce::Rectangle<float> (xUp + 3.0f, overBox.getY(), 50.0f, 12.0f), juce::Justification::left);
+            }
+            g.drawText (juce::String (mp.seconds, 1) + " S", overBox.withHeight (12.0f), juce::Justification::right);
+            g.drawText ("2 PERIODS C4", detailBox.withHeight (12.0f), juce::Justification::left);
+        }
     }
+
+    // Onda real de Math Models (MathPreviewCache), recalculada solo si cambian sus ajustes
+    const MathPreviewCache& mathPreview() const { mathCache.update (koni); return mathCache; }
+    mutable MathPreviewCache mathCache;
 
     void paintNoise (juce::Graphics& g, juce::Rectangle<float>)
     {
         // Los generadores del motor (Synth.h): blanco uniforme, rosa (filtro de Paul Kellet), LFSR de 15 bits largo o corto
-        // a la frecuencia de C3 (130,81 Hz) y 48 kHz, o Crackle; semilla fija: la imagen no cambia. Tone y Band, con los mismos
+        // a la frecuencia de Do4 (261,63 Hz) y 48 kHz, o Crackle; semilla fija: la imagen no cambia. Tone y Band, con los mismos
         // filtros que la voz a la tasa de las columnas (12 kHz: 4 muestras por columna, como el reloj del LFSR); la ganancia de
         // Tone y Band, aproximada (la imagen no busca medir nivel)
         const auto r = inner();
@@ -746,20 +929,23 @@ private:
         const auto fcTone = tone < 0.0f ? 50.0 * std::pow (4000.0, 1.0 + (double) tone) : 20.0 * std::pow (250.0, (double) tone);
         const auto toneC = tone < 0.0f ? (float) (1.0 - std::exp (-2.0 * pi * fcTone / colRate))
                                        : (float) (std::tan (pi * std::min (fcTone, 0.49 * colRate) / colRate) / (1.0 + std::tan (pi * std::min (fcTone, 0.49 * colRate) / colRate)));
-        const auto toneOn = color != 4 && std::abs (tone) >= 1.0e-4f;
+        const auto toneOn = color != 4 && color != 9 && std::abs (tone) >= 1.0e-4f; // Crackle y Velvet: Tone es la densidad
         const auto toneLp = (fcTone * std::atan (6000.0 / fcTone)) / 6000.0;
         const auto toneGain = (float) (1.0 / std::sqrt (std::max (1.0e-3, tone < 0.0f ? toneLp : 1.0 - toneLp)));
         const auto bandOn = band > -24.5f;
-        const auto f0 = std::min (0.45, 130.81 * std::exp2 ((double) band / 12.0) / colRate);
+        const auto f0 = std::min (0.45, FilterSim::f0 * std::exp2 ((double) band / 12.0) / colRate);
         const auto bg = (float) std::tan (pi * f0), bk = 1.0f / q;
         const auto bGain = (float) std::min (100.0, std::sqrt (6000.0 * 2.0 * q / (pi * f0 * colRate)));
         const auto crackleProb = (float) (2.0 * std::pow (1000.0, 0.5 * (tone + 1.0f)) / colRate);
         float toneZ = 0.0f, ic1 = 0.0f, ic2 = 0.0f, crackle = 0.0f;
         juce::Random rng (0x5EED);
-        float pink[7] {};
+        float pink[7] {}, bluePrev = 0.0f, brownZ = 0.0f, violetPrev = 0.0f, greyZ = 0.0f, velvetRemain = 0.0f;
+        int velvetHit = -1;
+        const auto velvetTd = (float) (colRate / std::min (0.5 * colRate, 2000.0 * std::pow (20.0, (double) tone)));
+        const auto brownA = (float) std::exp (-2.0 * pi * 20.0 / colRate);
         std::uint32_t lfsr = 1;
         double lfsrPhase = 0.0;
-        const auto dt = 130.81 / 48000.0;
+        const auto dt = FilterSim::f0 / FilterSim::fs;
         juce::Path p;
         const int n = juce::jmax (64, (int) r.getWidth());
         for (int i = 0; i <= n; ++i)
@@ -778,13 +964,40 @@ private:
                 }
                 v = (lfsr & 1u) ? 0.577f : -0.577f;
             }
-            else if (color == 1)
+            else if (color == 1 || color == 6)
             {
                 pink[0] = 0.99886f * pink[0] + w * 0.0555179f; pink[1] = 0.99332f * pink[1] + w * 0.0750759f;
                 pink[2] = 0.96900f * pink[2] + w * 0.1538520f; pink[3] = 0.86650f * pink[3] + w * 0.3104856f;
                 pink[4] = 0.55000f * pink[4] + w * 0.5329522f; pink[5] = -0.7616f * pink[5] - w * 0.0168980f;
                 v = 0.3277f * (pink[0] + pink[1] + pink[2] + pink[3] + pink[4] + pink[5] + pink[6] + w * 0.5362f);
                 pink[6] = w * 0.115926f;
+                if (color == 6) { const auto d = 1.6825f * (v - bluePrev); bluePrev = v; v = d; } // Blue: diferencia del rosa
+            }
+            else if (color == 5) // Brown: integrador con fuga, polo a 20 Hz (a la tasa de las columnas)
+            {
+                brownZ = brownA * brownZ + std::sqrt (1.0f - brownA * brownA) * w;
+                v = brownZ;
+            }
+            else if (color == 7) // Violet: diferencia del blanco
+            {
+                v = 0.70711f * (w - violetPrev);
+                violetPrev = w;
+            }
+            else if (color == 8) // Grey (imagen aproximada): el blanco con sus graves realzados (un polo a 20 Hz)
+            {
+                greyZ = brownA * greyZ + (1.0f - brownA) * w;
+                v = 0.5f * w + 18.0f * greyZ;
+            }
+            else if (color == 9) // Velvet: un impulso +1 / -1 por celda (densidad con Tone, a la tasa de las columnas)
+            {
+                v = velvetHit == 0 ? (rng.nextFloat() < 0.5f ? -1.0f : 1.0f) : 0.0f;
+                --velvetHit;
+                velvetRemain -= 1.0f;
+                if (velvetRemain <= 0.0f)
+                {
+                    velvetRemain += velvetTd;
+                    velvetHit = (int) (rng.nextFloat() * velvetTd);
+                }
             }
             else if (color == 4)
             {
@@ -813,7 +1026,7 @@ private:
         strokeTrace (g, p, value ("noiseLevel") > 0.0f ? 0.9f : 0.4f);
     }
 
-    // Fuente periódica de una vista, a su nivel, en función del tiempo t en ciclos de Osc 1 (Do3); vacía si la vista no es
+    // Fuente periódica de una vista, a su nivel, en función del tiempo t en ciclos de Osc 1 (Do4); vacía si la vista no es
     // periódica (sample, cuerda, ruido; Osc 2 en modo Sample). MIX: los osciladores que suenan (nivel > 0 y audibles con
     // Mute / Solo) y la wavetable con su fotograma actual
     std::function<float (double)> sourceFn (int v)
@@ -870,36 +1083,30 @@ private:
     // aproximación: Pick y Hammer, el triángulo con el vértice en Position; Noise Burst, una ráfaga con semilla fija; Bow, el
     // diente de sierra del movimiento de Helmholtz ideal; E-Bow, un seno; Modal, la suma de sus modos sin caída; Banded, su
     // primer modo (el que dura); Shaker, ruido como Noise Burst. t en periodos
+    // Modelo de Math Models: el índice de stringExcite menos None (-1 = None)
+    int mathModel() const { return choice ("stringExcite") - 1; }
+
     std::function<float (double)> mathModelShape() const
     {
-        const auto excite = choice ("stringExcite");
-        const auto harm = (double) (1 + choice ("stringHarmonic"));
-        const auto pick = juce::jlimit (0.02f, 0.98f, value ("stringPick"));
-        if (excite == 5 || excite == 11) // Mallet: los modos de la receta, como Modal
+        const auto excite = mathModel();
+        if (excite < 0) // None: capa apagada
+            return [] (double) { return 0.0f; };
+        // La onda real (mathPreview): 4 periodos de Do4 desde el detalle, a pico 0,8; t en periodos, se repite cada 4
+        const auto& mp = mathPreview();
+        const auto rate = KoniSynthProcessor::mathPreviewRate;
+        const auto i0 = (size_t) (mp.detail * rate), count = (size_t) (4.0 / MathPreviewCache::note * rate);
+        if (i0 + count > mp.wave.size())
+            return [] (double) { return 0.0f; };
+        auto cycle = std::make_shared<std::vector<float>> (mp.wave.begin() + (std::ptrdiff_t) i0, mp.wave.begin() + (std::ptrdiff_t) (i0 + count));
+        auto local = 1.0e-9f;
+        for (auto v : *cycle) local = juce::jmax (local, std::abs (v));
+        for (auto& v : *cycle) v *= 0.8f / local;
+        return [cycle] (double t)
         {
-            juce::String error;
-            std::shared_ptr<ModalRecipe> recipe (ModalRecipe::parse (koni.getModalRecipe(), error).release());
-            if (recipe == nullptr) return [] (double) { return 0.0f; };
-            return [recipe] (double t)
-            {
-                double s = 0.0;
-                for (int k = 0; k < recipe->count; ++k)
-                    s += recipe->amp[(size_t) k] * std::sin (juce::MathConstants<double>::twoPi * recipe->ratio[(size_t) k] * t);
-                return (float) s * recipe->norm;
-            };
-        }
-        return [excite, harm, pick] (double t)
-        {
-            const auto ph = t * harm - std::floor (t * harm);
-            switch (excite)
-            {
-                case 0: case 10: { auto h = (juce::uint32) (ph * 64.0) * 2654435761u; h ^= h >> 13; return 0.8f * ((float) (h & 0xffff) / 32767.5f - 1.0f); }
-                case 2: return 0.8f * (1.0f - 2.0f * (float) ph);
-                case 4: case 7: case 9: return 0.8f * (float) std::sin (juce::MathConstants<double>::twoPi * ph); // E-Bow; Flute, casi un seno; Banded, su modo 1
-                case 6: return ph < 0.5 ? 0.7f : -0.7f;            // Reed: tubo cilíndrico, armónicos impares (casi cuadrada)
-                case 8: return 0.8f * (1.0f - 2.0f * (float) ph); // Brass: rico en armónicos, como una sierra
-                default: return 1.6f * ((float) (ph < pick ? ph / pick : (1.0 - ph) / (1.0 - pick)) - 0.5f);
-            }
+            const auto u = (t / 4.0 - std::floor (t / 4.0)) * (double) cycle->size();
+            const auto k = juce::jmin ((size_t) u, cycle->size() - 1), k1 = (k + 1) % cycle->size();
+            const auto f = (float) (u - std::floor (u));
+            return (*cycle)[k] + f * ((*cycle)[k1] - (*cycle)[k]);
         };
     }
 
@@ -1050,7 +1257,13 @@ private:
                 info = sampleInfo.isEmpty() ? juce::String ("WHOLE FILE, TIME DOMAIN") : sampleInfo;
                 break;
             case string:
-                if (const auto excite = choice ("stringExcite"); excite == 9)
+                if (const auto excite = mathModel(); excite < 0)
+                {
+                    lines.add ("MODEL NONE: THE LAYER IS OFF");
+                    info = "EXCITE NONE";
+                    break;
+                }
+                else if (excite == 9)
                 {
                     lines.add ("DECAY " + text ("stringDecay") + " | LEVEL " + pct ("stringLevel"));
                     lines.add ("SHAPE " + text ("bandedShape") + " | " + text ("bandedExcite")
@@ -1087,9 +1300,9 @@ private:
                            + (value ("stringStiff") > 0.0f || value ("stringTension") > 0.0f
                               ? " | STIFF " + pct ("stringStiff") + " | TENSION " + pct ("stringTension") : juce::String()));
                 lines.add ("BUZZ " + pct ("stringBuzz") + " | HARMONIC " + text ("stringHarmonic")
-                           + (choice ("stringExcite") == 2 ? " | PRESS " + pct ("stringBowPressure")
-                              : choice ("stringExcite") == 3 ? " | FELT " + pct ("stringHammerFelt")
-                              : choice ("stringExcite") == 4 ? " | DRIVE " + pct ("stringEbowDrive") : juce::String()));
+                           + (mathModel() == 2 ? " | PRESS " + pct ("stringBowPressure")
+                              : mathModel() == 3 ? " | FELT " + pct ("stringHammerFelt")
+                              : mathModel() == 4 ? " | DRIVE " + pct ("stringEbowDrive") : juce::String()));
                 info = "EXCITE " + text ("stringExcite");
                 break;
             case noise:
@@ -1105,7 +1318,7 @@ private:
         {
             const auto fc = postSettings.fc;
             lines.add ("POST FILTER " + text ("filterMode") + " " + (fc >= 1000.0f ? juce::String (fc / 1000.0f, 2) + " kHz" : juce::String (juce::roundToInt (fc)) + " Hz")
-                       + " (C3, vel 100, sustain)");
+                       + " (C4, vel 100, sustain)");
         }
         // Cada línea sobre una franja oscura: la traza pasa por debajo sin tapar el texto
         const juce::Font font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 11.0f, juce::Font::plain));
@@ -1130,7 +1343,7 @@ private:
     {
         for (auto& h : handles) h->setVisible (false);
         const auto r = inner();
-        if (r.isEmpty()) return;
+        if (r.isEmpty() || live) return; // LIVE: sin asas (es el audio real, no la simulación)
         const auto show = [this] (const char* id, juce::Point<float> c, int w = 22, int h = 22)
         {
             if (auto* hd = handle (id))
@@ -1186,11 +1399,13 @@ private:
         }
         else if (view == string)
         {
-            const auto top = r.withHeight (r.getHeight() * 0.4f);
-            show ("stringPick", { top.getX() + value ("stringPick") * top.getWidth(), top.getY() + 6.0f });
-            show ("stringPickup", { top.getX() + value ("stringPickup") * top.getWidth(), top.getBottom() + 6.0f }, 16, 24);
-            const auto bottom = r.withTrimmedTop (r.getHeight() * 0.5f);
-            show ("stringDecay", { bottom.getX() + bottom.getWidth() / 1.5f, decayY (bottom, value ("stringDecay")) }, 22, 16);
+            if (const auto m = mathModel(); m >= 0 && m <= 4) // Position y Pickup: solo los modelos de cuerda
+            {
+                const auto top = r.withHeight (r.getHeight() * 0.4f);
+                const auto yS = juce::jmin (top.getBottom() - 6.0f, top.getCentreY() + 6.0f);
+                show ("stringPick", { top.getX() + value ("stringPick") * top.getWidth(), yS - 28.0f });
+                show ("stringPickup", { top.getX() + value ("stringPickup") * top.getWidth(), yS + 8.0f }, 16, 24);
+            }
         }
         // Nivel de las vistas que no son osciladores: en el borde izquierdo, todo el alto = 0..100 % (en las de oscilador va a
         // la altura del pico de la traza, arriba)
@@ -1274,6 +1489,8 @@ private:
 
     void timerCallback() override
     {
+        if (live) // LIVE: un cuadro nuevo en cada tic (30 Hz)
+            repaint (plot());
         // Repinta y recoloca las asas si cambia algún valor que se dibuja (automatización, perillas, presets)
         auto h = (std::uint64_t) view;
         for (const auto* id : watched)
@@ -1321,300 +1538,89 @@ private:
     std::uint64_t lastHash = 0;
     bool showPost = true;                // interruptor POST FILTER (estado de la vista, no se guarda)
     bool mixPinned = false;              // MIX fijada con doble clic (estado de la vista, no se guarda)
+    bool live = false, liveOutput = false; // vista LIVE y su punto (OUTPUT / ENGINE); estado de la vista, no se guarda
+    std::vector<float> liveBuf;
+    double liveFreq = 261.63;            // Do4 hasta la primera nota
+    int liveNote = 60;
+    float livePeak = 0.0f;
     std::vector<float> post;             // traza tras el filtro (vacía: sin filtro o vista no periódica)
     std::vector<float> postLo, postHi;   // la misma en los extremos del barrido de los LFO sobre el corte
     FilterSim::Settings postSettings;
 };
 
-//==============================================================================
-// Tira del recorrido de la señal del Synth, encima de las fuentes, tal como está ahora: fuentes A (Osc 1, con el Complex
-// pegado si lo genera, y su modulador) + fuentes B -> mezclador -> filtro y saturación en su orden -> VCA -> efectos (en el
-// orden de la cadena, en el tooltip) -> salida, con un LED en lo que actúa (fuente que suena, Complex, filtro y saturación
-// encendidos) y, a la derecha, las modulaciones activas (envolvente de filtro, LFO 1/2 con su destino, rutas de la matriz).
-// Solo informa: clic en una fuente = su pestaña y su vista en el display (onSourcePicked)
-class SignalStrip : public Section, public juce::TooltipClient, private juce::Timer
+// Mini display de la pestaña Math Model (a la derecha de sus mandos): la onda real con los ajustes actuales
+// (MathPreviewCache): 2 periodos de Do4 a escala propia y la nota entera (envolvente mín./máx.), lado a lado si es ancho o
+// uno sobre otro si es alto. Comprueba los ajustes a 10 Hz y repinta solo si cambian
+class MathMiniView : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
 {
 public:
-    explicit SignalStrip (KoniSynthProcessor& p) : Section ({}), koni (p), s (p.apvts)
+    explicit MathMiniView (KoniSynthProcessor& p) : koni (p)
     {
-        hideFrame();
-        stretchToFill = true;
+        setTooltip ("The Math Model as it sounds with these settings (C4, velocity 100): two periods on the left, the whole "
+                    "note on the right. Formula... shows the formula and a larger view.");
         startTimerHz (10);
     }
 
-    std::function<void (int source)> onSourcePicked; // Params::SourceIndex
-    std::function<void()> onMixer; // ficha Mixer: abre el diálogo Mixer (UI/MixerPanel.h)
-    std::function<void()> onSaturation, onFx, onOut; // Sat: diálogo Saturation...; FX / Out: scroll a efectos / a OUTPUT
-    void setRoutes (int n) { if (n != routes) { routes = n; repaint(); } }
-
-    float layoutWeight() const override { return 1.3f; }
-    float naturalWidth() const override { return 300.0f; }
-
     void paint (juce::Graphics& g) override
     {
-        chips.clear();
-        const auto r = getLocalBounds().toFloat().reduced (0.0f, 1.0f);
-        g.setColour (Skin::c (0xff14171b).withAlpha (0.85f));
-        g.fillRoundedRectangle (r, 4.0f);
-        g.setColour (Skin::c (0xff3a434d));
-        g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
-
-        // Fichas con 3 px de margen arriba y abajo (el contorno discontinuo de los grupos, justo dentro): 30 px de alto fija
-        const juce::Font font (juce::FontOptions (14.0f));
-        const juce::Font small (juce::FontOptions (12.5f));
-        auto x = r.getX() + 10.0f;
-        const auto cy = r.getCentreY();
-        const auto chipH = juce::jmin (30.0f, r.getHeight() - 6.0f);
-        g.setFont (small);
-        g.setColour (Skin::white().withAlpha (0.55f));
-        g.drawText ("SIGNAL", juce::Rectangle<float> (x, r.getY(), 50.0f, r.getHeight()), juce::Justification::centredLeft);
-        x += 52.0f;
-
-        // Ficha: LED (-1 sin LED), texto, fuente a la que lleva (-1 ninguna) y tooltip
-        const auto chip = [&] (const juce::String& text, int led, int source, const juce::String& tip, bool accent = false)
+        const auto r = getLocalBounds().toFloat();
+        g.setColour (Skin::black().withAlpha (0.55f));
+        g.fillRoundedRectangle (r, 0.0f);
+        g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 10.0f, juce::Font::plain));
+        if (cache.model < 0 || cache.wave.empty())
         {
-            g.setFont (font);
-            const auto w = juce::GlyphArrangement::getStringWidth (font, text) + (led >= 0 ? 26.0f : 16.0f);
-            const juce::Rectangle<float> b (x, cy - chipH * 0.5f, w, chipH);
-            const auto selected = source >= 0 && source == selectedSource;
-            if (source <= mixerChip) // fichas de acción (Mixer, Filter, Sat, VCA, FX): botón con relieve (sombra, cara en
-            {                        // degradado y canto iluminado), como RaisedButton de la barra MOD
-                g.setColour (juce::Colours::black.withAlpha (0.45f));
-                g.fillRoundedRectangle (b.translated (0.0f, 1.5f), 3.0f);
-                g.setGradientFill (juce::ColourGradient (Skin::c (0xff59616b), 0.0f, b.getY(), Skin::c (0xff262a30), 0.0f, b.getBottom(), false));
-                g.fillRoundedRectangle (b, 3.0f);
-                g.setColour (juce::Colours::white.withAlpha (0.18f));
-                g.drawHorizontalLine (juce::roundToInt (b.getY() + 1.0f), b.getX() + 3.0f, b.getRight() - 3.0f);
-                g.setColour (juce::Colours::black.withAlpha (0.7f));
-                g.drawRoundedRectangle (b, 3.0f, 1.0f);
-            }
-            else if (source >= 0) // fuentes: al pulsarlas eligen su pestaña; la elegida, con borde de acento fino
-            {
-                g.setColour (Skin::c (0xff2c333b));
-                g.fillRoundedRectangle (b, 3.0f);
-                g.setColour (selected ? Skin::accent() : Skin::c (0xff8e989b).withAlpha (0.6f));
-                g.drawRoundedRectangle (b, 3.0f, selected ? 1.2f : 1.0f);
-            }
-            else if (accent) // etapa informativa resaltada: solo un subrayado
-            {
-                g.setColour (Skin::accent());
-                g.fillRect (b.withTop (b.getBottom() - 1.5f).reduced (6.0f, 0.0f));
-            }
-            auto text_ = b.withTrimmedLeft (8.0f);
-            if (led >= 0)
-            {
-                const auto d = 9.0f;
-                const auto l = juce::Rectangle<float> (d, d).withCentre ({ b.getX() + 10.0f, cy });
-                if (led > 0) { g.setColour (juce::Colour (0xffff3030).withAlpha (0.35f)); g.fillEllipse (l.expanded (2.5f)); }
-                g.setGradientFill (juce::ColourGradient (led > 0 ? juce::Colour (0xffff8a80) : juce::Colour (0xff5a1e1e), l.getX(), l.getY(),
-                                                         led > 0 ? juce::Colour (0xffd01010) : juce::Colour (0xff2a0c0c), l.getRight(), l.getBottom(), true));
-                g.fillEllipse (l);
-                text_ = b.withTrimmedLeft (18.0f);
-            }
-            g.setColour (Skin::white().withAlpha (0.9f));
-            g.drawText (text, text_, juce::Justification::centredLeft, false);
-            chips.push_back ({ b, source, tip });
-            x += w + 4.0f;
-        };
-        const auto glyph = [&] (const juce::String& t)
-        {
-            g.setFont (font);
-            g.setColour (Skin::white().withAlpha (0.5f));
-            g.drawText (t, juce::Rectangle<float> (x, r.getY(), 16.0f, r.getHeight()), juce::Justification::centred);
-            x += 18.0f;
-        };
-        const auto outline = [&] (float x0)
-        {
-            const juce::Rectangle<float> b (x0 - 3.0f, cy - chipH * 0.5f - 3.0f, x - 4.0f - x0 + 6.0f, chipH + 6.0f);
-            g.setColour (Skin::white().withAlpha (0.3f));
-            const float dash[] = { 3.0f, 3.0f };
-            juce::Path p; p.addRoundedRectangle (b, 4.0f);
-            juce::Path dashed; juce::PathStrokeType (1.0f).createDashedStroke (dashed, p, dash, 2);
-            g.fillPath (dashed);
-        };
-
-        // Por Params::SourceIndex (las cuatro últimas, la familia de Osc 2 y Osc 3)
-        static const char* names[] = { "Osc 1", "WT", "Sample", "Math Model", "Osc 2", "Osc 3", "Noise", "Osc 2 WT", "Osc 2 Smp", "Osc 3 WT", "Osc 3 Smp" };
-        static const char* levels[] = { "osc1Level", "wtLevel", "sampleLevel", "stringLevel", "osc2Level", "subLevel", "noiseLevel",
-                                        "osc2WtLevel", "osc2SampleLevel", "osc3WtLevel", "osc3SampleLevel" };
-        static const char* mutes[] = { "osc1Mute", "wtMute", "sampleMute", "stringMute", "osc2Mute", "osc3Mute", "noiseMute",
-                                       "osc2WtMute", "osc2SampleMute", "osc3WtMute", "osc3SampleMute" };
-        const auto solo = koni.getParams().soloSource.load();
-        const auto sounding = [&] (int k) { return value (levels[k]) > 0.0f && (solo >= 0 ? solo == k : value (mutes[k]) < 0.5f); };
-        const auto sourceTip = [] (int k) { return juce::String (names[k]) + ": LED lit while it sounds. Click: its tab and its view on the wave display."; };
-
-        const auto arrow = juce::String::fromUTF8 ("\xe2\x86\x92"), back = juce::String::fromUTF8 ("\xe2\x86\x90");
-        auto x0 = x;
-        chip (names[0], sounding (0) ? 1 : 0, 0, sourceTip (0));
-        if (value ("complexOn") > 0.5f)
-        {
-            // Con el Complex encendido, Osc 1 ES el oscilador complejo: su modulador (interno, Osc 2, Osc 3 o el ruido, con el
-            // Mod LP si está puesto) entra por la izquierda
-            const auto src = (int) value ("complexModSource");
-            const auto lp = value ("modLp") < 19999.0f;
-            // complexModSource -> fuente (SourceIndex): 1 Osc 2, 2 Osc 3, 3 Noise, 4..7 WT / Sample de Osc 2 y Osc 3
-            static const int modSourceIndex[] = { -1, Params::srcOsc2, Params::srcOsc3, Params::srcNoise,
-                                                  Params::srcOsc2Wt, Params::srcOsc2Sample, Params::srcOsc3Wt, Params::srcOsc3Sample };
-            const auto extSource = modSourceIndex[juce::jlimit (0, 7, src)];
-            const juce::String extName = extSource >= 0 ? names[extSource] : "";
-            glyph (back);
-            chip ("Complex", 1, -1, "Osc 1 is the complex oscillator: FM / AM / ring and wavefolder on its own carrier, "
-                                    "modulated by " + (src == 0 ? juce::String ("its internal modulator") : extName)
-                                    + (lp ? " through the Mod LP filter (" + text ("modLp") + ")." : "."));
-            glyph (back);
-            chip ((src == 0 ? juce::String ("Mod ") + text ("modWave") : extName) + (lp ? " LP" : ""),
-                  -1, extSource, "Modulator of the Complex" + juce::String (lp ? ", low-passed by Mod LP." : "."));
+            g.setColour (Skin::white().withAlpha (0.4f));
+            g.drawText ("None: no model", r, juce::Justification::centred);
+            return;
         }
-        for (int k = 1; k < 4; ++k) chip (names[k], sounding (k) ? 1 : 0, k, sourceTip (k));
-        outline (x0);
-        x += 4.0f;
-        glyph ("+");
-        x0 = x + 4.0f;
-        x += 4.0f;
-        // Noise en Post Filter (noisePath): sale del grupo y entra tras el filtro, donde se suma en la voz
-        const auto noisePost = value ("noisePath") > 0.5f;
-        // Cada oscilador con su familia: su WT y su Sample solo si tienen nivel (con todas, la tira no cabría)
-        for (const auto k : { (int) Params::srcOsc2, (int) Params::srcOsc2Wt, (int) Params::srcOsc2Sample,
-                              (int) Params::srcOsc3, (int) Params::srcOsc3Wt, (int) Params::srcOsc3Sample, (int) Params::srcNoise })
-        {
-            if (k == Params::srcNoise && noisePost) continue;
-            const auto member = k >= Params::srcOsc2Wt;
-            if (member && value (levels[k]) <= 0.0f) continue;
-            chip (names[k], sounding (k) ? 1 : 0, k, sourceTip (k));
-        }
-        outline (x0);
-        x += 4.0f;
-        glyph (juce::String::fromUTF8 ("\xe2\x86\x92"));
-        chip ("Mixer", -1, mixerChip, "All sources are summed at their levels. Click: Mixer (faders in dB, meters, mute, solo).");
-        glyph (juce::String::fromUTF8 ("\xe2\x86\x92"));
-        const auto filterChip = [&]
-        {
-            chip ("Filter " + text ("filterMode"), value ("filterOn") > 0.5f ? 1 : 0, filterChipId,
-                  "Filter: LED lit when it is on (off = the sound goes straight through). Click: turn it on or off.");
-            if (noisePost)
-            {
-                glyph ("+");
-                chip (names[6], sounding (6) ? 1 : 0, 6, "Noise, added after the filter (Path: Post Filter): LED lit while it sounds. "
-                                                         "Click: its block and its view on the wave display.");
-            }
-        };
-        const auto pre = value ("voiceSatPos") > 0.5f;
-        const auto satChip = [&] { chip ("Sat", value ("voiceSatDrive") > 0.0f ? 1 : 0, satChipId,
-                                         juce::String ("Per-voice saturation ") + (pre ? "before" : "after") + " the filter: LED lit "
-                                         "above 0. Click: Saturation dialog (drive, curve and position)."); };
-        if (pre) { satChip(); glyph (arrow); filterChip(); }
-        else     { filterChip(); glyph (arrow); satChip(); }
-        glyph (arrow);
-        chip ("VCA " + text ("envCurve"), -1, vcaChipId, "Amplifier with the Amp Envelope (curve shown). Click: switch the curve "
-                                                         "(Linear / Analog RC).");
-        glyph (juce::String::fromUTF8 ("\xe2\x86\x92"));
-        {
-            static const char* groups[] = { "COLOR", "AMP", "DYNAMICS", "MOD FX", "ENSEMBLE", "SPACE" };
-            juce::StringArray chain;
-            for (const auto grp : koni.getFxOrder()) chain.add (groups[grp]);
-            chain.add ("OUTPUT");
-            chip ("FX", -1, fxChipId, "The effects chain, in this order: " + chain.joinIntoString (" " + arrow + " ")
-                                      + ". Click: scroll to the effects row. Drag an effects block tab (or right-click it) to change the order.");
-        }
-        glyph (juce::String::fromUTF8 ("\xe2\x86\x92"));
-        chip ("Out", -1, outChipId, "Plugin output. Click: scroll to the OUTPUT block (media, master and limiter).");
-
-        // Modulaciones activas, a la derecha (se recortan si no caben)
-        juce::StringArray mods;
-        if (value ("filterOn") > 0.5f && std::abs (value ("filterEnv")) > 0.0f) mods.add ("F.Env > Cutoff");
-        if (value ("lfoOn") > 0.5f && value ("lfoDepth") > 0.0f) mods.add ("LFO 1 > " + text ("lfoTarget"));
-        if (value ("lfo2On") > 0.5f && value ("lfo2Depth") > 0.0f) mods.add ("LFO 2 > " + text ("lfo2Target"));
-        if (value ("pwmDepth") > 0.0f) mods.add ("LFO 1 > PW");
-        if (routes > 0) mods.add ("Matrix: " + juce::String (routes) + (routes == 1 ? " route" : " routes"));
-        g.setFont (small);
+        auto area = r.reduced (6.0f).withTrimmedTop (12.0f);
         g.setColour (Skin::white().withAlpha (0.6f));
-        const auto modArea = juce::Rectangle<float>::leftTopRightBottom (x + 16.0f, r.getY(), r.getRight() - 10.0f, r.getBottom());
-        if (modArea.getWidth() > 60.0f)
-            g.drawFittedText ("MOD: " + (mods.isEmpty() ? juce::String ("none") : mods.joinIntoString ("  |  ")), modArea.toNearestInt(),
-                              juce::Justification::centredRight, 1, 0.8f);
-    }
-
-    void mouseUp (const juce::MouseEvent& e) override
-    {
-        for (const auto& c : chips)
+        g.drawText ("C4  " + juce::String (cache.seconds, 1) + " S", r.reduced (6.0f, 2.0f).withHeight (12.0f), juce::Justification::left);
+        const auto wide = area.getWidth() > area.getHeight() * 1.6f;
+        const auto detailBox = (wide ? area.removeFromLeft (area.getWidth() * 0.4f) : area.removeFromTop (area.getHeight() * 0.5f)).reduced (2.0f);
+        const auto overBox = area.reduced (2.0f);
+        const auto trace = Skin::c (0xff42a2c8);
+        const auto rate = KoniSynthProcessor::mathPreviewRate;
+        const auto i0 = (size_t) (cache.detail * rate), count = (size_t) (2.0 / MathPreviewCache::note * rate);
+        if (i0 + count <= cache.wave.size())
         {
-            if (! c.bounds.contains (e.position))
-                continue;
-            if (c.source == mixerChip && onMixer) onMixer();
-            else if (c.source == satChipId && onSaturation) onSaturation();
-            else if (c.source == fxChipId && onFx) onFx();
-            else if (c.source == outChipId && onOut) onOut();
-            else if (c.source == filterChipId) toggle ("filterOn");
-            else if (c.source == vcaChipId) toggle ("envCurve"); // 2 opciones: Linear <-> Analog RC
-        }
-        for (const auto& c : chips)
-            if (c.source >= 0 && c.bounds.contains (e.position) && onSourcePicked)
+            auto local = 1.0e-9f;
+            for (size_t i = 0; i < count; ++i) local = juce::jmax (local, std::abs (cache.wave[i0 + i]));
+            juce::Path p;
+            for (size_t i = 0; i < count; ++i)
             {
-                selectedSource = c.source;
-                onSourcePicked (c.source);
-                repaint();
+                const auto x = detailBox.getX() + detailBox.getWidth() * (float) i / (float) (count - 1);
+                const auto y = detailBox.getCentreY() - cache.wave[i0 + i] / local * 0.46f * detailBox.getHeight();
+                if (i == 0) p.startNewSubPath (x, y); else p.lineTo (x, y);
             }
-    }
-
-    // Cursor de mano sobre las fichas que hacen algo al pulsarlas (fuentes y Mixer); flecha en el resto
-    void mouseMove (const juce::MouseEvent& e) override
-    {
-        auto hand = false;
-        for (const auto& c : chips)
-            if (c.source != -1 && c.bounds.contains (e.position)) hand = true;
-        setMouseCursor (hand ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
-    }
-    void mouseExit (const juce::MouseEvent&) override { setMouseCursor (juce::MouseCursor::NormalCursor); }
-
-    juce::String getTooltip() override
-    {
-        const auto p = getMouseXYRelative().toFloat();
-        for (const auto& c : chips)
-            if (c.bounds.contains (p)) return c.tip;
-        return "The signal path of the Synth engine, from the sources to the output, and the active modulations.";
-    }
-
-    void setSelectedSource (int k) { if (k != selectedSource) { selectedSource = k; repaint(); } }
-
-private:
-    // Un clic = un paso de deshacer: de 0 a 1 o de 1 a 0 en la posición normalizada (bool o elección de dos opciones)
-    void toggle (const char* id)
-    {
-        if (auto* p = s.getParameter (id))
+            g.setColour (trace);
+            g.strokePath (p, juce::PathStrokeType (1.6f));
+        }
+        const auto n = cache.wave.size();
+        const auto columns = juce::jmax (2, (int) overBox.getWidth());
+        const auto scale = 0.46f * overBox.getHeight() / cache.peak;
+        g.setColour (trace.withAlpha (0.7f));
+        for (int x = 0; x < columns; ++x)
         {
-            p->beginChangeGesture();
-            p->setValueNotifyingHost (p->getValue() > 0.5f ? 0.0f : 1.0f);
-            p->endChangeGesture();
+            const auto a0 = n * (size_t) x / (size_t) columns, a1 = juce::jmax (a0 + 1, n * (size_t) (x + 1) / (size_t) columns);
+            auto lo = cache.wave[a0], hi = cache.wave[a0];
+            for (auto i = a0; i < a1 && i < n; ++i) lo = juce::jmin (lo, cache.wave[i]), hi = juce::jmax (hi, cache.wave[i]);
+            g.drawVerticalLine ((int) (overBox.getX() + (float) x), overBox.getCentreY() - hi * scale, overBox.getCentreY() - lo * scale + 1.0f);
+        }
+        if (cache.gate < cache.seconds)
+        {
+            g.setColour (Skin::white().withAlpha (0.35f));
+            g.drawVerticalLine (juce::roundToInt (overBox.getX() + overBox.getWidth() * (float) (cache.gate / cache.seconds)), overBox.getY(), overBox.getBottom());
         }
     }
 
 private:
-    float value (const char* id) const { return s.getRawParameterValue (id)->load(); }
-    juce::String text (const char* id) const { auto* p = s.getParameter (id); return p != nullptr ? p->getCurrentValueAsText() : juce::String(); }
-
     void timerCallback() override
     {
-        // Repinta si cambia algo de lo que se muestra
-        static const char* ids[] = { "osc1Level", "wtLevel", "sampleLevel", "stringLevel", "osc2Level", "subLevel", "noiseLevel",
-                                     "osc1Mute", "wtMute", "sampleMute", "stringMute", "osc2Mute", "osc3Mute", "noiseMute",
-                                     "osc2WtLevel", "osc2SampleLevel", "osc3WtLevel", "osc3SampleLevel",
-                                     "osc2WtMute", "osc2SampleMute", "osc3WtMute", "osc3SampleMute",
-                                     "complexOn", "complexModSource", "modWave", "modLp", "filterOn", "filterMode", "voiceSatDrive", "voiceSatPos", "noisePath",
-                                     "envCurve", "filterEnv",
-                                     "lfoOn", "lfoDepth", "lfoTarget", "lfo2On", "lfo2Depth", "lfo2Target", "pwmDepth" };
-        std::uint64_t h = (std::uint64_t) (koni.getParams().soloSource.load() + 2);
-        for (const auto g : koni.getFxOrder()) h = h * 7u + (std::uint64_t) g; // orden de la cadena (tooltip de FX)
-        for (const auto* id : ids)
-            h = h * 1000003u ^ (std::uint64_t) std::hash<float>{} (value (id));
-        if (h != lastHash) { lastHash = h; repaint(); }
+        if (isShowing() && cache.update (koni))
+            repaint();
     }
 
-    struct Chip { juce::Rectangle<float> bounds; int source; juce::String tip; };
-    // "source" de las fichas de acción (las fuentes son >= 0; las informativas, -1): todas <= mixerChip
-    static constexpr int mixerChip = -2, filterChipId = -3, satChipId = -4, vcaChipId = -5, fxChipId = -6, outChipId = -7;
     KoniSynthProcessor& koni;
-    APVTS& s;
-    std::vector<Chip> chips;
-    int routes = 0, selectedSource = 0;
-    std::uint64_t lastHash = 0;
+    MathPreviewCache cache;
 };

@@ -140,7 +140,7 @@ private:
         {
             auto r = getLocalBounds().toFloat();
             g.setColour (Skin::black().withAlpha (0.5f));
-            g.fillRoundedRectangle (r, 2.0f);
+            g.fillRoundedRectangle (r, 0.0f);
             const auto frac = juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 60.0f);
             auto bar = r.reduced (2.0f);
             bar = bar.removeFromBottom (bar.getHeight() * frac);

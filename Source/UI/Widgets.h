@@ -55,7 +55,7 @@ struct MidiActionButton : ButtonType
         if (isLearning())
         {
             g.setColour (Skin::c (0xffffb000));
-            g.drawRoundedRectangle (this->getLocalBounds().toFloat().reduced (1.0f), 4.0f, 2.0f);
+            g.drawRoundedRectangle (this->getLocalBounds().toFloat().reduced (1.0f), 0.0f, 2.0f);
         }
     }
 };
@@ -272,8 +272,8 @@ namespace WaveGlyph
             name = name.substring (2);
         name = name.upToFirstOccurrenceOf (" (OPL3)", false, false);
         static const std::pair<const char*, int> synth[] = { { "Sine", sine }, { "Triangle", triangle }, { "Saw", saw }, { "Saw Up", saw },
-            { "Square", square }, { "Tri-Saw", triSaw }, { "Saw+Pulse", sawPulse }, { "Saw+Tri", sawTri }, { "Tri+Pulse", triPulse },
-            { "Saw+Tri+Pulse", sawTriPulse }, { "Saw+Pulse (Juno)", sawPulseJuno } };
+            { "Square", square }, { "Tri-Saw (Minimoog)", triSaw }, { "Saw+Pulse (Prophet 5)", sawPulse }, { "Saw+Tri (Prophet 5)", sawTri },
+            { "Tri+Pulse (Prophet 5)", triPulse }, { "Saw+Tri+Pulse (Prophet 5)", sawTriPulse }, { "Saw+Pulse 1:1 (Juno-106)", sawPulseJuno } };
         for (const auto& [text, wave] : synth)
             if (name == text) { v = oscillator (wave, t, 0.0, 0.5f, false); return true; }
         const auto s = std::sin (twoPi * t);
@@ -522,6 +522,24 @@ inline void drawLever (juce::Graphics& g, juce::Rectangle<float> box, bool on, b
     }
 }
 
+// Slider de las perillas: solo responde sobre el dial (círculo inscrito + 4 px) o el fader (columna de ±22 px), y sobre su
+// caja de valor; el resto de la celda deja pasar el clic a la perilla (Knob), que no hace nada con él: ahí se arrastra el
+// rack (SmoothViewport::enableInertDrag)
+struct DialSlider : juce::Slider
+{
+    bool hitTest (int x, int y) override
+    {
+        auto r = getLocalBounds();
+        const auto box = r.removeFromBottom (getTextBoxHeight());
+        if (box.contains (x, y))
+            return std::abs (x - box.getCentreX()) <= getTextBoxWidth() / 2;
+        if (getSliderStyle() == LinearVertical)
+            return std::abs (x - r.getCentreX()) <= 22;
+        const auto radius = (float) juce::jmin (r.getWidth(), r.getHeight()) * 0.5f + 4.0f;
+        return r.getCentre().toFloat().getDistanceFrom ({ (float) x, (float) y }) <= radius;
+    }
+};
+
 struct Knob : juce::Component, public juce::DragAndDropTarget, private juce::Timer
 {
     enum class Style { rotary, vertical };
@@ -740,13 +758,13 @@ struct Knob : juce::Component, public juce::DragAndDropTarget, private juce::Tim
             if (over && isEnabled()) // hover: halo del acento alrededor de la tecla (sin rueda: no hay estado armado)
             {
                 g.setColour (Skin::accent().withAlpha (0.25f));
-                g.fillRoundedRectangle (r.expanded (1.8f), 5.5f);
+                g.fillRoundedRectangle (r.expanded (1.8f), 0.0f);
             }
             // Sombra en dos pasadas (ancha y tenue, estrecha y densa): más corta con la tecla pulsada
             g.setColour (juce::Colours::black.withAlpha (0.25f));
-            g.fillRoundedRectangle (r.translated (0.0f, 2.5f - travel).expanded (1.0f), 5.0f);
+            g.fillRoundedRectangle (r.translated (0.0f, 2.5f - travel).expanded (1.0f), 0.0f);
             g.setColour (juce::Colours::black.withAlpha (0.5f));
-            g.fillRoundedRectangle (r.translated (0.0f, 1.2f - travel * 0.6f), 4.5f);
+            g.fillRoundedRectangle (r.translated (0.0f, 1.2f - travel * 0.6f), 0.0f);
             r = r.translated (0.0f, travel);
             // Material del skin (Skin::material), como las perillas: aluminio claro o topacio; si no, la de siempre
             const auto mat = Skin::material();
@@ -764,31 +782,31 @@ struct Knob : juce::Component, public juce::DragAndDropTarget, private juce::Tim
             else
                 g.setGradientFill (juce::ColourGradient (Skin::c (over ? 0xff5a616b : 0xff515861), 0.0f, r.getY(),
                                                          Skin::c (0xff23272d), 0.0f, r.getBottom(), false));
-            g.fillRoundedRectangle (r, 4.0f);
+            g.fillRoundedRectangle (r, 0.0f);
             if (topaz) // brillo interior de la gema en la mitad baja (la luz sale por el lado opuesto)
             {
                 g.setGradientFill (juce::ColourGradient (juce::Colour (0xffffc45a).withAlpha (0.4f), r.getCentreX(), r.getBottom() - 3.0f,
                                                          juce::Colour (0xffffc45a).withAlpha (0.0f), r.getCentreX(), r.getCentreY() - 2.0f, false));
-                g.fillRoundedRectangle (r, 4.0f);
+                g.fillRoundedRectangle (r, 0.0f);
             }
             g.setColour (juce::Colours::white.withAlpha (light ? 0.5f : bake ? 0.28f : 0.16f)); // canto superior iluminado
             g.drawHorizontalLine (juce::roundToInt (r.getY() + 1.0f), r.getX() + 4.0f, r.getRight() - 4.0f);
             g.setColour (juce::Colours::black.withAlpha (0.7f));
-            g.drawRoundedRectangle (r, 4.0f, 1.0f);
+            g.drawRoundedRectangle (r, 0.0f, 1.0f);
             // LED rectangular de 16 × 4 px en el centro (rojo fijo, como los LED de los interruptores)
             const auto led = juce::Rectangle<float> (16.0f, 4.0f).withCentre (r.getCentre());
             if (on)
             {
                 g.setColour (juce::Colour (0xffff3030).withAlpha (0.35f));
-                g.fillRoundedRectangle (led.expanded (3.0f, 2.5f), 3.0f);
+                g.fillRoundedRectangle (led.expanded (3.0f, 2.5f), 0.0f);
             }
             if (light) // ventana del LED hundida en el aluminio
             {
                 g.setColour (juce::Colours::black.withAlpha (0.55f));
-                g.fillRoundedRectangle (led.expanded (1.2f), 2.0f);
+                g.fillRoundedRectangle (led.expanded (1.2f), 0.0f);
             }
             g.setColour (on ? juce::Colour (0xffff5a4a) : light ? juce::Colour (0xff3a1414) : Skin::c (0xff3a1414));
-            g.fillRoundedRectangle (led, 1.5f);
+            g.fillRoundedRectangle (led, 0.0f);
         }
     };
     void updateKeyText()
@@ -808,9 +826,9 @@ struct Knob : juce::Component, public juce::DragAndDropTarget, private juce::Tim
         {
             const auto r = getLocalBounds().toFloat().reduced (1.0f);
             g.setColour (Skin::c (0xff101316).withAlpha (0.95f));
-            g.fillRoundedRectangle (r, 6.0f);
+            g.fillRoundedRectangle (r, 0.0f);
             g.setColour (Skin::accent());
-            g.drawRoundedRectangle (r, 6.0f, 1.2f);
+            g.drawRoundedRectangle (r, 0.0f, 1.2f);
             g.setColour (Skin::white());
             g.setFont (juce::FontOptions (15.0f, juce::Font::bold));
             g.drawText (text, r, juce::Justification::centred, false);
@@ -909,9 +927,9 @@ struct Knob : juce::Component, public juce::DragAndDropTarget, private juce::Tim
         if (dropHover) // una fuente arrastrada encima: se puede soltar aquí
         {
             g.setColour (Skin::accent().withAlpha (0.18f));
-            g.fillRoundedRectangle (getLocalBounds().toFloat().reduced (1.0f), 6.0f);
+            g.fillRoundedRectangle (getLocalBounds().toFloat().reduced (1.0f), 0.0f);
             g.setColour (Skin::accent());
-            g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (1.0f), 6.0f, 1.2f);
+            g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (1.0f), 0.0f, 1.2f);
         }
         if (! ringOn || style != Style::rotary)
             return;
@@ -979,7 +997,7 @@ struct Knob : juce::Component, public juce::DragAndDropTarget, private juce::Tim
 
     APVTS& apvts;
     Style style;
-    juce::Slider slider;
+    DialSlider slider;
     juce::Label label;
     APVTS::SliderAttachment attachment; // declarado tras slider: orden de construcción
     ParamMenu menu;
@@ -1256,9 +1274,9 @@ struct SlideSwitch : juce::ToggleButton
         x += w0 + 8.0f;
         const juce::Rectangle<float> track (x, r.getCentreY() - trackH * 0.5f, trackW, trackH);
         g.setColour (Skin::black().withAlpha (0.55f));
-        g.fillRoundedRectangle (track, trackH * 0.5f);
+        g.fillRoundedRectangle (track, 0.0f);
         g.setColour (Skin::c (0xff42a2c8).withAlpha (lock >= 0 ? 0.35f : over ? 1.0f : 0.8f));
-        g.drawRoundedRectangle (track, trackH * 0.5f, 1.2f);
+        g.drawRoundedRectangle (track, 0.0f, 1.2f);
         const auto d = trackH - 4.0f;
         const auto cx = pos == 0 ? track.getX() + 2.0f : track.getRight() - 2.0f - d;
         g.setColour (lock >= 0 ? Skin::white().withAlpha (0.55f) : Skin::c (0xff42a2c8));
@@ -1271,12 +1289,19 @@ struct SlideSwitch : juce::ToggleButton
             x += w1 + 6.0f;
             const juce::Rectangle<float> body (x, r.getCentreY() - 2.0f, 9.0f, 7.0f);
             g.setColour (Skin::white().withAlpha (0.55f));
-            g.fillRoundedRectangle (body, 1.5f);
+            g.fillRoundedRectangle (body, 0.0f);
             juce::Path arc;
             arc.addCentredArc (body.getCentreX(), body.getY(), 3.0f, 3.5f, 0.0f, -juce::MathConstants<float>::halfPi,
                                juce::MathConstants<float>::halfPi, true);
             g.strokePath (arc, juce::PathStrokeType (1.4f));
         }
+    }
+
+    // Ancho justo (sin candado ni holgura): los dos textos, la pista y sus separaciones; módulos estrechos (Path de Noise)
+    int compactWidth() const
+    {
+        const auto font = juce::Font (juce::FontOptions (14.0f));
+        return juce::roundToInt (juce::GlyphArrangement::getStringWidth (font, texts[0]) + juce::GlyphArrangement::getStringWidth (font, texts[1])) + 8 + 34 + 8 + 4;
     }
 
     // Ancho para la cabecera: los dos textos, la pista y el candado
@@ -1318,6 +1343,11 @@ struct KoniLookAndFeel : juce::LookAndFeel_V4
     void drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height, float sliderPos, float startAngle,
                            float endAngle, juce::Slider& slider) override
     {
+        if (const auto* kind = slider.getProperties().getVarPointer ("stripBar")) // barra de la tira SIGNAL (UI/SignalStrip.h)
+        {
+            drawStripBar (g, juce::Rectangle<int> (x, y, width, height).toFloat(), sliderPos, (int) *kind, slider);
+            return;
+        }
         const auto bounds = juce::Rectangle<int> (x - 8, y - 8, width + 16, height + 16).toFloat().reduced (10.0f);
         const auto radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f;
         if (radius < 4.0f)
@@ -1506,6 +1536,46 @@ struct KoniLookAndFeel : juce::LookAndFeel_V4
     }
 
 
+    // Barra de nivel de la tira SIGNAL (un Slider de arrastre vertical dibujado como barra). kind: 0 nivel (relleno desde la
+    // izquierda), 1 atenuación (relleno lleno con 0 = más fuerte: TL), 2 bipolar (desde el centro), 3 vertical (registros
+    // del ANS, sin texto). Texto: el valor del parámetro. Hover: borde de acento; armado (la rueda ya cambia el valor), más
+    // intenso
+    void drawStripBar (juce::Graphics& g, juce::Rectangle<float> r, float pos, int kind, juce::Slider& slider)
+    {
+        const auto armed = WheelGate::armed (slider);
+        slider.setScrollWheelEnabled (armed); // la rueda, solo con el mando armado (UI/WheelGate.h)
+        const auto enabled = slider.isEnabled();
+        g.setColour (Skin::c (0xff0b0d10));
+        g.fillRoundedRectangle (r, 0.0f);
+        juce::Rectangle<float> f;
+        if (kind == 3)      f = r.withTop (r.getBottom() - r.getHeight() * pos);
+        else if (kind == 1) f = r.withWidth (r.getWidth() * (1.0f - pos));
+        else if (kind == 2)
+        {
+            const auto cx = r.getCentreX(), px = r.getX() + r.getWidth() * pos;
+            f = juce::Rectangle<float>::leftTopRightBottom (juce::jmin (cx, px), r.getY(), juce::jmax (cx, px), r.getBottom());
+        }
+        else                f = r.withWidth (r.getWidth() * pos);
+        g.setColour (Skin::accent().withAlpha (enabled ? 0.55f : 0.25f));
+        g.fillRect (f);
+        if (kind == 2)
+        {
+            g.setColour (Skin::white().withAlpha (0.35f));
+            g.drawVerticalLine (juce::roundToInt (r.getCentreX()), r.getY(), r.getBottom());
+        }
+        if (kind != 3)
+        {
+            g.setFont (juce::FontOptions (12.0f));
+            g.setColour (Skin::white().withAlpha (enabled ? 0.92f : 0.5f));
+            g.drawFittedText (slider.getTextFromValue (slider.getValue()), r.toNearestInt().reduced (3, 0), juce::Justification::centred, 1, 0.7f);
+        }
+        if (enabled && (armed || slider.isMouseOverOrDragging (true)))
+        {
+            g.setColour (Skin::accent().withAlpha (armed ? 0.9f : 0.45f));
+            g.drawRoundedRectangle (r.reduced (0.5f), 0.0f, armed ? 1.5f : 1.0f);
+        }
+    }
+
     // Fader de consola (vertical u horizontal; otros estilos, V4): escala de 11 marcas a cada lado (cada 10 %, más largas en
     // 0, 50 y 100 %), ranura hundida de 3 px con el relleno de valor, y tapa de 18 px con dos caras talladas hacia la línea
     // central (la que mira a la luz, clara; la otra, oscura) y sombra proyectada hacia abajo. La tapa cabe en el recorrido:
@@ -1518,6 +1588,12 @@ struct KoniLookAndFeel : juce::LookAndFeel_V4
         if (style != juce::Slider::LinearVertical && style != juce::Slider::LinearHorizontal)
         {
             LookAndFeel_V4::drawLinearSlider (g, x, y, width, height, sliderPos, minSliderPos, maxSliderPos, style, slider);
+            // Barras (LinearBar: tira SIGNAL, ANS): hover = borde de acento; armado (la rueda ya cambia el valor), más intenso
+            if (slider.isEnabled() && (armed || slider.isMouseOverOrDragging (true)))
+            {
+                g.setColour (Skin::accent().withAlpha (armed ? 0.9f : 0.45f));
+                g.drawRect (juce::Rectangle<int> (x, y, width, height).toFloat().reduced (0.5f), armed ? 1.5f : 1.0f);
+            }
             return;
         }
         const auto vertical = style == juce::Slider::LinearVertical;
@@ -1543,18 +1619,18 @@ struct KoniLookAndFeel : juce::LookAndFeel_V4
         const auto groove = vertical ? juce::Rectangle<float> (mid - grooveW * 0.5f, area.getY(), grooveW, area.getHeight())
                                      : juce::Rectangle<float> (area.getX(), mid - grooveW * 0.5f, area.getWidth(), grooveW);
         g.setColour (juce::Colour (0xff07090b));
-        g.fillRoundedRectangle (groove.expanded (1.0f), 2.5f);
+        g.fillRoundedRectangle (groove.expanded (1.0f), 0.0f);
         g.setColour (juce::Colours::black.withAlpha (0.7f));
-        g.drawRoundedRectangle (groove.expanded (1.0f).translated (0.0f, -0.5f), 2.5f, 1.0f);
+        g.drawRoundedRectangle (groove.expanded (1.0f).translated (0.0f, -0.5f), 0.0f, 1.0f);
         g.setColour (juce::Colours::white.withAlpha (0.10f));
-        g.drawRoundedRectangle (groove.expanded (1.5f).translated (0.0f, 0.8f), 2.5f, 0.8f);
+        g.drawRoundedRectangle (groove.expanded (1.5f).translated (0.0f, 0.8f), 0.0f, 0.8f);
         if (enabled) // relleno desde el mínimo, dentro de la ranura
         {
             const auto fill = vertical ? groove.withTop (sliderPos) : groove.withRight (sliderPos);
             g.setColour (Skin::accent().withAlpha (0.25f)); // halo
-            g.fillRoundedRectangle (fill.expanded (2.0f), 2.5f);
+            g.fillRoundedRectangle (fill.expanded (2.0f), 0.0f);
             g.setColour (Skin::accent());
-            g.fillRoundedRectangle (fill.reduced (vertical ? 0.5f : 0.0f, vertical ? 0.0f : 0.5f), 1.0f);
+            g.fillRoundedRectangle (fill.reduced (vertical ? 0.5f : 0.0f, vertical ? 0.0f : 0.5f), 0.0f);
         }
         if (enabled && slider.getProperties().contains ("presetPos")) // valor del preset cargado: raya clara que cruza la ranura
         {
@@ -1572,26 +1648,26 @@ struct KoniLookAndFeel : juce::LookAndFeel_V4
                              .withCentre (vertical ? juce::Point<float> { mid, sliderPos } : juce::Point<float> { sliderPos, mid });
         {
             juce::Path shape;
-            shape.addRoundedRectangle (cap, 2.5f);
+            shape.addRoundedRectangle (cap, 0.0f);
             if (enabled && (armed || slider.isMouseOverOrDragging (true))) // hover: halo del acento alrededor de la tapa
             {
                 g.setColour (Skin::accent().withAlpha (armed ? 0.45f : 0.22f));
-                g.fillRoundedRectangle (cap.expanded (armed ? 4.0f : 3.0f), 5.0f);
+                g.fillRoundedRectangle (cap.expanded (armed ? 4.0f : 3.0f), 0.0f);
                 if (armed)
                 {
                     g.setColour (Skin::accent().withAlpha (0.8f));
-                    g.drawRoundedRectangle (cap.expanded (4.0f), 5.0f, 1.0f);
+                    g.drawRoundedRectangle (cap.expanded (4.0f), 0.0f, 1.0f);
                 }
             }
             juce::DropShadow (juce::Colours::black.withAlpha (0.7f), 6, { 0, 4 }).drawForPath (g, shape); // proyectada
             g.setColour (juce::Colours::black.withAlpha (0.55f)); // de contacto
-            g.fillRoundedRectangle (cap.translated (0.0f, 1.2f).expanded (0.6f), 2.5f);
+            g.fillRoundedRectangle (cap.translated (0.0f, 1.2f).expanded (0.6f), 0.0f);
         }
         const auto mat = Skin::material(); // material del skin (Skin::material)
         const auto light = mat == Skin::Material::aluminium, topaz = mat == Skin::Material::topaz, bake = mat == Skin::Material::bakelite;
         g.setGradientFill (juce::ColourGradient (juce::Colour (light ? 0xffd2d7dc : topaz ? 0xffc0802a : bake ? 0xff2c2b29 : 0xff4d535b), cap.getX(), cap.getY(),
                                                  juce::Colour (light ? 0xff7c838b : topaz ? 0xff3a1a04 : bake ? 0xff050505 : 0xff1a1d21), cap.getX(), cap.getBottom(), false));
-        g.fillRoundedRectangle (cap, 2.5f);
+        g.fillRoundedRectangle (cap, 0.0f);
         // Caras talladas: mitad hacia la luz (arriba, o izquierda en horizontal) clara y la otra oscura, cada una con
         // degradado hacia la línea central (el fondo del tallado)
         const auto inner = cap.reduced (1.5f);
@@ -1606,16 +1682,16 @@ struct KoniLookAndFeel : juce::LookAndFeel_V4
         };
         g.setGradientFill (grad (firstHalf, juce::Colour (light ? 0xfff4f6f8 : topaz ? 0xfff8d68e : bake ? 0xff55524d : 0xff8a919a),
                                  juce::Colour (light ? 0xffb4bac1 : topaz ? 0xffb06a18 : bake ? 0xff1c1b19 : 0xff50565e), true));
-        g.fillRoundedRectangle (firstHalf, 1.5f);
+        g.fillRoundedRectangle (firstHalf, 0.0f);
         // Topacio: la cara de sombra se enciende hacia el fondo del tallado (la luz atraviesa la gema)
         g.setGradientFill (grad (secondHalf, juce::Colour (light ? 0xff9ba1a8 : topaz ? 0xffe09a36 : bake ? 0xff141312 : 0xff3a3f46),
                                  juce::Colour (light ? 0xff767d85 : topaz ? 0xff5a2a06 : bake ? 0xff060606 : 0xff23272c), false));
-        g.fillRoundedRectangle (secondHalf, 1.5f);
+        g.fillRoundedRectangle (secondHalf, 0.0f);
         // Luz en el canto superior y contorno
         g.setColour (juce::Colours::white.withAlpha (0.35f));
         g.drawHorizontalLine (juce::roundToInt (cap.getY() + 0.5f), cap.getX() + 2.5f, cap.getRight() - 2.5f);
         g.setColour (bake ? juce::Colour (0xff6a655d) : juce::Colours::black.withAlpha (0.75f)); // baquelita: canto gris cálido
-        g.drawRoundedRectangle (cap, 2.5f, 0.9f);
+        g.drawRoundedRectangle (cap, 0.0f, 0.9f);
         // Línea central: surco oscuro con el trazo blanco
         g.setColour (juce::Colours::black.withAlpha (0.6f));
         if (vertical) g.fillRect (juce::Rectangle<float> (inner.getWidth(), 2.4f).withCentre (cap.getCentre()));
@@ -1630,6 +1706,20 @@ struct KoniLookAndFeel : juce::LookAndFeel_V4
     static void drawLeverSwitch (juce::Graphics& g, juce::ToggleButton& b, bool highlighted)
     {
         drawLever (g, b.getLocalBounds().toFloat(), b.getToggleState(), b.isEnabled(), highlighted, "ON", "OFF");
+    }
+
+    // Botón de texto (Edit..., VCA...): el fondo de LookAndFeel_V4 con esquinas rectas (V4 redondea 6 px)
+    void drawButtonBackground (juce::Graphics& g, juce::Button& button, const juce::Colour& backgroundColour, bool highlighted, bool down) override
+    {
+        const auto bounds = button.getLocalBounds().toFloat().reduced (0.5f, 0.5f);
+        auto base = backgroundColour.withMultipliedSaturation (button.hasKeyboardFocus (true) ? 1.3f : 0.9f)
+                                    .withMultipliedAlpha (button.isEnabled() ? 1.0f : 0.5f);
+        if (down || highlighted)
+            base = base.contrasting (down ? 0.2f : 0.05f);
+        g.setColour (base);
+        g.fillRect (bounds);
+        g.setColour (button.findColour (juce::ComboBox::outlineColourId));
+        g.drawRect (bounds, 1.0f);
     }
 
     void drawToggleButton (juce::Graphics& g, juce::ToggleButton& b, bool highlighted, bool down) override
@@ -1681,44 +1771,69 @@ struct KoniLookAndFeel : juce::LookAndFeel_V4
     void drawGroupComponentOutline (juce::Graphics& g, int width, int height, const juce::String& text,
                                     const juce::Justification&, juce::GroupComponent& group) override
     {
-        const auto card = juce::Rectangle<float> ((float) width, (float) height).reduced (1.5f).withTrimmedBottom (3.5f);
-        constexpr float radius = 7.0f;
-        for (int k = 5; k >= 1; --k) // capa k: 0,9·k px más abajo, 0,3·k px más ancha, 9 % de negro (acumulado ≈ 38 %)
+        // Unión de bloques (propiedades de la sección dueña): joinBottom, el canto de abajo pegado al bloque de debajo (las
+        // pestañas de Osc 1 sobre el Complex, LFO 1 y LFO 2 sobre el patch); joinTop, el de arriba; joinLeft / joinRight, los
+        // laterales (LFO 1 junto a LFO 2). En el canto unido: la tarjeta hasta el borde, sin sombra, filos ni tornillos, y una
+        // línea grabada de subdivisión (la del marco MOD) en los cantos de arriba e izquierdo (cada junta se pinta una vez): un
+        // solo panel con zonas serigrafiadas, no paneles sueltos
+        const auto* owner = group.getParentComponent();
+        const auto joined = [owner] (const char* side) { return owner != nullptr && owner->getProperties().contains (side); };
+        const auto joinTop = joined ("joinTop"), joinBottom = joined ("joinBottom"), joinLeft = joined ("joinLeft"), joinRight = joined ("joinRight");
+        auto card = juce::Rectangle<float> ((float) width, (float) height).reduced (1.5f).withTrimmedBottom (3.5f);
+        if (joinTop)    card.setTop (0.0f);
+        if (joinBottom) card.setBottom ((float) height);
+        if (joinLeft)   card.setLeft (0.0f);
+        if (joinRight)  card.setRight ((float) width);
+        constexpr float radius = 0.0f; // esquinas rectas (antes 7 px)
+        const auto shapeOf = [joinTop, joinBottom, joinLeft, joinRight] (juce::Rectangle<float> rc, float rad)
+        {
+            juce::ignoreUnused (rad); // esquinas rectas en toda la UI
+            juce::Path p;
+            p.addRoundedRectangle (rc.getX(), rc.getY(), rc.getWidth(), rc.getHeight(), 0.0f, 0.0f, ! joinTop && ! joinLeft, ! joinTop && ! joinRight,
+                                   ! joinBottom && ! joinLeft, ! joinBottom && ! joinRight);
+            return p;
+        };
+        const auto cardShape = shapeOf (card, radius);
+        // Trazo del contorno y del chaflán sin el canto unido (recorte de 2 px en ese lado: el chaflán va a 1,1-1,9 px)
+        const auto outlineClip = card.expanded (2.0f).withTrimmedTop (joinTop ? 4.0f : 0.0f).withTrimmedBottom (joinBottom ? 4.0f : 0.0f)
+                                     .withTrimmedLeft (joinLeft ? 4.0f : 0.0f).withTrimmedRight (joinRight ? 4.0f : 0.0f).toNearestInt();
+        const auto edgeX0 = card.getX() + (joinLeft ? 0.0f : radius), edgeX1 = card.getRight() - (joinRight ? 0.0f : radius);
+        for (int k = joinBottom ? 0 : 5; k >= 1; --k) // capa k: 0,9·k px más abajo, 0,3·k px más ancha, 9 % de negro (acumulado ≈ 38 %)
         {
             g.setColour (juce::Colours::black.withAlpha (0.09f));
-            g.fillRoundedRectangle (card.translated (0.0f, 0.9f * (float) k).expanded (0.3f * (float) k, 0.0f), radius + 0.5f * (float) k);
+            g.fillRoundedRectangle (card.translated (0.0f, 0.9f * (float) k).expanded (0.3f * (float) k, 0.0f), 0.0f);
         }
-        g.setColour (juce::Colours::black.withAlpha (0.3f)); // de contacto
-        g.fillRoundedRectangle (card.translated (0.0f, 0.8f), radius);
+        g.setColour (juce::Colours::black.withAlpha (joinBottom ? 0.0f : 0.3f)); // de contacto
+        g.fillPath (shapeOf (card.translated (0.0f, 0.8f), radius));
         const auto face = Skin::panelFace();
         g.setGradientFill (juce::ColourGradient (face.top.withAlpha (0.94f), 0.0f, card.getY(), face.bottom.withAlpha (0.94f), 0.0f, card.getBottom(), false));
-        g.fillRoundedRectangle (card, radius);
+        g.fillPath (cardShape);
         if (Skin::current() == Skin::metal)
         {
             // Vetas del cepillado (las del fondo de ventana) y brillo de metal pulido: banda diagonal blanca al 12 % en el
             // 40 % del recorrido de la esquina superior izquierda a la inferior derecha
             g.setTiledImageFill (Skin::brushedTile(), 0, 0, 1.0f);
-            g.fillRoundedRectangle (card, radius);
+            g.fillPath (cardShape);
             juce::ColourGradient sheen (juce::Colours::white.withAlpha (0.0f), card.getTopLeft(), juce::Colours::white.withAlpha (0.0f), card.getBottomRight(), false);
             sheen.addColour (0.4, juce::Colours::white.withAlpha (0.12f));
             g.setGradientFill (sheen);
-            g.fillRoundedRectangle (card, radius);
+            g.fillPath (cardShape);
         }
         if (Skin::current() == Skin::vintage)
         {
             // Placa de aluminio anodizado en negro: vetas del cepillado (las de Brushed Metal, que sobre el grafito quedan
             // en ±5 % de luz) y un brillo diagonal tenue (blanco al 6 % en el 35 % del recorrido), más suave que el pulido de metal
             g.setTiledImageFill (Skin::brushedTile(), 0, 0, 1.0f);
-            g.fillRoundedRectangle (card, radius);
+            g.fillPath (cardShape);
             juce::ColourGradient sheen (juce::Colours::white.withAlpha (0.0f), card.getTopLeft(), juce::Colours::white.withAlpha (0.0f), card.getBottomRight(), false);
             sheen.addColour (0.35, juce::Colours::white.withAlpha (0.06f));
             g.setGradientFill (sheen);
-            g.fillRoundedRectangle (card, radius);
+            g.fillPath (cardShape);
             // Filete de aluminio cepillado en el canto superior (1,5 px, entre los radios de las esquinas; sombra de 0,8 px
             // debajo), como el de los paneles de módulos de finales de los 60. En el canto y no bajo la banda de título: los
             // controles de cabecera empiezan a 20 px (Section::resized) y una línea bajo la banda de título los cruzaba
             const auto y = card.getY() + 0.8f;
-            const auto x0 = card.getX() + radius, x1 = card.getRight() - radius;
+            const auto x0 = edgeX0, x1 = edgeX1;
             g.setGradientFill (juce::ColourGradient (juce::Colour (0xffd2d5d9), x0, y, juce::Colour (0xff8a8e93), x1, y, false));
             g.fillRect (juce::Rectangle<float> (x0, y, x1 - x0, 1.5f));
             g.setColour (juce::Colours::black.withAlpha (0.5f));
@@ -1728,19 +1843,25 @@ struct KoniLookAndFeel : juce::LookAndFeel_V4
             juce::Graphics::ScopedSaveState state (g);
             g.reduceClipRegion (card.withHeight (19.0f).toNearestInt());
             g.setColour (juce::Colours::white.withAlpha (0.035f));
-            g.fillRoundedRectangle (card, radius);
+            g.fillPath (cardShape);
         }
-        g.setColour (juce::Colours::white.withAlpha (0.10f));
-        g.drawHorizontalLine (juce::roundToInt (card.getY() + 1.0f), card.getX() + radius, card.getRight() - radius);
+        g.setColour (juce::Colours::white.withAlpha (joinTop ? 0.0f : 0.10f));
+        g.drawHorizontalLine (juce::roundToInt (card.getY() + 1.0f), edgeX0, edgeX1);
         // Chaflán: línea clara 1 px por dentro del canto, de 14 % arriba a nada abajo
         g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.14f), 0.0f, card.getY(), juce::Colours::white.withAlpha (0.0f), 0.0f, card.getBottom(), false));
-        g.drawRoundedRectangle (card.reduced (1.5f), radius - 1.5f, 0.8f);
-        g.setColour (juce::Colours::black.withAlpha (0.55f));
-        g.drawRoundedRectangle (card, radius, 1.0f);
+        {
+            juce::Graphics::ScopedSaveState state (g);
+            g.reduceClipRegion (outlineClip);
+            g.strokePath (shapeOf (card.reduced (1.5f), radius - 1.5f), juce::PathStrokeType (0.8f));
+            g.setColour (juce::Colours::black.withAlpha (0.55f));
+            g.strokePath (cardShape, juce::PathStrokeType (1.0f));
+        }
         // Tornillos de cabeza ranurada (Ø 7 px) en las esquinas de la banda de título, con la ranura a 35° y -20°. Acero
         // blanco azulado en todos los skins (sin Skin::c), como el cuerpo de las perillas
         for (const auto [cx, slot] : { std::pair<float, float> { card.getX() + 9.5f, 0.61f }, { card.getRight() - 9.5f, -0.35f } })
         {
+            if (joinTop || (cx < card.getCentreX() && joinLeft) || (cx > card.getCentreX() && joinRight))
+                continue; // sin tornillo en el canto unido (ni en la banda de una zona que cuelga de otra)
             const auto head = juce::Rectangle<float> (7.0f, 7.0f).withCentre ({ cx, card.getY() + 9.5f });
             g.setColour (juce::Colours::black.withAlpha (0.45f)); // avellanado: sombra arriba, luz abajo
             g.fillEllipse (head.expanded (1.0f).translated (0.0f, -0.4f));
@@ -1753,6 +1874,25 @@ struct KoniLookAndFeel : juce::LookAndFeel_V4
             g.drawLine ({ head.getCentre() - d, head.getCentre() + d }, 1.2f);
             g.setColour (juce::Colours::white.withAlpha (0.25f));
             g.drawLine ({ head.getCentre() - d + juce::Point<float> { 0.0f, 0.8f }, head.getCentre() + d + juce::Point<float> { 0.0f, 0.8f } }, 0.5f);
+        }
+        // Subdivisión: línea negra de 1,3 px con un filo claro de 1 px abajo a la derecha (grabada, como el marco MOD)
+        if (joinTop || joinLeft)
+        {
+            juce::Path seam;
+            if (joinTop)
+            {
+                seam.startNewSubPath (card.getX() + (joinLeft ? 0.0f : 1.0f), 0.7f);
+                seam.lineTo (card.getRight() - (joinRight ? 0.0f : 1.0f), 0.7f);
+            }
+            if (joinLeft)
+            {
+                seam.startNewSubPath (0.7f, card.getY());
+                seam.lineTo (0.7f, card.getBottom() - (joinBottom ? 0.0f : 1.0f));
+            }
+            g.setColour (juce::Colours::white.withAlpha (0.10f));
+            g.strokePath (seam, juce::PathStrokeType (1.0f), juce::AffineTransform::translation (0.8f, 0.8f));
+            g.setColour (juce::Colours::black.withAlpha (0.85f));
+            g.strokePath (seam, juce::PathStrokeType (1.3f));
         }
         if (text.isNotEmpty())
         {
@@ -1771,11 +1911,10 @@ struct KoniLookAndFeel : juce::LookAndFeel_V4
         {
             const auto r = juce::Rectangle<float> (0.0f, 0.0f, (float) width, (float) height).reduced (1.0f);
             const auto lcd = Skin::mono() ? Skin::ramp().bg : juce::Colour (0xff03080c);
-            const auto corner = juce::jmin (5.0f, (float) height * 0.18f);
             g.setColour (lcd);
-            g.fillRoundedRectangle (r, corner);
+            g.fillRoundedRectangle (r, 0.0f);
             g.setColour (Skin::trace().withAlpha (box.isEnabled() ? (down ? 0.9f : 0.45f) : 0.2f));
-            g.drawRoundedRectangle (r, corner, height >= 40 ? 1.5f : 1.0f);
+            g.drawRoundedRectangle (r, 0.0f, height >= 40 ? 1.5f : 1.0f);
             const auto aw = juce::jmax (8.0f, (float) height * 0.25f), ah = juce::jmax (5.0f, (float) height * 0.14f);
             const auto a = juce::Rectangle<float> (aw, ah).withCentre ({ (float) width - (float) phosphorArrowWidth (height) * 0.46f, (float) height * 0.5f });
             juce::Path arrow;
@@ -1788,7 +1927,22 @@ struct KoniLookAndFeel : juce::LookAndFeel_V4
                                  Skin::trace().withMultipliedAlpha (box.isEnabled() ? 1.0f : 0.4f));
             return;
         }
-        LookAndFeel_V4::drawComboBox (g, width, height, down, buttonX, buttonY, buttonW, buttonH, box);
+        // Clásico: el de LookAndFeel_V4 con esquinas rectas (V4 redondea 3 px): caja, contorno de 1 px y flecha en V
+        {
+            const auto boxBounds = juce::Rectangle<int> (0, 0, width, height).toFloat();
+            g.setColour (box.findColour (juce::ComboBox::backgroundColourId));
+            g.fillRect (boxBounds);
+            g.setColour (box.findColour (juce::ComboBox::outlineColourId));
+            g.drawRect (boxBounds.reduced (0.5f, 0.5f), 1.0f);
+            const juce::Rectangle<int> arrowZone (width - 30, 0, 20, height);
+            juce::Path path;
+            path.startNewSubPath ((float) arrowZone.getX() + 3.0f, (float) arrowZone.getCentreY() - 2.0f);
+            path.lineTo ((float) arrowZone.getCentreX(), (float) arrowZone.getCentreY() + 3.0f);
+            path.lineTo ((float) arrowZone.getRight() - 3.0f, (float) arrowZone.getCentreY() - 2.0f);
+            g.setColour (box.findColour (juce::ComboBox::arrowColourId).withAlpha (box.isEnabled() ? 0.9f : 0.2f));
+            g.strokePath (path, juce::PathStrokeType (2.0f));
+            juce::ignoreUnused (down, buttonX, buttonY, buttonW, buttonH);
+        }
         if (box.getProperties().contains ("waveGlyphs"))
             WaveGlyph::draw (g, box.getText(), juce::Rectangle<float> (7.0f, 0.0f, 22.0f, (float) height).reduced (0.0f, (float) height * 0.3f),
                              Skin::accent().withMultipliedAlpha (box.isEnabled() ? 1.0f : 0.4f));
@@ -1912,7 +2066,7 @@ struct KoniLookAndFeel : juce::LookAndFeel_V4
         }
         const auto r = label.getLocalBounds().toFloat().reduced (1.0f, 0.5f);
         g.setColour (juce::Colours::black.withAlpha (0.42f));
-        g.fillRoundedRectangle (r, 4.0f);
+        g.fillRoundedRectangle (r, 0.0f);
         g.setColour (juce::Colours::black.withAlpha (0.5f));
         g.drawHorizontalLine (juce::roundToInt (r.getY() + 0.5f), r.getX() + 3.0f, r.getRight() - 3.0f);
         g.setColour (juce::Colours::white.withAlpha (0.08f));
@@ -2203,7 +2357,10 @@ struct Section : juce::Component
     }
 
     // Componente a todo el ancho entre la cabecera y la fila de controles (LCD del MT-32); no es propiedad de la sección.
-    // height 0: ocupa todo el alto disponible. minWidth: el ancho que necesita (cuenta para el ancho y el peso de la sección)
+    // height 0: ocupa todo el alto disponible; bodyAboveControls (-1): lo que dejan libre sus filas de mandos (controlRowPx
+    // cada una; módulos verticales del rack: el display arriba); bodyHalfAboveControls (-2): la mitad de eso (Osc 2 / Osc 3:
+    // Wavetable y Sample con el mismo alto). minWidth: el ancho que necesita (cuenta para el ancho y el peso de la sección)
+    static constexpr int bodyAboveControls = -1, bodyHalfAboveControls = -2, controlRowPx = 74;
     Section& withBody (juce::Component& c, int height, int minWidth)
     {
         if (dryRun) return *this;
@@ -2374,7 +2531,10 @@ struct Section : juce::Component
             body->setBounds (getLocalBounds().withTrimmedTop (20).withTrimmedBottom (5).reduced (5, 0));
         else if (body != nullptr)
         {
-            body->setBounds (bodyHeight > 0 ? r.removeFromTop (bodyHeight) : r);
+            body->setBounds (bodyHeight > 0 ? r.removeFromTop (bodyHeight)
+                             : bodyHeight == bodyAboveControls ? r.removeFromTop (juce::jmax (40, r.getHeight() - controlRows * controlRowPx - 4))
+                             : bodyHeight == bodyHalfAboveControls ? r.removeFromTop (juce::jmax (40, (r.getHeight() - controlRows * controlRowPx - 4) / 2))
+                             : r);
             r.removeFromTop (4);
         }
         if (sideBody != nullptr && ! sideBodyTall) // a la izquierda de los controles, todo su alto (bajo la cabecera)
@@ -2644,6 +2804,7 @@ struct Section : juce::Component
     // Etiqueta del selector de cabecera: su texto entero más 18 px de separación
     int headerLabelWidth() const
     {
+        if (headerLabel.getText().isEmpty()) return 6; // sin etiqueta: solo la separación
         return juce::roundToInt (juce::GlyphArrangement::getStringWidth (headerLabel.getFont(), headerLabel.getText())) + 18;
     }
 
@@ -2807,14 +2968,14 @@ struct PinnableWindow : juce::DocumentWindow
             if (on || over || down)
             {
                 g.setColour (juce::Colours::white.withAlpha (on ? 0.16f : 0.08f));
-                g.fillRoundedRectangle (r, 4.0f);
+                g.fillRoundedRectangle (r, 0.0f);
             }
             // Dibujada vertical en un cuadro de 12 × 16 px centrado, y girada si está suelta
             const auto c = r.getCentre();
             juce::Path head, needle;
-            head.addRoundedRectangle (c.x - 4.0f, c.y - 8.0f, 8.0f, 3.0f, 1.0f);   // cabeza
+            head.addRoundedRectangle (c.x - 4.0f, c.y - 8.0f, 8.0f, 3.0f, 0.0f);   // cabeza
             head.addRectangle (c.x - 2.5f, c.y - 5.0f, 5.0f, 5.0f);                // cuerpo
-            head.addRoundedRectangle (c.x - 5.5f, c.y, 11.0f, 2.2f, 1.0f);         // collar
+            head.addRoundedRectangle (c.x - 5.5f, c.y, 11.0f, 2.2f, 0.0f);         // collar
             needle.startNewSubPath (c.x, c.y + 2.2f);
             needle.lineTo (c.x, c.y + 8.0f);
             const auto t = on ? juce::AffineTransform() : juce::AffineTransform::rotation (juce::MathConstants<float>::pi * 0.25f, c.x, c.y);

@@ -60,7 +60,7 @@ How to work with it:
   "fm", "chip", "reverb"...) to see ids, current values, ranges, options and a help text for each. Calling it without
   `match` returns only the id groups and counts.
 - `set_parameters` takes {id: value}. A string value uses the parameter's own format ("2 kHz", "350 ms", "40 %",
-  "Saw", "C4"); a number is the real value in the parameter's unit (Hz, s, dB, 0..1 for percentages). Each call is
+  "Saw Up", "C4"); a number is the real value in the parameter's unit (Hz, s, dB, 0..1 for percentages). Each call is
   one undo step for the user (Ctrl+Z), so group related changes in one call.
 - Factory presets (about 430, by category) are good starting points and examples of each engine: `list_presets`,
   then `load_preset`. Save results with `save_preset` (user presets, with an optional play hint and range).
@@ -252,7 +252,7 @@ def get_parameters(ids: list[str], port: int | None = None) -> dict[str, dict[st
 def set_parameters(values: dict[str, str | float | bool | dict[str, float]],
                    port: int | None = None) -> dict[str, dict[str, Any]]:
     """Set several parameters at once. Each value is one of: text in the parameter's format ("2 kHz", "350 ms",
-    "40 %", "C4"; for switches and choices one of its options, e.g. "Saw", "On"); a number = real value in the unit
+    "40 %", "C4"; for switches and choices one of its options, e.g. "Saw Up", "On"); a number = real value in the unit
     given by get_parameters/describe_parameters (for choices the option index); true/false for switches; or
     {"normalized": 0..1} = control position. Out-of-range numbers and texts are clamped and marked "clamped". The whole
     call is validated first: an unknown id, unreadable text, a unit that does not belong to the parameter (e.g.

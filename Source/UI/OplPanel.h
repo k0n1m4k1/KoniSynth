@@ -60,7 +60,7 @@ public:
             const auto used = i < (fourOp ? 4 : 2);
             g.setColour (! used ? Skin::black().withAlpha (0.12f)
                                 : carrier[(size_t) i] ? Skin::c (0xff42a2c8).withAlpha (0.22f) : Skin::black().withAlpha (0.3f));
-            g.fillRoundedRectangle (columnArea (i).toFloat(), 4.0f);
+            g.fillRoundedRectangle (columnArea (i).toFloat(), 0.0f);
         }
     }
 
