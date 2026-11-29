@@ -606,6 +606,9 @@ static APVTS::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "voiceMode", 1 },   "Voice Mode", StringArray { "Poly", "Mono", "Legato", "Unison", "Paraphonic" }, 0));
     // Voces por nota en Unison (1.1.0): 8 = las 8 voces en una nota (línea monofónica con Key Priority, por defecto: el Unison
     // de siempre); 4, 2 = Unison polifónico de 2 o 4 notas a la vez; 1 = una voz por nota (como Poly)
+    // Número de voces del Synth (1.1.0): 8 por defecto (los presets no cambian; PRO-800, Prophet-5 Rev 3 de 5...), 12 o 16.
+    // Las 16 se crean siempre; las que no se usan no gastan CPU (medida en el commit)
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "voiceCount", 1 }, "Voice Count", StringArray { "8", "12", "16" }, 0));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "unisonStack", 1 }, "Unison Stack", StringArray { "1", "2", "4", "8" }, 3));
     // Desafinación entre las voces de Unison: reparto lineal de -Detune a +Detune cents (0 = solo la deriva de cada voz)
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "voiceDetune", 1 }, "Voice Detune", NormalisableRange<float> (0.0f, 50.0f), 8.0f,

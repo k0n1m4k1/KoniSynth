@@ -147,7 +147,7 @@ public:
           presetManager (apvts),
           params (apvts)
     {
-        for (int i = 0; i < 8; ++i)
+        for (int i = 0; i < Params::liveVoices; ++i) // 16 voces creadas; Voice Count decide cuántas se usan
         {
             auto* voice = new SynthVoice (params, sampleSlot, osc2SampleSlot, osc3SampleSlot, wavetableSlot, osc2WavetableSlot, osc3WavetableSlot, modalSlot);
             voice->cardIndex = i; // tarjeta de voz física (Tolerances: Per Voice Card)
@@ -1079,12 +1079,13 @@ public:
             // (VoiceManager::stackAll). Al cambiar de modo se corta lo que sonaba
             const auto mode = (int) params.voiceMode->load();
             // Unison: voces por nota (Unison Stack 1/2/4/8); con todas las voces en una nota, la línea monofónica de siempre
+            const auto voiceCount = 8 + 4 * juce::jlimit (0, 2, (int) params.voiceCount->load());
             const auto stackVoices = 1 << juce::jlimit (0, 3, (int) params.unisonStack->load());
-            const auto unisonAll = mode == 3 && stackVoices >= synth.getNumVoices();
+            const auto unisonAll = mode == 3 && stackVoices >= voiceCount;
             const auto stackPoly = mode == 3 && ! unisonAll ? stackVoices : 1;
             const auto mono = mode == 1 || mode == 2, stacked = unisonAll, para = mode == 4;
             if (mono != lastMono || stacked != synth.stackAll || para != lastPara || stackPoly != synth.stackSize
-                || (mode == 3) != (lastVoiceMode == 3))
+                || (mode == 3) != (lastVoiceMode == 3) || voiceCount != synth.getActiveVoices())
             {
                 synth.allNotesOff (0, false);
                 monoSynth.allNotesOff (0, false);
@@ -1096,6 +1097,7 @@ public:
                 paraFilterEnv.reset();
                 synth.stackAll = stacked;
                 synth.stackSize = stackPoly;
+                synth.setActiveVoices (voiceCount);
                 params.unisonPoly = mode == 3 && ! unisonAll;
                 lastVoiceMode = mode;
                 for (int i = 0; i < synth.getNumVoices(); ++i) // fuera de Unison, sin desafinación ni ganancia de la pila

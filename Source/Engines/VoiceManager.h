@@ -75,6 +75,10 @@ struct VoiceManager
         return v;
     }
     int getNumVoices() const noexcept { return (int) voices.size(); }
+    // Voces en uso (Voice Count, fase 3): asignación, robo y pilas solo entre las primeras n; las demás no reciben notas (se
+    // crean todas al construir: sin asignaciones al cambiar). El procesador corta lo que sonaba antes de cambiarlo
+    int getActiveVoices() const noexcept { return juce::jlimit (1, getNumVoices(), activeVoices); }
+    void setActiveVoices (int n) noexcept { activeVoices = n; }
     KoniVoice* getVoice (int i) const
     {
         const juce::ScopedLock sl (lock);
@@ -135,7 +139,7 @@ struct VoiceManager
         const juce::ScopedLock sl (lock);
         if (stackAll) // Unison: la nota en todas las voces (una que aún suena se roba sin cola: el redisparo de Mono)
         {
-            const auto n = getNumVoices();
+            const auto n = getActiveVoices();
             for (int i = 0; i < n; ++i)
             {
                 auto* v = voices[(size_t) i].get();
@@ -305,11 +309,11 @@ private:
     KoniVoice* findFreeVoice (int channel, int note)
     {
         const auto mode = assignMode != nullptr ? (int) assignMode->load() : 0;
-        const auto n = getNumVoices();
+        const auto n = getActiveVoices();
         if (mode == 1)
-            for (auto& v : voices)
-                if (v->getCurrentlyPlayingNote() == note)
-                    return v.get();
+            for (int i = 0; i < n; ++i)
+                if (voices[(size_t) i]->getCurrentlyPlayingNote() == note)
+                    return voices[(size_t) i].get();
         for (int k = 0; k < n; ++k)
         {
             const auto i = mode == 2 ? (robin + k) % n : k;
@@ -327,7 +331,7 @@ private:
     // representante ya en silencio va antes que el robo
     int findGroup (int note)
     {
-        const auto groups = juce::jmax (1, getNumVoices() / stackSize);
+        const auto groups = juce::jmax (1, getActiveVoices() / stackSize);
         for (int g = 0; g < groups; ++g)
         {
             auto silent = true;
@@ -354,10 +358,10 @@ private:
     KoniVoice* findVoiceToSteal (int, int note)
     {
         jassert (! voices.empty());
-        int count = 0;
-        for (auto& v : voices)
-            candidates[(size_t) count++] = v.get();
-        return stealAmong (count, note);
+        const auto n = getActiveVoices();
+        for (int i = 0; i < n; ++i)
+            candidates[(size_t) i] = voices[(size_t) i].get();
+        return stealAmong (n, note);
     }
 
     // El robo de JUCE entre candidates[0..count) (todas las voces, o los representantes de los grupos)
@@ -399,4 +403,5 @@ private:
     std::bitset<17> sustainPedalsDown; // índice = canal MIDI (1-16)
     juce::uint32 lastNoteOnCounter = 0;
     int robin = 0;
+    int activeVoices = 1 << 30; // todas, mientras el procesador no diga otra cosa
 };

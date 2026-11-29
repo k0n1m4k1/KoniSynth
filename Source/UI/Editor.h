@@ -735,7 +735,8 @@ public:
                          .withKnob (s, "atFilter", "AT Filt").withKnob (s, "atVibrato", "AT Vib").withKnob (s, "atAmp", "AT Vol")
                          .withKnob (s, "voiceAssign", "Assign").withKnob (s, "oscPhase", "Phase").withKnob (s, "voiceTolerance", "Toler.")
                          .withKnob (s, "keyPriority", "Priority").withKnob (s, "unisonStack", "Stack").withKnob (s, "voiceDetune", "Detune")
-                         .withControlRows (4); // módulo vertical: 4 filas de 3
+                         .withKnob (s, "voiceCount", "Voices")
+                         .withControlRows (5); // módulo vertical: 5 filas de 3
         // Arpegiador: todos sus mandos en el panel; su tempo (arpBpm) es la perilla Tempo de Master
         arpSection.withToggle (s, "arpOn").withCombo (s, "arpMode").withExtraToggle (s, "arpLatch", "Latch")
                   .withKnob (s, "arpRate", "Rate").withKnob (s, "arpOctaves", "Octaves").withKnob (s, "arpGate", "Gate")
