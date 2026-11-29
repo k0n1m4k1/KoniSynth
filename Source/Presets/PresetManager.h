@@ -76,8 +76,14 @@ public:
     // 13 (1.1.0): Saw Up y Saw Down (en ese orden) en las formas de los osciladores y del LFO; nombres de las mezclas con su aparato
     // 14 (1.1.0): LP 18 y LP 6 del ladder en filterMode (tras LP 24 y tras LP 12)
     // 15 (1.1.0): Osc 2 y Osc 3 como fuentes de la matriz, delante de Noise (mtxSrc1..8: Noise pasa de 12 a 14)
-    static constexpr int formatVersion = 15;
+    static constexpr int formatVersion = 16;
     static int modSourceFromFormat14 (int index) { return index >= 12 ? index + 2 : index; }
+    // Formato 15 -> 16 (1.1.0): destinos de la matriz en su orden lógico, con Osc 1 Pitch (Dsp/ModMatrix.h)
+    static int modDestinationFromFormat15 (int index)
+    {
+        static constexpr int map[] { 0, 1, 3, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 4, 11, 19 };
+        return index >= 0 && index < (int) std::size (map) ? map[index] : index;
+    }
 
     // filterMode hasta el formato 13: LP 24 0, LP 12 1, BP 12 2 .. Dual LP 13; desde el 14, LP 24 0, LP 18 1, LP 12 2, LP 6 3,
     // BP 12 4 ..: LP 12 sube uno y lo demás dos. También lo usa setStateInformation
@@ -744,6 +750,10 @@ private:
         if (from < 12) // 11 -> 12: None (0) delante en Math Model y en las tres tablas
             for (const auto* id : { "stringExcite", "wtTable", "osc2WtTable", "osc3WtTable" })
                 real[id] = (float) noneFirstFromFormat11 (id, real.count (id) != 0 ? juce::roundToInt (real[id]) : 0);
+        if (from < 16) // 15 -> 16: destinos de la matriz en su orden lógico, con Osc 1 Pitch
+            for (int i = 1; i <= ModMatrix::numSlots; ++i)
+                if (const auto it = real.find ("mtxDst" + juce::String (i)); it != real.end())
+                    it->second = (float) modDestinationFromFormat15 (juce::roundToInt (it->second));
         if (from < 15) // 14 -> 15: Osc 2 y Osc 3 delante de Noise en las fuentes de la matriz
             for (int i = 1; i <= ModMatrix::numSlots; ++i)
                 if (const auto it = real.find ("mtxSrc" + juce::String (i)); it != real.end())

@@ -1684,6 +1684,7 @@ public:
             xml->setAttribute (sawUpDownAttribute, 1); // formas con Saw Up / Saw Down; sin la marca, los índices del formato 12
             xml->setAttribute (ladderPolesAttribute, 1); // filterMode con LP 18 y LP 6; sin la marca, los índices del formato 13
             xml->setAttribute (oscModSourcesAttribute, 1); // fuentes de la matriz con Osc 2 / Osc 3; sin la marca, Noise = 12
+            xml->setAttribute (osc1PitchDestAttribute, 1); // destinos de la matriz en su orden lógico; sin la marca, los del formato 15
             copyXmlToBinary (*xml, dest);
         }
     }
@@ -1695,6 +1696,7 @@ public:
     static constexpr const char* sawUpDownAttribute = "sawUpDown";
     static constexpr const char* ladderPolesAttribute = "ladderPoles";
     static constexpr const char* oscModSourcesAttribute = "oscModSources";
+    static constexpr const char* osc1PitchDestAttribute = "osc1PitchDest";
 
     // Grupos de la cadena de efectos (bloques COLOR..SPACE del editor), en su orden de siempre
     enum FxGroup { fxColor = 0, fxAmp, fxDynamics, fxModFx, fxEnsemble, fxSpace, numFxGroups };
@@ -1917,6 +1919,11 @@ public:
                         if (auto* m = xml->getChildByAttribute ("id", "mtxSrc" + juce::String (i)))
                             m->setAttribute ("value", PresetManager::modSourceFromFormat14 (juce::roundToInt (m->getDoubleAttribute ("value"))));
                 xml->removeAttribute (oscModSourcesAttribute);
+                if (xml->getIntAttribute (osc1PitchDestAttribute, 0) != 1) // anteriores a Osc 1 Pitch (destinos del formato 15)
+                    for (int i = 1; i <= ModMatrix::numSlots; ++i)
+                        if (auto* m = xml->getChildByAttribute ("id", "mtxDst" + juce::String (i)))
+                            m->setAttribute ("value", PresetManager::modDestinationFromFormat15 (juce::roundToInt (m->getDoubleAttribute ("value"))));
+                xml->removeAttribute (osc1PitchDestAttribute);
 
                 apvts.replaceState (juce::ValueTree::fromXml (*xml));
                 presetManager.invalidateSnapshot();

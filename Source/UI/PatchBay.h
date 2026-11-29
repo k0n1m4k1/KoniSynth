@@ -749,7 +749,7 @@ inline PatchBay::Model lfoPatch (APVTS& s, std::function<bool()> withLfo2)
     {
         switch (dst)
         {
-            case ModMatrix::dstPitch: case ModMatrix::dstOsc2Pitch: case ModMatrix::dstOsc3Pitch: return 0.02f; // 0,48 st
+            case ModMatrix::dstPitch: case ModMatrix::dstOsc1Pitch: case ModMatrix::dstOsc2Pitch: case ModMatrix::dstOsc3Pitch: return 0.02f; // 0,48 st
             case ModMatrix::dstCutoff:    return 0.2f;  // 1 octava
             case ModMatrix::dstFmIndex:   return 0.2f;  // índice 1
             case ModMatrix::dstResonance: return 0.25f;

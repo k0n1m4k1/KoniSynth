@@ -570,7 +570,7 @@ struct SynthVoice : juce::SynthesiserVoice
             }
 
             // LFO 2: mismos alcances que el 1 (±2 st, tremolo total, ±2 oct); PWM ±0,45 de ancho; Osc 2 ±2 st
-            float pwmFromLfo2 = 0.0f, osc2Semis = 0.0f, wtPosMod = 0.0f;
+            float pwmFromLfo2 = 0.0f, osc2Semis = 0.0f, osc1Semis = 0.0f, wtPosMod = 0.0f;
             if (usePressure)
                 lfoOctaves += 3.0f * atFilter * pressureSmoothed;
             float lfo2Value = 0.0f;
@@ -635,6 +635,7 @@ struct SynthVoice : juce::SynthesiserVoice
                 lastMtx = mtx;
                 lastSrc = src;
                 semis += mtx[ModMatrix::dstPitch];
+                osc1Semis = mtx[ModMatrix::dstOsc1Pitch];
                 osc2Semis += mtx[ModMatrix::dstOsc2Pitch];
                 lfoOctaves += mtx[ModMatrix::dstCutoff];
                 wtPosMod += mtx[ModMatrix::dstWtPosition];
@@ -642,6 +643,10 @@ struct SynthVoice : juce::SynthesiserVoice
             }
             if (semis != 0.0f)
                 freq *= std::exp2 (semis / 12.0);
+            // Osc 1 Pitch (matriz): mueve Osc 1 (y su oscilador complejo); Osc 2 y Osc 3, que siguen a Osc 1, lo descuentan
+            // (osc2Mul y mix.subRatio más abajo). El sync de Osc 2 sigue a Osc 1: Poly-Mod con sync, como el Prophet-5
+            const auto osc1Mul = osc1Semis != 0.0f ? std::exp2 (osc1Semis / 12.0) : 1.0;
+            freq *= osc1Mul;
 
             if (drift > 0.0f)
             {
@@ -673,7 +678,7 @@ struct SynthVoice : juce::SynthesiserVoice
             // Osc 2: deriva propia (desafinación fija y 1/f) además de seguir a Osc 1, y su posición WT. Antes de Osc 1: el
             // Complex puede usarlo como modulador (mismos valores que lee renderMonoSources más abajo)
             const auto osc2Drift = drift > 0.0f ? std::exp2 ((osc2StaticCents + drift * osc2DriftCents) / 1200.0) : 1.0;
-            const auto osc2Mul = (osc2Semis != 0.0f ? std::exp2 (osc2Semis / 12.0) : 1.0) * osc2Drift;
+            const auto osc2Mul = (osc2Semis != 0.0f ? std::exp2 (osc2Semis / 12.0) : 1.0) * osc2Drift / osc1Mul;
             if (mix.osc2Table != nullptr)
                 mix.osc2WtPos = juce::jlimit (0.0f, 1.0f, osc2WtPositionBase + mtx[ModMatrix::dstOsc2WtPosition]);
             // Osc 3 desde la matriz, solo en esta muestra (se restauran tras renderMonoSources): afinación y posición WT. Antes del
@@ -686,6 +691,8 @@ struct SynthVoice : juce::SynthesiserVoice
                 mix.subRatio = savedSubRatio * osc3Drift;
             if (matrix.targets[ModMatrix::dstOsc3Pitch])
                 mix.subRatio = savedSubRatio * osc3Drift * std::exp2 (mtx[ModMatrix::dstOsc3Pitch] / 12.0);
+            if (osc1Mul != 1.0)
+                mix.subRatio /= osc1Mul; // Osc 3 no sigue a Osc 1 Pitch
             if (matrix.targets[ModMatrix::dstOsc3WtPosition])
                 mix.osc3WtPos = juce::jlimit (0.0f, 1.0f, savedOsc3WtPos + mtx[ModMatrix::dstOsc3WtPosition]);
             // Ruido de modulador: una muestra del generador de la voz (su color), retenida en las dos submuestras del Complex; la

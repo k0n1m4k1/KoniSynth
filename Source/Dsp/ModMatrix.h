@@ -24,10 +24,14 @@ enum Source { srcNone = 0, srcLfo1, srcLfo2, srcFilterEnv, srcAmpEnv, srcVelocit
               srcNoise,         // 1.0.1
               numSources };
 
-enum Destination { dstNone = 0, dstPitch, dstOsc2Pitch, dstCutoff, dstResonance, dstDrive, dstPulseWidth, dstOsc1Level,
-                   dstOsc2Level, dstNoiseLevel, dstVolume, dstPan, dstFmIndex, dstTimbre, dstWtPosition, dstOsc2WtPosition,
-                   dstOsc3Pitch, dstOsc3Level, dstOsc3WtPosition, // 1.0.1
-                   numDestinations }; // los presets guardan el índice: solo se añade al final
+// Destinos en su orden lógico (1.1.0, formato de preset 16, marca de proyecto osc1PitchDest): tono (la voz, Osc 1, 2 y 3),
+// filtro, pulso, niveles del mezclador (Osc 1, 2, 3, ruido), salida (volumen, paneo), oscilador complejo y posiciones WT.
+// Osc 1 Pitch (1.1.0): solo Osc 1, sin arrastrar a Osc 2 y Osc 3 (el Poly-Mod del Prophet-5 / PRO-800: Osc 2 o la
+// envolvente de filtro -> Osc 1). Los índices anteriores se remapean (PresetManager::modDestinationFromFormat15)
+enum Destination { dstNone = 0, dstPitch, dstOsc1Pitch, dstOsc2Pitch, dstOsc3Pitch, dstCutoff, dstResonance, dstDrive,
+                   dstPulseWidth, dstOsc1Level, dstOsc2Level, dstOsc3Level, dstNoiseLevel, dstVolume, dstPan, dstFmIndex,
+                   dstTimbre, dstWtPosition, dstOsc2WtPosition, dstOsc3WtPosition,
+                   numDestinations };
 
 inline const juce::StringArray& sourceNames()
 {
@@ -38,9 +42,9 @@ inline const juce::StringArray& sourceNames()
 
 inline const juce::StringArray& destinationNames()
 {
-    static const juce::StringArray n { "None", "Pitch", "Osc 2 Pitch", "Cutoff", "Resonance", "Drive", "Pulse Width", "Osc 1 Level",
-                                       "Osc 2 Level", "Noise Level", "Volume", "Pan", "FM Index", "Timbre", "WT Position",
-                                       "Osc 2 WT Position", "Osc 3 Pitch", "Osc 3 Level", "Osc 3 WT Position" };
+    static const juce::StringArray n { "None", "Pitch", "Osc 1 Pitch", "Osc 2 Pitch", "Osc 3 Pitch", "Cutoff", "Resonance", "Drive",
+                                       "Pulse Width", "Osc 1 Level", "Osc 2 Level", "Osc 3 Level", "Noise Level", "Volume", "Pan",
+                                       "FM Index", "Timbre", "WT Position", "Osc 2 WT Position", "Osc 3 WT Position" };
     return n;
 }
 
@@ -49,7 +53,7 @@ inline float destinationRange (int d)
 {
     switch (d)
     {
-        case dstPitch: case dstOsc2Pitch: case dstOsc3Pitch: return 24.0f; // semitonos
+        case dstPitch: case dstOsc1Pitch: case dstOsc2Pitch: case dstOsc3Pitch: return 24.0f; // semitonos
         case dstCutoff:                   return 5.0f;  // octavas
         case dstResonance:                return 4.4f;  // k del ladder (rango completo de Reso)
         case dstPulseWidth:               return 0.45f; // ancho de pulso
