@@ -616,6 +616,9 @@ static APVTS::ParameterLayout createLayout()
     // Prioridad de tecla en Mono / Legato (1.1.0; Midi/MonoNoteFilter.h): Last por defecto (la de siempre: los presets no cambian)
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "keyPriority", 1 }, "Key Priority", StringArray { "Last", "Low", "High" }, 0));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "glide", 1 },       "Glide", skewed (0.0f, 2000.0f, 200.0f), 0.0f, millis));
+    // Desde dónde se desliza cada nota (1.1.0): Last Note, desde la última nota pulsada (cualquier voz; el de siempre, por
+    // defecto); Per Voice, cada voz desde la última nota que tocó ella (glide polifónico: en un acorde, cada voz a su nota nueva)
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "glideMode", 1 },  "Glide Mode", StringArray { "Last Note", "Per Voice" }, 0));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "pitchEnvAmount", 1 }, "Pitch Env Amount", NormalisableRange<float> (-48.0f, 48.0f), 0.0f,
         parsing (AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (v, 1) + " st"; }))));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "pitchEnvDecay", 1 }, "Pitch Env Decay", skewed (1.0f, 2000.0f, 100.0f), 50.0f, millis));

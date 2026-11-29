@@ -735,7 +735,7 @@ public:
                          .withKnob (s, "atFilter", "AT Filt").withKnob (s, "atVibrato", "AT Vib").withKnob (s, "atAmp", "AT Vol")
                          .withKnob (s, "voiceAssign", "Assign").withKnob (s, "oscPhase", "Phase").withKnob (s, "voiceTolerance", "Toler.")
                          .withKnob (s, "keyPriority", "Priority").withKnob (s, "unisonStack", "Stack").withKnob (s, "voiceDetune", "Detune")
-                         .withKnob (s, "voiceCount", "Voices")
+                         .withKnob (s, "voiceCount", "Voices").withKnob (s, "glideMode", "Glide From")
                          .withControlRows (5); // módulo vertical: 5 filas de 3
         // Arpegiador: todos sus mandos en el panel; su tempo (arpBpm) es la perilla Tempo de Master
         arpSection.withToggle (s, "arpOn").withCombo (s, "arpMode").withExtraToggle (s, "arpLatch", "Latch")
@@ -1971,6 +1971,7 @@ private:
         dim (controllerSection.knobFor ("keyPriority"), v ("voiceMode") < 0.5f || v ("voiceMode") > 3.5f); // Mono / Legato / Unison
         dim (controllerSection.knobFor ("voiceDetune"), v ("voiceMode") < 2.5f || v ("voiceMode") > 3.5f); // solo en Unison
         dim (controllerSection.knobFor ("unisonStack"), v ("voiceMode") < 2.5f || v ("voiceMode") > 3.5f);
+        dim (controllerSection.knobFor ("glideMode"), v ("glide") <= 0.0f); // sin Glide no hay de dónde deslizar
         dim (ambient.knobFor ("reverbDecay"), v ("reverbFreeze") > 0.5f);
         dim (filter.knobFor ("filterSpread"), (int) v ("filterMode") < VoiceFilters::dualBp);
         dim (filter.knobFor ("filterBassComp"), (int) v ("filterMode") >= VoiceFilters::svfLp); // solo el ladder

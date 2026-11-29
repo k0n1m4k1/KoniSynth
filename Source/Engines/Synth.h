@@ -74,10 +74,12 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         // Unison: la voz se desafina stackCents; el glide y la nota recordada usan el tono sin desafinar (mismo glide en las 8)
         const auto baseHz = juce::MidiMessage::getMidiNoteInHertz (note) * KoniTuning::ratio (note); // microafinación (Dsp/Tuning.h)
         const auto newHz = stackCents != 0.0f ? baseHz * std::exp2 ((double) stackCents / 1200.0) : baseHz;
-        const auto lastHz = params.lastNoteHz.load();
+        // Glide Mode Per Voice: desde la nota anterior de esta voz (glide polifónico); Last Note: desde la última pulsada
+        const auto lastHz = (int) params.glideMode->load() == 1 ? voiceLastHz : params.lastNoteHz.load();
         const auto glideMs = params.glide->load();
         glideSemis = glideMs > 0.0f && lastHz > 0.0 ? (float) (12.0 * std::log2 (lastHz / baseHz)) : 0.0f;
         params.lastNoteHz = baseHz;
+        voiceLastHz = baseHz;
 
         // Legato (modo Legato y la tecla anterior aún pulsada al robar la voz): solo cambia el tono; envolventes,
         // fases y filtros siguen
@@ -3539,6 +3541,7 @@ public:
     // Unison (Voice Mode): desafinación de esta voz (cents) y ganancia 1/√8 (las 8 voces desafinadas suman en potencia: el
     // nivel de una); fuera de Unison, 0 y 1 (los fija el procesador, VoiceManager::onStackVoice)
     float stackCents = 0.0f, stackGain = 1.0f;
+    double voiceLastHz = 0.0; // última nota que tocó esta voz (Glide Mode Per Voice)
     // Paraphonic con filtro único: esta voz es la del bus (no toca notas propias; su mezcla es params.paraBus). setKeyNote:
     // la tecla que sigue el filtro (Key Track) y la fuente Key Track, la última pulsada; centerPan: el paneo ya va en el bus
     bool busInput = false;

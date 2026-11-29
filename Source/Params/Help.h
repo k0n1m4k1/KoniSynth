@@ -595,6 +595,8 @@ static juce::String paramHelp (const juce::String& id)
                          "4: two notes at a time, 4 voices each. 2: four notes, 2 voices each. 1: one voice per note, like Poly. "
                          "With Voice Count 12 or 16 there are more notes at a time (16 voices with 8 per note: two notes)." },
         { "voiceDetune", "Unison only: detune spread between the stacked voices, from -Detune to +Detune cents. 0 = only each voice's own drift. Default 8 ct." },
+        { "glideMode", "Where each note glides from. Last Note: from the last key you played, whichever voice (default). Per Voice: "
+                       "each voice from the note it played before (polyphonic glide): change chords and every voice slides to its new note." },
         { "keyPriority", "Which held key sounds in Mono, Legato and Unison. Last: the last key pressed (default; Pro-One, SH-101). Low: the lowest "
                          "(Minimoog), so a held bass note keeps sounding under trills above it. High: the highest (ARP Odyssey). "
                          "Releasing the sounding key returns to the next one by the same rule." },
