@@ -1066,7 +1066,7 @@ public:
             }
             if (mono)
             {
-                monoFilter.process (midi);
+                monoFilter.process (midi, (int) params.keyPriority->load());
                 monoSynth.renderNextBlock (buffer, midi, 0, numSamples);
             }
             else

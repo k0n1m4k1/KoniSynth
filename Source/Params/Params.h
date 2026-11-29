@@ -40,7 +40,7 @@ struct Params
         atFilter = get ("atFilter"); atVibrato = get ("atVibrato"); atAmp = get ("atAmp");
         formantOn = get ("formantOn"); formantVoice = get ("formantVoice"); formantVowel = get ("formantVowel");
         formantShift = get ("formantShift"); formantRate = get ("formantRate"); formantDepth = get ("formantDepth"); formantMix = get ("formantMix");
-        voiceMode = get ("voiceMode"); glide = get ("glide"); pitchEnvAmount = get ("pitchEnvAmount"); pitchEnvDecay = get ("pitchEnvDecay");
+        voiceMode = get ("voiceMode"); keyPriority = get ("keyPriority"); glide = get ("glide"); pitchEnvAmount = get ("pitchEnvAmount"); pitchEnvDecay = get ("pitchEnvDecay");
         seqOn = get ("seqOn"); seqSteps = get ("seqSteps"); seqRate = get ("seqRate"); seqGate = get ("seqGate"); seqLatch = get ("seqLatch");
         for (int i = 0; i < 16; ++i)
         {
@@ -260,7 +260,7 @@ struct Params
     mutable std::array<std::atomic<unsigned>, liveVoices> liveVoiceTick {};
     mutable std::array<std::atomic<float>, ModMatrix::numSources> liveSrc {};
     std::array<std::atomic<float>, 16> channelTimbre {}; // último CC74 de cada canal (0..1): lo hereda una nota nueva (MPE)
-    std::atomic<float> *voiceMode {}, *glide {}, *pitchEnvAmount {}, *pitchEnvDecay {};
+    std::atomic<float> *voiceMode {}, *keyPriority {}, *glide {}, *pitchEnvAmount {}, *pitchEnvDecay {};
     std::atomic<float> *lfoShape {}, *lfoSync {}, *lfo2On {}, *lfo2Target {}, *lfo2Shape {}, *lfo2Rate {}, *lfo2Sync {}, *lfo2Depth {}, *fineTune {};
     // Tempo para los LFO y el eco sincronizados: el del host si lo da, si no Arp BPM. Lo escribe processBlock
     std::atomic<double> tempoBpm { 120.0 };

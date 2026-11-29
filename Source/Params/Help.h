@@ -584,7 +584,10 @@ static juce::String paramHelp (const juce::String& id)
         { "arpOneShot", "Plays the arpeggio pattern once per key press instead of looping (game sound effects such as coins and power-ups)." },
         { "arpBpm", "Internal tempo (Master > Tempo for engines without a clock of their own): arpeggiator, sequencer, synced "
                     "echo and LFOs when the host does not provide one (e.g. the standalone app). Default 120 BPM." },
-        { "voiceMode", "Poly: chords. Mono: one note at a time, last key wins (classic monosynth). Legato: like Mono, but overlapping notes slide without restarting the envelopes." },
+        { "voiceMode", "Poly: chords. Mono: one note at a time (classic monosynth; Key Priority picks which key wins). Legato: like Mono, but overlapping notes slide without restarting the envelopes." },
+        { "keyPriority", "Which held key sounds in Mono and Legato. Last: the last key pressed (default; Pro-One, SH-101). Low: the lowest "
+                         "(Minimoog), so a held bass note keeps sounding under trills above it. High: the highest (ARP Odyssey). "
+                         "Releasing the sounding key returns to the next one by the same rule." },
         { "glide", "Portamento: time to slide from the previous note to the new one (0 = off)." },
         { "pitchEnvAmount", "Pitch drop or rise at the start of each note, in semitones: the key to synthesized kicks, toms and laser zaps." },
         { "pitchEnvDecay", "How fast the pitch envelope returns to the note's pitch." },

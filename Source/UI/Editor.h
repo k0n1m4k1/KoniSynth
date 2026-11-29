@@ -734,7 +734,8 @@ public:
                          .withKnob (s, "glide", "Glide").withKnob (s, "modWheelDepth", "Mod Wheel").withKnob (s, "mpeBendRange", "MPE Bend")
                          .withKnob (s, "atFilter", "AT Filt").withKnob (s, "atVibrato", "AT Vib").withKnob (s, "atAmp", "AT Vol")
                          .withKnob (s, "voiceAssign", "Assign").withKnob (s, "oscPhase", "Phase").withKnob (s, "voiceTolerance", "Toler.")
-                         .withControlRows (3); // módulo vertical: 3 × 3
+                         .withKnob (s, "keyPriority", "Priority")
+                         .withControlRows (4); // módulo vertical: 4 filas de 3
         // Arpegiador: todos sus mandos en el panel; su tempo (arpBpm) es la perilla Tempo de Master
         arpSection.withToggle (s, "arpOn").withCombo (s, "arpMode").withExtraToggle (s, "arpLatch", "Latch")
                   .withKnob (s, "arpRate", "Rate").withKnob (s, "arpOctaves", "Octaves").withKnob (s, "arpGate", "Gate")
@@ -1966,6 +1967,7 @@ private:
         dim (lfo.knobFor ("lfoSync"), theremin);
         dim (lfo2Section.knobFor ("lfo2Rate"), v ("lfo2Sync") > 0.5f);
         dim (echo.knobFor ("echoTime"), v ("echoSync") > 0.5f);
+        dim (controllerSection.knobFor ("keyPriority"), v ("voiceMode") < 0.5f); // solo en Mono / Legato
         dim (ambient.knobFor ("reverbDecay"), v ("reverbFreeze") > 0.5f);
         dim (filter.knobFor ("filterSpread"), (int) v ("filterMode") < VoiceFilters::dualBp);
         dim (filter.knobFor ("filterBassComp"), (int) v ("filterMode") >= VoiceFilters::svfLp); // solo el ladder
