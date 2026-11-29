@@ -67,7 +67,7 @@ https://github.com/user-attachments/assets/bc25f214-fb35-41e4-b6d6-8f8946c0178c
   optional mix of all of them.
 
 **Performance**
-- Arpeggiator, step sequencer, 8 macros, MIDI Learn on every knob and on the transport buttons, undo/redo.
+- Arpeggiator, step sequencer, chord memory (one-finger chords, learned from your keyboard), 8 macros, MIDI Learn on every knob and on the transport buttons, undo/redo.
 - Transpose and a scale quantizer (14 scales) under the on-screen keyboard; the computer keyboard plays too.
 - Fine tune, Scala `.scl`/`.kbm` microtuning and MTS-ESP.
 - Audio input through the effects, or as the modulator of a vocoder (VP-330 with 10 bands, 16 or 32 bands).

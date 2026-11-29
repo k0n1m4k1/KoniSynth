@@ -361,10 +361,11 @@ public:
     // y el orden de la cadena de efectos ("fxOrder"; vacío = el de siempre) y la receta de Math Models > Modal ("modalRecipe";
     // vacía = Soft Key, Engines/SynthData.h)
     // y la memoria del FM-1 ("fm1Memory", Base64: lo que su firmware guardó con SAVE; Engines/Fm1.h)
-    static const std::array<const char*, 11>& textProperties()
+    // y el acorde aprendido de Chord Memory ("chordLearned": intervalos separados por comas; Midi/ChordMemory.h)
+    static const std::array<const char*, 12>& textProperties()
     {
-        static const std::array<const char*, 11> list { "chipMacros", "mdMacros", "snesMacros", "perfMacros", "perfMacroNames", "dx7Voice", "fxOrder",
-                                                        "modalRecipe", "dx7Bank", "fm1Firmware", "fm1Memory" };
+        static const std::array<const char*, 12> list { "chipMacros", "mdMacros", "snesMacros", "perfMacros", "perfMacroNames", "dx7Voice", "fxOrder",
+                                                        "modalRecipe", "dx7Bank", "fm1Firmware", "fm1Memory", "chordLearned" };
         return list;
     }
 

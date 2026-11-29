@@ -575,6 +575,12 @@ static juce::String paramHelp (const juce::String& id)
                        "Mixolydian, Locrian), the two pentatonics, Blues, Whole Tone and Phrygian Dominant." },
         { "scaleRound", "Where a note outside the scale goes in Round mode: Nearest (the closer scale note; half way between two, "
                         "the lower one), Down or Up." },
+        { "chordOn", "Chord Memory: every key plays a whole chord, moved to that key (the classic one-finger chord of 80s polysynths "
+                     "and house stabs). Works with every engine, after the sequencer and the arpeggiator." },
+        { "chordType", "The chord each key plays. Learned: hold a chord on your keyboard and press Learn (saved with the preset). "
+                       "Or a ready chord: octave, fifth, triads, sevenths and ninths. Default Major." },
+        { "chordInversion", "Inversion of the chord: 1 moves its lowest note up an octave, 2 the two lowest, 3 the three lowest. Default 0." },
+        { "chordOctave", "Moves the whole chord up or down by octaves from the key you play. Default 0." },
         { "arpOn", "Turns the arpeggiator on: held notes are played one after another in a pattern." },
         { "arpMode", "Arpeggio pattern: up, down, up and down, random or in the order you played the notes." },
         { "arpRate", "Arpeggio step length, synced to the host tempo when it is playing (T = triplets)." },

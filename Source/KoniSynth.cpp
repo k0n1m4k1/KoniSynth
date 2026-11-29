@@ -127,6 +127,7 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "Midi/Arpeggiator.h"
 
 #include "Midi/StepSequencer.h"
+#include "Midi/ChordMemory.h"
 
 #include "Midi/ScaleQuantizer.h"
 
@@ -588,6 +589,7 @@ public:
         setLatencySamples (currentLatency());
         arp.prepare (sampleRate);
         sequencer.prepare (sampleRate);
+        chordMemory.prepare();
         noteScale.prepare();
         vocoder.prepare (sampleRate);
         formant.prepare (sampleRate);
@@ -910,9 +912,13 @@ public:
             tapClock.tempoBpm = params.tempoBpm.load();
             updateRandomClock (host.playing ? hostSamples : std::nullopt, numSamples); // antes del arpegiador (usa aleatorio)
             transport = { host.bpm, host.ppq, host.playing };
+            chordMemory.trackInput (midi); // teclas pulsadas, para Learn
             sequencer.process (midi, numSamples, params, host); // si está activo, sustituye las notas antes que el arpegiador
             if (params.seqOn->load() < 0.5f)
                 arp.process (midi, numSamples, params, host);
+            // Chord Memory: tras el secuenciador y el arpegiador (cada paso o nota del arpegio, un acorde)
+            chordMemory.process (midi, params.chordOn->load() > 0.5f, (int) params.chordType->load(),
+                                 (int) params.chordInversion->load(), (int) params.chordOctave->load());
         }
 
         // Motor: Synth (voces), Theremin, Casio VL-1 o Stylophone; al cambiar de motor se cortan las notas para que no queden congeladas
@@ -1989,6 +1995,8 @@ public:
                 satQualityRequested = juce::jlimit (0, 2, (int) apvts.state.getProperty (satQualityProp, 0));
                 fxOrderText = "?"; // fuerza la relectura
                 refreshFxOrder();
+                chordLearnedText = "?";
+                refreshChordLearned();
                 refreshModalRecipe();
 
                 restoreFiles (apvts.state.getProperty (samplePathProp).toString(), apvts.state.getProperty (wtPathProp).toString());
@@ -2758,6 +2766,33 @@ private:
     bool flangerWasOn = false, fshiftWasOn = false, leslieWasOn = false, springWasOn = false;
     Arpeggiator arp;
     StepSequencer sequencer;
+public:
+    ChordMemory chordMemory; // Midi/ChordMemory.h; la interfaz lee las teclas pulsadas para Learn
+    // Learn de Chord Memory (hilo de mensajes): las teclas pulsadas, como intervalos, a la propiedad "chordLearned" (va con el
+    // preset). Devuelve el número de notas aprendidas (0: no había teclas pulsadas, no cambia nada)
+    int learnChord()
+    {
+        const auto held = chordMemory.heldNotes();
+        if (held.empty())
+            return 0;
+        juce::StringArray parts;
+        for (size_t i = 0; i < held.size() && i < (size_t) ChordMemory::maxNotes; ++i)
+            parts.add (juce::String (held[i] - held.front()));
+        apvts.state.setProperty (chordLearnedProp, parts.joinIntoString (","), nullptr);
+        refreshChordLearned();
+        return parts.size();
+    }
+    static inline const juce::Identifier chordLearnedProp { "chordLearned" };
+    juce::String chordLearnedText { "?" };
+    void refreshChordLearned()
+    {
+        const auto text = apvts.state.getProperty (chordLearnedProp).toString();
+        if (text == chordLearnedText)
+            return;
+        chordLearnedText = text;
+        chordMemory.setLearned (ChordMemory::parse (text));
+    }
+private:
     ScaleQuantizer noteScale; // Transpose y escala de las notas de entrada (pie del teclado)
     Vocoder vocoder;
     bool vocoderWasOn = false;
@@ -2995,6 +3030,7 @@ private:
         perfMacros.update();
         updateBuiltInWavetable();
         refreshFxOrder(); // un preset cargado puede traer otro orden de la cadena de efectos
+        refreshChordLearned(); // o otro acorde aprendido de Chord Memory
         refreshModalRecipe(); // o otra receta de Modal
         modalSlot.collect();
     }

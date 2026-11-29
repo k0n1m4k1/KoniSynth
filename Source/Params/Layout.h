@@ -587,6 +587,13 @@ static APVTS::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "scaleRound", 1 }, "Scale Rounding", StringArray { "Nearest", "Down", "Up" }, 0));
 
     // Arpegiador (antes del motor). Rate en fracciones de negra; Arp BPM solo sin tempo del host
+    // Chord Memory (1.1.0; Midi/ChordMemory.h): cada tecla toca un acorde. Tipos en orden lógico: el aprendido, intervalos de dos
+    // notas, tríadas, cuatriadas y novenas. Inversion: notas graves una octava arriba; Octave: transporte del acorde
+    l.add (std::make_unique<AudioParameterBool>   (ParameterID { "chordOn", 1 },    "Chord On", false));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "chordType", 1 },  "Chord Type", StringArray { "Learned", "Octave", "Fifth",
+        "Major", "Minor", "Sus2", "Sus4", "Dim", "Aug", "7", "Maj7", "m7", "m7b5", "Dim7", "9", "Maj9", "m9" }, 3));
+    l.add (std::make_unique<AudioParameterInt>    (ParameterID { "chordInversion", 1 }, "Chord Inversion", 0, 3, 0));
+    l.add (std::make_unique<AudioParameterInt>    (ParameterID { "chordOctave", 1 }, "Chord Octave", -2, 2, 0));
     l.add (std::make_unique<AudioParameterBool>   (ParameterID { "arpOn", 1 },      "Arp On", false));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "arpMode", 1 },    "Arp Mode", StringArray { "Up", "Down", "Up/Down", "Random", "As Played" }, 0));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "arpRate", 1 },    "Arp Rate", StringArray { "1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32" }, 3));

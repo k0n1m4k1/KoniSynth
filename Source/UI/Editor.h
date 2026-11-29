@@ -737,6 +737,16 @@ public:
                          .withKnob (s, "keyPriority", "Priority").withKnob (s, "unisonStack", "Stack").withKnob (s, "voiceDetune", "Detune")
                          .withKnob (s, "voiceCount", "Voices").withKnob (s, "glideMode", "Glide From")
                          .withControlRows (5); // módulo vertical: 5 filas de 3
+        // Chord Memory (Midi/ChordMemory.h): el acorde en la cabecera; Learn toma las teclas pulsadas (y pasa el tipo a Learned)
+        chordSection.withToggle (s, "chordOn").withCombo (s, "chordType")
+                    .withHeaderButton ("Learn", "Hold a chord on your keyboard and click Learn: every key will play that chord (Chord Type "
+                                       "becomes Learned; saved with the preset).", [this]
+                                       {
+                                           if (koni.learnChord() > 0)
+                                               if (auto* p = koni.apvts.getParameter ("chordType"))
+                                                   p->setValueNotifyingHost (p->convertTo0to1 (0.0f));
+                                       })
+                    .withKnob (s, "chordInversion", "Inversion").withKnob (s, "chordOctave", "Octave");
         // Arpegiador: todos sus mandos en el panel; su tempo (arpBpm) es la perilla Tempo de Master
         arpSection.withToggle (s, "arpOn").withCombo (s, "arpMode").withExtraToggle (s, "arpLatch", "Latch")
                   .withKnob (s, "arpRate", "Rate").withKnob (s, "arpOctaves", "Octaves").withKnob (s, "arpGate", "Gate")
@@ -820,7 +830,7 @@ public:
         ringTimer.startTimerHz (30);
 
         for (auto* c : { &master, &lfo, &lfoPatchSection, &echo, &ambient, &tube, &eqSection, &crushSection, &phaserSection, &lfo2Section, &formantSection, &chorusSection, &mediaSection, &vocoderSection, &inputSection,
-                         &controllerSection, &arpSection, &seqSection, &macroSection, &flangerSection, &fshiftSection, &leslieSection, &springSection,
+                         &controllerSection, &arpSection, &seqSection, &chordSection, &macroSection, &flangerSection, &fshiftSection, &leslieSection, &springSection,
                          &transSection, &compSection, &limiterSection, &ampSection })
             rows.addAndMakeVisible (*c);
         rows.addChildComponent (*sourceTabs);
@@ -2414,7 +2424,7 @@ private:
             { "SPACE", "foldSpace", "Effects - space: echo (tape or BBD), plate reverb and spring reverb.", { &echo, &ambient, &springSection }, true, nullptr, true },
             { "OUTPUT", "foldOutput", "Effects - output: media (tape, vinyl...), master and limiter.", { &mediaSection, &master, &limiterSection }, true, nullptr, true },
             // Interpretación, entrada y macros: bajo la cadena de efectos, en línea propia (blockLines)
-            { "PLAY", "foldPlay", "Performance: arpeggiator and step sequencer (for every engine).", { &arpSection, &seqSection } },
+            { "PLAY", "foldPlay", "Performance: arpeggiator, step sequencer and chord memory (for every engine).", { &arpSection, &seqSection, &chordSection } },
             { "IN", "foldInput", "Audio input and vocoder. The input is the vocoder's modulator (\"mod\"); Monitor sends it dry "
                                  "into the effects chain.", { &inputSection, &vocoderSection }, true, "mod" },
             { "MACROS", "foldMacros", "Performance macros: 8 knobs, each moving several parameters at once.", { &macroSection } } };
@@ -4136,7 +4146,7 @@ private:
             filterEnvSection { "Filter Envelope" }, ampEnvSection { "Amp Envelope / VCA" }, controllerSection { "Voice MIDI Control" },
             satSection { "Saturation" },
             stringSection { "Math Model" }, arpSection { "Arpeggiator" }, wavetableSection { "Wavetable" },
-            seqSection { "Sequencer" }, macroSection { "Macros" }, styloSection { "Stylophone" }, genxOscSection { "Gen X-2 Osc / Envelope (experimental)" }, genxFxSection { "Gen X-2 LFO / Filter / Delay" }, omniSection { "Omnichord" },
+            seqSection { "Sequencer" }, chordSection { "Chord Memory" }, macroSection { "Macros" }, styloSection { "Stylophone" }, genxOscSection { "Gen X-2 Osc / Envelope (experimental)" }, genxFxSection { "Gen X-2 LFO / Filter / Delay" }, omniSection { "Omnichord" },
             omniRhythmSection { "Omnichord Rhythm" }, drumSection { "Drum Kit" }, drumPatternSection { "Pattern" },
             fmSection { "FM 6-Op (DX7)" }, fmLfoSection { "FM LFO" }, chipSection { "8-Bit/DPCM" }, chipDriverSection { "8-Bit/DPCM Driver" }, chipStereoSection { "GB Stereo" }, chipVrc6Section { "Famicom Expansion" },
             pvOscSection { "Polivoks VCO" }, pvFilterSection { "Polivoks Mixer / VCF" }, pvFEnvSection { "Polivoks Filter EG" },
