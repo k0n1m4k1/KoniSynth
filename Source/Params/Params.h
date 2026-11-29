@@ -238,7 +238,7 @@ struct Params
     // Frecuencia de la última nota pulsada (origen del glide); la escriben las voces en startNote (hilo de audio)
     mutable std::atomic<double> lastNoteHz { 0.0 };
     // Paraphonic (Voice Mode): envolventes compartidas del bloque, muestra a muestra (las escribe el procesador antes de las voces),
-    // y teclas pulsadas hasta el evento que se está entregando (TimelineSynth::onMidiEvent). Solo el hilo de audio
+    // y teclas pulsadas hasta el evento que se está entregando (VoiceManager::onMidiEvent). Solo el hilo de audio
     mutable std::vector<float> paraAmp, paraFilter;
     mutable int paraHeld = 0;
     mutable RandomClock randomClock; // Dsp/RandomClock.h: hilo de audio

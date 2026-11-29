@@ -70,7 +70,7 @@ struct Pink
 };
 } // namespace KoniRandom
 
-// Reloj de la línea de tiempo para la aleatoriedad. Lo escribe processBlock al inicio de cada bloque y TimelineSynth tras
+// Reloj de la línea de tiempo para la aleatoriedad. Lo escribe processBlock al inicio de cada bloque y VoiceManager tras
 // cada tramo renderizado; lo leen las voces. Todo en el hilo de audio
 struct RandomClock
 {
@@ -95,81 +95,4 @@ struct RandomClock
         return playing ? KoniRandom::key (seed, (juce::uint64) (timeline + eventOffset), (juce::uint64) note + 0x4E4F5445ull)
                        : KoniRandom::key (seed ^ 0x4C495645ull, liveCounter++, (juce::uint64) note);
     }
-};
-
-// Synthesiser que anota hasta qué muestra del bloque ha renderizado: en handleMidiEvent (justo después) es la posición del
-// evento, así startNote conoce el instante exacto de su note-on sin cambiar el reparto del MIDI
-struct TimelineSynth : juce::Synthesiser
-{
-    explicit TimelineSynth (RandomClock& c) : clock (c) {}
-
-    void renderVoices (juce::AudioBuffer<float>& buffer, int startSample, int numSamples) override
-    {
-        juce::Synthesiser::renderVoices (buffer, startSample, numSamples);
-        clock.eventOffset = startSample + numSamples;
-    }
-    using juce::Synthesiser::renderVoices;
-
-    // Cada evento en su posición (JUCE lo entrega entre dos tramos de render): el procesador aplica aquí el pitch bend
-    // global del Synth, que las voces leen al empezar cada tramo
-    std::function<void (const juce::MidiMessage&)> onMidiEvent;
-    void handleMidiEvent (const juce::MidiMessage& m) override
-    {
-        if (onMidiEvent)
-            onMidiEvent (m);
-        juce::Synthesiser::handleMidiEvent (m);
-    }
-
-    // Voice Assign: 0 primera voz libre (JUCE); 1 la misma tecla redispara su voz aunque esté en release (Prophet-5); 2 round
-    // robin (Prophet-5 Rev 4): cada nota a la voz libre siguiente. Sin voces libres, el robo de JUCE (la más antigua)
-    juce::SynthesiserVoice* findFreeVoice (juce::SynthesiserSound* sound, int channel, int note, bool steal) const override
-    {
-        const auto mode = assignMode != nullptr ? (int) assignMode->load() : 0;
-        if (mode == 0)
-            return juce::Synthesiser::findFreeVoice (sound, channel, note, steal);
-        const juce::ScopedLock sl (lock);
-        const auto n = getNumVoices();
-        if (mode == 1)
-            for (int i = 0; i < n; ++i)
-                if (auto* v = getVoice (i); v->getCurrentlyPlayingNote() == note && v->canPlaySound (sound))
-                    return v;
-        for (int k = 0; k < n; ++k)
-        {
-            const auto i = mode == 2 ? (robin + k) % n : k;
-            if (auto* v = getVoice (i); ! v->isVoiceActive() && v->canPlaySound (sound))
-            {
-                if (mode == 2) robin = (i + 1) % n;
-                return v;
-            }
-        }
-        return steal ? findVoiceToSteal (sound, channel, note) : nullptr;
-    }
-
-    // Unison (Voice Mode): cada note-on suena en todas las voces a la vez. onStackVoice prepara cada voz antes de arrancarla
-    // (índice y número de voces: desafinación y ganancia). Una voz que aún suena se roba (stopNote sin cola: el redisparo de
-    // Mono); los note-off de JUCE ya paran todas las voces de esa nota
-    bool stackAll = false;
-    std::function<void (juce::SynthesiserVoice&, int index, int count)> onStackVoice;
-    void noteOn (int channel, int note, float velocity) override
-    {
-        if (! stackAll)
-        {
-            juce::Synthesiser::noteOn (channel, note, velocity);
-            return;
-        }
-        const juce::ScopedLock sl (lock);
-        auto* sound = getNumSounds() > 0 ? getSound (0).get() : nullptr;
-        const auto n = getNumVoices();
-        for (int i = 0; i < n; ++i)
-        {
-            auto* v = getVoice (i);
-            if (onStackVoice)
-                onStackVoice (*v, i, n);
-            startVoice (v, sound, channel, note, velocity);
-        }
-    }
-
-    RandomClock& clock;
-    const std::atomic<float>* assignMode = nullptr;
-    mutable int robin = 0;
 };

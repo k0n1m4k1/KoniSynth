@@ -3,12 +3,6 @@
 #pragma once
 
 //==============================================================================
-struct SynthSound : juce::SynthesiserSound
-{
-    bool appliesToNote (int) override    { return true; }
-    bool appliesToChannel (int) override { return true; }
-};
-
 // Filtro ladder de 4 polos tipo Moog en forma TPT/ZDF (Zavalishin, "The Art of VA Filter Design", cap. 5).
 // Cada etapa: y = G·x + s/(1+g), G = g/(1+g), g = tan(π·fc/fs). El lazo se resuelve linealmente:
 //   y4 = (G⁴·x + S) / (1 + k·G⁴),  S = (G³·s1 + G²·s2 + G·s3 + s4) / (1+g)

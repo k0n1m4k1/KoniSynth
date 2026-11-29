@@ -42,7 +42,7 @@ struct VoiceLfo
 };
 
 // Voz: VCO (con drift) -> VCF (ladder + envolvente AD) -> VCA (ADSR). LFO propio con key sync.
-struct SynthVoice : juce::SynthesiserVoice
+struct SynthVoice : KoniVoice // Engines/VoiceManager.h
 {
     // Slots: sample de la fuente Sample, de Osc 2 y de Osc 3; wavetable de la fuente Wavetable, de Osc 2 y de Osc 3; receta de Modal
     SynthVoice (const Params& p, const SampleSlot& s, const SampleSlot& s2, const SampleSlot& s3,
@@ -50,11 +50,9 @@ struct SynthVoice : juce::SynthesiserVoice
         : params (p), sampleSlot (s), osc2SampleSlot (s2), osc3SampleSlot (s3), modalSlot (m), wavetableSlot (w), osc2WavetableSlot (w2),
           osc3WavetableSlot (w3) { rng.setSeedRandomly(); }
 
-    bool canPlaySound (juce::SynthesiserSound* s) override { return dynamic_cast<SynthSound*> (s) != nullptr; }
-
     void reseed (juce::int64 seed) { rng.setSeed (seed); } // anclaje del transporte (Dsp/RandomClock.h)
 
-    void startNote (int note, float velocity, juce::SynthesiserSound*, int currentPitchWheelPosition) override
+    void startNote (int note, float velocity, int currentPitchWheelPosition) override
     {
         // MPE: bend y CC74 que ya tenía el canal de la nota antes del note-on
         memberBend = (float) (currentPitchWheelPosition - 8192) / 8192.0f;
@@ -3514,7 +3512,7 @@ public:
     // Mono, Legato y Unison: una línea monofónica (redisparo desde el nivel actual al robar la voz). Poly y Paraphonic, no
     bool monoLike() const { const auto m = (int) params.voiceMode->load(); return m >= 1 && m <= 3; }
     // Unison (Voice Mode): desafinación de esta voz (cents) y ganancia 1/√8 (las 8 voces desafinadas suman en potencia: el
-    // nivel de una); fuera de Unison, 0 y 1 (los fija el procesador, TimelineSynth::onStackVoice)
+    // nivel de una); fuera de Unison, 0 y 1 (los fija el procesador, VoiceManager::onStackVoice)
     float stackCents = 0.0f, stackGain = 1.0f;
 private:
     bool paraClosing = false; // Paraphonic: tecla suelta con otras pulsadas, cerrando en 5 ms

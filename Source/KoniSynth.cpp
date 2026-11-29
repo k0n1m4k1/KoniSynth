@@ -49,6 +49,7 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "Import/Dx7Syx.h"
 #include "Dsp/FrameMacro.h"
 
+#include "Engines/VoiceManager.h"
 #include "Engines/Synth.h"
 
 #include "Effects/PlateReverb.h"
@@ -152,10 +153,9 @@ public:
             voice->cardIndex = i; // tarjeta de voz física (Tolerances: Per Voice Card)
             synth.addVoice (voice);
         }
-        synth.addSound (new SynthSound());
         synth.assignMode = params.voiceAssign;
         // Unison: voz i de n con desafinación lineal de -Detune a +Detune; todas parten de la misma nota recordada para el glide
-        synth.onStackVoice = [this] (juce::SynthesiserVoice& v, int i, int n)
+        synth.onStackVoice = [this] (KoniVoice& v, int i, int n)
         {
             if (i == 0) stackLastHz = params.lastNoteHz.load();
             else params.lastNoteHz = stackLastHz;
@@ -166,12 +166,8 @@ public:
             }
         };
         monoSynth.addVoice (new SynthVoice (params, sampleSlot, osc2SampleSlot, osc3SampleSlot, wavetableSlot, osc2WavetableSlot, osc3WavetableSlot, modalSlot)); // Mono / Legato: una voz (el robo implementa la prioridad)
-        monoSynth.addSound (new SynthSound());
-        // Cada evento MIDI en su muestra: por defecto JUCE no parte el bloque si el siguiente evento está a menos de 32
-        // muestras y lo adelanta (medido: notas a 1, 7 y 31 muestras de otra sonaban a la vez que ella; juce_Synthesiser.cpp:217).
-        // Con 1 solo se agrupan eventos de la misma muestra; el bloque se parte solo donde hay eventos
-        synth.setMinimumRenderingSubdivisionSize (1, true);
-        monoSynth.setMinimumRenderingSubdivisionSize (1, true);
+        // Cada evento MIDI en su muestra: VoiceManager parte el bloque en cada muestra con eventos (con juce::Synthesiser hacía
+        // falta setMinimumRenderingSubdivisionSize (1, true): por defecto adelantaba eventos a menos de 32 muestras)
         // Pitch bend global del Synth en su muestra (el resto de motores lo leen por bloque, en el preprocesado del MIDI)
         synth.onMidiEvent = monoSynth.onMidiEvent = [this] (const juce::MidiMessage& m)
         {
@@ -1080,7 +1076,7 @@ public:
         else
         {
             // Poly: 8 voces. Mono/Legato: filtro monofónico + 1 voz. Unison: filtro monofónico + las 8 voces en cada nota
-            // (TimelineSynth::stackAll). Al cambiar de modo se corta lo que sonaba
+            // (VoiceManager::stackAll). Al cambiar de modo se corta lo que sonaba
             const auto mode = (int) params.voiceMode->load();
             const auto mono = mode == 1 || mode == 2, stacked = mode == 3, para = mode == 4;
             if (mono != lastMono || stacked != synth.stackAll || para != lastPara)
@@ -2533,7 +2529,7 @@ private:
     }
 
     Params params;
-    TimelineSynth synth { params.randomClock }, monoSynth { params.randomClock }; // anotan la posición de cada note-on
+    VoiceManager synth { params.randomClock }, monoSynth { params.randomClock }; // Engines/VoiceManager.h: anotan la posición de cada note-on
     MonoNoteFilter monoFilter;
     bool lastMono = false, lastPara = false;
     // Paraphonic: las envolventes de amplitud y de filtro compartidas (mismos parámetros y curva que las de la voz). Cada note-on
