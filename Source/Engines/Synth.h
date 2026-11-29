@@ -536,12 +536,12 @@ struct SynthVoice : juce::SynthesiserVoice
             auto filterEnvValue = filterEnv.getNextSample(); // también fuente de la matriz (antes solo con el filtro encendido)
             if (para)
             {
-                const auto k = (size_t) juce::jlimit (0, paraLast, start);
+                const auto pk = (size_t) juce::jlimit (0, paraLast, start);
                 if (paraClosing)
                     paraGate = juce::jmax (0.0f, paraGate - paraStep);
-                paraRaw = params.paraAmp[k];
+                paraRaw = params.paraAmp[pk];
                 ampEnvValue = paraRaw * paraGate;
-                filterEnvValue = params.paraFilter[k];
+                filterEnvValue = params.paraFilter[pk];
             }
             if (level != levelTarget) // solo tras un redisparo con otra velocity (polo de 5 ms, como la rueda)
                 level += controlCoef * (levelTarget - level);
