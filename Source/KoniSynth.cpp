@@ -537,6 +537,8 @@ public:
         params.paraFilter.assign (params.paraAmp.size(), 0.0f);
         params.paraBusL.assign (params.paraAmp.size(), 0.0f);
         params.paraBusR.assign (params.paraAmp.size(), 0.0f);
+        params.duoHigh.assign (params.paraAmp.size(), -1.0f);
+        duoHeld.reset();
         paraAmpEnv.setSampleRate (sampleRate);
         paraFilterEnv.setSampleRate (sampleRate);
         paraAmpEnv.reset();
@@ -1091,7 +1093,7 @@ public:
             const auto stackVoices = 1 << juce::jlimit (0, 3, (int) params.unisonStack->load());
             const auto unisonAll = mode == 3 && stackVoices >= voiceCount;
             const auto stackPoly = mode == 3 && ! unisonAll ? stackVoices : 1;
-            const auto mono = mode == 1 || mode == 2, stacked = unisonAll, para = mode == 4;
+            const auto mono = mode == 1 || mode == 2 || mode == 5, stacked = unisonAll, para = mode == 4;
             if (mono != lastMono || stacked != synth.stackAll || para != lastPara || stackPoly != synth.stackSize
                 || (mode == 3) != (lastVoiceMode == 3) || voiceCount != synth.getActiveVoices())
             {
@@ -1102,6 +1104,7 @@ public:
                 lastPara = para;
                 paraKeys = params.paraHeld = 0;
                 paraSustain = paraSostenuto = false;
+                duoHeld.reset();
                 paraAmpEnv.reset();
                 paraFilterEnv.reset();
                 synth.stackAll = stacked;
@@ -1116,8 +1119,10 @@ public:
                         v->stackGain = 1.0f;
                     }
             }
-            if (mono || stacked)
-                monoFilter.process (midi, (int) params.keyPriority->load());
+            if (mode == 5)
+                renderDuoHigh (midi, numSamples); // antes del filtro monofónico: con las teclas tal cual
+            if (mono || stacked) // Duophonic: Osc 1 (la voz) con la tecla más grave, como el ARP Odyssey
+                monoFilter.process (midi, mode == 5 ? (int) MonoNoteFilter::low : (int) params.keyPriority->load());
             if (para)
             {
                 renderParaEnvelopes (midi, numSamples);
@@ -2631,6 +2636,28 @@ private:
         }
         runTo (n);
     }
+    // Duophonic: la tecla más aguda pulsada en cada muestra del bloque (-1 sin teclas), para Osc 2
+    std::bitset<128> duoHeld;
+    void renderDuoHigh (const juce::MidiBuffer& midi, int numSamples)
+    {
+        const auto n = juce::jmin (numSamples, (int) params.duoHigh.size());
+        const auto highest = [this] { for (int k = 127; k >= 0; --k) if (duoHeld[(size_t) k]) return (float) k; return -1.0f; };
+        auto current = highest();
+        int pos = 0;
+        for (const auto m : midi)
+        {
+            const auto msg = m.getMessage();
+            for (const auto end = juce::jlimit (0, n, m.samplePosition); pos < end; ++pos)
+                params.duoHigh[(size_t) pos] = current;
+            if (msg.isNoteOn()) duoHeld.set ((size_t) msg.getNoteNumber());
+            else if (msg.isNoteOff()) duoHeld.reset ((size_t) msg.getNoteNumber());
+            else if (msg.isAllNotesOff() || msg.isAllSoundOff()) duoHeld.reset();
+            current = highest();
+        }
+        for (; pos < n; ++pos)
+            params.duoHigh[(size_t) pos] = current;
+    }
+
     void releaseParaIfFree()
     {
         if (paraKeys == 0 && ! paraSustain && ! paraSostenuto)

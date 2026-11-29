@@ -526,6 +526,8 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
 
         // Paraphonic: las envolventes son las compartidas del bloque (params.paraAmp / paraFilter, índice = muestra del bloque)
         const auto para = (int) params.voiceMode->load() == 4 && ! params.paraAmp.empty();
+        // Duophonic: Osc 2 a la tecla más aguda (params.duoHigh, por muestra), relativa a la nota de la voz (la más grave)
+        const auto duo = (int) params.voiceMode->load() == 5 && params.duoHigh.size() == params.paraAmp.size() && ! params.duoHigh.empty();
         const auto paraStep = (float) (1.0 / (0.005 * sampleRate)); // cierre de 5 ms de una tecla suelta
         const auto paraLast = (int) params.paraAmp.size() - 1;
         float paraRaw = 0.0f;
@@ -702,7 +704,10 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
             // Osc 2: deriva propia (desafinación fija y 1/f) además de seguir a Osc 1, y su posición WT. Antes de Osc 1: el
             // Complex puede usarlo como modulador (mismos valores que lee renderMonoSources más abajo)
             const auto osc2Drift = drift > 0.0f ? std::exp2 ((osc2StaticCents + drift * osc2DriftCents) / 1200.0) : 1.0;
-            const auto osc2Mul = (osc2Semis != 0.0f ? std::exp2 (osc2Semis / 12.0) : 1.0) * osc2Drift / osc1Mul;
+            auto osc2Mul = (osc2Semis != 0.0f ? std::exp2 (osc2Semis / 12.0) : 1.0) * osc2Drift / osc1Mul;
+            if (duo)
+                if (const auto hi = params.duoHigh[(size_t) juce::jlimit (0, (int) params.duoHigh.size() - 1, start)]; hi > (float) getCurrentlyPlayingNote())
+                    osc2Mul *= std::exp2 ((hi - (float) getCurrentlyPlayingNote()) / 12.0);
             if (mix.osc2Table != nullptr)
                 mix.osc2WtPos = juce::jlimit (0.0f, 1.0f, osc2WtPositionBase + mtx[ModMatrix::dstOsc2WtPosition]);
             // Osc 3 desde la matriz, solo en esta muestra (se restauran tras renderMonoSources): afinación y posición WT. Antes del
@@ -3537,7 +3542,7 @@ public:
     int cardIndex = 0; // voz física (Tolerances: Per Voice Card)
     // Mono, Legato y Unison de una nota: una línea monofónica (redisparo desde el nivel actual al robar la voz). Poly,
     // Paraphonic y Unison polifónico, no (el robo corta como en Poly)
-    bool monoLike() const { const auto m = (int) params.voiceMode->load(); return m == 1 || m == 2 || (m == 3 && ! params.unisonPoly); }
+    bool monoLike() const { const auto m = (int) params.voiceMode->load(); return m == 1 || m == 2 || m == 5 || (m == 3 && ! params.unisonPoly); }
     // Unison (Voice Mode): desafinación de esta voz (cents) y ganancia 1/√8 (las 8 voces desafinadas suman en potencia: el
     // nivel de una); fuera de Unison, 0 y 1 (los fija el procesador, VoiceManager::onStackVoice)
     float stackCents = 0.0f, stackGain = 1.0f;

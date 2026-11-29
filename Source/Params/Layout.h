@@ -602,8 +602,9 @@ static APVTS::ParameterLayout createLayout()
     // nota (constante de tiempo exponencial en el dominio de semitonos) y envolvente de tono (baterías, zaps)
     // Unison (1.1.0): las 8 voces en una sola nota, cada una con su filtro y sus envolventes (PRO-800, Prophet-5). Paraphonic
     // (1.1.0): una nota por voz, pero las envolventes de amplitud y de filtro son una sola para todas (Neutron, Polysix-style
-    // strings). Al final: Mono y Legato son variantes de una voz, Unison y Paraphonic modos aparte; los índices guardados no cambian
-    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "voiceMode", 1 },   "Voice Mode", StringArray { "Poly", "Mono", "Legato", "Unison", "Paraphonic" }, 0));
+    // strings). Duophonic (1.1.0): una voz; Osc 1 toca la tecla más grave y Osc 2 la más aguda (ARP Odyssey). Al final: Mono y
+    // Legato son variantes de una voz, Unison, Paraphonic y Duophonic modos aparte; los índices guardados no cambian
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "voiceMode", 1 },   "Voice Mode", StringArray { "Poly", "Mono", "Legato", "Unison", "Paraphonic", "Duophonic" }, 0));
     // Voces por nota en Unison (1.1.0): 8 = las 8 voces en una nota (línea monofónica con Key Priority, por defecto: el Unison
     // de siempre); 4, 2 = Unison polifónico de 2 o 4 notas a la vez; 1 = una voz por nota (como Poly)
     // Número de voces del Synth (1.1.0): 8 por defecto (los presets no cambian; PRO-800, Prophet-5 Rev 3 de 5...), 12 o 16.
