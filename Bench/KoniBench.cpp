@@ -1492,7 +1492,7 @@ int monoTest()
         {
             juce::MidiBuffer b;
             b.addEvent (m, 0);
-            f.process (b);
+            f.process (b, MonoNoteFilter::last); // prioridad a la última nota (Key Priority = Last)
             for (const auto e : b)
             {
                 const auto o = e.getMessage();
