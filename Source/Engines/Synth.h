@@ -68,15 +68,18 @@ struct SynthVoice : juce::SynthesiserVoice
         const auto drift = params.drift->load();
         // Modo Locked: la nota toma su semilla de la posición de su note-on (Dsp/RandomClock.h); Free: sigue la secuencia libre
         auto& clock = params.randomClock;
-        if (clock.locked)
-            rng.setSeed ((juce::int64) clock.noteKey (note));
+        const auto stacked = stackGain < 1.0f; // Unison: esta voz es una de las 8 de la nota
+        if (clock.locked) // en Unison, cada voz con su semilla (si no, las 8 arrancarían iguales: fases y deriva en fase)
+            rng.setSeed ((juce::int64) (clock.noteKey (note) ^ (stacked ? KoniRandom::mix (0x554E49ull + (juce::uint64) cardIndex) : 0ull)));
 
         // Glide: parte de la última nota pulsada (cualquier voz); offset en semitonos que decae exponencialmente
-        const auto newHz = juce::MidiMessage::getMidiNoteInHertz (note) * KoniTuning::ratio (note); // microafinación (Dsp/Tuning.h)
+        // Unison: la voz se desafina stackCents; el glide y la nota recordada usan el tono sin desafinar (mismo glide en las 8)
+        const auto baseHz = juce::MidiMessage::getMidiNoteInHertz (note) * KoniTuning::ratio (note); // microafinación (Dsp/Tuning.h)
+        const auto newHz = stackCents != 0.0f ? baseHz * std::exp2 ((double) stackCents / 1200.0) : baseHz;
         const auto lastHz = params.lastNoteHz.load();
         const auto glideMs = params.glide->load();
-        glideSemis = glideMs > 0.0f && lastHz > 0.0 ? (float) (12.0 * std::log2 (lastHz / newHz)) : 0.0f;
-        params.lastNoteHz = newHz;
+        glideSemis = glideMs > 0.0f && lastHz > 0.0 ? (float) (12.0 * std::log2 (lastHz / baseHz)) : 0.0f;
+        params.lastNoteHz = baseHz;
 
         // Legato (modo Legato y la tecla anterior aún pulsada al robar la voz): solo cambia el tono; envolventes,
         // fases y filtros siguen
@@ -109,7 +112,7 @@ struct SynthVoice : juce::SynthesiserVoice
         {
             frequency = newHz;
             keyOctaves = (float) (note - 60) / 12.0f;
-            levelTarget = 0.2f * velocity;
+            levelTarget = 0.2f * velocity * stackGain;
             noteVelocity = velocity;
             startSample (note);
             startString (juce::MidiMessage::getMidiNoteInHertz (note) * KoniTuning::ratio (note), true);
@@ -138,8 +141,10 @@ struct SynthVoice : juce::SynthesiserVoice
             ph = numUnison > 1 ? rng.nextDouble() : 0.0;
 
         // Drift: fase inicial aleatoria, desafinación estática ±3 cents y tolerancia de cutoff ±10 % (a 100 %)
+        // Unison: fase aleatoria también sin Drift (osciladores libres, como en el analógico): las 8 voces en fase sumarían
+        // en coherencia al arrancar (hasta +9 dB sobre una voz con la ganancia 1/√8)
         if (numUnison == 1)
-            lanes.phase[0] = drift > 0.0f ? rng.nextDouble() : 0.0;
+            lanes.phase[0] = drift > 0.0f || stacked ? rng.nextDouble() : 0.0;
         staticCents = drift * 3.0f * (2.0f * rng.nextFloat() - 1.0f);
         cutoffSpread = 1.0f + drift * 0.1f * (2.0f * rng.nextFloat() - 1.0f);
 
@@ -183,9 +188,9 @@ struct SynthVoice : juce::SynthesiserVoice
         lfo2.reset (rng);
         frequency = newHz;
         keyOctaves = (float) (note - 60) / 12.0f;
-        level = levelTarget = 0.2f * velocity; // 0.2 deja margen para 5 voces a velocity 1 sin clipping
+        level = levelTarget = 0.2f * velocity * stackGain; // 0.2 deja margen para 5 voces a velocity 1 sin clipping
         noteVelocity = velocity;
-        osc2Phase = drift > 0.0f ? rng.nextDouble() : 0.0;
+        osc2Phase = drift > 0.0f || stacked ? rng.nextDouble() : 0.0;
         subPhase = syncPhase = 0.0;
         // Osc Phase: Auto = lo calculado arriba (aleatoria con Drift, 0 sin él)
         switch ((int) params.oscPhase->load())
@@ -3477,6 +3482,9 @@ private:
     std::array<float, ModMatrix::numSources> lastSrc {}; // valores de las fuentes en la última muestra (lámparas de la UI)
 public:
     int cardIndex = 0; // voz física (Tolerances: Per Voice Card)
+    // Unison (Voice Mode): desafinación de esta voz (cents) y ganancia 1/√8 (las 8 voces desafinadas suman en potencia: el
+    // nivel de una); fuera de Unison, 0 y 1 (los fija el procesador, TimelineSynth::onStackVoice)
+    float stackCents = 0.0f, stackGain = 1.0f;
 private:
     juce::int64 lastRenderEnd = 0;
     double lastDt = 0.0, lastDt2 = 0.0, lastSubRatio = 0.5;

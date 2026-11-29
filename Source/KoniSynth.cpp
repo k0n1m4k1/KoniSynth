@@ -154,6 +154,17 @@ public:
         }
         synth.addSound (new SynthSound());
         synth.assignMode = params.voiceAssign;
+        // Unison: voz i de n con desafinación lineal de -Detune a +Detune; todas parten de la misma nota recordada para el glide
+        synth.onStackVoice = [this] (juce::SynthesiserVoice& v, int i, int n)
+        {
+            if (i == 0) stackLastHz = params.lastNoteHz.load();
+            else params.lastNoteHz = stackLastHz;
+            if (auto* sv = dynamic_cast<SynthVoice*> (&v))
+            {
+                sv->stackCents = n > 1 ? params.voiceDetune->load() * (2.0f * (float) i / (float) (n - 1) - 1.0f) : 0.0f;
+                sv->stackGain = 1.0f / std::sqrt ((float) n);
+            }
+        };
         monoSynth.addVoice (new SynthVoice (params, sampleSlot, osc2SampleSlot, osc3SampleSlot, wavetableSlot, osc2WavetableSlot, osc3WavetableSlot, modalSlot)); // Mono / Legato: una voz (el robo implementa la prioridad)
         monoSynth.addSound (new SynthSound());
         // Cada evento MIDI en su muestra: por defecto JUCE no parte el bloque si el siguiente evento está a menos de 32
@@ -1056,23 +1067,30 @@ public:
         }
         else
         {
-            // Poly: 8 voces. Mono/Legato: filtro monofónico + 1 voz. Al cambiar de modo se corta el que deja de usarse
-            const auto mono = (int) params.voiceMode->load() != 0;
-            if (mono != lastMono)
+            // Poly: 8 voces. Mono/Legato: filtro monofónico + 1 voz. Unison: filtro monofónico + las 8 voces en cada nota
+            // (TimelineSynth::stackAll). Al cambiar de modo se corta lo que sonaba
+            const auto mode = (int) params.voiceMode->load();
+            const auto mono = mode == 1 || mode == 2, stacked = mode == 3;
+            if (mono != lastMono || stacked != synth.stackAll)
             {
-                (mono ? synth : monoSynth).allNotesOff (0, false);
+                synth.allNotesOff (0, false);
+                monoSynth.allNotesOff (0, false);
                 monoFilter.reset();
                 lastMono = mono;
+                synth.stackAll = stacked;
+                for (int i = 0; i < synth.getNumVoices(); ++i) // fuera de Unison, sin desafinación ni ganancia de la pila
+                    if (auto* v = dynamic_cast<SynthVoice*> (synth.getVoice (i)); v != nullptr && ! stacked)
+                    {
+                        v->stackCents = 0.0f;
+                        v->stackGain = 1.0f;
+                    }
             }
-            if (mono)
-            {
+            if (mono || stacked)
                 monoFilter.process (midi, (int) params.keyPriority->load());
+            if (mono)
                 monoSynth.renderNextBlock (buffer, midi, 0, numSamples);
-            }
             else
-            {
                 synth.renderNextBlock (buffer, midi, 0, numSamples);
-            }
         }
         // Nivel fijo del motor (engineTrimDb, Layout.h), con rampa por bloque al cambiar de motor
         {
@@ -2493,6 +2511,7 @@ private:
     TimelineSynth synth { params.randomClock }, monoSynth { params.randomClock }; // anotan la posición de cada note-on
     MonoNoteFilter monoFilter;
     bool lastMono = false;
+    double stackLastHz = 0.0; // Unison: nota recordada antes de la pila (el glide de las 8 voces parte de ella)
     Theremin theremin;
     bool thereminWasOn = false;
     VL1 vl1;

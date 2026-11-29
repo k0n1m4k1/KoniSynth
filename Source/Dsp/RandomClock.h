@@ -145,6 +145,30 @@ struct TimelineSynth : juce::Synthesiser
         return steal ? findVoiceToSteal (sound, channel, note) : nullptr;
     }
 
+    // Unison (Voice Mode): cada note-on suena en todas las voces a la vez. onStackVoice prepara cada voz antes de arrancarla
+    // (índice y número de voces: desafinación y ganancia). Una voz que aún suena se roba (stopNote sin cola: el redisparo de
+    // Mono); los note-off de JUCE ya paran todas las voces de esa nota
+    bool stackAll = false;
+    std::function<void (juce::SynthesiserVoice&, int index, int count)> onStackVoice;
+    void noteOn (int channel, int note, float velocity) override
+    {
+        if (! stackAll)
+        {
+            juce::Synthesiser::noteOn (channel, note, velocity);
+            return;
+        }
+        const juce::ScopedLock sl (lock);
+        auto* sound = getNumSounds() > 0 ? getSound (0).get() : nullptr;
+        const auto n = getNumVoices();
+        for (int i = 0; i < n; ++i)
+        {
+            auto* v = getVoice (i);
+            if (onStackVoice)
+                onStackVoice (*v, i, n);
+            startVoice (v, sound, channel, note, velocity);
+        }
+    }
+
     RandomClock& clock;
     const std::atomic<float>* assignMode = nullptr;
     mutable int robin = 0;
