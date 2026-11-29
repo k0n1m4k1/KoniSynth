@@ -511,7 +511,7 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         // osciladores desafinados se suman en potencia, no en amplitud.
         const auto detune = params.unisonDetune->load();
         const auto spread = params.unisonSpread->load();
-        const auto stereo = numUnison > 1 && spread > 0.0f;
+        const auto stereo = (numUnison > 1 && spread > 0.0f) || busInput; // la voz del bus parafónico filtra en estéreo
         const auto unisonNorm = 1.0f / std::sqrt ((float) numUnison);
         for (int u = 0; u < numUnison; ++u)
         {
@@ -527,6 +527,10 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         const auto paraStep = (float) (1.0 / (0.005 * sampleRate)); // cierre de 5 ms de una tecla suelta
         const auto paraLast = (int) params.paraAmp.size() - 1;
         float paraRaw = 0.0f;
+        // Filtro único: las voces de las notas mandan su mezcla al bus (toBus) y saltan filtro, saturación y VCA; la voz del
+        // bus (busInput) toma el bus como mezcla y hace filtro, saturación, feedback y VCA con las envolventes compartidas
+        const auto toBus = para && ! busInput && (int) params.paraBusL.size() > paraLast;
+        const auto fromBus = para && busInput && (int) params.paraBusL.size() > paraLast;
         while (--num >= 0)
         {
             auto freq = frequency;
@@ -865,6 +869,20 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
                                                                 * renderWavetable (*blockWavetable, dt, juce::jlimit (0.0f, 1.0f, wtPositionBase + wtPosMod)));
             left  += monoSources;
             right += monoSources;
+            if (toBus) // mezcla de esta nota al bus: velocidad (nivel / 0,2), compuerta de tecla y paneo; el VCA lo pone la voz del bus
+            {
+                const auto pk = (size_t) juce::jlimit (0, paraLast, start);
+                const auto g = level * 5.0f * paraGate;
+                params.paraBusL[pk] += left * g * voicePanL;
+                params.paraBusR[pk] += right * g * voicePanR;
+                left = right = 0.0f;
+            }
+            else if (fromBus)
+            {
+                const auto pk = (size_t) juce::jlimit (0, paraLast, start);
+                left = params.paraBusL[pk];
+                right = params.paraBusR[pk];
+            }
             // Feedback: la salida de la muestra anterior (tras el VCA, sin paneo) vuelve al mezclador. Toma con recorte suave
             // (tanh: la entrada del mezclador se satura y el lazo queda acotado también sin filtro) y paso alto de 10 Hz en la
             // toma (supuesto: acoplo en alterna de la entrada externa; sin él la continua de la saturación se acumularía).
@@ -880,7 +898,7 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
                 right += fbGain * fbR;
             }
 
-            if (satOn && satPre) // saturación de esta voz antes del filtro (Pre-filter): el filtro suaviza lo que añade
+            if (satOn && satPre && ! toBus) // saturación de esta voz antes del filtro (Pre-filter): el filtro suaviza lo que añade
             {
                 satGain += satGStep; satOut += satOutStep; satWet += satWetStep;
                 stepSatShape();
@@ -888,7 +906,7 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
                 right = satR.process (satMode, right, satGain, satOut, satWet, vcaHpfCoef, satStages, satShape);
             }
 
-            if (filterOn)
+            if (filterOn && ! toBus)
             {
                 const auto baseNow = cutoffKnob == cutoffKnobTarget ? baseCutoff : cutoffKnob * cutoffSpread * cutoffKeyMul;
                 const auto fc = juce::jlimit (20.0f, maxCutoff,
@@ -983,13 +1001,13 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
                 }
             }
 
-            if (noisePostSample != 0.0f) // Noise en Post Filter: tras el filtro (sí pasa por la saturación Post-filter y el VCA)
+            if (noisePostSample != 0.0f && ! toBus) // Noise en Post Filter: tras el filtro (sí pasa por la saturación Post-filter y el VCA)
             {
                 left  += noisePostSample;
                 right += noisePostSample;
             }
 
-            if (satOn && ! satPre) // saturación de esta voz, tras el filtro y antes del VCA (Post-filter)
+            if (satOn && ! satPre && ! toBus) // saturación de esta voz, tras el filtro y antes del VCA (Post-filter)
             {
                 satGain += satGStep; satOut += satOutStep; satWet += satWetStep;
                 stepSatShape();
@@ -1055,7 +1073,8 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
             // Con VCA Leak la voz sigue sonando a ese nivel hasta que se reutiliza; con VCA Click, hasta que el paso alto del
             // feedthrough se apaga (cortarlo antes sería un clic digital)
             // Paraphonic: acaba al cerrarse su tecla o, si fue la última, cuando la envolvente compartida llega a 0 sin teclas
-            const auto envDone = para ? paraGate <= 0.0f || (params.paraHeld == 0 && paraRaw <= 0.0f) : ! adsr.isActive();
+            // La voz del bus no acaba: la para el procesador al salir de Paraphonic
+            const auto envDone = fromBus ? false : para ? paraGate <= 0.0f || (params.paraHeld == 0 && paraRaw <= 0.0f) : ! adsr.isActive();
             if (envDone && vcaLeakGain <= 0.0f && std::abs (vcaHpfY) < 1.0e-6f)
             {
                 vcaHpfX = vcaHpfY = 0.0f;
@@ -1302,6 +1321,11 @@ private:
     }
     void publishSourcePeaks()
     {
+        if (busInput) // la voz del bus parafónico no publica sus osciladores (no suenan: su mezcla es el bus)
+        {
+            srcPeak.fill (0.0f);
+            return;
+        }
         for (size_t k = 0; k < srcPeak.size(); ++k)
         {
             if (srcPeak[k] <= 0.0f) continue;
@@ -3515,6 +3539,11 @@ public:
     // Unison (Voice Mode): desafinación de esta voz (cents) y ganancia 1/√8 (las 8 voces desafinadas suman en potencia: el
     // nivel de una); fuera de Unison, 0 y 1 (los fija el procesador, VoiceManager::onStackVoice)
     float stackCents = 0.0f, stackGain = 1.0f;
+    // Paraphonic con filtro único: esta voz es la del bus (no toca notas propias; su mezcla es params.paraBus). setKeyNote:
+    // la tecla que sigue el filtro (Key Track) y la fuente Key Track, la última pulsada; centerPan: el paneo ya va en el bus
+    bool busInput = false;
+    void setKeyNote (int note) { keyOctaves = (float) (note - 60) / 12.0f; }
+    void centerPan() { voicePanL = voicePanR = 1.0f; panBase = 0.0f; }
 private:
     bool paraClosing = false; // Paraphonic: tecla suelta con otras pulsadas, cerrando en 5 ms
     float paraGate = 1.0f;

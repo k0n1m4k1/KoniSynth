@@ -241,6 +241,9 @@ struct Params
     // Paraphonic (Voice Mode): envolventes compartidas del bloque, muestra a muestra (las escribe el procesador antes de las voces),
     // y teclas pulsadas hasta el evento que se está entregando (VoiceManager::onMidiEvent). Solo el hilo de audio
     mutable std::vector<float> paraAmp, paraFilter;
+    // Paraphonic con filtro único (fase 4): bus estéreo del bloque con la mezcla de los osciladores de todas las notas (cada
+    // voz con su velocidad, su compuerta de tecla y su paneo); lo filtra y lo amplifica una sola voz (el procesador)
+    mutable std::vector<float> paraBusL, paraBusR;
     mutable int paraHeld = 0;
     mutable bool unisonPoly = false; // Unison polifónico activo (Unison Stack menor que las voces): sin redisparo de Mono
     mutable RandomClock randomClock; // Dsp/RandomClock.h: hilo de audio

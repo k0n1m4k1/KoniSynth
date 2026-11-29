@@ -586,8 +586,9 @@ static juce::String paramHelp (const juce::String& id)
                     "echo and LFOs when the host does not provide one (e.g. the standalone app). Default 120 BPM." },
         { "voiceMode", "Poly: chords. Mono: one note at a time (classic monosynth; Key Priority picks which key wins). Legato: like Mono, but overlapping notes slide without restarting the envelopes. "
                        "Unison: one note at a time played by all 8 voices at once, each with its own filter and envelopes, spread by Voice Detune (a huge mono lead or bass). "
-                       "Paraphonic: chords, but all notes share one amp envelope and one filter envelope (like the Neutron): a new note retriggers "
-                       "them for everyone, a released key falls silent while others are held, and the last release fades with Release." },
+                       "Paraphonic: chords, but all notes go through one filter and one amp (like the Neutron), with one filter envelope and one amp "
+                       "envelope: a new note retriggers them for everyone, a released key falls silent while others are held, the last release "
+                       "fades with Release, and a driven filter distorts the whole chord together." },
         { "voiceCount", "Polyphony of the Synth engine: 8 voices (default), 12 or 16. More voices let long releases and big chords "
                         "overlap, at more CPU while they sound. In Unison, voices per note come out of this total." },
         { "unisonStack", "Unison only: voices per note. 8: all 8 voices on one note (a mono line, Key Priority applies; default). "

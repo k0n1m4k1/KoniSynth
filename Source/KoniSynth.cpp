@@ -166,6 +166,11 @@ public:
             }
         };
         monoSynth.addVoice (new SynthVoice (params, sampleSlot, osc2SampleSlot, osc3SampleSlot, wavetableSlot, osc2WavetableSlot, osc3WavetableSlot, modalSlot)); // Mono / Legato: una voz (el robo implementa la prioridad)
+        {
+            auto* pv = new SynthVoice (params, sampleSlot, osc2SampleSlot, osc3SampleSlot, wavetableSlot, osc2WavetableSlot, osc3WavetableSlot, modalSlot);
+            pv->busInput = true; // Paraphonic: filtro y VCA únicos sobre el bus de las notas
+            paraSynth.addVoice (pv);
+        }
         // Cada evento MIDI en su muestra: VoiceManager parte el bloque en cada muestra con eventos (con juce::Synthesiser hacía
         // falta setMinimumRenderingSubdivisionSize (1, true): por defecto adelantaba eventos a menos de 32 muestras)
         // Pitch bend global del Synth en su muestra (el resto de motores lo leen por bloque, en el preprocesado del MIDI)
@@ -526,9 +531,12 @@ public:
             setConfigText ("simdBench", bench);
         synth.setCurrentPlaybackSampleRate (sampleRate);
         monoSynth.setCurrentPlaybackSampleRate (sampleRate);
+        paraSynth.setCurrentPlaybackSampleRate (sampleRate);
         // Paraphonic: envolventes compartidas de un bloque (sin asignar en el audio; un bloque mayor congela la última muestra)
         params.paraAmp.assign ((size_t) juce::jmax (samplesPerBlock, 8192), 0.0f);
         params.paraFilter.assign (params.paraAmp.size(), 0.0f);
+        params.paraBusL.assign (params.paraAmp.size(), 0.0f);
+        params.paraBusR.assign (params.paraAmp.size(), 0.0f);
         paraAmpEnv.setSampleRate (sampleRate);
         paraFilterEnv.setSampleRate (sampleRate);
         paraAmpEnv.reset();
@@ -1110,11 +1118,29 @@ public:
             if (mono || stacked)
                 monoFilter.process (midi, (int) params.keyPriority->load());
             if (para)
+            {
                 renderParaEnvelopes (midi, numSamples);
+                std::fill (params.paraBusL.begin(), params.paraBusL.end(), 0.0f);
+                std::fill (params.paraBusR.begin(), params.paraBusR.end(), 0.0f);
+            }
             if (mono)
                 monoSynth.renderNextBlock (buffer, midi, 0, numSamples);
             else
                 synth.renderNextBlock (buffer, midi, 0, numSamples);
+            if (para) // el filtro y el VCA únicos: la voz del bus, tras las de las notas (que han llenado el bus)
+            {
+                auto* pv = dynamic_cast<SynthVoice*> (paraSynth.getVoice (0));
+                if (pv != nullptr && ! pv->isVoiceActive())
+                {
+                    paraSynth.noteOn (1, paraKeyNote, 1.0f); // velocidad 1: nivel 0,2, el de una voz (el bus lleva la de cada nota)
+                    pv->centerPan();
+                }
+                if (pv != nullptr)
+                    pv->setKeyNote (paraKeyNote);
+                paraSynth.renderNextBlock (buffer, {}, 0, numSamples);
+            }
+            else if (paraSynth.getVoice (0)->isVoiceActive())
+                paraSynth.allNotesOff (0, false);
         }
         // Nivel fijo del motor (engineTrimDb, Layout.h), con rampa por bloque al cambiar de motor
         {
@@ -2223,6 +2249,7 @@ private:
                 if (auto* v = dynamic_cast<SynthVoice*> (synth.getVoice (i))) v->reseed (seedFor (100u + (juce::uint64) i));
             for (int i = 0; i < monoSynth.getNumVoices(); ++i)
                 if (auto* v = dynamic_cast<SynthVoice*> (monoSynth.getVoice (i))) v->reseed (seedFor (200u + (juce::uint64) i));
+            if (auto* v = dynamic_cast<SynthVoice*> (paraSynth.getVoice (0))) v->reseed (seedFor (300u));
         }
     }
 
@@ -2251,6 +2278,7 @@ public:
     {
         synth.allNotesOff (0, false);
         monoSynth.allNotesOff (0, false);
+        paraSynth.allNotesOff (0, false);
         monoFilter.reset();
     }
 
@@ -2546,7 +2574,8 @@ private:
     // Paraphonic: las envolventes de amplitud y de filtro compartidas (mismos parámetros y curva que las de la voz). Cada note-on
     // las redispara desde su nivel (como el redisparo de Mono); el último note-off las suelta
     SynthEnvelope paraAmpEnv, paraFilterEnv;
-    int paraKeys = 0;
+    int paraKeys = 0, paraKeyNote = 60;
+    VoiceManager paraSynth { params.randomClock }; // la voz del bus parafónico (filtro y VCA únicos), creada en el constructor
 
     void renderParaEnvelopes (const juce::MidiBuffer& midi, int numSamples)
     {
@@ -2571,6 +2600,7 @@ private:
             if (msg.isNoteOn())
             {
                 ++paraKeys;
+                paraKeyNote = msg.getNoteNumber(); // la que sigue el filtro único (Key Track), desde el bloque siguiente
                 paraAmpEnv.noteOn();
                 paraFilterEnv.noteOn();
             }
