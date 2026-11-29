@@ -998,6 +998,9 @@ static APVTS::ParameterLayout createLayout()
     // Echo de cinta. Feedback > 100 % = autooscilación acotada por la saturación del lazo.
     // Tone: pasa-bajos en el lazo; Wow: modulación del tiempo (wow 0,5 Hz ±2 ms + flutter 6,3 Hz ±0,15 ms a 100 %)
     l.add (std::make_unique<AudioParameterBool>  (ParameterID { "echoOn", 1 },       "Echo On", false));
+    // Modo (1.1.0): Tape, el de siempre (por defecto: los presets no cambian); BBD, línea de bucket brigade analógica con sus
+    // filtros (Effects/BbdDelay.h): Time de 25 a 640 ms, Tone = corte de los filtros, Wow modula el reloj
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "echoMode", 1 },   "Echo Mode", StringArray { "Tape", "BBD" }, 0));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "echoTime", 1 },     "Echo Time",     skewed (10.0f, 1000.0f, 250.0f), 350.0f, millis));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "echoFeedback", 1 }, "Echo Feedback", NormalisableRange<float> (0.0f, 1.1f), 0.4f, percent));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "echoMix", 1 },      "Echo Mix",      NormalisableRange<float> (0.0f, 1.0f), 0.35f, percent));

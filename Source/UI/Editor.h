@@ -784,10 +784,10 @@ public:
                    .withKnob (s, "compThreshold", "Thresh").withKnob (s, "compRatio", "Ratio").withKnob (s, "compMix", "Mix");
         chorusSection.withToggle (s, "chorusOn").withCombo (s, "chorusMode")
                      .withKnob (s, "chorusMix", "Mix").withKnob (s, "chorusDepth", "Depth");
-        echo.withToggle (s, "echoOn")
-            .withHeaderButton ("Tone/Wow...", "Tape echo settings: ping-pong, tone, wow and tempo sync.", paramDialog ("Tape Echo", [] (ParamPanel& p, APVTS& st)
+        echo.withToggle (s, "echoOn").withCombo (s, "echoMode")
+            .withHeaderButton ("Tone/Wow...", "Echo settings: ping-pong, tone, wow and tempo sync.", paramDialog ("Echo", [] (ParamPanel& p, APVTS& st)
                 {
-                    p.add ("Tape Echo").withExtraToggle (st, "echoPingPong", "Ping-Pong")
+                    p.add ("Echo").withExtraToggle (st, "echoPingPong", "Ping-Pong")
                                        .withKnob (st, "echoTone", "Tone").withKnob (st, "echoWow", "Wow").withKnob (st, "echoSync", "Sync");
                 }))
             .withKnob (s, "echoTime", "Time").withKnob (s, "echoFeedback", "Feedback").withKnob (s, "echoMix", "Mix");
@@ -2405,7 +2405,7 @@ private:
             { "DYNAMICS", "foldDynamics", "Effects - dynamics: transient shaper and compressor.", { &transSection, &compSection }, true, nullptr, true },
             { "MOD FX", "foldModFx", "Effects - modulation: phaser, flanger and frequency shifter.", { &phaserSection, &flangerSection, &fshiftSection }, true, nullptr, true },
             { "ENSEMBLE", "foldEnsemble", "Effects - ensemble: chorus and Leslie.", { &chorusSection, &leslieSection }, true, nullptr, true },
-            { "SPACE", "foldSpace", "Effects - space: tape echo, plate reverb and spring reverb.", { &echo, &ambient, &springSection }, true, nullptr, true },
+            { "SPACE", "foldSpace", "Effects - space: echo (tape or BBD), plate reverb and spring reverb.", { &echo, &ambient, &springSection }, true, nullptr, true },
             { "OUTPUT", "foldOutput", "Effects - output: media (tape, vinyl...), master and limiter.", { &mediaSection, &master, &limiterSection }, true, nullptr, true },
             // Interpretación, entrada y macros: bajo la cadena de efectos, en línea propia (blockLines)
             { "PLAY", "foldPlay", "Performance: arpeggiator and step sequencer (for every engine).", { &arpSection, &seqSection } },
@@ -4121,7 +4121,7 @@ private:
     std::vector<Section*> engineWindowSecs; // secciones que tiene la ventana del motor (para detectar cambio de motor)
     juce::Point<int> engineWindowPos;
     Section osc { "Oscillator" }, filter { "Filter" }, master { "Master" }, lfo { "LFO 1" },
-            echo { "Tape Echo" }, crushSection { "Crush" }, phaserSection { "Phaser" }, lfo2Section { "LFO 2" },
+            echo { "Echo" }, crushSection { "Crush" }, phaserSection { "Phaser" }, lfo2Section { "LFO 2" },
             formantSection { "Formant" }, ambient { "Plate Reverb" }, tube { "Tube" }, thereminSection { "Theremin" },
             chorusSection { "Chorus" }, mediaSection { "Media" }, complexSection { "Complex Oscillator" },
             osc2Section { "Osc 2" }, osc3Section { "Osc 3" }, osc2WtSection { "Osc 2 Wavetable" }, osc3WtSection { "Osc 3 Wavetable" },

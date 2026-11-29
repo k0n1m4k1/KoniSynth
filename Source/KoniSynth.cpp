@@ -105,6 +105,7 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "Effects/Leslie.h"
 
 #include "Effects/Flanger.h"
+#include "Effects/BbdDelay.h"
 
 #include "Effects/Vocoder.h"
 
@@ -567,6 +568,7 @@ public:
         echo.prepare ({ sampleRate, (juce::uint32) samplesPerBlock, (juce::uint32) getTotalNumOutputChannels() });
         echo.setMaximumDelayInSamples ((int) std::ceil (sampleRate * 1.1)); // 1000 ms máx + 10 % de margen
         echoDelay.reset (sampleRate, 0.05); // 50 ms de rampa al girar Time: sin clicks
+        for (auto& b : bbd) b.prepare (sampleRate);
 
         // Válvula: 2x (1 etapa) con half-band IIR polifásico: su latencia se comunica al host con la válvula encendida (currentLatency)
         tubeOversampling = std::make_unique<juce::dsp::Oversampling<float>> (
@@ -1313,19 +1315,25 @@ public:
                 // Echo de cinta: d = línea con tiempo modulado (wow/flutter), t = pasa-bajos(d) (Tone),
                 // y = x + mix·t,  línea <- x + feedback·tanh(1,5·t)/1,5 (pendiente 1 en 0: lineal a nivel bajo, acota la autooscilación)
                 const auto sampleRate = (float) getSampleRate();
+                // Modo BBD (Effects/BbdDelay.h): la línea es el BBD con sus filtros (Tone = corte); el tiempo, 25-640 ms, fija su
+                // reloj y Wow lo modula; sin el pasa-bajos de Tone en el lazo (ya filtran los del BBD)
                 const auto echoOn = params.echoOn->load() > 0.5f;
+                const auto bbdMode = params.echoMode->load() > 0.5f;
                 const auto echoSync = juce::jlimit (0, 7, (int) params.echoSync->load());
-                const auto echoMs = echoSync == 0 ? params.echoTime->load()
-                                                  : juce::jlimit (10.0f, 1000.0f, (float) (60000.0 / params.tempoBpm.load()) * kEchoBeats[echoSync]);
+                auto echoMs = echoSync == 0 ? params.echoTime->load()
+                                            : juce::jlimit (10.0f, 1000.0f, (float) (60000.0 / params.tempoBpm.load()) * kEchoBeats[echoSync]);
+                if (bbdMode) echoMs = juce::jlimit (25.0f, 640.0f, echoMs);
                 const auto echoTarget = echoMs * 0.001f * sampleRate;
 
                 if (echoOn)
                 {
-                    if (! echoWasOn) // al reactivar: sin ecos residuales ni barrido de tiempo
+                    if (! echoWasOn || echoModeWas != (int) bbdMode) // al reactivar o cambiar de modo: sin ecos residuales ni barrido de tiempo
                     {
                         echo.reset();
+                        for (auto& b : bbd) b.reset();
                         echoDelay.setCurrentAndTargetValue (echoTarget);
                         toneState = {};
+                        echoModeWas = (int) bbdMode;
                     }
 
                     echoDelay.setTargetValue (echoTarget);
@@ -1335,6 +1343,8 @@ public:
                     const auto wowDepth = params.echoWow->load() * sampleRate;   // en muestras por segundo de desviación
                     constexpr auto twoPi = juce::MathConstants<float>::twoPi;
                     const auto pingPong = numChannels == 2 && params.echoPingPong->load() > 0.5f;
+                    if (bbdMode)
+                        for (auto& b : bbd) b.setCutoff (params.echoTone->load());
 
                     for (int i = 0; i < numSamples; ++i)
                     {
@@ -1347,6 +1357,27 @@ public:
                         const auto mod = wowDepth * (0.002f * std::sin (twoPi * wowPhase) + 0.00015f * std::sin (twoPi * flutterPhase));
                         const auto delay = echoDelay.getNextValue() + mod;
 
+                        if (bbdMode)
+                        {
+                            // y = x + mix·b,  BBD <- x + feedback·tanh(1,5·b)/1,5 (como en Tape); ping-pong: L <- mono + b_R, R <- b_L
+                            const auto seconds = juce::jlimit (0.02, 0.7, (double) delay / sampleRate);
+                            auto& out = toneState; // salida del BBD de la muestra anterior
+                            const auto xl = buffer.getSample (0, i), xr = numChannels > 1 ? buffer.getSample (1, i) : 0.0f;
+                            const auto fbL = feedback * std::tanh (1.5f * out[0]) / 1.5f, fbR = feedback * std::tanh (1.5f * out[1]) / 1.5f;
+                            if (pingPong)
+                            {
+                                out[0] = bbd[0].process (0.5f * (xl + xr) + fbR, seconds);
+                                out[1] = bbd[1].process (fbL, seconds);
+                            }
+                            else
+                            {
+                                out[0] = bbd[0].process (xl + fbL, seconds);
+                                if (numChannels > 1) out[1] = bbd[1].process (xr + fbR, seconds);
+                            }
+                            buffer.setSample (0, i, xl + mix * out[0]);
+                            if (numChannels > 1) buffer.setSample (1, i, xr + mix * out[1]);
+                            continue;
+                        }
                         if (pingPong)
                         {
                             // L <- entrada en mono + realimentación de R; R <- realimentación de L: repeticiones L, R, L...
@@ -2374,6 +2405,7 @@ private:
         phaserState = {};
         echo.reset();
         toneState = {};
+        for (auto& b : bbd) b.reset();
         reverb.reset();
         chorus.reset();
         media.reset();
@@ -3084,8 +3116,10 @@ private:
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> echo;
     juce::SmoothedValue<float> echoDelay;
     std::array<float, 2> toneState {}; // 2 = máximo de canales (isBusesLayoutSupported)
+    std::array<BbdLine, 2> bbd;        // modo BBD del Echo (Effects/BbdDelay.h)
     float wowPhase = 0.0f, flutterPhase = 0.0f;
     bool echoWasOn = false;
+    int echoModeWas = -1;
 
     std::unique_ptr<juce::dsp::Oversampling<float>> tubeOversampling;
     std::array<std::pair<float, float>, 2> dcState {}; // (x[n-1], y[n-1]) por canal

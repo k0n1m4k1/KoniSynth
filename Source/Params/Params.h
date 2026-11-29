@@ -208,6 +208,7 @@ struct Params
         fineTune = get ("fineTune");
         echoOn = get ("echoOn"); echoTime = get ("echoTime"); echoFeedback = get ("echoFeedback"); echoMix = get ("echoMix");
         echoTone = get ("echoTone"); echoWow = get ("echoWow"); echoSync = get ("echoSync"); echoPingPong = get ("echoPingPong");
+        echoMode = get ("echoMode");
         ambientOn = get ("ambientOn"); ambientSize = get ("ambientSize"); ambientMix = get ("ambientMix");
         reverbDecay = get ("reverbDecay"); reverbPredelay = get ("reverbPredelay"); reverbDiffusion = get ("reverbDiffusion");
         reverbDamp = get ("reverbDamp"); reverbTone = get ("reverbTone"); reverbMod = get ("reverbMod");
@@ -372,7 +373,7 @@ struct Params
                        *fshiftOn {}, *fshiftHz {}, *fshiftBalance {}, *fshiftMix {},
                        *leslieOn {}, *leslieSpeed {}, *leslieDrive {}, *leslieMix {}, *springOn {}, *springDecay {}, *springMix {}, *fmLfoWave {}, *fmLfoSpeed {}, *fmLfoDelay {}, *fmLfoPmd {}, *fmLfoAmd {}, *fmLfoPms {},
                        *lfoOn {}, *lfoTarget {}, *lfoRate {}, *lfoDepth {},
-                       *echoOn {}, *echoTime {}, *echoFeedback {}, *echoMix {}, *echoTone {}, *echoWow {}, *echoSync {}, *echoPingPong {},
+                       *echoOn {}, *echoTime {}, *echoFeedback {}, *echoMix {}, *echoTone {}, *echoWow {}, *echoSync {}, *echoPingPong {}, *echoMode {},
                        *ambientOn {}, *ambientSize {}, *ambientMix {},
                        *reverbDecay {}, *reverbPredelay {}, *reverbDiffusion {}, *reverbDamp {}, *reverbTone {},
                        *reverbMod {}, *reverbWidth {}, *reverbFreeze {},
