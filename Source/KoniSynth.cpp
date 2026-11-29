@@ -1101,6 +1101,7 @@ public:
                 lastMono = mono;
                 lastPara = para;
                 paraKeys = params.paraHeld = 0;
+                paraSustain = paraSostenuto = false;
                 paraAmpEnv.reset();
                 paraFilterEnv.reset();
                 synth.stackAll = stacked;
@@ -2607,15 +2608,38 @@ private:
             else if (msg.isNoteOff() || msg.isAllNotesOff() || msg.isAllSoundOff())
             {
                 paraKeys = msg.isNoteOff() ? juce::jmax (0, paraKeys - 1) : 0;
-                if (paraKeys == 0)
-                {
-                    paraAmpEnv.noteOff();
-                    paraFilterEnv.noteOff();
-                }
+                if (! msg.isNoteOff()) // como el gestor de voces: All Notes Off suelta también los pedales
+                    paraSustain = paraSostenuto = false;
+                releaseParaIfFree();
+            }
+            // Pedales (fase 5): con el sustain pisado, o con el sostenuto pisado cuando había teclas, la envolvente común no se
+            // suelta con la última tecla, sino al levantar el pedal (las voces de esas notas las retiene el gestor de voces)
+            else if (msg.isSustainPedalOn())
+                paraSustain = true;
+            else if (msg.isSustainPedalOff())
+            {
+                paraSustain = false;
+                releaseParaIfFree();
+            }
+            else if (msg.isSostenutoPedalOn())
+                paraSostenuto = paraKeys > 0;
+            else if (msg.isSostenutoPedalOff())
+            {
+                paraSostenuto = false;
+                releaseParaIfFree();
             }
         }
         runTo (n);
     }
+    void releaseParaIfFree()
+    {
+        if (paraKeys == 0 && ! paraSustain && ! paraSostenuto)
+        {
+            paraAmpEnv.noteOff();
+            paraFilterEnv.noteOff();
+        }
+    }
+    bool paraSustain = false, paraSostenuto = false; // pedales vistos por las envolventes comunes de Paraphonic
     double stackLastHz = 0.0; // Unison: nota recordada antes de la pila (el glide de las 8 voces parte de ella)
     Theremin theremin;
     bool thereminWasOn = false;
