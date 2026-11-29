@@ -9,7 +9,8 @@
 //   principal). Encima de las demás mientras la aplicación está en primer plano. Arrastrada a menos de snapPx de un borde
 //   exterior de la ventana principal, se imanta y desde entonces se mueve con ella; siempre entera dentro de la pantalla.
 // - Tres alturas: completa, con la lista de partes (PL) y en una línea (doble clic en el título).
-// - Volumen: ganancia de toda la salida (KoniSynthProcessor::playerVolume), curva cuadrática (71 % = -6 dB).
+// - Volumen: ganancia de toda la salida (KoniSynthProcessor::playerVolume), curva cuadrática (71 % = -6 dB). Solo con el
+//   reproductor abierto: al cerrarlo la salida vuelve a 1 (el volumen guardado se recupera al abrirlo de nuevo).
 // - Tempo del .mid de 25 a 150 %, con imán en el 100 % (±4 %); el LCD muestra el BPM del instante (mapa de tempo × tempo).
 // - Bucle A-B: SET A y SET B en la posición actual, CLEAR lo quita.
 // - Lista de partes: "All tracks" (suena todo) o una pista lógica, que pasa a ser tuya (Transport/PlayAlong.h); en cada
@@ -39,12 +40,17 @@ public:
             onTop = cfg->getBoolValue ("midiPlayerOnTop", true);
             showList = cfg->getBoolValue ("midiPlayerList", true);
             visibleRows = juce::jlimit (minRows, maxRows, cfg->getIntValue ("midiPlayerRows", 5));
+            koni.playerVolume.store ((float) juce::jlimit (0.0, 1.0, cfg->getDoubleValue ("midiPlayerVolume", 1.0)));
         }
         setSize (width, heightFor());
         startTimerHz (30);
     }
 
-    ~MidiMusicPlayer() override { savePlacement(); }
+    ~MidiMusicPlayer() override
+    {
+        savePlacement();
+        koni.playerVolume.store (1.0f); // cerrado: no atenúa la salida (el valor guardado no cambia)
+    }
 
     // Tras addToDesktop: posición guardada (imantada: relativa a la ventana principal). Siempre entera dentro de la pantalla
     // de la principal: si no cabe donde estaba (p. ej. imantada a la derecha y ahora la principal está maximizada), se pega al

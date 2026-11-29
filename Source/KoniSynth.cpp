@@ -2206,8 +2206,9 @@ public:
     juce::MidiBuffer midiFilterScratch = [] { juce::MidiBuffer b; b.ensureSize (4096); return b; }(); // filtros de canal y de CC 120-127
     juce::MidiBuffer splitHead = [] { juce::MidiBuffer b; b.ensureSize (4096); return b; }(),  // processBlock partido en un CC 120
                      splitTail = [] { juce::MidiBuffer b; b.ensureSize (4096); return b; }();
-    // Volumen del MIDI Music Player (ganancia lineal, 0-1): lo fija la UI y se guarda en config.settings (midiPlayerVolume)
-    std::atomic<float> playerVolume { [] { auto c = openConfig(); return c != nullptr ? (float) juce::jlimit (0.0, 1.0, c->getDoubleValue ("midiPlayerVolume", 1.0)) : 1.0f; }() };
+    // Volumen del MIDI Music Player (ganancia lineal, 0-1). Solo mientras el reproductor está abierto: al abrirlo toma el
+    // guardado en config.settings (midiPlayerVolume) y al cerrarlo (o el editor) vuelve a 1, sin tocar el guardado
+    std::atomic<float> playerVolume { 1.0f };
     float lastPlayerVolume = 1.0f; // hilo de audio
 
     // Botones de transporte por MIDI learn (MidiLearn::actionRecord/Stop/Play): el hilo de audio los marca y aquí se
