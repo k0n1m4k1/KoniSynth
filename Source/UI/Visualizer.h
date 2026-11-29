@@ -177,7 +177,7 @@ private:
             case annSeq:    return param ("seqOn") ? 1.0f : 0.0f;
             case annHold:   return processor.sustainDown.load (std::memory_order_relaxed) ? 1.0f : 0.0f;
             case annMpe:    return param ("mpeOn") ? 1.0f : 0.0f;
-            case annMono:   return processor.apvts.getRawParameterValue ("voiceMode")->load() > 0.5f ? 1.0f : 0.0f;
+            case annMono:   { const auto m = processor.apvts.getRawParameterValue ("voiceMode")->load(); return m > 0.5f && m < 3.5f ? 1.0f : 0.0f; }
             case annLearn:  return processor.midiLearn.learning.load() >= 0 ? 1.0f : 0.0f;
             case annVel:    return param ("drumVelocity") ? (engineIs (5) ? 1.0f : 0.5f) : 0.0f;
             case annReverb: return param ("ambientOn") ? 1.0f : 0.0f;

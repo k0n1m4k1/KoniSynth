@@ -108,7 +108,9 @@ struct SynthVoice : juce::SynthesiserVoice
 
         // Redisparo en Mono/Legato (stopNote): tono, velocity y envolventes de la nota nueva sin reiniciar fases, filtro, deriva
         // ni unísono; las envolventes arrancan su ataque desde el nivel que tenían y el nivel de velocity se alcanza en 5 ms
-        if (std::exchange (pendingRetrigger, false) && (int) params.voiceMode->load() != 0)
+        paraClosing = false;
+        paraGate = 1.0f;
+        if (std::exchange (pendingRetrigger, false) && monoLike())
         {
             frequency = newHz;
             keyOctaves = (float) (note - 60) / 12.0f;
@@ -254,6 +256,10 @@ struct SynthVoice : juce::SynthesiserVoice
         {
             adsr.noteOff();
             filterEnv.noteOff();
+            // Paraphonic: con otras teclas pulsadas, esta nota calla en 5 ms (la envolvente sigue para las demás); si era la
+            // última, sigue con el release de la envolvente compartida
+            if ((int) params.voiceMode->load() == 4 && params.paraHeld > 0)
+                paraClosing = true;
         }
         else if ((int) params.voiceMode->load() == 2 && isKeyDown())
         {
@@ -262,7 +268,7 @@ struct SynthVoice : juce::SynthesiserVoice
             pendingLegato = true;
             clearCurrentNote();
         }
-        else if ((int) params.voiceMode->load() != 0 && adsr.isActive())
+        else if (monoLike() && adsr.isActive())
         {
             // Robo en Mono/Legato de la voz que aún suena (en su release: notas sin solapar, como al arrastrar por el
             // teclado). Antes se cortaba a 0 y se reiniciaban filtro y fases: un escalón (clic medido de +25 dB sobre los
@@ -518,11 +524,25 @@ struct SynthVoice : juce::SynthesiserVoice
             lanes.gainR[(size_t) u] = juce::MathConstants<float>::sqrt2 * std::sin (angle) * unisonNorm;
         }
 
+        // Paraphonic: las envolventes son las compartidas del bloque (params.paraAmp / paraFilter, índice = muestra del bloque)
+        const auto para = (int) params.voiceMode->load() == 4 && ! params.paraAmp.empty();
+        const auto paraStep = (float) (1.0 / (0.005 * sampleRate)); // cierre de 5 ms de una tecla suelta
+        const auto paraLast = (int) params.paraAmp.size() - 1;
+        float paraRaw = 0.0f;
         while (--num >= 0)
         {
             auto freq = frequency;
-            const auto ampEnvValue = adsr.getNextSample();
-            const auto filterEnvValue = filterEnv.getNextSample(); // también fuente de la matriz (antes solo con el filtro encendido)
+            auto ampEnvValue = adsr.getNextSample();
+            auto filterEnvValue = filterEnv.getNextSample(); // también fuente de la matriz (antes solo con el filtro encendido)
+            if (para)
+            {
+                const auto k = (size_t) juce::jlimit (0, paraLast, start);
+                if (paraClosing)
+                    paraGate = juce::jmax (0.0f, paraGate - paraStep);
+                paraRaw = params.paraAmp[k];
+                ampEnvValue = paraRaw * paraGate;
+                filterEnvValue = params.paraFilter[k];
+            }
             if (level != levelTarget) // solo tras un redisparo con otra velocity (polo de 5 ms, como la rueda)
                 level += controlCoef * (levelTarget - level);
             auto amp  = level * ampEnvValue;
@@ -1036,7 +1056,9 @@ struct SynthVoice : juce::SynthesiserVoice
 
             // Con VCA Leak la voz sigue sonando a ese nivel hasta que se reutiliza; con VCA Click, hasta que el paso alto del
             // feedthrough se apaga (cortarlo antes sería un clic digital)
-            if (! adsr.isActive() && vcaLeakGain <= 0.0f && std::abs (vcaHpfY) < 1.0e-6f)
+            // Paraphonic: acaba al cerrarse su tecla o, si fue la última, cuando la envolvente compartida llega a 0 sin teclas
+            const auto envDone = para ? paraGate <= 0.0f || (params.paraHeld == 0 && paraRaw <= 0.0f) : ! adsr.isActive();
+            if (envDone && vcaLeakGain <= 0.0f && std::abs (vcaHpfY) < 1.0e-6f)
             {
                 vcaHpfX = vcaHpfY = 0.0f;
                 clearCurrentNote();
@@ -3489,10 +3511,14 @@ private:
     std::array<float, ModMatrix::numSources> lastSrc {}; // valores de las fuentes en la última muestra (lámparas de la UI)
 public:
     int cardIndex = 0; // voz física (Tolerances: Per Voice Card)
+    // Mono, Legato y Unison: una línea monofónica (redisparo desde el nivel actual al robar la voz). Poly y Paraphonic, no
+    bool monoLike() const { const auto m = (int) params.voiceMode->load(); return m >= 1 && m <= 3; }
     // Unison (Voice Mode): desafinación de esta voz (cents) y ganancia 1/√8 (las 8 voces desafinadas suman en potencia: el
     // nivel de una); fuera de Unison, 0 y 1 (los fija el procesador, TimelineSynth::onStackVoice)
     float stackCents = 0.0f, stackGain = 1.0f;
 private:
+    bool paraClosing = false; // Paraphonic: tecla suelta con otras pulsadas, cerrando en 5 ms
+    float paraGate = 1.0f;
     juce::int64 lastRenderEnd = 0;
     double lastDt = 0.0, lastDt2 = 0.0, lastSubRatio = 0.5;
     float wheelTarget = 0.0f, wheelSmoothed = 0.0f, mpeTimbre = 0.0f, timbreSmoothed = 0.0f, noteRandom = 0.0f, panBase = 0.0f;

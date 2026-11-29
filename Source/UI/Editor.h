@@ -1967,8 +1967,8 @@ private:
         dim (lfo.knobFor ("lfoSync"), theremin);
         dim (lfo2Section.knobFor ("lfo2Rate"), v ("lfo2Sync") > 0.5f);
         dim (echo.knobFor ("echoTime"), v ("echoSync") > 0.5f);
-        dim (controllerSection.knobFor ("keyPriority"), v ("voiceMode") < 0.5f); // solo en Mono / Legato / Unison
-        dim (controllerSection.knobFor ("voiceDetune"), v ("voiceMode") < 2.5f); // solo en Unison
+        dim (controllerSection.knobFor ("keyPriority"), v ("voiceMode") < 0.5f || v ("voiceMode") > 3.5f); // Mono / Legato / Unison
+        dim (controllerSection.knobFor ("voiceDetune"), v ("voiceMode") < 2.5f || v ("voiceMode") > 3.5f); // solo en Unison
         dim (ambient.knobFor ("reverbDecay"), v ("reverbFreeze") > 0.5f);
         dim (filter.knobFor ("filterSpread"), (int) v ("filterMode") < VoiceFilters::dualBp);
         dim (filter.knobFor ("filterBassComp"), (int) v ("filterMode") >= VoiceFilters::svfLp); // solo el ladder

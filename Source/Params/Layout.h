@@ -600,9 +600,10 @@ static APVTS::ParameterLayout createLayout()
 
     // Voz: modo (Poly / Mono con prioridad a la última nota / Legato sin reinicio de envolventes), glide desde la última
     // nota (constante de tiempo exponencial en el dominio de semitonos) y envolvente de tono (baterías, zaps)
-    // Unison (1.1.0): las 8 voces en una sola nota, cada una con su filtro y sus envolventes (PRO-800, Prophet-5). Al final: Mono y
-    // Legato son variantes de una voz y Unison un modo aparte; así los índices guardados no cambian
-    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "voiceMode", 1 },   "Voice Mode", StringArray { "Poly", "Mono", "Legato", "Unison" }, 0));
+    // Unison (1.1.0): las 8 voces en una sola nota, cada una con su filtro y sus envolventes (PRO-800, Prophet-5). Paraphonic
+    // (1.1.0): una nota por voz, pero las envolventes de amplitud y de filtro son una sola para todas (Neutron, Polysix-style
+    // strings). Al final: Mono y Legato son variantes de una voz, Unison y Paraphonic modos aparte; los índices guardados no cambian
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "voiceMode", 1 },   "Voice Mode", StringArray { "Poly", "Mono", "Legato", "Unison", "Paraphonic" }, 0));
     // Desafinación entre las voces de Unison: reparto lineal de -Detune a +Detune cents (0 = solo la deriva de cada voz)
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "voiceDetune", 1 }, "Voice Detune", NormalisableRange<float> (0.0f, 50.0f), 8.0f,
         parsing (AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (v, 1) + " ct"; }))));

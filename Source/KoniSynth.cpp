@@ -177,6 +177,10 @@ public:
         {
             if (isGlobalBend (m))
                 params.pitchBend = bendSemitones (m);
+            // Paraphonic: teclas pulsadas hasta este evento (la voz que recibe el note-off sabe si quedan otras)
+            if (m.isNoteOn()) ++params.paraHeld;
+            else if (m.isNoteOff()) params.paraHeld = juce::jmax (0, params.paraHeld - 1);
+            else if (m.isAllNotesOff() || m.isAllSoundOff()) params.paraHeld = 0;
         };
         perfMacros.attach (apvts);
         undoHistory.attach (*this, apvts, { PerfMacros::mapProp, PerfMacros::namesProp, chipMacrosProp, mdMacrosProp, snesMacrosProp,
@@ -526,6 +530,14 @@ public:
             setConfigText ("simdBench", bench);
         synth.setCurrentPlaybackSampleRate (sampleRate);
         monoSynth.setCurrentPlaybackSampleRate (sampleRate);
+        // Paraphonic: envolventes compartidas de un bloque (sin asignar en el audio; un bloque mayor congela la última muestra)
+        params.paraAmp.assign ((size_t) juce::jmax (samplesPerBlock, 8192), 0.0f);
+        params.paraFilter.assign (params.paraAmp.size(), 0.0f);
+        paraAmpEnv.setSampleRate (sampleRate);
+        paraFilterEnv.setSampleRate (sampleRate);
+        paraAmpEnv.reset();
+        paraFilterEnv.reset();
+        paraKeys = 0;
         monoFilter.prepare();
         keyboardState.reset();
         theremin.prepare (sampleRate);
@@ -1070,13 +1082,17 @@ public:
             // Poly: 8 voces. Mono/Legato: filtro monofónico + 1 voz. Unison: filtro monofónico + las 8 voces en cada nota
             // (TimelineSynth::stackAll). Al cambiar de modo se corta lo que sonaba
             const auto mode = (int) params.voiceMode->load();
-            const auto mono = mode == 1 || mode == 2, stacked = mode == 3;
-            if (mono != lastMono || stacked != synth.stackAll)
+            const auto mono = mode == 1 || mode == 2, stacked = mode == 3, para = mode == 4;
+            if (mono != lastMono || stacked != synth.stackAll || para != lastPara)
             {
                 synth.allNotesOff (0, false);
                 monoSynth.allNotesOff (0, false);
                 monoFilter.reset();
                 lastMono = mono;
+                lastPara = para;
+                paraKeys = params.paraHeld = 0;
+                paraAmpEnv.reset();
+                paraFilterEnv.reset();
                 synth.stackAll = stacked;
                 for (int i = 0; i < synth.getNumVoices(); ++i) // fuera de Unison, sin desafinación ni ganancia de la pila
                     if (auto* v = dynamic_cast<SynthVoice*> (synth.getVoice (i)); v != nullptr && ! stacked)
@@ -1087,6 +1103,8 @@ public:
             }
             if (mono || stacked)
                 monoFilter.process (midi, (int) params.keyPriority->load());
+            if (para)
+                renderParaEnvelopes (midi, numSamples);
             if (mono)
                 monoSynth.renderNextBlock (buffer, midi, 0, numSamples);
             else
@@ -2517,7 +2535,50 @@ private:
     Params params;
     TimelineSynth synth { params.randomClock }, monoSynth { params.randomClock }; // anotan la posición de cada note-on
     MonoNoteFilter monoFilter;
-    bool lastMono = false;
+    bool lastMono = false, lastPara = false;
+    // Paraphonic: las envolventes de amplitud y de filtro compartidas (mismos parámetros y curva que las de la voz). Cada note-on
+    // las redispara desde su nivel (como el redisparo de Mono); el último note-off las suelta
+    SynthEnvelope paraAmpEnv, paraFilterEnv;
+    int paraKeys = 0;
+
+    void renderParaEnvelopes (const juce::MidiBuffer& midi, int numSamples)
+    {
+        const auto analogCurve = (int) params.envCurve->load() == 1;
+        paraAmpEnv.setParameters ({ params.attack->load(), params.decay->load(), params.sustain->load(), params.release->load() }, analogCurve);
+        paraFilterEnv.setParameters ({ params.filterAttack->load(), params.filterDecay->load(), params.filterSustain->load(),
+                                       params.filterRelease->load() }, analogCurve);
+        const auto n = juce::jmin (numSamples, (int) params.paraAmp.size());
+        int pos = 0;
+        const auto runTo = [&] (int end)
+        {
+            for (; pos < end; ++pos)
+            {
+                params.paraAmp[(size_t) pos] = paraAmpEnv.getNextSample();
+                params.paraFilter[(size_t) pos] = paraFilterEnv.getNextSample();
+            }
+        };
+        for (const auto m : midi)
+        {
+            const auto msg = m.getMessage();
+            runTo (juce::jlimit (0, n, m.samplePosition)); // el evento cuenta desde su muestra (como en las voces)
+            if (msg.isNoteOn())
+            {
+                ++paraKeys;
+                paraAmpEnv.noteOn();
+                paraFilterEnv.noteOn();
+            }
+            else if (msg.isNoteOff() || msg.isAllNotesOff() || msg.isAllSoundOff())
+            {
+                paraKeys = msg.isNoteOff() ? juce::jmax (0, paraKeys - 1) : 0;
+                if (paraKeys == 0)
+                {
+                    paraAmpEnv.noteOff();
+                    paraFilterEnv.noteOff();
+                }
+            }
+        }
+        runTo (n);
+    }
     double stackLastHz = 0.0; // Unison: nota recordada antes de la pila (el glide de las 8 voces parte de ella)
     Theremin theremin;
     bool thereminWasOn = false;

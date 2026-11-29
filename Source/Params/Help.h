@@ -585,7 +585,9 @@ static juce::String paramHelp (const juce::String& id)
         { "arpBpm", "Internal tempo (Master > Tempo for engines without a clock of their own): arpeggiator, sequencer, synced "
                     "echo and LFOs when the host does not provide one (e.g. the standalone app). Default 120 BPM." },
         { "voiceMode", "Poly: chords. Mono: one note at a time (classic monosynth; Key Priority picks which key wins). Legato: like Mono, but overlapping notes slide without restarting the envelopes. "
-                       "Unison: one note at a time played by all 8 voices at once, each with its own filter and envelopes, spread by Voice Detune (a huge mono lead or bass)." },
+                       "Unison: one note at a time played by all 8 voices at once, each with its own filter and envelopes, spread by Voice Detune (a huge mono lead or bass). "
+                       "Paraphonic: chords, but all notes share one amp envelope and one filter envelope (like the Neutron): a new note retriggers "
+                       "them for everyone, a released key falls silent while others are held, and the last release fades with Release." },
         { "voiceDetune", "Unison only: detune spread between the 8 voices, from -Detune to +Detune cents. 0 = only each voice's own drift. Default 8 ct." },
         { "keyPriority", "Which held key sounds in Mono, Legato and Unison. Last: the last key pressed (default; Pro-One, SH-101). Low: the lowest "
                          "(Minimoog), so a held bass note keeps sounding under trills above it. High: the highest (ARP Odyssey). "
