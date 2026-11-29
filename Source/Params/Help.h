@@ -520,7 +520,7 @@ static juce::String paramHelp (const juce::String& id)
         { "compMakeup", "Gain added after compression to recover the lost level." },
         { "compMix", "Dry/compressed mix: below 100 % is parallel (New York) compression, keeps the attacks and adds density." },
         { "compScHpf", "High-pass filter on the detector only (not on the sound): the lows stop driving the compressor, less pumping on bass. Off at 20 Hz." },
-        { "compSource", "What drives the compressor. Internal: the synth itself. Audio In: the audio input (ducking: a voice or a kick lowers the synth)." },
+        { "compSource", "What drives the compressor. Off: the synth itself (Internal). Audio In: the audio input (ducking: a voice or a kick lowers the synth)." },
         { "limOn", "Turns the output limiter on (the very last stage, after Gain and Mono): the sample peaks never exceed the ceiling." },
         { "limCeiling", "Maximum output sample peak. -0.3 dB leaves a little room for converters; inter-sample peaks can still go slightly above." },
         { "limRelease", "How fast the gain returns after a peak: short = louder but can distort the bass; long = cleaner." },

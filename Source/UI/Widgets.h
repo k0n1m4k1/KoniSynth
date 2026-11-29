@@ -2359,8 +2359,9 @@ struct Section : juce::Component
     // Componente a todo el ancho entre la cabecera y la fila de controles (LCD del MT-32); no es propiedad de la sección.
     // height 0: ocupa todo el alto disponible; bodyAboveControls (-1): lo que dejan libre sus filas de mandos (controlRowPx
     // cada una; módulos verticales del rack: el display arriba); bodyHalfAboveControls (-2): la mitad de eso (Osc 2 / Osc 3:
-    // Wavetable y Sample con el mismo alto). minWidth: el ancho que necesita (cuenta para el ancho y el peso de la sección)
-    static constexpr int bodyAboveControls = -1, bodyHalfAboveControls = -2, controlRowPx = 74;
+    // Wavetable y Sample con el mismo alto); bodyTwoThirdsAboveControls (-3): dos tercios (Crush). Lo que el display no usa
+    // va a las filas de mandos, que crecen. minWidth: el ancho que necesita (cuenta para el ancho y el peso de la sección)
+    static constexpr int bodyAboveControls = -1, bodyHalfAboveControls = -2, bodyTwoThirdsAboveControls = -3, controlRowPx = 74;
     Section& withBody (juce::Component& c, int height, int minWidth)
     {
         if (dryRun) return *this;
@@ -2534,6 +2535,7 @@ struct Section : juce::Component
             body->setBounds (bodyHeight > 0 ? r.removeFromTop (bodyHeight)
                              : bodyHeight == bodyAboveControls ? r.removeFromTop (juce::jmax (40, r.getHeight() - controlRows * controlRowPx - 4))
                              : bodyHeight == bodyHalfAboveControls ? r.removeFromTop (juce::jmax (40, (r.getHeight() - controlRows * controlRowPx - 4) / 2))
+                             : bodyHeight == bodyTwoThirdsAboveControls ? r.removeFromTop (juce::jmax (40, (r.getHeight() - controlRows * controlRowPx - 4) * 2 / 3))
                              : r);
             r.removeFromTop (4);
         }

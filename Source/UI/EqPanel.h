@@ -311,7 +311,7 @@ public:
         mid2.withToggle (s, "eqMid2On").withKnob (s, "eqMid2Freq", "Freq").withKnob (s, "eqMid2Gain", "Gain").withKnob (s, "eqMid2Q", "Q");
         high.withToggle (s, "eqHighOn").withKnob (s, "eqHighFreq", "Freq").withKnob (s, "eqHighGain", "Gain");
         highCut.withToggle (s, "eqHighCutOn").withCombo (s, "eqHighCutSlope").withKnob (s, "eqHighCut", "Freq");
-        output.withToggle (s, "eqOn").withKnob (s, "eqOutput", "Output");
+        output.withToggle (s, "eqOn"); // Output, en el panel (bloque Equalizer)
         for (auto* sec : sections()) addAndMakeVisible (*sec);
     }
 
