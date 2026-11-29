@@ -76,7 +76,7 @@ public:
     // 13 (1.1.0): Saw Up y Saw Down (en ese orden) en las formas de los osciladores y del LFO; nombres de las mezclas con su aparato
     // 14 (1.1.0): LP 18 y LP 6 del ladder en filterMode (tras LP 24 y tras LP 12)
     // 15 (1.1.0): Osc 2 y Osc 3 como fuentes de la matriz, delante de Noise (mtxSrc1..8: Noise pasa de 12 a 14)
-    static constexpr int formatVersion = 16;
+    static constexpr int formatVersion = 17;
     static int modSourceFromFormat14 (int index) { return index >= 12 ? index + 2 : index; }
     // Formato 15 -> 16 (1.1.0): destinos de la matriz en su orden lógico, con Osc 1 Pitch (Dsp/ModMatrix.h)
     static int modDestinationFromFormat15 (int index)
@@ -765,7 +765,28 @@ private:
             for (const auto* id : sawDownIds)
                 if (real.count (id) != 0)
                     real[id] = (float) sawDownFromFormat12 (id, juce::roundToInt (real[id]));
+        if (from < 17) // 16 -> 17 (al final: con los índices ya migrados): Level de Math Model y de las tablas / su compensación
+            layerMakeupFromFormat16 ([&real] (const char* id) { return real.count (id) != 0 ? real[id] : 0.0f; },
+                                     [&real] (const char* id, float v) { real[id] = v; });
     }
+
+public:
+    // Formato 16 -> 17: la capa suena ahora con la compensación LayerMakeup (Engines/SynthData.h); su Level se divide por ella
+    // para que suene igual. get (id) y set (id, valor), en valores reales (también los estados: setStateInformation)
+    template <typename Get, typename Set>
+    static void layerMakeupFromFormat16 (Get get, Set set)
+    {
+        const auto scale = [&] (const char* level, float db)
+        {
+            if (const auto v = get (level); v > 0.0f && db != 0.0f)
+                set (level, v / LayerMakeup::gain (db));
+        };
+        scale ("stringLevel", LayerMakeup::stringDb (juce::roundToInt (get ("stringExcite"))));
+        scale ("wtLevel", LayerMakeup::tableDb (juce::roundToInt (get ("wtTable"))));
+        scale ("osc2WtLevel", LayerMakeup::tableDb (juce::roundToInt (get ("osc2WtTable"))));
+        scale ("osc3WtLevel", LayerMakeup::tableDb (juce::roundToInt (get ("osc3WtTable"))));
+    }
+private:
 
 public:
     // Formato 7 -> 8: si osc2Wave (u osc3Wave) era Wavetable (10) o Sample (11), esa fuente toma el nivel del oscilador, el

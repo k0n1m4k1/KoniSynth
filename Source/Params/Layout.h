@@ -40,6 +40,28 @@ static inline float gainDbFromLinear (float g) noexcept
 static constexpr float engineTrimDb[17] = { 5, -2, -5, 1, -2, -4, 4, 8, -4, 5, -6, -4, 1, -4, 7, 5, 5 };
 static inline float engineTrimFor (int engine) noexcept { return engine >= 0 && engine < 17 ? engineTrimDb[engine] : 0.0f; }
 
+// Compensación de nivel (1.1.0): ganancia en dB que lleva cada capa a la altura de Osc 1 con su Level al 100 % (antes, con el mismo
+// Level, Math Model sonaba de 0,4 a 13,7 dB por debajo y dos tablas incluidas de 3,8 a 7,6 dB). Medida con KoniBench (scratchpad
+// layer_calib.py): Init, filtro apagado, C3 / C4 / C5 a velocidad 100, frente al seno de Osc 1. Excitaciones sostenidas (Bow,
+// E-Bow, Reed, Flute, Brass) por RMS de 0,3 a 1,3 s; percusivas por pico. Tablas: RMS medio de 5 posiciones; solo Harmonic y
+// Formant Sweep, cuyo nivel bajo viene de su espectro: Basic Shapes, PWM y Sync son las formas clásicas a pico 1, como Osc 1.
+// Va aquí (no en Engines/SynthData.h) porque la usan la voz y la migración de
+// PresetManager. Los presets y estados anteriores dividen su Level por esta ganancia (formato 17): suenan igual
+namespace LayerMakeup
+{
+inline float stringDb (int excite)  // índice de stringExcite (0 = None)
+{
+    static constexpr float db[] { 0.0f, 3.5f, 2.2f, 3.8f, 3.3f, 3.8f, 0.4f, 8.9f, 9.6f, 13.7f, 3.9f, 5.2f, 3.4f };
+    return excite >= 0 && excite < (int) std::size (db) ? db[excite] : 0.0f;
+}
+inline float tableDb (int table)    // índice de wtTable / osc2WtTable / osc3WtTable (0 = None, 6 = User File)
+{
+    static constexpr float db[] { 0.0f, 0.0f, 0.0f, 3.8f, 0.0f, 7.6f, 0.0f };
+    return table >= 0 && table < (int) std::size (db) ? db[table] : 0.0f;
+}
+inline float gain (float db) { return std::pow (10.0f, db / 20.0f); }
+} // namespace LayerMakeup
+
 // Prefijos de los controladores del modo Function del DX7 (motor FM): rueda (CC 1), foot (CC 4), breath (CC 2), aftertouch
 static constexpr const char* fmCtlIds[4] = { "fmWheel", "fmFoot", "fmBreath", "fmAt" };
 

@@ -450,9 +450,12 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         prepareNoise (sampleRate);
         const auto sampleLevel = params.sampleLevel->load() * unmuted (Params::srcSample, params.sampleMute);
         // None (stringExcite 0): capa apagada también para las notas que ya suenan
+        // Compensación de nivel por excitación y por tabla (LayerMakeup, Engines/SynthData.h): al 100 %, a la altura de Osc 1
         const auto stringLevel = params.stringExcite->load() < 0.5f ? 0.0f
-                               : params.stringLevel->load() * unmuted (Params::srcString, params.stringMute);
-        const auto wtLevel = params.wtLevel->load() * unmuted (Params::srcWavetable, params.wtMute);
+                               : params.stringLevel->load() * unmuted (Params::srcString, params.stringMute)
+                                 * LayerMakeup::gain (LayerMakeup::stringDb ((int) params.stringExcite->load()));
+        const auto wtLevel = params.wtLevel->load() * unmuted (Params::srcWavetable, params.wtMute)
+                             * LayerMakeup::gain (LayerMakeup::tableDb ((int) params.wtTable->load()));
         const auto wtPositionBase = params.wtPosition->load();
         const auto* blockWavetable = wtLevel > 0.0f ? wavetableSlot.current.load (std::memory_order_acquire) : nullptr;
         // Familias de Osc 2 y Osc 3 (formato 8): su Wavetable (tabla propia, con la fase del oscilador y su posición) y su Sample
@@ -460,9 +463,11 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         // (complexModSource 4..7: Osc 2 WT, Osc 2 Sample, Osc 3 WT, Osc 3 Sample); sin tabla o sin fichero, callan
         const auto modChoice = params.complexOn->load() > 0.5f ? (int) params.complexModSource->load() : 0;
         const auto osc2WtPositionBase = params.osc2WtPosition->load();
-        mix.osc2WtLevel = params.osc2WtLevel->load() * unmuted (Params::srcOsc2Wt, params.osc2WtMute);
+        mix.osc2WtLevel = params.osc2WtLevel->load() * unmuted (Params::srcOsc2Wt, params.osc2WtMute)
+                          * LayerMakeup::gain (LayerMakeup::tableDb ((int) params.osc2WtTable->load()));
         mix.osc2SmpLevel = params.osc2SampleLevel->load() * unmuted (Params::srcOsc2Sample, params.osc2SampleMute);
-        mix.osc3WtLevel = params.osc3WtLevel->load() * unmuted (Params::srcOsc3Wt, params.osc3WtMute);
+        mix.osc3WtLevel = params.osc3WtLevel->load() * unmuted (Params::srcOsc3Wt, params.osc3WtMute)
+                          * LayerMakeup::gain (LayerMakeup::tableDb ((int) params.osc3WtTable->load()));
         mix.osc3SmpLevel = params.osc3SampleLevel->load() * unmuted (Params::srcOsc3Sample, params.osc3SampleMute);
         // El Sample avanza (como una fase) con su nivel puesto aunque esté en Mute o fuera del Solo: al volver, sigue donde iba
         mix.osc2SampleOn = params.osc2SampleLevel->load() > 0.0f || modChoice == 5;

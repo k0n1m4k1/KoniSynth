@@ -1747,6 +1747,7 @@ public:
             xml->setAttribute (ladderPolesAttribute, 1); // filterMode con LP 18 y LP 6; sin la marca, los índices del formato 13
             xml->setAttribute (oscModSourcesAttribute, 1); // fuentes de la matriz con Osc 2 / Osc 3; sin la marca, Noise = 12
             xml->setAttribute (osc1PitchDestAttribute, 1); // destinos de la matriz en su orden lógico; sin la marca, los del formato 15
+            xml->setAttribute (layerMakeupAttribute, 1); // Level de Math Model y tablas con LayerMakeup; sin la marca, sin ella
             copyXmlToBinary (*xml, dest);
         }
     }
@@ -1759,6 +1760,7 @@ public:
     static constexpr const char* ladderPolesAttribute = "ladderPoles";
     static constexpr const char* oscModSourcesAttribute = "oscModSources";
     static constexpr const char* osc1PitchDestAttribute = "osc1PitchDest";
+    static constexpr const char* layerMakeupAttribute = "layerMakeup";
 
     // Grupos de la cadena de efectos (bloques COLOR..SPACE del editor), en su orden de siempre
     enum FxGroup { fxColor = 0, fxAmp, fxDynamics, fxModFx, fxEnsemble, fxSpace, numFxGroups };
@@ -1986,6 +1988,11 @@ public:
                         if (auto* m = xml->getChildByAttribute ("id", "mtxDst" + juce::String (i)))
                             m->setAttribute ("value", PresetManager::modDestinationFromFormat15 (juce::roundToInt (m->getDoubleAttribute ("value"))));
                 xml->removeAttribute (osc1PitchDestAttribute);
+                if (xml->getIntAttribute (layerMakeupAttribute, 0) != 1) // anteriores a LayerMakeup: Level / compensación (suena igual)
+                    PresetManager::layerMakeupFromFormat16 (
+                        [&xml] (const char* id) { auto* m = xml->getChildByAttribute ("id", id); return m != nullptr ? (float) m->getDoubleAttribute ("value") : 0.0f; },
+                        [&xml] (const char* id, float v) { if (auto* m = xml->getChildByAttribute ("id", id)) m->setAttribute ("value", v); });
+                xml->removeAttribute (layerMakeupAttribute);
 
                 apvts.replaceState (juce::ValueTree::fromXml (*xml));
                 presetManager.invalidateSnapshot();
