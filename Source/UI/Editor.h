@@ -725,7 +725,8 @@ public:
                    .withControlRows (2);
         formantSection.withToggle (s, "formantOn").withCombo (s, "formantVoice")
                       .withKnob (s, "formantVowel", "Vowel").withKnob (s, "formantShift", "Shift").withKnob (s, "formantRate", "Morph")
-                      .withKnob (s, "formantDepth", "Depth").withKnob (s, "formantMix", "Mix");
+                      .withKnob (s, "formantDepth", "Depth").withKnob (s, "formantMix", "Mix")
+                      .withControlRows (3); // vertical (2U en el rack, grupo COLOR)
         // Voice MIDI Control: cómo responde el Synth a lo que se toca (modo de voz, glide, rueda, aftertouch, MPE) y cómo reparte
         // las voces (asignación, fase de los osciladores, tolerancias); antes, parte en el diálogo Voice... Un solo desplegable
         // por sección: el modo en la cabecera, las otras tres elecciones como perillas. Canal MIDI, afinación fina, rango de
@@ -759,20 +760,22 @@ public:
             macroSection.withKnob (s, PerfMacros::paramId (m), koni.perfMacros.name (m));
 
         // 4–5. Efectos en el orden de la cadena y master
+        // COLOR: Crush, Formant, Tube y EQ, módulos verticales a todo el alto del rack (2U, rackFull), cada display arriba y
+        // los mandos debajo; antes, Tube iba solo en su columna con el hueco de abajo vacío
         crushSection.withToggle (s, "crushOn")
                     .withKnob (s, "crushBits", "Bits").withKnob (s, "crushRate", "Rate").withKnob (s, "crushDrive", "Drive")
-                    .withKnob (s, "crushMix", "Mix").withSideBody (crushView, 120, true);
+                    .withKnob (s, "crushMix", "Mix").withBody (crushView, Section::bodyAboveControls, 150).withControlRows (2);
         phaserSection.withToggle (s, "phaserOn")
                      .withKnob (s, "phaserRate", "Rate").withKnob (s, "phaserDepth", "Depth")
                      .withKnob (s, "phaserFeedback", "Color").withKnob (s, "phaserMix", "Mix");
         tube.withToggle (s, "tubeOn")
-            .withKnob (s, "tubeDrive", "Drive").withKnob (s, "tubeBias", "Bias").withSideBody (tubeView, 120, true);
+            .withKnob (s, "tubeDrive", "Drive").withKnob (s, "tubeBias", "Bias").withBody (tubeView, Section::bodyAboveControls, 150);
         // EQ: en el panel, como el de un ampli (Bass / Mid / Treble); todo lo demás, curva y nodos en EQ Bands...
         eqSection.withToggle (s, "eqOn")
                  .withHeaderButton ("EQ Bands...", "Parametric EQ: low/high cuts, shelves, two mid bands with Q, and the response curve "
                                     "over the live spectrum (drag the nodes).", [this] { openPanel ("Equalizer", std::make_unique<EqPanel> (koni), 1180, 640); }).withResetSource (panelParams ([this] { return std::make_unique<EqPanel> (koni); }))
                  .withKnob (s, "eqLowGain", "Bass").withKnob (s, "eqMid1Gain", "Mid").withKnob (s, "eqHighGain", "Treble")
-                 .withSideBody (eqMiniCurve, 150, true); // la curva del EQ, pequeña: un clic abre EQ Bands...
+                 .withBody (eqMiniCurve, Section::bodyAboveControls, 180); // la curva del EQ arriba: un clic abre EQ Bands...
         eqMiniCurve.rate = [this] { return koni.getSampleRate(); };
         eqMiniCurve.onClick = [this] { openPanel ("Equalizer", std::make_unique<EqPanel> (koni), 1180, 640); };
         // Ampli: modelo y mandos de un ampli en el panel; Presence, Sag y Output en Cabinet...
@@ -787,13 +790,16 @@ public:
                   .withKnob (s, "ampMaster", "Master").withKnob (s, "ampPresence", "Presence").withKnob (s, "ampSag", "Sag").withKnob (s, "ampOutput", "Output")
                   .withKnob (s, "ampValve", "Valve").withKnob (s, "cabType", "Cab Type").withKnob (s, "cabMix", "Cab Mix")
                   .withControlRows (3);
-        // Dinámica: en el panel lo que se toca tocando; tiempos, rodilla, llave y curva de transferencia en Sidechain...
+        // DYNAMICS, todo en el rack (antes, Sidechain... abría un diálogo que repetía el Transient, parte del compresor y el
+        // limitador de OUTPUT): Transient (ataque y cola de cada golpe, sin depender del nivel) y Sidechain (la llave del
+        // compresor) en una columna; el Compressor a todo el alto, con su curva de transferencia y su medidor arriba (editable:
+        // codo = Threshold / Makeup, extremo = Ratio) y todos sus mandos debajo
         transSection.withToggle (s, "transOn").withKnob (s, "transAttack", "Attack").withKnob (s, "transSustain", "Sustain");
+        sidechainSection.withCombo (s, "compSource").withKnob (s, "compScHpf", "SC HPF");
         compSection.withToggle (s, "compOn").withCombo (s, "compMode")
-                   .withHeaderButton ("Sidechain...", "Compressor: attack, release, knee, makeup, sidechain filter and key (ducking from "
-                                      "the audio input), with the transfer curve and the gain reduction meter.",
-                                      [this] { openPanel ("Dynamics", std::make_unique<DynamicsPanel> (koni), 980, 560); }).withResetSource (panelParams ([this] { return std::make_unique<DynamicsPanel> (koni); }))
-                   .withKnob (s, "compThreshold", "Thresh").withKnob (s, "compRatio", "Ratio").withKnob (s, "compMix", "Mix");
+                   .withKnob (s, "compThreshold", "Thresh").withKnob (s, "compRatio", "Ratio").withKnob (s, "compKnee", "Knee")
+                   .withKnob (s, "compMakeup", "Makeup").withKnob (s, "compAttack", "Attack").withKnob (s, "compRelease", "Release")
+                   .withKnob (s, "compMix", "Mix").withBody (compCurve, Section::bodyAboveControls, 260).withControlRows (2);
         chorusSection.withToggle (s, "chorusOn").withCombo (s, "chorusMode")
                      .withKnob (s, "chorusMix", "Mix").withKnob (s, "chorusDepth", "Depth");
         echo.withToggle (s, "echoOn").withCombo (s, "echoMode")
@@ -831,7 +837,7 @@ public:
 
         for (auto* c : { &master, &lfo, &lfoPatchSection, &echo, &ambient, &tube, &eqSection, &crushSection, &phaserSection, &lfo2Section, &formantSection, &chorusSection, &mediaSection, &vocoderSection, &inputSection,
                          &controllerSection, &arpSection, &seqSection, &chordSection, &macroSection, &flangerSection, &fshiftSection, &leslieSection, &springSection,
-                         &transSection, &compSection, &limiterSection, &ampSection })
+                         &transSection, &sidechainSection, &compSection, &limiterSection, &ampSection })
             rows.addAndMakeVisible (*c);
         rows.addChildComponent (*sourceTabs);
         rows.addChildComponent (*osc2Tabs);
@@ -2417,8 +2423,8 @@ private:
     {
         blocks = {
             { "COLOR", "foldColor", "Effects - color: crush, formant filter, tube and parametric EQ.", { &crushSection, &formantSection, &tube, &eqSection }, true, nullptr, true },
-            { "AMP", "foldAmp", "Effects - tube amp and speaker cabinet (built-in or your impulse response, in Cabinet...).", { &ampSection }, true, nullptr, true },
-            { "DYNAMICS", "foldDynamics", "Effects - dynamics: transient shaper and compressor.", { &transSection, &compSection }, true, nullptr, true },
+            { "AMPLIFIER", "foldAmp", "Effects - tube amplifier and speaker cabinet (built-in or your impulse response, with Load IR...).", { &ampSection }, true, nullptr, true },
+            { "DYNAMICS", "foldDynamics", "Effects - dynamics: transient shaper, compressor and its sidechain key.", { &transSection, &sidechainSection, &compSection }, true, nullptr, true },
             { "MOD FX", "foldModFx", "Effects - modulation: phaser, flanger and frequency shifter.", { &phaserSection, &flangerSection, &fshiftSection }, true, nullptr, true },
             { "ENSEMBLE", "foldEnsemble", "Effects - ensemble: chorus and Leslie.", { &chorusSection, &leslieSection }, true, nullptr, true },
             { "SPACE", "foldSpace", "Effects - space: echo (tape or BBD), plate reverb and spring reverb.", { &echo, &ambient, &springSection }, true, nullptr, true },
@@ -3213,7 +3219,7 @@ private:
     bool rackFull (const Section* s) const
     {
         return s == &gusSection || s == &fm1Section || s == &ansSection || s == &eqSection || s == &ampSection || s == &lfoPatchSection || s == &lfo
-            || s == &lfo2Section;
+            || s == &lfo2Section || s == &crushSection || s == &formantSection || s == &tube || s == &compSection;
     }
     // Displays que van arriba de su bloque, con la primera sección de mandos debajo
     bool rackDisplay (const Section* s) const
@@ -4104,6 +4110,7 @@ private:
     // Curvas de transferencia: saturación por voz (módulo Saturation), Crush y Tube
     ShaperView voiceSatView { koni.apvts, Shapers::voiceSat() }, crushView { koni.apvts, Shapers::crush() }, tubeView { koni.apvts, Shapers::tube() };
     EqCurve eqMiniCurve { koni.apvts, true }; // curva del EQ en su bloque (UI/EqPanel.h)
+    TransferCurve compCurve { koni, false };  // curva y medidor del compresor en su bloque (UI/DynamicsPanel.h), sin el limitador
     ParamToggle oplMultiToggle { koni.apvts, "oplGm", "Multitimbral" }; // antes que oplSection (componente de su cabecera)
     SlideSwitch oplOutputSwitch { koni.apvts, "oplOutput", "Mono", "Stereo", true }; // 1 = Mono: a la izquierda
     SlideSwitch noisePathSwitch { koni.apvts, "noisePath", "Pre", "Post" };         // Path de Noise: 0 = Pre, a la izquierda
@@ -4154,8 +4161,8 @@ private:
             mdSection { "Mega Drive" }, mdLfoSection { "MD LFO" }, mdVoiceSection { "MD Voice" }, mdPsgSection { "MD PSG (SN76489)" }, snesSection { "SNES" }, snesEnvSection { "SNES Envelope" },
             snesEchoSection { "SNES Echo / Output" }, n64Section { "N64" }, n64EnvSection { "N64 Envelope" }, n64FxSection { "N64 Effect" }, oplSection { "OPL" }, oplRhythmSection { "OPL Rhythm / GM" }, oplLfoSection { "OPL LFO / Output" }, opllSection { "OPLL / VRC7" }, mt32Section { "Roland MT-32" }, mt32DisplaySection { "Display" }, gusSection { "Gravis UltraSound" }, fm1Section { "M-VAVE FM-1" }, fmDisplaySection { "Display" }, vl1DisplaySection { "Display" },
             flangerSection { "Flanger" }, fshiftSection { "Freq Shifter" }, leslieSection { "Leslie" }, springSection { "Spring Reverb" }, eqSection { "EQ" },
-            transSection { "Transient" }, compSection { "Compressor" }, limiterSection { "Limiter" },
-            ampSection { "Amp" }, waveSection { "Wave" };
+            transSection { "Transient" }, sidechainSection { "Sidechain" }, compSection { "Compressor" }, limiterSection { "Limiter" },
+            ampSection { "Amplifier" }, waveSection { "Wave" };
     std::unique_ptr<PanelDialog> panel;
     juce::Component::SafePointer<ParamPanel> paramPanel; // el último diálogo de parámetros abierto (nulo al cerrarse)
     std::unique_ptr<juce::FileChooser> fileChooser;

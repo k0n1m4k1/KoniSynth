@@ -4,19 +4,21 @@
 
 //==============================================================================
 // UI: curva de transferencia del compresor (entrada -> salida en dB, de -60 a 0 dB en ambos ejes) con el nivel actual del
-// detector como punto, y medidores de reducción de ganancia del compresor y del limitador (barra + pico retenido 1 s).
+// detector como punto, y medidor de reducción de ganancia del compresor (barra + pico retenido 1 s); con withLimiter, también
+// el techo y el medidor del limitador. En el bloque Compressor del rack (grupo DYNAMICS) va sin el limitador, que es de OUTPUT.
 // La curva sale de la misma función que el audio (Dyn::gainReductionDb), con el maquillaje sumado. Editable: asa en el codo
 // (Threshold en horizontal, Makeup en vertical), asa en 0 dB de entrada (Ratio) y la línea del techo del limitador (Ceiling)
 class TransferCurve : public juce::Component, private juce::Timer
 {
 public:
-    explicit TransferCurve (KoniSynthProcessor& p)
-        : koni (p), apvts (p.apvts),
+    explicit TransferCurve (KoniSynthProcessor& p, bool withLimiter = true)
+        : koni (p), apvts (p.apvts), showLimiter (withLimiter),
           kneeDot (p.apvts, "compThreshold", "compMakeup", "Drag: left/right = Threshold, up/down = Makeup."),
           ratioDot (p.apvts, nullptr, "compRatio", "Drag up/down: the output at 0 dB input sets the Ratio."),
           ceilingDot (p.apvts, nullptr, "limCeiling", "Drag up/down: limiter ceiling.")
     {
-        for (auto* d : { &kneeDot, &ratioDot, &ceilingDot }) addAndMakeVisible (*d);
+        for (auto* d : { &kneeDot, &ratioDot }) addAndMakeVisible (*d);
+        if (showLimiter) addAndMakeVisible (ceilingDot);
         kneeDot.onDrag = [this] (juce::Point<float> q)
         {
             const auto thr = juce::jlimit (-60.0f, 0.0f, dbX (q.x));
@@ -45,7 +47,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        auto meters = getLocalBounds().toFloat().reduced (6.0f).removeFromRight (90.0f);
+        auto meters = getLocalBounds().toFloat().reduced (6.0f).removeFromRight (metersW());
         const auto r = plot();
         g.setColour (Skin::black().withAlpha (0.35f));
         g.fillRect (r);
@@ -80,17 +82,20 @@ public:
             g.setColour (Skin::c (0xffffb000));
             g.fillEllipse (juce::Rectangle<float> (10.0f, 10.0f).withCentre ({ px (std::min (level, 0.0f)), py (y) }));
         }
-        // Techo del limitador (al final de la cadena: no está en esta curva, se dibuja como referencia de salida)
-        const auto limOn = raw ("limOn") > 0.5f;
-        g.setColour (Skin::c (0xffd8402a).withAlpha (limOn ? 0.85f : 0.3f));
-        const auto yc = py (raw ("limCeiling"));
-        g.drawLine (r.getX(), yc, r.getRight(), yc, 1.2f);
-        g.setFont (juce::FontOptions (10.0f));
-        g.drawText ("LIM " + juce::String (raw ("limCeiling"), 1) + " dB", juce::Rectangle<float> (r.getX() + 4, yc + 2, 90, 12), juce::Justification::left);
+        if (showLimiter) // techo del limitador (al final de la cadena: no está en esta curva, se dibuja como referencia de salida)
+        {
+            const auto limOn = raw ("limOn") > 0.5f;
+            g.setColour (Skin::c (0xffd8402a).withAlpha (limOn ? 0.85f : 0.3f));
+            const auto yc = py (raw ("limCeiling"));
+            g.drawLine (r.getX(), yc, r.getRight(), yc, 1.2f);
+            g.setFont (juce::FontOptions (10.0f));
+            g.drawText ("LIM " + juce::String (raw ("limCeiling"), 1) + " dB", juce::Rectangle<float> (r.getX() + 4, yc + 2, 90, 12), juce::Justification::left);
+        }
         g.setColour (Skin::white().withAlpha (0.6f));
         g.drawText ("in (dB) ->", r.reduced (4).removeFromBottom (26), juce::Justification::bottomRight);
         meter (g, meters.removeFromLeft (45.0f).reduced (6.0f, 0.0f), "COMP", comp, compPeak, on);
-        meter (g, meters.reduced (6.0f, 0.0f), "LIM", lim, limPeak, raw ("limOn") > 0.5f);
+        if (showLimiter)
+            meter (g, meters.reduced (6.0f, 0.0f), "LIM", lim, limPeak, raw ("limOn") > 0.5f);
     }
 
 private:
@@ -117,7 +122,7 @@ private:
     juce::Rectangle<float> plot() const
     {
         auto area = getLocalBounds().toFloat().reduced (6.0f);
-        area.removeFromRight (90.0f);
+        area.removeFromRight (metersW());
         return area.withSizeKeepingCentre (std::min (area.getWidth(), area.getHeight()), std::min (area.getWidth(), area.getHeight()));
     }
     float dbX (float x) const { const auto r = plot(); return -60.0f + 60.0f * (x - r.getX()) / r.getWidth(); }
@@ -131,7 +136,8 @@ private:
         const auto at = [] (ParamDot& d, float x, float y) { d.setBounds (juce::Rectangle<int> (20, 20).withCentre ({ juce::roundToInt (x), juce::roundToInt (y) })); };
         at (kneeDot, px (thr), py (thr - Dyn::gainReductionDb (thr, thr, ratio, knee()) + makeup));
         at (ratioDot, px (0.0f) - 10.0f, py (-Dyn::gainReductionDb (0.0f, thr, ratio, knee()) + makeup));
-        at (ceilingDot, px (-6.0f), py (raw ("limCeiling")));
+        if (showLimiter)
+            at (ceilingDot, px (-6.0f), py (raw ("limCeiling")));
     }
 
     void timerCallback() override
@@ -146,45 +152,11 @@ private:
         repaint();
     }
 
+    float metersW() const { return showLimiter ? 90.0f : 45.0f; }
     KoniSynthProcessor& koni;
     APVTS& apvts;
+    bool showLimiter = true;
     ParamDot kneeDot, ratioDot, ceilingDot;
     float comp = 0, lim = 0, level = -120.0f, compPeak = 0, limPeak = 0;
     juce::uint32 compAt = 0, limAt = 0;
-};
-
-// Cuerpo del diálogo "Dynamics": curva y medidores arriba; debajo, todos los controles de la dinámica en orden de cadena
-class DynamicsPanel : public juce::Component
-{
-public:
-    explicit DynamicsPanel (KoniSynthProcessor& p) : curve (p)
-    {
-        auto& s = p.apvts;
-        addAndMakeVisible (curve);
-        transient.withToggle (s, "transOn").withKnob (s, "transAttack", "Attack").withKnob (s, "transSustain", "Sustain");
-        comp.withToggle (s, "compOn").withCombo (s, "compMode")
-            .withKnob (s, "compThreshold", "Thresh").withKnob (s, "compRatio", "Ratio").withKnob (s, "compKnee", "Knee")
-            .withKnob (s, "compMakeup", "Makeup");
-        timing.withKnob (s, "compAttack", "Attack").withKnob (s, "compRelease", "Release").withKnob (s, "compMix", "Mix");
-        key.withCombo (s, "compSource").withKnob (s, "compScHpf", "SC HPF");
-        limiter.withToggle (s, "limOn").withCombo (s, "limLookahead").withKnob (s, "limCeiling", "Ceiling").withKnob (s, "limRelease", "Release");
-        for (auto* sec : sections()) addAndMakeVisible (*sec);
-    }
-
-    void resized() override
-    {
-        auto r = getLocalBounds();
-        curve.setBounds (r.removeFromTop (r.getHeight() * 55 / 100));
-        float total = 0;
-        for (auto* sec : sections()) total += sec->layoutWeight();
-        const auto unit = (float) r.getWidth() / total;
-        for (auto* sec : sections())
-            sec->setBounds (r.removeFromLeft (juce::roundToInt (unit * sec->layoutWeight())).reduced (3, 0));
-    }
-
-private:
-    std::array<Section*, 5> sections() { return { &transient, &comp, &timing, &key, &limiter }; }
-
-    TransferCurve curve;
-    Section transient { "Transient" }, comp { "Compressor" }, timing { "Timing" }, key { "Sidechain" }, limiter { "Limiter" };
 };

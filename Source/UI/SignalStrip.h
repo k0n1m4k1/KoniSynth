@@ -199,6 +199,7 @@ private:
         bool raised = false;      // ficha de acción con relieve
         bool small = false;       // letra menor (efectos, moduladores)
         bool underLabel = false;  // fuera de la cadena: bajo el rótulo SIGNAL (el botón Mixer del Synth)
+        bool belowPrev = false;   // bajo la ficha anterior, en la fila de las barras (el modulador del Complex: son una unidad)
         bool badge = false;       // modulador: borde de puntos
         bool focused = false;     // ficha de efectos con su bloque en primer plano
         int stack = -1;           // fichas seguidas con el mismo número: una pila vertical (fuentes de un oscilador), con
@@ -483,7 +484,7 @@ private:
 
         // Cola común: efectos en el orden de la cadena y OUTPUT con el Gain
         glyph (arrow);
-        static const char* groupNames[] = { "COLOR", "AMP", "DYNAMICS", "MOD FX", "ENSEMBLE", "SPACE" };
+        static const char* groupNames[] = { "COLOR", "AMPLIFIER", "DYNAMICS", "MOD FX", "ENSEMBLE", "SPACE" };
         static const char* groupShort[] = { "CLR", "AMP", "DYN", "MOD", "ENS", "SPC" };
         static const std::vector<std::vector<const char*>> groupOn = { { "crushOn", "formantOn", "tubeOn", "eqOn" }, { "ampOn" },
             { "transOn", "compOn" }, { "phaserOn", "flangerOn", "fshiftOn" }, { "chorusOn", "leslieOn" }, { "echoOn", "ambientOn", "springOn" } };
@@ -584,9 +585,9 @@ private:
             c.tip = "Osc 1 is the complex oscillator: FM / AM / ring and wavefolder on its own carrier, modulated by "
                     + (src == 0 ? juce::String ("its internal modulator") : extName) + (lp ? " through the Mod LP filter (" + text ("modLp") + ")." : ".");
             v.push_back (c);
-            glyph (back);
+            // Su modulador, debajo de la ficha Complex (una unidad: no ocupa sitio en la cadena)
             Item m; m.text = (src == 0 ? juce::String ("Mod ") + text ("modWave") : extName) + (lp ? " LP" : "");
-            m.action = extSource >= 0 ? pickSource : none; m.source = extSource;
+            m.action = extSource >= 0 ? pickSource : none; m.source = extSource; m.small = true; m.belowPrev = true;
             m.tip = "Modulator of the Complex" + juce::String (lp ? ", low-passed by Mod LP." : ".");
             v.push_back (m);
         }
@@ -805,6 +806,16 @@ private:
                     if (it.underLabel) // bajo SIGNAL (x 10-64 px; la cadena empieza en 72), a la altura de las barras
                     {
                         it.chip = { 10.0f, chipTop + chipH + barGap, 54.0f, barH + 2.0f };
+                        break;
+                    }
+                    if (it.belowPrev && i > 0 && v[i - 1].type == Item::node) // bajo la ficha anterior; la columna toma el ancho mayor
+                    {
+                        auto& above = v[i - 1];
+                        const auto w = juce::jmax (above.chip.getWidth(), juce::GlyphArrangement::getStringWidth (small, it.text) + 16.0f);
+                        above.chip.setWidth (w);
+                        it.chip = { above.chip.getX(), chipTop + chipH + barGap, w, barH + 2.0f };
+                        addToGroup (above.chip.getUnion (it.chip));
+                        x = juce::jmax (x, above.chip.getX() + w + 4.0f);
                         break;
                     }
                     if (it.stack >= 0) // grupo de un oscilador: el primero arriba con su barra a la derecha; el resto debajo
