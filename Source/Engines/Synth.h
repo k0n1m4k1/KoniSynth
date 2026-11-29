@@ -3509,8 +3509,9 @@ private:
     std::array<float, ModMatrix::numSources> lastSrc {}; // valores de las fuentes en la última muestra (lámparas de la UI)
 public:
     int cardIndex = 0; // voz física (Tolerances: Per Voice Card)
-    // Mono, Legato y Unison: una línea monofónica (redisparo desde el nivel actual al robar la voz). Poly y Paraphonic, no
-    bool monoLike() const { const auto m = (int) params.voiceMode->load(); return m >= 1 && m <= 3; }
+    // Mono, Legato y Unison de una nota: una línea monofónica (redisparo desde el nivel actual al robar la voz). Poly,
+    // Paraphonic y Unison polifónico, no (el robo corta como en Poly)
+    bool monoLike() const { const auto m = (int) params.voiceMode->load(); return m == 1 || m == 2 || (m == 3 && ! params.unisonPoly); }
     // Unison (Voice Mode): desafinación de esta voz (cents) y ganancia 1/√8 (las 8 voces desafinadas suman en potencia: el
     // nivel de una); fuera de Unison, 0 y 1 (los fija el procesador, VoiceManager::onStackVoice)
     float stackCents = 0.0f, stackGain = 1.0f;

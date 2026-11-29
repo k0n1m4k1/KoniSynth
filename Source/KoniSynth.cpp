@@ -1078,8 +1078,13 @@ public:
             // Poly: 8 voces. Mono/Legato: filtro monofónico + 1 voz. Unison: filtro monofónico + las 8 voces en cada nota
             // (VoiceManager::stackAll). Al cambiar de modo se corta lo que sonaba
             const auto mode = (int) params.voiceMode->load();
-            const auto mono = mode == 1 || mode == 2, stacked = mode == 3, para = mode == 4;
-            if (mono != lastMono || stacked != synth.stackAll || para != lastPara)
+            // Unison: voces por nota (Unison Stack 1/2/4/8); con todas las voces en una nota, la línea monofónica de siempre
+            const auto stackVoices = 1 << juce::jlimit (0, 3, (int) params.unisonStack->load());
+            const auto unisonAll = mode == 3 && stackVoices >= synth.getNumVoices();
+            const auto stackPoly = mode == 3 && ! unisonAll ? stackVoices : 1;
+            const auto mono = mode == 1 || mode == 2, stacked = unisonAll, para = mode == 4;
+            if (mono != lastMono || stacked != synth.stackAll || para != lastPara || stackPoly != synth.stackSize
+                || (mode == 3) != (lastVoiceMode == 3))
             {
                 synth.allNotesOff (0, false);
                 monoSynth.allNotesOff (0, false);
@@ -1090,8 +1095,11 @@ public:
                 paraAmpEnv.reset();
                 paraFilterEnv.reset();
                 synth.stackAll = stacked;
+                synth.stackSize = stackPoly;
+                params.unisonPoly = mode == 3 && ! unisonAll;
+                lastVoiceMode = mode;
                 for (int i = 0; i < synth.getNumVoices(); ++i) // fuera de Unison, sin desafinación ni ganancia de la pila
-                    if (auto* v = dynamic_cast<SynthVoice*> (synth.getVoice (i)); v != nullptr && ! stacked)
+                    if (auto* v = dynamic_cast<SynthVoice*> (synth.getVoice (i)); v != nullptr && ! stacked && stackPoly == 1)
                     {
                         v->stackCents = 0.0f;
                         v->stackGain = 1.0f;
@@ -2532,6 +2540,7 @@ private:
     VoiceManager synth { params.randomClock }, monoSynth { params.randomClock }; // Engines/VoiceManager.h: anotan la posición de cada note-on
     MonoNoteFilter monoFilter;
     bool lastMono = false, lastPara = false;
+    int lastVoiceMode = -1; // Voice Mode del bloque anterior (cambio de modo: se corta lo que sonaba)
     // Paraphonic: las envolventes de amplitud y de filtro compartidas (mismos parámetros y curva que las de la voz). Cada note-on
     // las redispara desde su nivel (como el redisparo de Mono); el último note-off las suelta
     SynthEnvelope paraAmpEnv, paraFilterEnv;

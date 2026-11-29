@@ -149,6 +149,18 @@ struct VoiceManager
         for (auto& v : voices)
             if (v->getCurrentlyPlayingNote() == note && v->isPlayingChannel (channel))
                 stopVoice (v.get(), 1.0f, true);
+        if (stackSize > 1) // Unison polifónico: la nota en un grupo de stackSize voces
+        {
+            const auto g = findGroup (note);
+            for (int i = 0; i < stackSize; ++i)
+            {
+                auto* v = voices[(size_t) (g * stackSize + i)].get();
+                if (onStackVoice)
+                    onStackVoice (*v, i, stackSize);
+                startVoice (v, channel, note, velocity);
+            }
+            return;
+        }
         startVoice (findFreeVoice (channel, note), channel, note, velocity);
     }
 
@@ -173,8 +185,11 @@ struct VoiceManager
         sustainPedalsDown.reset();
     }
 
-    // Unison (Voice Mode): cada note-on en todas las voces; onStackVoice prepara cada una (índice y número de voces)
+    // Unison (Voice Mode): cada note-on en todas las voces (stackAll, línea monofónica) o, en Unison polifónico, en un grupo
+    // de stackSize voces (las voces 0..s-1 son el grupo 0, s..2s-1 el 1...; polifonía = voces / s). onStackVoice prepara
+    // cada voz (índice en la pila y tamaño de la pila: desafinación y ganancia)
     bool stackAll = false;
+    int stackSize = 1;
     std::function<void (KoniVoice&, int index, int count)> onStackVoice;
     // Cada evento en su posición, antes de repartirlo: el procesador aplica aquí el pitch bend global y cuenta las teclas
     std::function<void (const juce::MidiMessage&)> onMidiEvent;
@@ -307,23 +322,59 @@ private:
         return findVoiceToSteal (channel, note);
     }
 
+    // Unison polifónico: el primer grupo con todas sus voces en silencio; si no hay, el robo de JUCE sobre el grupo, con la
+    // primera voz de cada grupo como representante (las de un grupo arrancan y se sueltan juntas). Un grupo con su
+    // representante ya en silencio va antes que el robo
+    int findGroup (int note)
+    {
+        const auto groups = juce::jmax (1, getNumVoices() / stackSize);
+        for (int g = 0; g < groups; ++g)
+        {
+            auto silent = true;
+            for (int i = 0; i < stackSize && silent; ++i)
+                silent = ! voices[(size_t) (g * stackSize + i)]->isVoiceActive();
+            if (silent)
+                return g;
+        }
+        for (int g = 0; g < groups; ++g)
+            if (! voices[(size_t) (g * stackSize)]->isVoiceActive())
+                return g;
+        int count = 0;
+        for (int g = 0; g < groups; ++g)
+            candidates[(size_t) count++] = voices[(size_t) (g * stackSize)].get();
+        const auto* rep = stealAmong (count, note);
+        for (int g = 0; g < groups; ++g)
+            if (voices[(size_t) (g * stackSize)].get() == rep)
+                return g;
+        return 0;
+    }
+
     // findVoiceToSteal de JUCE: la más antigua; protege la más grave y la más aguda que no estén sueltas (si solo hay una
     // protegida, la grave); primero una que toque la misma nota, luego una suelta, luego una sin dedo, luego cualquiera
     KoniVoice* findVoiceToSteal (int, int note)
     {
         jassert (! voices.empty());
-        KoniVoice* low = nullptr;
-        KoniVoice* top = nullptr;
         int count = 0;
         for (auto& v : voices)
+            candidates[(size_t) count++] = v.get();
+        return stealAmong (count, note);
+    }
+
+    // El robo de JUCE entre candidates[0..count) (todas las voces, o los representantes de los grupos)
+    KoniVoice* stealAmong (int count, int note)
+    {
+        KoniVoice* low = nullptr;
+        KoniVoice* top = nullptr;
+        for (int k = 0; k < count; ++k)
         {
+            auto* v = candidates[(size_t) k];
             jassert (v->isVoiceActive());
-            sorted[(size_t) count++] = v.get();
+            sorted[(size_t) k] = v;
             if (! v->isPlayingButReleased())
             {
                 const auto pn = v->getCurrentlyPlayingNote();
-                if (low == nullptr || pn < low->getCurrentlyPlayingNote()) low = v.get();
-                if (top == nullptr || pn > top->getCurrentlyPlayingNote()) top = v.get();
+                if (low == nullptr || pn < low->getCurrentlyPlayingNote()) low = v;
+                if (top == nullptr || pn > top->getCurrentlyPlayingNote()) top = v;
             }
         }
         // noteOnTime es único entre voces activas: el orden no depende del algoritmo de ordenación
@@ -341,7 +392,7 @@ private:
     static constexpr size_t maxVoices = 32;
     RandomClock& clock;
     std::vector<std::unique_ptr<KoniVoice>> voices;
-    std::array<KoniVoice*, maxVoices> sorted {}; // robo: sin asignaciones en el audio
+    std::array<KoniVoice*, maxVoices> sorted {}, candidates {}; // robo: sin asignaciones en el audio
     juce::CriticalSection lock;
     double sampleRate = 0.0;
     int lastPitchWheelValues[16];

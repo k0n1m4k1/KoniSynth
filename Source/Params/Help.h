@@ -588,7 +588,9 @@ static juce::String paramHelp (const juce::String& id)
                        "Unison: one note at a time played by all 8 voices at once, each with its own filter and envelopes, spread by Voice Detune (a huge mono lead or bass). "
                        "Paraphonic: chords, but all notes share one amp envelope and one filter envelope (like the Neutron): a new note retriggers "
                        "them for everyone, a released key falls silent while others are held, and the last release fades with Release." },
-        { "voiceDetune", "Unison only: detune spread between the 8 voices, from -Detune to +Detune cents. 0 = only each voice's own drift. Default 8 ct." },
+        { "unisonStack", "Unison only: voices per note. 8: all 8 voices on one note (a mono line, Key Priority applies; default). "
+                         "4: two notes at a time, 4 voices each. 2: four notes, 2 voices each. 1: one voice per note, like Poly." },
+        { "voiceDetune", "Unison only: detune spread between the stacked voices, from -Detune to +Detune cents. 0 = only each voice's own drift. Default 8 ct." },
         { "keyPriority", "Which held key sounds in Mono, Legato and Unison. Last: the last key pressed (default; Pro-One, SH-101). Low: the lowest "
                          "(Minimoog), so a held bass note keeps sounding under trills above it. High: the highest (ARP Odyssey). "
                          "Releasing the sounding key returns to the next one by the same rule." },

@@ -40,7 +40,7 @@ struct Params
         atFilter = get ("atFilter"); atVibrato = get ("atVibrato"); atAmp = get ("atAmp");
         formantOn = get ("formantOn"); formantVoice = get ("formantVoice"); formantVowel = get ("formantVowel");
         formantShift = get ("formantShift"); formantRate = get ("formantRate"); formantDepth = get ("formantDepth"); formantMix = get ("formantMix");
-        voiceMode = get ("voiceMode"); keyPriority = get ("keyPriority"); voiceDetune = get ("voiceDetune"); glide = get ("glide"); pitchEnvAmount = get ("pitchEnvAmount"); pitchEnvDecay = get ("pitchEnvDecay");
+        voiceMode = get ("voiceMode"); keyPriority = get ("keyPriority"); voiceDetune = get ("voiceDetune"); unisonStack = get ("unisonStack"); glide = get ("glide"); pitchEnvAmount = get ("pitchEnvAmount"); pitchEnvDecay = get ("pitchEnvDecay");
         seqOn = get ("seqOn"); seqSteps = get ("seqSteps"); seqRate = get ("seqRate"); seqGate = get ("seqGate"); seqLatch = get ("seqLatch");
         for (int i = 0; i < 16; ++i)
         {
@@ -241,6 +241,7 @@ struct Params
     // y teclas pulsadas hasta el evento que se está entregando (VoiceManager::onMidiEvent). Solo el hilo de audio
     mutable std::vector<float> paraAmp, paraFilter;
     mutable int paraHeld = 0;
+    mutable bool unisonPoly = false; // Unison polifónico activo (Unison Stack menor que las voces): sin redisparo de Mono
     mutable RandomClock randomClock; // Dsp/RandomClock.h: hilo de audio
     // Voice Pan Alternate: contador de notas de esta instancia (antes, un static compartido por todas). Hilo de audio; vuelve a
     // 0 con la reanclada de la aleatoriedad (render reproducible)
@@ -264,7 +265,7 @@ struct Params
     mutable std::array<std::atomic<unsigned>, liveVoices> liveVoiceTick {};
     mutable std::array<std::atomic<float>, ModMatrix::numSources> liveSrc {};
     std::array<std::atomic<float>, 16> channelTimbre {}; // último CC74 de cada canal (0..1): lo hereda una nota nueva (MPE)
-    std::atomic<float> *voiceMode {}, *keyPriority {}, *voiceDetune {}, *glide {}, *pitchEnvAmount {}, *pitchEnvDecay {};
+    std::atomic<float> *voiceMode {}, *keyPriority {}, *voiceDetune {}, *unisonStack {}, *glide {}, *pitchEnvAmount {}, *pitchEnvDecay {};
     std::atomic<float> *lfoShape {}, *lfoSync {}, *lfo2On {}, *lfo2Target {}, *lfo2Shape {}, *lfo2Rate {}, *lfo2Sync {}, *lfo2Depth {}, *fineTune {};
     // Tempo para los LFO y el eco sincronizados: el del host si lo da, si no Arp BPM. Lo escribe processBlock
     std::atomic<double> tempoBpm { 120.0 };
