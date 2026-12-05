@@ -700,6 +700,7 @@ public:
                         .withCombo (s, "vl1Rhythm").withExtraToggle (s, "rhythmSync", "Sync")
                         .withKnob (s, "vl1Tempo", "Tempo").withKnob (s, "vl1Balance", "Balance");
         vl1DisplaySection.withBody (vl1Display, 0, 420); // 9 posiciones de 7 segmentos a ~52 px de alto
+        vl1DisplaySection.stretchToFill = true; // en el rack, la pantalla toma el ancho que deja la caja de ritmos
         // 3. Entrada, vocoder y modulación
         inputSection.withKnob (s, "inputGain", "Gain").withKnob (s, "inputMonitor", "Monitor");
         vocoderSection.withToggle (s, "vocoderOn")
@@ -3285,6 +3286,13 @@ private:
                 m.push_back ({ { { { &controllerSection }, {}, true } } }); // Voice MIDI Control: al final del bloque ENGINE
                 for (auto& mod : m)
                     mod.flush = true; // prueba: el Synth con márgenes estrechos entre paneles
+            }
+            else if (engine == 2)
+            {
+                // VL-1, como en el aparato: arriba la pantalla (se queda el ancho sobrante) y a su derecha la caja de ritmos;
+                // debajo, a todo el ancho, el sonido y la envolvente. Antes la caja de ritmos iba sola en su columna con el
+                // hueco de abajo vacío
+                m.push_back ({ { { { &vl1DisplaySection, &vl1RhythmSection }, { &vl1Section } } } });
             }
             else
             {
