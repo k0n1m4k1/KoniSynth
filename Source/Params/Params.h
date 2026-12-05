@@ -99,7 +99,7 @@ struct Params
         vl1Sound = get ("vl1Sound"); vl1Octave = get ("vl1Octave"); vl1Attack = get ("vl1Attack");
         vl1Decay = get ("vl1Decay"); vl1SustainLevel = get ("vl1SustainLevel"); vl1SustainTime = get ("vl1SustainTime");
         vl1Release = get ("vl1Release"); vl1Vibrato = get ("vl1Vibrato"); vl1Tremolo = get ("vl1Tremolo");
-        vl1Rhythm = get ("vl1Rhythm"); vl1Tempo = get ("vl1Tempo"); vl1Balance = get ("vl1Balance");
+        vl1Rhythm = get ("vl1Rhythm"); vl1Tempo = get ("vl1Tempo"); vl1Balance = get ("vl1Balance"); rhythmSync = get ("rhythmSync");
         styloModel = get ("styloModel"); styloVibrato = get ("styloVibrato"); styloVibDepth = get ("styloVibDepth");
         styloTuning = get ("styloTuning"); styloOutput = get ("styloOutput"); styloClick = get ("styloClick");
         omniSustain = get ("omniSustain"); omniHarpLevel = get ("omniHarpLevel"); omniChordLevel = get ("omniChordLevel");
@@ -367,7 +367,7 @@ struct Params
                        *engine {}, *thereminRange {}, *thereminGlide {}, *thereminTone {}, *thereminPitch {}, *thereminVolume {},
                        *thereminModel {}, *thereminField {}, *thereminLock {}, *thereminZero {},
                        *vl1Sound {}, *vl1Octave {}, *vl1Attack {}, *vl1Decay {}, *vl1SustainLevel {},
-                       *vl1SustainTime {}, *vl1Release {}, *vl1Vibrato {}, *vl1Tremolo {}, *vl1Rhythm {}, *vl1Tempo {},
+                       *vl1SustainTime {}, *vl1Release {}, *vl1Vibrato {}, *vl1Tremolo {}, *vl1Rhythm {}, *vl1Tempo {}, *rhythmSync {},
                        *vl1Balance {},
                        *styloModel {}, *styloVibrato {}, *styloVibDepth {}, *styloTuning {}, *styloOutput {}, *styloClick {},
                        *omniSustain {}, *omniHarpLevel {}, *omniChordLevel {}, *omniBassLevel {}, *omniHarpOctave {}, *omniSplit {},

@@ -358,6 +358,9 @@ static APVTS::ParameterLayout createLayout()
     }
     l.add (std::make_unique<AudioParameterInt>    (ParameterID { "vl1Tempo", 1 },   "VL-1 Tempo", -9, 9, 0));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "vl1Balance", 1 }, "VL-1 Balance", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    // Ritmos de los motores emulados (VL-1, Omnichord, Drum Machine): encendido, siguen el tempo y la posición del host mientras
+    // reproduce; apagado, su propio reloj (su perilla Tempo), como el aparato aunque haya host
+    l.add (std::make_unique<AudioParameterBool>   (ParameterID { "rhythmSync", 1 }, "Rhythm Sync", true));
 
     // Stylophone: sustituye a las voces (monofónico). Modelos: el de 1968 (registro = rango de 20 teclas de cada versión:
     // Standard, Bass, Treble) y el Gen X-2 (experimental)

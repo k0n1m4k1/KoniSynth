@@ -375,22 +375,17 @@ private:
         t->setProperty ("source", c.hasBpm ? "host" : "internal (arpBpm)");
         t->setProperty ("usedBy", "arpeggiator, step sequencer, tempo-synced LFOs and effects");
         o->setProperty ("tempo", juce::var (t.release()));
-        // Reloj propio del motor: ritmos de Omnichord y Drum Machine (siguen al host solo si da BPM y PPQ:
-        // Dsp/StepClock.h) y el VL-1, que nunca sigue al host
+        // Reloj de los ritmos de VL-1, Omnichord y Drum Machine: el host con Sync (rhythmSync) si da BPM y PPQ
+        // (Dsp/StepClock.h, Engines/VL1.h); si no, el propio, con el tempo que calcula el procesador (displayBpm)
         const auto engine = (int) raw ("engine");
-        if (engine == 4 || engine == 5)
+        if (engine == 2 || engine == 4 || engine == 5)
         {
-            const auto synced = c.hasBpm && c.hasPpq;
+            const auto sync = raw ("rhythmSync") > 0.5f;
+            const auto synced = sync && c.hasBpm && c.hasPpq;
+            const juce::String own = engine == 5 ? "drumTempo" : engine == 4 ? "omniTempo" : "vl1Tempo";
             auto r = std::make_unique<juce::DynamicObject>();
-            r->setProperty ("bpm", synced ? c.bpm : (double) raw (engine == 5 ? "drumTempo" : "omniTempo"));
-            r->setProperty ("source", synced ? juce::String ("host") : juce::String (engine == 5 ? "internal (drumTempo)" : "internal (omniTempo)"));
-            o->setProperty ("rhythmClock", juce::var (r.release()));
-        }
-        else if (engine == 2)
-        {
-            auto r = std::make_unique<juce::DynamicObject>();
-            r->setProperty ("bpm", (double) c.displayBpm); // fórmula del procesador (negra = 32 ticks)
-            r->setProperty ("source", "VL-1 own clock (vl1Tempo); never follows the host");
+            r->setProperty ("bpm", synced ? c.bpm : (double) c.displayBpm);
+            r->setProperty ("source", synced ? juce::String ("host") : "internal (" + own + (sync ? ")" : "; rhythmSync off)"));
             o->setProperty ("rhythmClock", juce::var (r.release()));
         }
         if (c.valid)

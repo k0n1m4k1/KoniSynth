@@ -482,7 +482,7 @@ public:
                                             "automatic bass (root, low root, 5th, 3rd of the chord you hold). Each one is a MIDI file "
                                             "you can also edit elsewhere (drums on channel 10, bass on channel 2).",
                                             [this] { openPanel ("Omnichord Rhythm Editor", std::make_unique<RhythmEditor> (koni, UserRhythms::Target::omnichord), 1300, 560); })
-                         .withSortedCombo (s, "omniRhythm").withKnob (s, "omniTempo", "Tempo").withKnob (s, "omniRhythmLevel", "Level");
+                         .withSortedCombo (s, "omniRhythm").withExtraToggle (s, "rhythmSync", "Sync").withKnob (s, "omniTempo", "Tempo").withKnob (s, "omniRhythmLevel", "Level");
         drumSection.withCombo (s, "drumKit").withExtraToggle (s, "drumVelocity", "Velocity")
                    .withKnob (s, "drumTune", "Tune").withKnob (s, "drumDecay", "Decay").withKnob (s, "drumTone", "Tone")
                    .withKnob (s, "drumSnappy", "Snappy").withKnob (s, "drumAccent", "Accent")
@@ -490,7 +490,7 @@ public:
         drumPatternSection.withHeaderButton ("Edit Rhythms...", "Open the rhythm editor: draw your own rhythms (User 1-8) on a grid of "
                                              "instrument lanes and steps. Each one is a MIDI file you can also edit elsewhere.",
                                              [this] { openPanel ("Rhythm Editor", std::make_unique<RhythmEditor> (koni, UserRhythms::Target::drums), 1300, 560); })
-                          .withSortedCombo (s, "drumPattern").withKnob (s, "drumPattern2", "+ Pattern")
+                          .withSortedCombo (s, "drumPattern").withExtraToggle (s, "rhythmSync", "Sync").withKnob (s, "drumPattern2", "+ Pattern")
                           .withKnob (s, "drumTempo", "Tempo").withKnob (s, "drumSwing", "Swing")
                           .withBody (drumLeds, 12, 0); // fila de LED de los pasos sobre las perillas
         fmSection.withHeaderButton ("Operators...", "Open the FM editor: ratio, level, envelope and keyboard scaling of the 6 operators.",
@@ -697,7 +697,7 @@ public:
                                            "sounds (Pock, Peek, Noise; one per step). Each one is a MIDI file you can also edit elsewhere "
                                            "(channel 10: notes 36, 37, 42).",
                                            [this] { openPanel ("VL-1 Rhythm Editor", std::make_unique<RhythmEditor> (koni, UserRhythms::Target::vl1), 1300, 400); })
-                        .withCombo (s, "vl1Rhythm")
+                        .withCombo (s, "vl1Rhythm").withExtraToggle (s, "rhythmSync", "Sync")
                         .withKnob (s, "vl1Tempo", "Tempo").withKnob (s, "vl1Balance", "Balance");
         vl1DisplaySection.withBody (vl1Display, 0, 420); // 9 posiciones de 7 segmentos a ~52 px de alto
         // 3. Entrada, vocoder y modulación
@@ -2026,8 +2026,8 @@ private:
             if (changed)
                 stringSection.resized();
         }
-        // Tempo de Master: solo la perilla del reloj del motor activo; atenuada si manda el tempo del host (salvo el VL-1, que
-        // no lo sigue)
+        // Tempo de Master: solo la perilla del reloj del motor activo; atenuada si manda el tempo del host (en los ritmos de los
+        // motores emulados, solo con Sync)
         {
             const auto eng = (int) v ("engine");
             const juce::String clock = eng == 5 ? "drumTempo" : eng == 4 ? "omniTempo" : eng == 2 ? "vl1Tempo" : "arpBpm";
@@ -2040,7 +2040,7 @@ private:
                 }
             if (changed)
                 master.resized();
-            dim (master.knobFor (clock), koni.isDisplayBpmFromHost() && eng != 2);
+            dim (master.knobFor (clock), koni.isDisplayBpmFromHost());
         }
         // Ladder quality solo actúa en los modos ladder; es de la instancia y se puede elegir siempre: atenuación más suave
         filter.setHeaderControlAlpha ((int) v ("filterMode") < VoiceFilters::svfLp ? 1.0f : 0.6f);

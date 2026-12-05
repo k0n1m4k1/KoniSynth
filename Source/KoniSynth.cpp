@@ -58,13 +58,13 @@ using APVTS = juce::AudioProcessorValueTreeState;
 
 #include "Engines/Theremin.h"
 
+#include "Dsp/StepClock.h" // antes del VL-1, que también lo usa
+
 #include "Engines/VL1.h"
 
 #include "Engines/Stylophone.h"
 
 #include "Dsp/Biquad.h"
-
-#include "Dsp/StepClock.h"
 
 #include "Engines/DrumMachine.h"
 
@@ -871,7 +871,7 @@ public:
         tuning.filterNotes (midi); // teclas sin mapear del .kbm ('x') o filtradas por el maestro MTS-ESP
 
         // Arpegiador: sustituye las notas por el patrón (tempo y posición del host si los hay)
-        StepClock::Transport transport; // reloj de los ritmos de Omnichord y Drum Machine
+        StepClock::Transport transport; // reloj de los ritmos de VL-1, Omnichord y Drum Machine (vacío con Sync apagado)
         AudioTap::Clock tapClock;       // lo mismo, para el agente (solo se publica con el control por agente activo)
         {
             Arpeggiator::HostTime host;
@@ -885,22 +885,22 @@ public:
                     if (const auto ts = pos->getTimeInSamples()) hostSamples = *ts;
                 }
             params.tempoBpm = host.bpm.value_or ((double) params.arpBpm->load());
+            // Ritmos de los motores emulados (VL-1, Omnichord, Drum Machine): con Sync siguen al host si da BPM y PPQ
+            // (StepClock / VL1); si no, su reloj propio, y el display enseña ese tempo
+            const auto rhythmSync = params.rhythmSync->load() > 0.5f;
             {
+                const auto eng = (int) params.engine->load();
+                const auto rhythmEngine = eng == 2 || eng == 4 || eng == 5;
+                const auto fromHost = rhythmEngine ? rhythmSync && host.bpm.has_value() && host.ppq.has_value() : host.bpm.has_value();
                 auto shown = params.tempoBpm.load();
-                if (! host.bpm.has_value())
-                    switch ((int) params.engine->load())
-                    {
-                        case 5: shown = params.drumTempo->load(); break;
-                        case 4: shown = params.omniTempo->load(); break;
-                        default: break;
-                    }
-                // El VL-1 tiene reloj propio (no sigue al host): negra = 32 ticks de (5,5 + (9 - tempo)·0,98) ms
-                if ((int) params.engine->load() == 2)
-                    shown = 60.0 / (32.0 * (0.0055 + (9.0 - params.vl1Tempo->load()) * 0.00098));
+                if (rhythmEngine && ! fromHost)
+                    shown = eng == 5 ? params.drumTempo->load()
+                          : eng == 4 ? params.omniTempo->load()
+                                     : 60.0 / (32.0 * (0.0055 + (9.0 - params.vl1Tempo->load()) * 0.00098)); // VL-1: negra = 32 ticks de (5,5 + (9 - tempo)·0,98) ms
                 params.displayBpm.store ((float) shown, std::memory_order_relaxed);
-                params.displayBpmFromHost.store (host.bpm.has_value() && (int) params.engine->load() != 2, std::memory_order_relaxed);
+                params.displayBpmFromHost.store (fromHost, std::memory_order_relaxed);
                 tapClock.displayBpm = (float) shown;
-                tapClock.displayFromHost = host.bpm.has_value() && (int) params.engine->load() != 2;
+                tapClock.displayFromHost = fromHost;
             }
             tapClock.hasBpm = host.bpm.has_value();
             tapClock.bpm = host.bpm.value_or (0.0);
@@ -911,7 +911,8 @@ public:
             tapClock.timeSamples = hostSamples.value_or (0);
             tapClock.tempoBpm = params.tempoBpm.load();
             updateRandomClock (host.playing ? hostSamples : std::nullopt, numSamples); // antes del arpegiador (usa aleatorio)
-            transport = { host.bpm, host.ppq, host.playing };
+            if (rhythmSync)
+                transport = { host.bpm, host.ppq, host.playing };
             chordMemory.trackInput (midi); // teclas pulsadas, para Learn
             sequencer.process (midi, numSamples, params, host); // si está activo, sustituye las notas antes que el arpegiador
             if (params.seqOn->load() < 0.5f)
@@ -955,7 +956,7 @@ public:
                 allVoicesOff();
                 vl1.reset();
             }
-            vl1.render (buffer, midi, params, rhythmBank (UserRhythms::Target::vl1));
+            vl1.render (buffer, midi, params, transport, rhythmBank (UserRhythms::Target::vl1));
         }
         else if (styloOn)
         {

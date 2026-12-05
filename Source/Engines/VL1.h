@@ -109,7 +109,9 @@ struct VL1
     juce::uint32 displayNotes() const noexcept { return shownNotes.load (std::memory_order_relaxed); }
     int rhythmPulse() const noexcept { return pulse.load (std::memory_order_relaxed); }
 
-    void render (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi, const Params& p, const UserRhythms::Bank* userBank)
+    // transport: el del host con Sync (KoniSynth.cpp); vacío, el reloj propio
+    void render (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi, const Params& p, const StepClock::Transport& transport,
+                 const UserRhythms::Bank* userBank)
     {
         const auto sound   = juce::jlimit (0, 9, (int) p.vl1Sound->load());
         const auto& wave   = waves[sound < 7 ? sound : sound - 7]; // Electro 1..3 = Piano, Fantasy, Violin modulados
@@ -145,6 +147,21 @@ struct VL1
         // Ranuras User 1-8 tras los de fábrica (Engines/UserRhythms.h): un paso por semicorchea (Q ticks); vacía, sin ritmo
         const RhythmPattern* user = rhythm >= numPatterns && userBank != nullptr ? userBank->pattern (rhythm - numPatterns) : nullptr;
 
+        // Con el host (BPM + PPQ): los ticks salen de su posición, 32 por negra, y cada paso suena en su tick absoluto dentro
+        // del patrón (mismos patrones y duraciones; solo cambia el periodo del tick). Con el host parado el ritmo calla, como
+        // Omnichord y Drum Machine (StepClock), y el reloj propio sigue para el Electro y el piloto de tempo
+        const auto synced = transport.bpm.has_value() && transport.ppq.has_value();
+        const auto hostRunning = synced && transport.playing;
+        const auto hostTicksPerSample = hostRunning ? *transport.bpm / 60.0 * W / sampleRate : 0.0;
+        if (hostRunning)
+        {
+            const auto start = *transport.ppq * W;
+            if (! hostLocked || std::abs (start - hostTick) > 0.5) // arranque, bucle o recolocación: resincroniza
+                lastHostTick = (long long) std::ceil (start) - 1;   // el tick en la posición exacta de arranque suena
+            hostTick = start;
+        }
+        hostLocked = hostRunning;
+
         auto midiIt = midi.cbegin();
         const auto twoPi = juce::MathConstants<double>::twoPi;
 
@@ -154,17 +171,19 @@ struct VL1
                 handleMidi ((*midiIt).getMessage(), wave.pitchScale * octave);
 
             // Reloj de ticks: modulación Electro (cada 8 ticks alterna ×1 / ×0,5) y caja de ritmos
-            tickAcc += 1.0;
-            if (tickAcc >= tickPeriod)
+            if (hostRunning)
+            {
+                for (const auto n = (long long) std::floor (hostTick); lastHostTick < n;)
+                    hostTickAt (++lastHostTick, electro, user);
+                hostTick += hostTicksPerSample;
+            }
+            else if ((tickAcc += 1.0) >= tickPeriod)
             {
                 tickAcc -= tickPeriod;
-                if (--electroCounter == 0)
-                {
-                    electroCounter = 8;
-                    electroHalf = electro && ! electroHalf;
-                }
+                electroTick (electro);
                 beatTicks = (beatTicks + 1) % W; // pulso de la pantalla: una negra (W ticks)
-                if (rhythm >= 0 && rhythm < numPatterns && --stepCounter == 0)
+                // Sync con el host parado (synced): sin ritmo
+                if (! synced && rhythm >= 0 && rhythm < numPatterns && --stepCounter == 0)
                 {
                     const auto& pat = patterns[rhythm];
                     drum = pat.steps[beat].drum;
@@ -172,7 +191,7 @@ struct VL1
                     beat = (beat + 1) % pat.numSteps;
                     drumTime = 0;
                 }
-                else if (user != nullptr && --stepCounter == 0)
+                else if (! synced && user != nullptr && --stepCounter == 0)
                 {
                     // Un solo sonido por paso (UserRhythms::restrict); paso vacío: el sonido anterior sigue sonando
                     stepCounter = Q;
@@ -231,10 +250,57 @@ struct VL1
         }
         // Indicador de tempo: encendido la primera mitad de cada pulso (estimado; el manual solo dice que parpadea)
         pulse.store (rhythm < 0 ? -1 : (beatTicks < H ? 1 : 0), std::memory_order_relaxed);
-        stepCount.store (user != nullptr ? userSteps : -1, std::memory_order_relaxed);
+        stepCount.store (user != nullptr && userSteps >= 0 ? userSteps : -1, std::memory_order_relaxed);
     }
 
 private:
+    void electroTick (bool electro)
+    {
+        if (--electroCounter == 0)
+        {
+            electroCounter = 8;
+            electroHalf = electro && ! electroHalf;
+        }
+    }
+
+    // Tick absoluto n del host (n = ppq · 32; negativo en el pre-roll): suena el paso del patrón que empieza en n. Deja beat
+    // y stepCounter como los dejaría el reloj propio, para seguir sin salto si se apaga Sync
+    void hostTickAt (long long n, bool electro, const RhythmPattern* user)
+    {
+        electroTick (electro);
+        beatTicks = (int) stepMod (n, W);
+        if (rhythm >= 0 && rhythm < numPatterns)
+        {
+            const auto& pat = patterns[rhythm];
+            int total = 0;
+            for (int k = 0; k < pat.numSteps; ++k)
+                total += pat.steps[k].ticks;
+            const auto pos = (int) stepMod (n, total);
+            for (int k = 0, at = 0; k < pat.numSteps; at += pat.steps[k].ticks, ++k)
+                if (at == pos)
+                {
+                    drum = pat.steps[k].drum;
+                    drumTime = 0;
+                    beat = (k + 1) % pat.numSteps;
+                    stepCounter = pat.steps[k].ticks;
+                    break;
+                }
+        }
+        else if (user != nullptr && stepMod (n, Q) == 0)
+        {
+            userSteps = stepDiv (n, Q);
+            stepCounter = Q;
+            const auto idx = (size_t) stepMod (userSteps, user->numSteps);
+            for (const auto& [slot, lane] : user->lanes)
+                if (lane[idx] != '.')
+                {
+                    drum = slot == DrumSlot::BD ? Pock : slot == DrumSlot::RS ? Peek : Noise;
+                    drumTime = 0;
+                    break;
+                }
+        }
+    }
+
     enum Stage { Idle, Attack, Decay, Sustain, Release };
     struct Digits { int a = 0, d = 0, sl = 9, st = 9, r = 0; };
 
@@ -428,6 +494,9 @@ private:
     bool lineDone = true, releasePending = false;
     double phase = 0.0, baseInc = 0.0, noteTime = 0.0, cap = 0.0;
     double tickAcc = 0.0;
+    double hostTick = 0.0;          // posición del host en ticks (Sync)
+    long long lastHostTick = 0;     // último tick del host ya disparado
+    bool hostLocked = false;        // el bloque anterior siguió al host
     int electroCounter = 8;
     bool electroHalf = false;
     int rhythm = -1, beat = 0, stepCounter = 1, drumTime = -1, beatTicks = -1;

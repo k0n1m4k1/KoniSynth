@@ -139,7 +139,7 @@ private:
     juce::RangedAudioParameter* clockParam() const
     {
         const auto engine = (int) processor.apvts.getRawParameterValue ("engine")->load();
-        if (fromHost && engine != 2)
+        if (fromHost)
             return nullptr;
         const char* id = engine == 5 ? "drumTempo" : engine == 4 ? "omniTempo" : engine == 2 ? "vl1Tempo" : "arpBpm";
         return processor.apvts.getParameter (id);

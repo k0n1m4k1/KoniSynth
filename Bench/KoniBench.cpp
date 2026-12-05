@@ -152,6 +152,9 @@ int render (juce::AudioPluginInstance& plugin, int argc, char** argv)
     // (osc2SamplePath, el de Osc 2 en modo Sample) y --prop=<nombre>=<valor>
     std::vector<std::pair<juce::String, juce::String>> props;
     juce::File dumpState; // --dump-state=<fichero>: estado del plugin (tras parámetros y propiedades) en el formato de filterState del standalone
+    // --host-bpm=<BPM> [--host-ppq=<negra inicial>]: transporte de host reproduciendo desde el inicio del render (sin él, sin host)
+    std::optional<double> hostBpm;
+    double hostPpq = 0.0;
     for (int a = 5; a < argc; ++a)
     {
         const juce::String arg = juce::String::fromUTF8 (argv[a]);
@@ -168,6 +171,10 @@ int render (juce::AudioPluginInstance& plugin, int argc, char** argv)
             props.push_back ({ arg.startsWith ("--sample=") ? "samplePath" : "osc2SamplePath",
                                juce::File::getCurrentWorkingDirectory().getChildFile (path).getFullPathName() });
         }
+        else if (arg.startsWith ("--host-bpm="))
+            hostBpm = arg.fromFirstOccurrenceOf ("=", false, false).getDoubleValue();
+        else if (arg.startsWith ("--host-ppq="))
+            hostPpq = arg.fromFirstOccurrenceOf ("=", false, false).getDoubleValue();
         else if (arg.startsWith ("--dump-state="))
             dumpState = juce::File::getCurrentWorkingDirectory().getChildFile (arg.fromFirstOccurrenceOf ("=", false, false));
         else if (arg.startsWith ("--param=")) // parámetro por su ID y valor real (como en los presets de fábrica)
@@ -261,6 +268,28 @@ int render (juce::AudioPluginInstance& plugin, int argc, char** argv)
     }
 
     plugin.setNonRealtime (! realtime); // un render es una exportación (el FM-1 avanza su emulador aquí en vez de en su hilo)
+    // Host simulado (--host-bpm): tempo fijo, reproduciendo, posición = muestra del bloque
+    struct BenchPlayHead : juce::AudioPlayHead
+    {
+        double bpm = 120.0, ppq0 = 0.0, sampleRate = 48000.0;
+        juce::int64 sample = 0;
+        juce::Optional<PositionInfo> getPosition() const override
+        {
+            PositionInfo info;
+            info.setBpm (bpm);
+            info.setTimeInSamples (sample);
+            info.setPpqPosition (ppq0 + (double) sample / sampleRate * bpm / 60.0);
+            info.setIsPlaying (true);
+            return info;
+        }
+    } playHead;
+    if (hostBpm.has_value())
+    {
+        playHead.bpm = *hostBpm;
+        playHead.ppq0 = hostPpq;
+        playHead.sampleRate = rate;
+        plugin.setPlayHead (&playHead);
+    }
     plugin.prepareToPlay (rate, kBlockSize);
     const auto total = (int) (seconds * rate);
     const auto outChannels = stereo ? 2 : 1;
@@ -282,6 +311,7 @@ int render (juce::AudioPluginInstance& plugin, int argc, char** argv)
                 midi.addEvent (e.message, at - pos);
         buffer.setSize (2, n, false, false, true);
         buffer.clear();
+        playHead.sample = pos;
         plugin.processBlock (buffer, midi);
         for (int c = 0; c < outChannels; ++c)
             result.copyFrom (c, pos, buffer, c, 0, n);

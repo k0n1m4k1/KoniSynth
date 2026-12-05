@@ -181,7 +181,7 @@ static juce::String paramHelp (const juce::String& id)
                         "User 1-8: your own rhythms (Edit Rhythms...), one MIDI file each in the KoniSynth settings folder, rhythms/Omnichord/"
                         "User 1.mid ... User 8.mid: drums on channel 10 (General MIDI notes), bass on channel 2 written in C (C3 root, "
                         "C2 low root, G3 fifth, E3 third). Default: Off." },
-        { "omniTempo", "Omnichord rhythm tempo (follows the host tempo when the host is playing)." },
+        { "omniTempo", "Omnichord rhythm tempo (with Sync on, the host tempo takes over while the host plays)." },
         { "omniRhythmLevel", "Volume of the Omnichord drums." },
         { "drumPattern2", "Second pattern played at the same time, like holding two rhythm buttons on the Mini Pops 7: hits add up, and waltz or triplet rhythms make the counter skip steps (the trick behind the Oxygene rhythms)." },
         { "drumKit", "Drum kit: Korg Mini Pops 7 (1966), CR-78 (1978) or TR-808 (1980), synthesized from their circuit tunings. Keys follow the General MIDI drum map (C2 kick, D2 snare, F#2 closed hat, A#2 open hat...)." },
@@ -189,7 +189,7 @@ static juce::String paramHelp (const juce::String& id)
                          "User 1-8: your own rhythms, one MIDI file each (drums on channel 10, General MIDI notes) in the KoniSynth "
                          "settings folder, rhythms/Drum Machine/User 1.mid ... User 8.mid; edit them in any sequencer and they reload by "
                          "themselves. An empty slot plays nothing." },
-        { "drumTempo", "Pattern tempo (follows the host tempo and position when the host is playing)." },
+        { "drumTempo", "Pattern tempo (with Sync on, the host tempo and position take over while the host plays)." },
         { "drumSwing", "Delays every second 16th note. 0 = straight; 33 % = triplet feel." },
         { "drumTune", "Tunes all drums together, in semitones." },
         { "drumDecay", "Scales all decay times (x0.25 to x4; x1 = the factory decay of each voice)." },
@@ -477,8 +477,12 @@ static juce::String paramHelp (const juce::String& id)
         { "vl1Rhythm", "VL-1 rhythm box (Rock 1 is the one from \"Da Da Da\"). Off stops it. User 1-8: your own rhythms (Edit Rhythms...), one MIDI "
                        "file each in the KoniSynth settings folder, rhythms/Casio VL-1/User 1.mid ... User 8.mid: channel 10, notes 36 "
                        "(Pock), 37 (Peek) and 42 (Noise), one sound per sixteenth. Default: Off." },
-        { "vl1Tempo", "VL-1 tempo, from -9 to +9 (0 = about 131 BPM)." },
+        { "vl1Tempo", "VL-1 tempo, from -9 to +9 (0 = about 131 BPM, -9 = 81, +9 = 341). With Sync on, the host tempo "
+                      "takes over while the host plays." },
         { "vl1Balance", "Balance between melody and rhythm." },
+        { "rhythmSync", "Sync (on by default): the rhythm follows the host tempo and position while the host plays, and stops "
+                        "when it stops. Off: it runs on its own clock with its Tempo control, as the original instrument. "
+                        "Shared by the VL-1, Omnichord and Drum Machine rhythms." },
         { "crushOn", "Turns the bit crusher on: lowers resolution and sample rate for 8-bit game, early sampler and lo-fi textures." },
         { "crushBits", "Resolution in bits: 16 = clean, 8 = classic sampler grit, 4 = 8-bit game chip, 1-2 = harsh digital noise." },
         { "crushRate", "Sample rate of the crushed signal: low values add metallic aliasing (no anti-alias filter, like the old machines)." },
