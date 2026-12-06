@@ -1610,7 +1610,13 @@ private:
                                                        });
     }
 
-    void openControllerPanel (const ControllerProfile& profile) { openPanel ("Controller Setup", std::make_unique<ControllerSetupPanel> (koni, profile), 720, 520); }
+    // Alto según las filas (ControllerSetupPanel::resized): márgenes, título, notas y botones ocupan 172 px y cada fila 28;
+    // 520 px dan 12 filas. El KeyLab 88 mk3 tiene 18: 184 + 28 · 18 = 688 px (12 px de holgura)
+    void openControllerPanel (const ControllerProfile& profile)
+    {
+        const auto rows = (int) profile.learnable().size();
+        openPanel ("Controller Setup", std::make_unique<ControllerSetupPanel> (koni, profile), 720, juce::jmax (520, 184 + 28 * rows));
+    }
 
     // MIDI global (todos los motores): perfiles del controlador y canal, afinación fina y rango del bend. En el menú del
     // título y en Options, junto a Tuning (configuración de la entrada, no del sonido)
@@ -1627,6 +1633,7 @@ private:
             });
         });
         midi.addSeparator();
+        midi.addItem ("Controller: Arturia KeyLab 88 mk3...", [this] { openControllerPanel (arturiaKeyLab88Mk3()); });
         midi.addItem ("Controller: M-Audio Oxygen Pro Mini...", [this] { openControllerPanel (oxygenProMini()); });
         midi.addItem ("Controller: Casio CT-S400...", [this] { openControllerPanel (casioCtS400()); });
         midi.addItem ("Controller: Yamaha PSR-EW425...", [this] { openControllerPanel (yamahaPsrEw425()); });

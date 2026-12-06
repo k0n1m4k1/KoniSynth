@@ -125,6 +125,7 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "Midi/Controllers/CasioCtS400.h"
 #include "Midi/Controllers/RefaceYc.h"
 #include "Midi/Controllers/YamahaPsrEw425.h"
+#include "Midi/Controllers/ArturiaKeyLab88Mk3.h"
 
 #include "Midi/Arpeggiator.h"
 

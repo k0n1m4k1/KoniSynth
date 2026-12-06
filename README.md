@@ -88,7 +88,8 @@ https://github.com/user-attachments/assets/bc25f214-fb35-41e4-b6d6-8f8946c0178c
 - Samples (WAV, AIFF, FLAC), SoundFont zones, SNES BRR/SPC, DX7 SysEx banks, impulse responses, MT-32 ROMs, GUS patches.
   KoniSynth includes none: you supply them.
 - 8 user rhythms for the Drum Machine, the Omnichord and the VL-1, as MIDI files ([user-rhythms.md](docs/user-rhythms.md)).
-- Controller profiles (Oxygen Pro Mini, Casio CT-S400, Yamaha PSR-EW425, Yamaha reface YC) and a setup assistant.
+- Controller profiles (Arturia KeyLab 88 mk3, Oxygen Pro Mini, Casio CT-S400, Yamaha PSR-EW425, Yamaha reface YC) and a
+  setup assistant.
 
 ## Philosophy
 
