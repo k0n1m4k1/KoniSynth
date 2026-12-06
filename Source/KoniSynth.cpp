@@ -3635,6 +3635,7 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/FmPanel.h"
 #include "UI/Dx7Panel.h" // panel del motor FM 6-Op con la disposición del DX7
 #include "UI/PolivoksPanel.h" // panel del motor Polivoks con la disposición del aparato
+#include "UI/DrumKitPanel.h"  // paneles de los kits TR-808, CR-78 y Mini Pops 7 de la Drum Machine
 
 #include "UI/MdPanel.h"
 #include "UI/OplPanel.h"

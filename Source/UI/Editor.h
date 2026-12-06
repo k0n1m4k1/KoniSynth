@@ -649,6 +649,14 @@ public:
         // y el original ruso debajo; Drift, que no está en el aparato, en la columna de СЕТЬ). En la cabecera, el rango de
         // DETUNE y ENV AMOUNT (Original por defecto / Extended)
         pvSection.withCombo (s, "pvRangeMode").withBody (polivoksPanel, 0, 1300);
+        // Drum Machine con TR-808, CR-78 o Mini Pops 7: un solo módulo con el panel del kit (UI/DrumKitPanel.h; cambia con
+        // drumModel). Con TR-606, TR-909 y TR-727, las secciones Drum Kit y Pattern de siempre (drumKitPanelShown)
+        drumKitSection.withCombo (s, "drumModel").withExtraToggle (s, "drumVelocity", "Velocity")
+                      .withHeaderButton ("Edit Rhythms...", "Open the rhythm editor: draw your own rhythms (User 1-8) on a grid of "
+                                         "instrument lanes and steps. Each one is a MIDI file you can also edit elsewhere.",
+                                         [this] { openPanel ("Rhythm Editor", std::make_unique<RhythmEditor> (koni, UserRhythms::Target::drums), 1300, 560); })
+                      .withHeaderControl ({}, drumKitCh10Toggle, 80)
+                      .withBody (drumKitPanel, 0, (int) DrumKitPanel::designW);
         mt32Section.withCombo (s, "mt32Model").withExtraToggle (s, "mt32Multi", "Multitimbral")
                    .withHeaderButton ("ROMs...", "The Roland ROMs (control + PCM) are not included: put yours in a folder and choose it "
                                       "here. They are recognised by size and SHA-1 (MT-32 v1.04-2.07, CM-32L, LAPC-I; halves are merged).",
@@ -858,6 +866,7 @@ public:
                                                                  &ansSection, &filterEnvSection, &satSection,
                                                                  &ampEnvSection })
             rows.addChildComponent (*c);
+        rows.addChildComponent (drumKitSection); // panel de los kits de la Drum Machine (DrumKitPanel)
         for (auto* c : std::initializer_list<juce::Component*> { &keyboard, &pad, &styloPad })
             content.addChildComponent (*c);
         rowsView.setViewedComponent (&rows, false);
@@ -1363,6 +1372,12 @@ private:
         mt32DisplaySection.setVisible (engine == 14);
         gusSection.setVisible (engine == 15);
         fm1Section.setVisible (engine == 16);
+        // Drum Machine con panel de kit (TR-808, CR-78, Mini Pops 7): su módulo sustituye a Drum Kit y Pattern
+        shownDrumPanel = drumKitPanelShown();
+        drumKitSection.setVisible (shownDrumPanel);
+        if (shownDrumPanel)
+            for (auto* c : { &drumSection, &drumPatternSection })
+                c->setVisible (false);
         keyboard.setVisible (keyboardMode() == 0); // el piano en todos los motores (el Theremin y el Stylophone lo doblan a su rango)
         styloPad.setVisible (engine == 3 && padMode() == 0);
         padTab->setVisible (engine == 1 || engine == 3);
@@ -2230,6 +2245,8 @@ private:
             updateMode();
         if (engine == 13 && (int) koni.apvts.getRawParameterValue ("oplModel")->load() != shownOplModel) // OPLL: su sección
             updateMode();
+        if (engine == 5 && drumKitPanelShown() != shownDrumPanel) // kit con panel propio o sin él (DrumKitPanel)
+            updateMode();
         if (overlay == nullptr) // un aviso a la vez
         {
             if (const auto m = koni.popMissing())
@@ -2388,8 +2405,16 @@ private:
     }
 
     // Filas del grupo Engine según el motor (la de fuentes del Synth pesa 1,35: pestañas + controles)
+    // Drum Machine con un kit que tiene panel propio (UI/DrumKitPanel.h: TR-808, CR-78, Mini Pops 7)
+    bool drumKitPanelShown() const
+    {
+        return engine == 5 && DrumKitPanel::hasPanel ((int) koni.apvts.getRawParameterValue ("drumModel")->load());
+    }
+
     std::vector<RowSpec> engineRowsOf()
     {
+        if (drumKitPanelShown()) // un solo módulo con el panel del kit; los demás kits, las filas de siempre (case 5)
+            return { { 1.0f, { &drumKitSection }, 0 } };
         switch (engine)
         {
             // Fuentes en dos filas: display de onda + pestañas A (Osc 1 / Wavetable / Sample / Math) y, debajo, Osc 2 / Osc 3 /
@@ -3328,6 +3353,11 @@ private:
                 // Polivoks: un solo módulo de 2U con el panel del aparato (PolivoksPanel)
                 m.push_back ({ { { { &pvSection }, {}, true } } });
             }
+            else if (drumKitPanelShown())
+            {
+                // Drum Machine con TR-808, CR-78 o Mini Pops 7: un solo módulo de 2U con el panel del kit (DrumKitPanel)
+                m.push_back ({ { { { &drumKitSection }, {}, true } } });
+            }
             else if (engine == 14)
             {
                 // MT-32: el LCD está limitado por el ancho (121 puntos en línea), así que su fila va al 40 % del alto y los
@@ -4186,6 +4216,8 @@ private:
     int shownDx7Bank = -1;
     Dx7Panel dx7Panel { koni }; // ídem con fmSection (cuerpo de la sección)
     PolivoksPanel polivoksPanel { koni }; // ídem con pvSection
+    DrumKitPanel drumKitPanel { koni };   // ídem con drumKitSection
+    ParamToggle drumKitCh10Toggle { koni.apvts, "drumCh10", "Ch 10" }; // antes que drumKitSection (componente de su cabecera)
     Vl1Display vl1Display { koni }; // ídem con vl1DisplaySection
     DrumStepLeds drumLeds { koni }; // ídem con drumPatternSection
     juce::uint32 shownMt32Names = ~0u; // versión de los nombres de programa mostrados en la lista
@@ -4214,6 +4246,7 @@ private:
             flangerSection { "Flanger" }, fshiftSection { "Freq Shifter" }, leslieSection { "Leslie" }, springSection { "Spring Reverb" }, eqSection { "Equalizer" },
             transSection { "Transient" }, sidechainSection { "Sidechain" }, compSection { "Compressor" }, limiterSection { "Limiter" },
             ampSection { "Amplifier" }, waveSection { "Wave" };
+    Section drumKitSection { "Drum Machine" }; // Drum Machine con panel de kit (TR-808, CR-78, Mini Pops 7): ver drumKitPanelShown
     std::unique_ptr<PanelDialog> panel;
     juce::Component::SafePointer<ParamPanel> paramPanel; // el último diálogo de parámetros abierto (nulo al cerrarse)
     std::unique_ptr<juce::FileChooser> fileChooser;
@@ -4225,6 +4258,7 @@ private:
     ThereminPad pad;
     StylophonePad styloPad;
     int shownStyloModel = -1, shownOplModel = -1;
+    bool shownDrumPanel = false; // updateMode: la Drum Machine mostraba el panel de kit
     int engine = 0; // 0 Synth, 1 Theremin, 2 Casio VL-1, 3 Stylophone, 4 Omnichord, 5 Drum Machine, 6 FM 6-Op, 7 8-Bit/DPCM, 8 Polivoks, 9 ANS
     juce::ParameterAttachment engineAttachment; // declarado al final: su callback usa todo lo anterior
 

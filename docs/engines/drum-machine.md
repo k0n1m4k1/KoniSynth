@@ -15,8 +15,9 @@ Nothing extra.
 
 ## Controls
 
-Select **Drum Machine** in the Engine menu. Choosing it from that menu loads the preset **808 Kit**. The engine shows
-two sections side by side.
+Select **Drum Machine** in the Engine menu. Choosing it from that menu loads the preset **808 Kit**. With the TR-808,
+CR-78 or Mini Pops 7 the engine shows the panel of that machine (see [Kit panels](#kit-panels)); with the TR-606, TR-909
+and TR-727 it shows two sections side by side, described below.
 
 ### Drum Kit
 
@@ -76,6 +77,46 @@ lanes and dims the ones the kit does not have) or in any sequencer: KoniSynth
 reloads a changed file by itself. Presets store only the slot number. Folder locations, the editor and the file format:
 [User rhythms](../user-rhythms.md).
 
+### Kit panels
+
+With the TR-808, CR-78 or Mini Pops 7 selected, the engine shows one **Drum Machine** block laid out like the front panel
+of that machine, followed by a block with the software controls. The panel changes as soon as the kit changes (from the
+kit menu in the header, a preset or automation). The header keeps the kit menu, **Velocity**, **Edit Rhythms...** and
+**Ch 10**. Text on the panels is limited to control labels and the model name.
+
+Every control has a tooltip. Panel controls are of three kinds:
+
+| Kind | Look | What it is |
+|---|---|---|
+| Parameter | Normal | A KoniSynth parameter: drag, wheel, double-click to type a value, right-click for Reset / Set value / MIDI Learn. |
+| Panel state | Normal | A selector of the panel itself (instrument, mode, switch). It is not saved in presets and not automatable. |
+| Planned / no function | Dimmed (35 %) | Shown so the panel matches the original. "Planned: ..." means a future parameter; the others have no meaning in software (POWER, fine tune, pre-scale...). |
+
+| Panel | Parameters on the panel | Panel state | Planned (dimmed) |
+|---|---|---|---|
+| TR-808 | ACCENT LEVEL = Accent, SD SNAPPY = Snappy, TEMPO = Tempo, MASTER VOLUME = Output gain | Mode selector (1st PART, 2nd PART, MANUAL PLAY, PLAY, COMPOSE, CLEAR), INSTRUMENT-SELECT | Per-instrument level, tone, decay and tuning knobs; MEASURES; BASIC-VARIATION; I/F-VARIATION |
+| CR-78 | VOLUME = Output gain, ACCENT = Accent, TEMPO = Tempo | INSTRUMENTS SELECTOR, MEMORY W/D / PLAY / ALL switch, RHYTHM A/B lever | VARIATION, MEASURE, AUTO/MANUAL and the manual key, BALANCE, ADD VOICE and CANCEL VOICE, FADE IN/OUT |
+| Mini Pops 7 | VOLUME = Output gain, TEMPO = Tempo | Row lever (black or red rhythm row) | QUIJADA, GUIRO, TAMBOURINE and BALANCE level controls |
+
+The rhythm keys select patterns by name. On the CR-78, a click sets **Pattern** and Ctrl-click sets **+ Pattern** (the
+same key again removes it); CANCEL sets Pattern to Off; PROGRAM RHYTHM I-IV are User 1-4. Rhythm keys whose rhythm
+KoniSynth does not have (for example ROCK 3) are dimmed. On the TR-808 in PLAY or MANUAL PLAY, step keys 1-12 select the
+first 12 rhythms of the list. START/STOP starts and stops the selected patterns; TAP plays the selected instrument.
+
+The software block holds the Pattern and + Pattern menus, Sync, Swing, and the kit-wide Tune, Decay and Tone (plus Snappy
+and Accent where the panel has no control for them), with notes on what is a KoniSynth addition.
+
+**Step editing.** Steps are edited only in User rhythms. Editing a factory rhythm first copies it to the first free User
+slot, selects that slot and tells you so; if all 8 slots are in use, nothing is changed.
+
+| Panel | Steps | Editing |
+|---|---|---|
+| TR-808 | 16 step keys with a light | 1st PART / 2nd PART: a click adds or removes a hit of the selected instrument, Shift-click an accent; 2nd PART shows steps 17-32 of a 32-step rhythm. CLEAR asks before clearing the instrument. |
+| CR-78 | 16-cell strip (a KoniSynth addition: the CR-78 writes by tapping) | With the switch at MEMORY W/D a click adds or removes a hit, Shift-click an accent; CLEAR clears the instrument (MEMORY W/D) or the whole rhythm (ALL) after a confirmation. At PLAY the strip only shows. |
+| Mini Pops 7 | 16 lamps (a KoniSynth addition) | Read only: shows the running position. |
+
+The running step is shown with a light or a frame. Edits are saved to the User rhythm file at once; clearing cannot be
+undone with Undo.
 ## Playing it
 
 ### Keyboard map (C4 = MIDI 60)

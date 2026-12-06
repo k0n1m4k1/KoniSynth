@@ -1,0 +1,2438 @@
+// Se incluye desde KoniSynth.cpp, dentro de la misma unidad de compilación (JUCE, Params, Widgets, Overlay, RhythmPatterns,
+// UserRhythms y DrumMachine ya incluidos). No es una cabecera independiente.
+#pragma once
+
+// Paneles propios de los kits de la Drum Machine que ya suenan: TR-808, CR-78 y Mini Pops 7 (User/Drum Machine/DESIGN-kits-ui.md
+// §8, §10 y §11; maquetas tr808_v1, cr78_v1 y minipops7_v1, 1556 x 500 px lógicos; fotos y medidas en <kit>/Panel/SOURCES.md).
+// Un único componente (DrumKitPanel) con una cara por kit: al cambiar drumModel se muestra la que toca sin reabrir nada; los
+// kits sin cara (TR-606, TR-909, TR-727) siguen con las secciones Drum Kit y Pattern de siempre (Editor.h decide cuál se ve).
+// Cada cara reproduce la disposición del aparato (rack-original-layout) sin logotipos ni nombres comerciales (decisión 13).
+// A la derecha, un bloque de software común: patrón, + Pattern, Sync, Swing y EXTRAS (Tune, Decay, Tone y, según el kit,
+// Snappy y Accent), atenuados mientras están en su valor neutro.
+// Mandos de la maqueta sin parámetro todavía (§10.2: niveles por voz, BALANCE, variaciones, fill-in...): dibujados al 35 %,
+// sin parámetro y con el tooltip "Planned: ...". Mandos sin sentido en software (§10.3: POWER, FINE, PRE-SCALE...): igual,
+// con su explicación. Colores fijos (fotos de los paneles): no siguen el skin
+namespace DkLook
+{
+    inline juce::FontOptions font (float px, bool bold = true)
+    {
+        return juce::FontOptions (px, bold ? juce::Font::bold : juce::Font::plain);
+    }
+
+    inline int steps (const juce::RangedAudioParameter& p) { return juce::jmax (2, p.getNumSteps()); }
+    inline int index (const juce::RangedAudioParameter& p) { return juce::roundToInt (p.getValue() * (float) (steps (p) - 1)); }
+    inline void setNormalised (juce::RangedAudioParameter& p, float v)
+    {
+        p.beginChangeGesture();
+        p.setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, v));
+        p.endChangeGesture();
+    }
+    inline void setIndex (juce::RangedAudioParameter& p, int i)
+    {
+        setNormalised (p, (float) juce::jlimit (0, steps (p) - 1, i) / (float) (steps (p) - 1));
+    }
+    // Opción de un parámetro de elección por índice (drumPattern / drumPattern2: 0 = Off); cada llamada es un paso de deshacer
+    inline void setChoice (APVTS& s, const char* id, int i)
+    {
+        if (auto* p = s.getParameter (id))
+            if (index (*p) != i)
+                setIndex (*p, i);
+    }
+    inline int choice (const APVTS& s, const char* id) { return juce::roundToInt (s.getRawParameterValue (id)->load()); }
+
+    // Patrón de fábrica por nombre (Engines/RhythmPatterns.h): su índice en drumPattern (1..), 0 si no hay ninguno así
+    inline int patternByName (const char* name)
+    {
+        if (name == nullptr) return 0;
+        const auto& list = drumPatterns();
+        for (size_t i = 0; i < list.size(); ++i)
+            if (juce::String (name) == list[i].name)
+                return (int) i + 1;
+        return 0;
+    }
+
+    // Texto con la línea base en at.y, como el SVG de las maquetas. anchor: -1 empieza en x, 0 centrado, 1 acaba en x
+    inline void text (juce::Graphics& g, juce::Point<float> at, const juce::String& t, float px, juce::Colour c, bool bold,
+                      int anchor, float s)
+    {
+        g.setColour (c);
+        g.setFont (font (px * s, bold));
+        const auto w = 420.0f * s, h = px * s * 1.3f;
+        const auto x = anchor < 0 ? at.x : anchor > 0 ? at.x - w : at.x - w * 0.5f;
+        const auto just = anchor < 0 ? juce::Justification::centredLeft : anchor > 0 ? juce::Justification::centredRight
+                                                                                       : juce::Justification::centred;
+        g.drawText (t, juce::Rectangle<float> (x, at.y - px * s, w, h), just, false); // centro del texto ~ 0,35 cuerpos sobre la base
+    }
+
+    inline juce::Point<float> polar (juce::Point<float> c, float r, float degrees)
+    {
+        const auto a = juce::degreesToRadians (degrees);
+        return { c.x + r * std::sin (a), c.y - r * std::cos (a) };
+    }
+
+    inline juce::String utf8 (const char* t) { return juce::String (juce::CharPointer_UTF8 (t)); }
+
+    // Tooltip de un mando planeado (parámetro nuevo de §10.2, aún sin DSP)
+    inline juce::String planned (const juce::String& what) { return "Planned: " + what + " (a new parameter, not built yet)."; }
+    inline const juce::String noPattern { "No KoniSynth pattern with this name yet (patterns are KoniSynth's own, not ROM transcriptions)." };
+}
+
+//==============================================================================
+// Un mando de las caras: perilla, conmutador giratorio con rótulos alrededor, deslizador vertical, tecla o palanca de 2-4
+// posiciones. Con parámetro: arrastre vertical (Mayúsculas: 5 veces más fino), rueda tras 300 ms quieto (WheelGate), doble
+// clic en perilla o deslizador = teclear el valor, clic derecho = menú del parámetro (MIDI Learn, Set value, Reset), burbuja
+// con el valor mientras se mueve y punto parpadeante si el valor difiere del preset. Sin parámetro: o un estado de la
+// interfaz (instrumento elegido, modo, fila; bindState) o inerte (planeado o sin sentido en software: 35 %, solo tooltip).
+// Las teclas llaman a onPress / onRelease
+struct DkControl : juce::Component, public juce::SettableTooltipClient
+{
+    enum class Kind { knob, rotary, slider, key, lever };
+    struct Position { float angle; juce::String text; int anchor = 0; }; // ángulo en grados, 0 = 12 en punto
+
+    DkControl (KoniSynthProcessor& p, const juce::String& paramId, Kind k, juce::String shownName, const juce::String& tip)
+        : koni (p), kind (k), name (std::move (shownName))
+    {
+        param = paramId.isEmpty() ? nullptr : koni.apvts.getParameter (paramId);
+        if (param != nullptr)
+        {
+            menu = std::make_unique<ParamMenu> (koni.apvts, paramId, *this);
+            WheelGate::enable (*this);
+        }
+        setTooltip (tip.isNotEmpty() || param == nullptr ? tip : name + ": " + paramTooltip (koni.apvts, paramId));
+    }
+
+    // Sin parámetro (planeado o sin sentido en software): atenuado y sin respuesta, dibujado en esa posición o valor
+    DkControl& makeInert (int shownIndex = 0, float shownValue = 0.0f)
+    {
+        inert = true;
+        fixedIndex = shownIndex;
+        fixedValue = shownValue;
+        return *this;
+    }
+
+    // Estado de la interfaz con n posiciones (no es un parámetro: no se guarda ni se automatiza)
+    DkControl& bindState (int n, std::function<int()> get, std::function<void (int)> set)
+    {
+        count = n;
+        getIndex = std::move (get);
+        setIndexFn = std::move (set);
+        WheelGate::enable (*this);
+        return *this;
+    }
+
+    bool interactive() const { return ! inert && (param != nullptr || setIndexFn != nullptr || onPress != nullptr); }
+
+    int positionsCount() const
+    {
+        if (param != nullptr) return DkLook::steps (*param);
+        return count > 0 ? count : juce::jmax (1, (int) positions.size());
+    }
+
+    int currentIndex() const
+    {
+        if (param != nullptr) return DkLook::index (*param);
+        if (getIndex) return getIndex();
+        return fixedIndex;
+    }
+
+    float opacity() const
+    {
+        if (inert || (dimmed && dimmed())) return 0.35f;
+        // EXTRAS: atenuado mientras está en su valor neutro (el del aparato)
+        if (dimAtDefault && param != nullptr && std::abs (param->getValue() - param->getDefaultValue()) < 1.0e-4f) return 0.35f;
+        return 1.0f;
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        const auto op = opacity();
+        switch (kind)
+        {
+            case Kind::knob:   paintKnob (g, op); break;
+            case Kind::rotary: paintRotary (g, op); break;
+            case Kind::slider: paintSlider (g, op); break;
+            case Kind::key:    paintKey (g, op); break;
+            case Kind::lever:  paintLever (g, op); break;
+        }
+        // Valor distinto del preset cargado: punto del acento arriba a la izquierda del mando, parpadeando (como Knob)
+        if (dotShown)
+        {
+            const auto ext = extent();
+            const auto dot = juce::Rectangle<float> (5.0f * s, 5.0f * s).withCentre (centre.translated (-(ext.x + 5.0f) * s, -ext.y * s));
+            g.setColour (juce::Colours::black.withAlpha (0.6f));
+            g.fillEllipse (dot.expanded (1.0f));
+            g.setColour (Skin::accent());
+            g.fillEllipse (dot);
+        }
+    }
+
+    // Repinta solo si cambió algo de lo que se ve (la cara lo llama a 30 Hz)
+    void refresh()
+    {
+        const auto v = param != nullptr ? param->getValue() : 0.0f;
+        auto modified = false;
+        if (param != nullptr)
+            if (const auto ref = koni.presetManager.presetValue (param->getParameterID()); ref.has_value())
+                modified = std::abs (v - *ref) > 1.0e-4f; // tolerancia de isDirty, en escala 0..1
+        const std::array<float, 7> now { v, (float) currentIndex(), lit && lit() ? 1.0f : 0.0f, down && down() ? 1.0f : 0.0f,
+                                         WheelGate::armed (*this) ? 1.0f : 0.0f, modified && Knob::blinkOn() ? 1.0f : 0.0f, opacity() };
+        if (now != shown)
+        {
+            shown = now;
+            dotShown = now[5] > 0.5f;
+            repaint();
+            if (bubble.isShowing())
+                showBubble (true);
+        }
+    }
+
+    void mouseEnter (const juce::MouseEvent&) override { hovered = true; repaint(); }
+    void mouseExit (const juce::MouseEvent&) override { hovered = false; repaint(); }
+
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        if (e.mods.isPopupMenu() || ! interactive())
+            return; // el menú contextual lo abre ParamMenu
+        dragged = false;
+        if (kind == Kind::key)
+        {
+            pressed = true;
+            if (onPress) onPress (e);
+            repaint();
+            return;
+        }
+        if (kind == Kind::lever) // un clic pasa a la posición siguiente
+        {
+            setIdx ((currentIndex() + 1) % positionsCount(), false);
+            return;
+        }
+        dragStartIndex = currentIndex();
+        if (param != nullptr)
+        {
+            dragStartValue = param->getValue();
+            param->beginChangeGesture();
+            gesture = true;
+        }
+        if (kind == Kind::knob || kind == Kind::slider)
+            showBubble (true);
+    }
+
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        if (! interactive() || kind == Kind::key || kind == Kind::lever || e.mods.isPopupMenu())
+            return;
+        const auto dy = (float) -e.getDistanceFromDragStartY();
+        if (std::abs (dy) > 3.0f)
+            dragged = true;
+        if (kind == Kind::rotary) // 28 px por posición, como los conmutadores del resto de la interfaz
+            setIdx (dragStartIndex + (int) std::floor (dy / 28.0f + 0.5f), gesture);
+        else if (param != nullptr) // recorrido entero en 250 px (perilla) o en su alto (deslizador); Mayúsculas: 5 veces más fino
+        {
+            const auto span = (kind == Kind::slider ? juce::jmax (60.0f, h * s) : 250.0f) * (e.mods.isShiftDown() ? 5.0f : 1.0f);
+            param->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, dragStartValue + dy / span));
+            showBubble (true);
+        }
+    }
+
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        if (kind == Kind::key)
+        {
+            if (pressed && onRelease) onRelease();
+            pressed = false;
+            repaint();
+            return;
+        }
+        if (gesture && param != nullptr)
+            param->endChangeGesture();
+        gesture = false;
+        showBubble (false);
+        if (kind == Kind::rotary && ! dragged && interactive() && ! e.mods.isPopupMenu())
+            showChoiceMenu(); // clic sin arrastrar: lista de las posiciones
+    }
+
+    void mouseDoubleClick (const juce::MouseEvent&) override
+    {
+        if ((kind == Kind::knob || kind == Kind::slider) && param != nullptr && menu != nullptr && ! inert)
+            menu->askValue (*param, *this);
+    }
+
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override
+    {
+        if (! WheelGate::armed (*this) || ! interactive() || wheel.deltaY == 0.0f || kind == Kind::key)
+        {
+            juce::Component::mouseWheelMove (e, wheel); // sin armar: la rueda desplaza el rack
+            return;
+        }
+        if (kind == Kind::rotary || kind == Kind::lever)
+            setIdx (currentIndex() + (wheel.deltaY > 0.0f ? 1 : -1), false);
+        else if (param != nullptr)
+            DkLook::setNormalised (*param, param->getValue() + (wheel.deltaY > 0.0f ? 0.01f : -0.01f));
+    }
+
+    KoniSynthProcessor& koni;
+    juce::RangedAudioParameter* param = nullptr;
+    Kind kind;
+    juce::String name;
+    bool inert = false, dimAtDefault = false;
+    int fixedIndex = 0, count = 0;
+    float fixedValue = 0.0f;
+    std::function<int()> getIndex;
+    std::function<void (int)> setIndexFn;
+    std::function<bool (int)> positionEnabled; // conmutador: posiciones sin efecto, rótulo atenuado
+    std::function<bool()> dimmed;              // atenuado según el estado (tecla de un ritmo que no existe)
+
+    // Geometría en px de diseño; la cara pone la escala s y el centro (coordenadas locales)
+    float s = 1.0f;
+    juce::Point<float> centre;
+    float r = 12.0f, w = 40.0f, h = 40.0f;
+    // Perilla y conmutador
+    juce::Colour skirt { 0xff151515 }, cap { 0xff2d2d2d }, pointer { 0xfff2f2f2 }, arc { 0xfff07c2a }, tick { 0xffd8d8d0 };
+    bool ticks = true, arcShown = true, capRing = true;
+    std::vector<Position> positions;
+    float labelR = 28.0f, labelPx = 7.5f;
+    juce::Colour labelColour { 0xffe9e9e4 }, selColour { 0xfff07c2a };
+    // Deslizador
+    juce::Colour track { 0xff2b2b2b }, capFill { 0xfff1f1ec }, capLine { 0xff888888 };
+    bool chromeCap = false;
+    float capW = 18.0f, capH = 14.0f;
+    // Tecla
+    juce::Colour fill { 0xffcccccc }, captionColour { 0xff222222 }, frame { 0x88000000 };
+    bool round = false;
+    float downShift = 3.0f, captionPx = 9.0f;
+    juce::String caption, caption2;
+    std::function<bool()> lit, down;
+    std::function<void (const juce::MouseEvent&)> onPress;
+    std::function<void()> onRelease;
+    // Palanca
+    bool horizontal = false;
+    juce::Colour slot { 0xff1d1d1d }, thumb { 0xffe8e8e2 };
+
+private:
+    // Semiextensión del cuerpo del mando (px de diseño), para el punto de preset
+    juce::Point<float> extent() const
+    {
+        switch (kind)
+        {
+            case Kind::knob: case Kind::rotary: return { r + 4.0f, r };
+            case Kind::slider: return { capW * 0.5f + 2.0f, h * 0.5f };
+            case Kind::key: case Kind::lever: return { w * 0.5f, h * 0.5f };
+        }
+        return {};
+    }
+
+    void setIdx (int i, bool inGesture)
+    {
+        i = juce::jlimit (0, positionsCount() - 1, i);
+        if (positionEnabled && ! positionEnabled (i))
+            return;
+        if (param != nullptr)
+        {
+            if (inGesture) param->setValueNotifyingHost ((float) i / (float) (positionsCount() - 1));
+            else DkLook::setIndex (*param, i);
+        }
+        else if (setIndexFn)
+        {
+            setIndexFn (i);
+            repaint();
+        }
+    }
+
+    void halo (juce::Graphics& g, float radius) const
+    {
+        if (interactive() && (hovered || WheelGate::armed (*this)))
+        {
+            g.setColour (juce::Colours::white.withAlpha (WheelGate::armed (*this) ? 0.22f : 0.11f));
+            g.fillEllipse (juce::Rectangle<float> (2.0f * radius + 6.0f * s, 2.0f * radius + 6.0f * s).withCentre (centre));
+        }
+    }
+
+    void body (juce::Graphics& g, float op) const
+    {
+        const auto rr = r * s;
+        g.setColour (skirt.withMultipliedAlpha (op));
+        g.fillEllipse (juce::Rectangle<float> (2.0f * rr, 2.0f * rr).withCentre (centre));
+        const auto cr = rr * 0.68f;
+        g.setColour (cap.withMultipliedAlpha (op));
+        g.fillEllipse (juce::Rectangle<float> (2.0f * cr, 2.0f * cr).withCentre (centre));
+        if (capRing)
+        {
+            g.setColour (juce::Colour (0xff111111).withMultipliedAlpha (op));
+            g.drawEllipse (juce::Rectangle<float> (2.0f * cr, 2.0f * cr).withCentre (centre), 0.6f);
+        }
+    }
+
+    void paintKnob (juce::Graphics& g, float op) const
+    {
+        const auto rr = r * s;
+        const auto v = param != nullptr ? param->getValue() : fixedValue;
+        const auto a = -135.0f + 270.0f * v;
+        halo (g, rr);
+        if (ticks) // 11 marcas de -135 a +135 grados
+        {
+            g.setColour (tick.withMultipliedAlpha (op * 0.8f));
+            for (int i = 0; i <= 10; ++i)
+            {
+                const auto d = -135.0f + 27.0f * (float) i;
+                g.drawLine (juce::Line<float> (DkLook::polar (centre, rr + 3.0f * s, d), DkLook::polar (centre, rr + 6.0f * s, d)), 1.0f);
+            }
+        }
+        if (arcShown && v > 0.001f) // arco del valor
+        {
+            juce::Path p;
+            p.addCentredArc (centre.x, centre.y, rr + 1.5f * s, rr + 1.5f * s, 0.0f, juce::degreesToRadians (-135.0f),
+                             juce::degreesToRadians (a), true);
+            g.setColour (arc.withMultipliedAlpha (op));
+            g.strokePath (p, juce::PathStrokeType (2.2f * s));
+        }
+        body (g, op);
+        g.setColour (pointer.withMultipliedAlpha (op));
+        g.drawLine (juce::Line<float> (DkLook::polar (centre, rr * 0.15f, a), DkLook::polar (centre, rr * 0.62f, a)), 2.0f * s);
+    }
+
+    void paintRotary (juce::Graphics& g, float op) const
+    {
+        const auto sel = juce::jlimit (0, juce::jmax (0, (int) positions.size() - 1), currentIndex());
+        for (int i = 0; i < (int) positions.size(); ++i)
+        {
+            const auto& p = positions[(size_t) i];
+            const auto enabled = ! positionEnabled || positionEnabled (i);
+            const auto at = DkLook::polar (centre, labelR * s, p.angle).translated (0.0f, 3.0f * s);
+            const auto c = (i == sel ? selColour : labelColour).withMultipliedAlpha (op * (enabled ? 1.0f : 0.4f));
+            DkLook::text (g, at, p.text, labelPx, c, true, p.anchor, s);
+        }
+        const auto rr = r * s;
+        halo (g, rr);
+        body (g, op);
+        const auto a = positions.empty() ? 0.0f : positions[(size_t) sel].angle;
+        g.setColour (pointer.withMultipliedAlpha (op));
+        g.drawLine (juce::Line<float> (DkLook::polar (centre, rr * 0.33f, a), DkLook::polar (centre, rr - 2.5f * s, a)), 2.5f * s);
+    }
+
+    void paintSlider (juce::Graphics& g, float op) const
+    {
+        const auto top = centre.y - h * 0.5f * s, bottom = centre.y + h * 0.5f * s;
+        const auto v = param != nullptr ? param->getValue() : fixedValue;
+        if (chromeCap) // Mini Pops 7: ranura negra ancha, tapa cromada con inserto de color
+        {
+            g.setColour (juce::Colour (0xff151515).withMultipliedAlpha (op));
+            g.fillRoundedRectangle (juce::Rectangle<float> (8.0f * s, (h + 12.0f) * s).withCentre (centre), 3.0f * s);
+        }
+        else
+        {
+            if (ticks)
+            {
+                g.setColour (tick.withMultipliedAlpha (op));
+                for (int i = 0; i <= 10; ++i)
+                {
+                    const auto y = top + (bottom - top) * (float) i / 10.0f;
+                    g.drawLine (centre.x - 11.0f * s, y, centre.x - 6.0f * s, y, 0.8f);
+                }
+            }
+            g.setColour (track.withMultipliedAlpha (op));
+            g.fillRoundedRectangle (juce::Rectangle<float> (4.0f * s, h * s).withCentre (centre), 1.0f * s);
+        }
+        const auto cy = bottom - (bottom - top) * v;
+        const auto capArea = juce::Rectangle<float> (capW * s, capH * s).withCentre ({ centre.x, cy });
+        if (interactive() && (hovered || WheelGate::armed (*this)))
+        {
+            g.setColour (juce::Colours::white.withAlpha (WheelGate::armed (*this) ? 0.25f : 0.12f));
+            g.fillRoundedRectangle (capArea.expanded (3.0f * s), 3.0f * s);
+        }
+        if (chromeCap)
+        {
+            g.setColour (juce::Colour (0xffd9dadb).withMultipliedAlpha (op));
+            g.fillRoundedRectangle (capArea, 9.0f * s);
+            g.setColour (juce::Colour (0xff777777).withMultipliedAlpha (op));
+            g.drawRoundedRectangle (capArea, 9.0f * s, 1.0f);
+            g.setColour (capFill.withMultipliedAlpha (op));
+            g.fillRoundedRectangle (capArea.withSizeKeepingCentre (capW * 0.72f * s, capH * 0.55f * s), 6.0f * s);
+        }
+        else
+        {
+            g.setColour (capFill.withMultipliedAlpha (op));
+            g.fillRoundedRectangle (capArea, 2.0f * s);
+            g.setColour (juce::Colour (0xff111111).withMultipliedAlpha (op));
+            g.drawRoundedRectangle (capArea, 2.0f * s, 1.0f);
+            g.setColour (capLine.withMultipliedAlpha (op));
+            g.drawLine (capArea.getX() + 1.0f * s, cy, capArea.getRight() - 1.0f * s, cy, 1.5f * s);
+        }
+    }
+
+    void paintKey (juce::Graphics& g, float op) const
+    {
+        const auto isDown = (down && down()) || pressed;
+        auto area = juce::Rectangle<float> (w * s, h * s).withCentre (centre);
+        if (isDown)
+            area = area.withTrimmedTop (downShift * s);
+        auto c = fill;
+        if (isDown) c = c.darker (0.12f);
+        if (interactive() && hovered) c = c.brighter (0.08f);
+        g.setColour (c.withMultipliedAlpha (op));
+        if (round) g.fillEllipse (area);
+        else g.fillRoundedRectangle (area, 2.0f * s);
+        g.setColour (frame.withMultipliedAlpha (op));
+        if (round) g.drawEllipse (area, 1.0f);
+        else g.drawRoundedRectangle (area, 2.0f * s, 1.0f);
+        if (lit && lit()) // tecla elegida: marco blanco interior
+        {
+            g.setColour (juce::Colours::white.withMultipliedAlpha (op));
+            if (round) g.drawEllipse (area.reduced (1.5f * s), 1.5f * s);
+            else g.drawRoundedRectangle (area.reduced (1.5f * s), 1.5f * s, 1.5f * s);
+        }
+        if (caption2.isNotEmpty()) // dos líneas con una raya entre ellas (START / STOP)
+        {
+            const auto mid = area.getCentreY();
+            DkLook::text (g, { area.getCentreX(), mid - 3.0f * s }, caption, captionPx, captionColour.withMultipliedAlpha (op), true, 0, s);
+            g.setColour (captionColour.withMultipliedAlpha (op));
+            g.drawLine (area.getCentreX() - area.getWidth() * 0.28f, mid + 2.0f * s, area.getCentreX() + area.getWidth() * 0.28f, mid + 2.0f * s, 0.8f * s);
+            DkLook::text (g, { area.getCentreX(), mid + 15.0f * s }, caption2, captionPx, captionColour.withMultipliedAlpha (op), true, 0, s);
+        }
+        else if (caption.isNotEmpty())
+            DkLook::text (g, { area.getCentreX(), area.getCentreY() + captionPx * 0.38f * s }, caption, captionPx,
+                          captionColour.withMultipliedAlpha (op), true, 0, s);
+    }
+
+    void paintLever (juce::Graphics& g, float op) const
+    {
+        const auto n = positionsCount();
+        const auto i = juce::jlimit (0, n - 1, currentIndex());
+        const auto area = juce::Rectangle<float> (w * s, h * s).withCentre (centre);
+        const auto rad = juce::jmin (area.getWidth(), area.getHeight()) * 0.5f;
+        g.setColour (slot.withMultipliedAlpha (op));
+        g.fillRoundedRectangle (area, rad);
+        g.setColour (juce::Colour (0xff555555).withMultipliedAlpha (op));
+        g.drawRoundedRectangle (area, rad, 1.0f);
+        const auto t = n > 1 ? (float) i / (float) (n - 1) : 0.0f;
+        juce::Rectangle<float> knobArea;
+        if (horizontal)
+        {
+            const auto len = juce::jmax (area.getHeight() - 2.0f * s, area.getWidth() / (float) (n + 1));
+            knobArea = { area.getX() + 1.0f * s + t * (area.getWidth() - 2.0f * s - len), area.getY() + 1.0f * s, len, area.getHeight() - 2.0f * s };
+        }
+        else
+        {
+            const auto len = juce::jmax (area.getWidth() - 2.0f * s, area.getHeight() / (float) (n + 1));
+            knobArea = { area.getX() + 1.0f * s, area.getY() + 1.0f * s + t * (area.getHeight() - 2.0f * s - len), area.getWidth() - 2.0f * s, len };
+        }
+        auto c = thumb;
+        if (interactive() && (hovered || WheelGate::armed (*this))) c = c.brighter (0.15f);
+        g.setColour (c.withMultipliedAlpha (op));
+        g.fillRoundedRectangle (knobArea, juce::jmin (knobArea.getWidth(), knobArea.getHeight()) * 0.4f);
+    }
+
+    void showChoiceMenu()
+    {
+        juce::PopupMenu m;
+        const auto now = currentIndex();
+        const auto* choiceParam = dynamic_cast<juce::AudioParameterChoice*> (param);
+        for (int i = 0; i < positionsCount(); ++i)
+        {
+            auto text = choiceParam != nullptr ? choiceParam->choices[i] : i < (int) positions.size() ? positions[(size_t) i].text : juce::String (i + 1);
+            m.addItem (i + 1, text, ! positionEnabled || positionEnabled (i), i == now);
+        }
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this),
+                         [safe = juce::Component::SafePointer<DkControl> (this)] (int result)
+                         {
+                             if (safe != nullptr && result > 0)
+                                 safe->setIdx (result - 1, false);
+                         });
+    }
+
+    // Burbuja "Nombre: valor" sobre el mando mientras se mueve (la de Knob, en la ventana de nivel superior)
+    void showBubble (bool on)
+    {
+        auto* top = getTopLevelComponent();
+        if (! on || top == nullptr || param == nullptr)
+        {
+            bubble.setVisible (false);
+            if (auto* p = bubble.getParentComponent()) p->removeChildComponent (&bubble);
+            return;
+        }
+        if (bubble.getParentComponent() != top) top->addChildComponent (bubble);
+        bubble.setInterceptsMouseClicks (false, false);
+        bubble.text = name + ":  " + param->getCurrentValueAsText();
+        const auto bw = juce::roundToInt (juce::GlyphArrangement::getStringWidth (juce::Font (juce::FontOptions (15.0f, juce::Font::bold)), bubble.text)) + 24;
+        const auto ext = extent();
+        const auto area = top->getLocalArea (this, juce::Rectangle<float> (2.0f * ext.x * s, 2.0f * ext.y * s).withCentre (centre).toNearestInt());
+        bubble.setBounds (juce::Rectangle<int> (bw, 28).withCentre ({ area.getCentreX(), area.getY() - 22 }).constrainedWithin (top->getLocalBounds()));
+        bubble.setVisible (true);
+        bubble.toFront (false);
+        bubble.repaint();
+    }
+
+    std::unique_ptr<ParamMenu> menu;
+    Knob::Bubble bubble;
+    bool hovered = false, gesture = false, dragged = false, pressed = false, dotShown = false;
+    float dragStartValue = 0.0f;
+    int dragStartIndex = 0;
+    std::array<float, 7> shown { -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f };
+};
+
+//==============================================================================
+// Estado común de las tres caras: el ritmo que suena (leído para dibujar sus pasos) y lo que no es parámetro (instrumento
+// elegido, modo de la 808, interruptor del CR-78, fila del Mini Pops). Hilo de mensajes.
+// - El paso en curso sale de los atómicos del motor (DrumMachine::currentLed / currentStep, vía getDrumLed y getRhythmStep):
+//   nunca bloquea el audio.
+// - Los pasos se leen del patrón de fábrica (drumPatterns) o del fichero de la ranura User (UserRhythms::read; se relee si
+//   cambia su fecha, cada 0,5 s), no del banco publicado al hilo de audio.
+// - Editar escribe el fichero de la ranura User (escritura atómica de UserRhythms::write) y pide al procesador que relea el
+//   banco (updateUserRhythms), como el editor de ritmos. Un ritmo de fábrica no se edita: antes del primer cambio se copia a
+//   la primera ranura User libre, que pasa a sonar, con un aviso (decisión 8 de §11)
+struct DkModel
+{
+    explicit DkModel (KoniSynthProcessor& p) : koni (p), factoryCount ((int) drumPatterns().size()) {}
+
+    KoniSynthProcessor& koni;
+    const int factoryCount;
+
+    // Estado de la interfaz (no son parámetros: no van en el preset y se pierden al cerrar el editor)
+    DrumSlot lane = DrumSlot::BD;  // instrumento que editan los pasos y que toca TAP
+    bool accentLane = false;       // posición AC / ACCENT del selector: los pasos editan el acento
+    int mode808 = 0;               // 0 1st PART, 1 2nd PART, 2 MANUAL PLAY, 3 PLAY, 4 COMPOSE (sin función), 5 CLEAR
+    int lock78 = 0;                // 0 MEMORY W/D (escribe), 1 PLAY (solo muestra), 2 ALL (CLEAR borra todo el ritmo)
+    int rowMp = 0;                 // 0 fila negra, 1 fila roja
+    int dual78 = 0;                // RHYTHM A / B: nombre de las cuatro teclas dobles del CR-78
+    std::array<int, 2> parked { 0, 0 }; // START/STOP: Pattern y + Pattern guardados al parar
+    int version = 0;               // cambia con cada lectura o edición del ritmo (las caras repintan)
+
+    struct View
+    {
+        int index = -2;          // valor de drumPattern / drumPattern2 leído (0 = Off)
+        bool user = false;
+        int slot = -1;           // ranura User (0..7)
+        bool present = false;    // hay pasos que mostrar
+        UserRhythms::Rhythm rhythm;
+        juce::Time fileTime;
+    };
+    std::array<View, 2> views;   // [0] Pattern, [1] + Pattern
+    int led = -1;                // LED en curso (0..15 entre las posiciones que suenan; -1 parado)
+    long long step = -1;         // pasos disparados desde el inicio (-1 parado)
+    int ticks = 0;
+
+    // Avisos de la interfaz (los pone DrumKitPanel: Overlay sobre el editor)
+    std::function<void (const juce::String&, const juce::String&)> notify;
+    std::function<void (const juce::String&, const juce::String&, const juce::String&, std::function<void()>)> confirm;
+
+    int patternParam (int k) const { return DkLook::choice (koni.apvts, k == 0 ? "drumPattern" : "drumPattern2"); }
+    int drumModel() const { return DkLook::choice (koni.apvts, "drumModel"); }
+    int userIndex (int slot) const { return 1 + factoryCount + slot; }
+
+    void update()
+    {
+        const auto poll = ++ticks % 15 == 0; // 0,5 s: un fichero de usuario cambiado fuera (editor de ritmos, otro programa)
+        for (int k = 0; k < 2; ++k)
+        {
+            auto& v = views[(size_t) k];
+            const auto idx = patternParam (k);
+            if (idx != v.index
+                || (poll && v.user && UserRhythms::slotFile (UserRhythms::Target::drums, v.slot).getLastModificationTime() != v.fileTime))
+                load (k, idx);
+        }
+        led = koni.getDrumLed();
+        step = koni.getRhythmStep (UserRhythms::Target::drums);
+    }
+
+    void load (int k, int idx)
+    {
+        auto& v = views[(size_t) k];
+        v = View();
+        v.index = idx;
+        ++version;
+        if (idx <= 0)
+            return;
+        if (idx <= factoryCount)
+        {
+            const auto& p = drumPatterns()[(size_t) (idx - 1)];
+            v.rhythm.name = p.name;
+            v.rhythm.clear (p.numSteps, p.stepsPerBeat);
+            for (const auto& [slotId, laneText] : p.lanes)
+                v.rhythm.lanes[(size_t) slotId] = laneText;
+            v.present = true;
+            return;
+        }
+        v.user = true;
+        v.slot = idx - 1 - factoryCount;
+        const auto file = UserRhythms::slotFile (UserRhythms::Target::drums, v.slot);
+        v.fileTime = file.getLastModificationTime();
+        juce::String error;
+        v.present = file.existsAsFile() && UserRhythms::read (file, UserRhythms::spec (UserRhythms::Target::drums), v.rhythm, error);
+    }
+
+    int numSteps() const { return views[0].present ? views[0].rhythm.numSteps : 16; }
+    int stepsPerBeat() const { return views[0].present ? views[0].rhythm.stepsPerBeat : 4; }
+
+    char cell (DrumSlot s, int i) const
+    {
+        const auto& v = views[0];
+        if (! v.present || i < 0 || i >= v.rhythm.numSteps) return '.';
+        const auto& l = v.rhythm.lanes[(size_t) s];
+        return l.size() > (size_t) i ? l[(size_t) i] : '.';
+    }
+    bool accentAt (int i) const
+    {
+        for (int s = 0; s < (int) DrumSlot::Bass; ++s)
+            if (cell ((DrumSlot) s, i) == 'X') return true;
+        return false;
+    }
+    // Lo que muestra un paso: el golpe del instrumento elegido o, en la posición de acento, si el paso lleva acento
+    char shownCell (int i) const { return accentLane ? (accentAt (i) ? 'X' : '.') : cell (lane, i); }
+
+    // Mitad de un ritmo de 32 pasos que suena (0 / 1); -1 parado, con otro largo o con dos patrones
+    int playingPart() const
+    {
+        if (step < 0 || numSteps() != 32 || views[1].index > 0) return -1;
+        return (int) ((step % 32) / 16);
+    }
+    // Mitad que muestran los pasos: la 808 en 1st / 2nd PART, la que elige el modo; si no, la que suena
+    int shownPart (bool tr808) const
+    {
+        if (tr808 && mode808 <= 1) return mode808;
+        return juce::jmax (0, playingPart());
+    }
+    // Paso del ritmo bajo la tecla i (0..15) en la mitad mostrada; -1 si la tecla no tiene paso (ritmo de 12)
+    int stepFor (int i, int part) const
+    {
+        const auto n = numSteps();
+        if (n == 32) return part * 16 + i;
+        return i < n ? i : -1;
+    }
+    // Luz que recorre los pasos en la tecla i: la del motor, en la mitad que suena
+    bool runningAt (int i, int part) const
+    {
+        if (led < 0 || i != led) return false;
+        const auto playing = playingPart();
+        return numSteps() != 32 || playing < 0 || playing == part;
+    }
+
+    // Posiciones (de 16) que saltan los ritmos activos, como el motor (DrumMachine::skipMask, OR de los dos)
+    unsigned skips() const
+    {
+        unsigned m = 0;
+        for (const auto& v : views)
+            if (v.present)
+                m |= DrumMachine::skipMask (RhythmPattern { "", v.rhythm.numSteps, v.rhythm.stepsPerBeat, {} });
+        return m;
+    }
+    // Posición del contador de 16 que suena: el LED cuenta solo las que no se saltan (DrumMachine::render)
+    int counterPosition() const
+    {
+        if (led < 0) return -1;
+        const auto m = skips();
+        for (int c = 0, n = 0; c < 16; ++c)
+            if ((m >> c & 1u) == 0)
+            {
+                if (n == led) return c;
+                ++n;
+            }
+        return -1;
+    }
+    bool beatLit() const { return led >= 0 && led % juce::jmax (1, stepsPerBeat()) == 0; }
+
+    bool running() const { return patternParam (0) > 0 || patternParam (1) > 0; }
+
+    // START / STOP: parar = Pattern y + Pattern a Off (se guardan); arrancar = los guardados
+    void startStop()
+    {
+        if (running())
+        {
+            parked = { patternParam (0), patternParam (1) };
+            DkLook::setChoice (koni.apvts, "drumPattern", 0);
+            DkLook::setChoice (koni.apvts, "drumPattern2", 0);
+        }
+        else if (parked[0] > 0 || parked[1] > 0)
+        {
+            DkLook::setChoice (koni.apvts, "drumPattern", parked[0]);
+            DkLook::setChoice (koni.apvts, "drumPattern2", parked[1]);
+        }
+    }
+
+    // Tecla de ritmo del CR-78 o de la 808 (PLAY): Pattern; con second, + Pattern (el mismo otra vez lo quita)
+    void pickPattern (int index, bool second)
+    {
+        if (index <= 0) return;
+        if (second)
+            DkLook::setChoice (koni.apvts, "drumPattern2", patternParam (1) == index ? 0 : index);
+        else
+            DkLook::setChoice (koni.apvts, "drumPattern", index);
+    }
+    void cancel()
+    {
+        DkLook::setChoice (koni.apvts, "drumPattern", 0);
+        DkLook::setChoice (koni.apvts, "drumPattern2", 0);
+    }
+
+    // Teclas de enclavamiento del Mini Pops: la primera tecla es Pattern, la segunda + Pattern (o sustituye a la segunda);
+    // pulsar una tecla enclavada la suelta (si era Pattern, + Pattern pasa a Pattern)
+    void latchPattern (int index)
+    {
+        if (index <= 0) return;
+        const auto a = patternParam (0), b = patternParam (1);
+        if (index == a)
+        {
+            DkLook::setChoice (koni.apvts, "drumPattern", b);
+            DkLook::setChoice (koni.apvts, "drumPattern2", 0);
+        }
+        else if (index == b)
+            DkLook::setChoice (koni.apvts, "drumPattern2", 0);
+        else if (a == 0)
+            DkLook::setChoice (koni.apvts, "drumPattern", index);
+        else
+            DkLook::setChoice (koni.apvts, "drumPattern2", index);
+    }
+
+    // TAP: toca el instrumento elegido por el canal 10 a nivel normal (velocidad 89 < 100: sin acento), como una tecla
+    void tap (bool on)
+    {
+        if (accentLane) return;
+        const auto note = UserRhythms::gmNote (lane);
+        if (note < 0) return;
+        if (on) koni.keyboardState.noteOn (10, note, 0.7f);
+        else koni.keyboardState.noteOff (10, note, 0.0f);
+    }
+
+    // Paso i del instrumento elegido: golpe sí / no; accent (Mayúsculas): acento sí / no (un paso vacío pasa a golpe con
+    // acento). En la posición de acento: los golpes del paso pasan todos a acento o todos a normal
+    void toggleStep (int i, bool accent)
+    {
+        auto* r = writable();
+        if (r == nullptr || i < 0 || i >= r->numSteps)
+            return;
+        if (accentLane)
+        {
+            const auto on = accentAt (i);
+            auto any = false;
+            for (int s = 0; s < (int) DrumSlot::Bass; ++s)
+            {
+                auto& l = r->lanes[(size_t) s];
+                if (l.size() <= (size_t) i || l[(size_t) i] == '.') continue;
+                any = true;
+                l[(size_t) i] = on ? (l[(size_t) i] == 'X' ? 'x' : l[(size_t) i]) : 'X';
+            }
+            if (! any) return; // sin golpes en el paso: nada que acentuar
+        }
+        else
+        {
+            auto& l = r->lanes[(size_t) lane];
+            if (l.size() != (size_t) r->numSteps) l.resize ((size_t) r->numSteps, '.');
+            auto& c = l[(size_t) i];
+            c = accent ? (c == 'X' ? 'x' : 'X') : (c == '.' ? 'x' : '.');
+        }
+        save();
+    }
+
+    // CLEAR, con confirmación: el instrumento elegido (los acentos, en su posición) o, con all, el ritmo entero
+    void confirmClear (bool all)
+    {
+        if (views[0].index <= 0 || ! confirm)
+            return;
+        const auto what = all ? juce::String ("every instrument of ") : (accentLane ? juce::String ("the accents of ") : laneName (lane) + " in ");
+        confirm ("Clear", "Clear " + what + "\"" + views[0].rhythm.name + "\"?"
+                 + (views[0].user ? juce::String() : juce::String (" It is a factory rhythm: it is copied to a free User slot first.")),
+                 "Clear", [this, all] { clear (all); });
+    }
+
+    static juce::String laneName (DrumSlot s)
+    {
+        static const char* names[] = { "Bass Drum", "Snare", "Rim Shot", "Hand Clap", "Closed Hat", "Open Hat", "Cymbal", "Cowbell",
+                                       "Low Tom", "High Tom", "Low Conga", "Maracas", "Claves", "Tambourine", "Guiro",
+                                       "Mid Tom", "Ride", "High Bongo", "Low Bongo", "Mute Hi Conga", "Open Hi Conga", "High Timbale",
+                                       "Low Timbale", "High Agogo", "Low Agogo", "Cabasa", "Short Whistle", "Long Whistle", "Quijada",
+                                       "Star Chime" };
+        static_assert (std::size (names) == (size_t) DrumSlot::Bass, "un nombre por carril de percusión");
+        return (int) s < (int) DrumSlot::Bass ? juce::String (names[(int) s]) : juce::String();
+    }
+
+private:
+    void clear (bool all)
+    {
+        auto* r = writable();
+        if (r == nullptr) return;
+        for (int s = 0; s < (int) DrumSlot::Bass; ++s)
+        {
+            auto& l = r->lanes[(size_t) s];
+            if (all) l.clear();
+            else if (accentLane) std::replace (l.begin(), l.end(), 'X', 'x');
+            else if (s == (int) lane) l.clear();
+        }
+        save();
+    }
+
+    // Ritmo que se puede escribir: el de la ranura User elegida o, si es de fábrica, una copia en la primera ranura libre
+    UserRhythms::Rhythm* writable()
+    {
+        auto& v = views[0];
+        if (v.index <= 0)
+        {
+            if (notify)
+                notify ("No rhythm selected", "The step keys write the rhythm that is selected. Choose one first: a User slot "
+                        "to start from an empty grid, or a factory rhythm (it is copied to a free User slot).");
+            return nullptr;
+        }
+        if (v.user)
+        {
+            if (! v.present) // ranura vacía: rejilla nueva de 16 pasos
+            {
+                v.rhythm = {};
+                v.rhythm.name = "User " + juce::String (v.slot + 1);
+                v.rhythm.clear (16, 4);
+                v.present = true;
+            }
+            return &v.rhythm;
+        }
+        int free = -1;
+        for (int i = 0; i < UserRhythms::numSlots && free < 0; ++i)
+            if (! UserRhythms::slotFile (UserRhythms::Target::drums, i).existsAsFile())
+                free = i;
+        if (free < 0)
+        {
+            if (notify)
+                notify ("No free User slot", "\"" + v.rhythm.name + "\" is a factory rhythm: an edit makes a copy in a free User "
+                        "slot, and the 8 are in use. Select a User rhythm to edit it, or free a slot (Edit Rhythms... > Open folder).");
+            return nullptr;
+        }
+        const auto factoryName = v.rhythm.name;
+        auto copy = v.rhythm;
+        copy.name = factoryName + " (copy)";
+        const auto file = UserRhythms::slotFile (UserRhythms::Target::drums, free);
+        if (! UserRhythms::write (copy, file))
+        {
+            if (notify) notify ("Could not save", "Could not write " + file.getFullPathName() + ".");
+            return nullptr;
+        }
+        koni.updateUserRhythms (UserRhythms::Target::drums, true); // el banco ya tiene la copia cuando el parámetro la elige
+        const auto index = userIndex (free);
+        DkLook::setChoice (koni.apvts, "drumPattern", index);
+        v.index = index;
+        v.user = true;
+        v.slot = free;
+        v.present = true;
+        v.rhythm = std::move (copy);
+        v.fileTime = file.getLastModificationTime();
+        ++version;
+        if (notify)
+            notify ("Copied to User " + juce::String (free + 1), "\"" + factoryName + "\" is a factory rhythm and stays as it is. It "
+                    "was copied to User " + juce::String (free + 1) + ", which now plays, and the edit went to the copy (it is also "
+                    "in Edit Rhythms...).");
+        return &v.rhythm;
+    }
+
+    void save()
+    {
+        auto& v = views[0];
+        const auto file = UserRhythms::slotFile (UserRhythms::Target::drums, v.slot);
+        if (! UserRhythms::write (v.rhythm, file))
+        {
+            if (notify) notify ("Could not save", "Could not write " + file.getFullPathName() + ".");
+            return;
+        }
+        v.fileTime = file.getLastModificationTime();
+        koni.updateUserRhythms (UserRhythms::Target::drums, true);
+        if (views[1].index == v.index)
+            views[1].index = -2; // el mismo ritmo en + Pattern: se relee
+        ++version;
+    }
+};
+
+//==============================================================================
+// Pasos de cada cara: las 16 teclas de la 808 con su LED, la tira de 16 celdas del CR-78 (añadido de KoniSynth: el aparato
+// escribe tocando) o el contador de 16 pilotos del Mini Pops (solo lectura). Coordenadas en px de diseño relativas a su
+// esquina; la cara pone sx, sy (posiciones) y s (tamaños)
+struct DkSteps : juce::Component, public juce::SettableTooltipClient
+{
+    enum class Style { keys808, strip78, counterMp };
+
+    DkSteps (DkModel& m, Style st) : model (m), style (st)
+    {
+        if (style == Style::keys808)
+            setTooltip ("Step keys. 1st PART / 2nd PART: a click adds or removes a hit of the selected instrument (Shift-click: accent); "
+                        "with a 32-step rhythm, 2nd PART shows steps 17-32. PLAY / MANUAL PLAY: keys 1-12 select the first 12 "
+                        "rhythms of the list, as on the 808. CLEAR: a click clears the selected instrument. The white frame is the "
+                        "running step. A factory rhythm is copied to a free User slot before the first edit.");
+        else if (style == Style::strip78)
+            setTooltip ("Step strip of the selected instrument (KoniSynth addition: the CR-78 writes by tapping). With the switch at "
+                        "MEMORY W/D a click adds or removes a hit (Shift-click: accent). The white frame is the running step. A "
+                        "factory rhythm is copied to a free User slot before the first edit.");
+        else
+            setTooltip ("Counter (KoniSynth addition): the 16 positions of the rhythm counter. Lit: the running position; hollow: "
+                        "positions the selected rhythms skip (waltz and triplet rhythms; with two rhythms the skips add up). "
+                        "Read-only: draw rhythms in Edit Rhythms...");
+    }
+
+    float s = 1.0f, sx = 1.0f, sy = 1.0f;
+
+    void paint (juce::Graphics& g) override
+    {
+        if (style == Style::keys808) paintKeys (g);
+        else if (style == Style::strip78) paintStrip (g);
+        else paintCounter (g);
+    }
+
+    void refresh()
+    {
+        const auto part = model.shownPart (style == Style::keys808);
+        const std::array<int, 8> now { model.version, model.led, part, (int) model.lane, model.accentLane ? 1 : 0, model.mode808,
+                                       model.numSteps(), (int) model.skips() };
+        if (now != shown)
+        {
+            shown = now;
+            repaint();
+        }
+    }
+
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        if (style == Style::counterMp || e.mods.isPopupMenu())
+            return;
+        const auto i = keyAt (e.position);
+        if (i < 0)
+            return;
+        if (style == Style::keys808)
+        {
+            switch (model.mode808)
+            {
+                case 2: case 3: // PLAY / MANUAL PLAY: teclas 1-12 = ritmos 1-12 de la lista (atajo, como en el aparato)
+                    if (i < 12) model.pickPattern (i + 1, false);
+                    return;
+                case 4: return; // COMPOSE: sin función
+                case 5: model.confirmClear (false); return;
+                default: break;
+            }
+        }
+        else if (model.lock78 != 0)
+        {
+            if (model.notify)
+                model.notify ("Strip in PLAY", "Set the MEMORY W/D / PLAY / ALL switch to MEMORY W/D to write steps with the strip.");
+            return;
+        }
+        const auto step = model.stepFor (i, model.shownPart (style == Style::keys808));
+        if (step >= 0)
+            model.toggleStep (step, e.mods.isShiftDown());
+    }
+
+private:
+    static constexpr float kp808 = 49.4f, kw808 = 40.0f, pitch78 = 10.5f, cell78 = 8.0f;
+
+    juce::Rectangle<float> r (float x, float y, float w, float h) const { return { x * sx, y * sy, w * s, h * s }; }
+
+    int keyAt (juce::Point<float> p) const
+    {
+        for (int i = 0; i < 16; ++i)
+        {
+            const auto area = style == Style::keys808 ? r ((float) i * kp808, 16.0f, kw808, 58.0f)
+                                                      : r ((float) i * pitch78 - 1.0f, 0.0f, pitch78, 12.0f);
+            if (area.contains (p)) return i;
+        }
+        return -1;
+    }
+
+    void paintKeys (juce::Graphics& g) const
+    {
+        static const juce::Colour groups[4] { juce::Colour (0xffe2432e), juce::Colour (0xfff08a2a), juce::Colour (0xfff2c93a), juce::Colour (0xfff3edc9) };
+        const auto part = model.shownPart (true);
+        const auto editing = model.mode808 <= 1;
+        for (int i = 0; i < 16; ++i)
+        {
+            const auto step = model.stepFor (i, part);
+            const auto op = step >= 0 ? 1.0f : 0.35f;
+            const auto key = r ((float) i * kp808, 16.0f, kw808, 58.0f);
+            DkLook::text (g, { key.getCentreX(), 10.0f * sy }, juce::String (i + 1), 8.0f, juce::Colours::white, true, 0, s);
+            g.setColour (groups[i / 4].withMultipliedAlpha (op));
+            g.fillRoundedRectangle (key, 2.0f * s);
+            g.setColour (juce::Colour (0x88000000));
+            g.drawRoundedRectangle (key, 2.0f * s, 1.0f);
+            // LED de la tecla: golpe del instrumento elegido; aro claro = acento
+            const auto c = step >= 0 ? model.shownCell (step) : '.';
+            const auto ledCentre = juce::Point<float> (key.getCentreX(), key.getY() + 10.0f * s);
+            const auto on = c != '.';
+            if (on)
+            {
+                g.setColour (juce::Colour (0xffff2a14).withAlpha (0.25f));
+                g.fillEllipse (juce::Rectangle<float> (14.0f * s, 14.0f * s).withCentre (ledCentre));
+            }
+            g.setColour (on ? juce::Colour (0xffff2a14) : juce::Colour (0xff5a1a12));
+            g.fillEllipse (juce::Rectangle<float> (7.2f * s, 7.2f * s).withCentre (ledCentre));
+            if (c == 'X')
+            {
+                g.setColour (juce::Colour (0xffffd0a0));
+                g.drawEllipse (juce::Rectangle<float> (12.0f * s, 12.0f * s).withCentre (ledCentre), 1.4f * s);
+            }
+            if (model.runningAt (i, part)) // luz que recorre los pasos: marco blanco y flecha debajo
+            {
+                g.setColour (juce::Colours::white);
+                g.drawRoundedRectangle (key.reduced (1.5f * s), 2.0f * s, 1.5f * s);
+                DkLook::text (g, { key.getCentreX(), 88.0f * sy }, DkLook::utf8 ("\xe2\x96\xb2"), 8.0f, juce::Colours::white, false, 0, s);
+            }
+        }
+        if (! editing) // fuera de 1st / 2nd PART, las teclas no escriben: un velo suave sobre los LED lo indica
+        {
+            g.setColour (juce::Colour (0xff77787a).withAlpha (0.18f));
+            g.fillRect (r (0.0f, 16.0f, 15.0f * kp808 + kw808, 58.0f));
+        }
+    }
+
+    void paintStrip (juce::Graphics& g) const
+    {
+        const auto part = model.shownPart (false);
+        for (int i = 0; i < 16; ++i)
+        {
+            const auto step = model.stepFor (i, part);
+            const auto c = step >= 0 ? model.shownCell (step) : '.';
+            const auto cellArea = r ((float) i * pitch78, 2.0f, cell78, cell78);
+            g.setColour ((c != '.' ? juce::Colour (0xffff2a14) : juce::Colour (0xff3a1610)).withMultipliedAlpha (step >= 0 ? 1.0f : 0.35f));
+            g.fillRoundedRectangle (cellArea, 1.5f * s);
+            if (c == 'X')
+            {
+                g.setColour (juce::Colour (0xffffd0a0));
+                g.fillEllipse (juce::Rectangle<float> (2.4f * s, 2.4f * s).withCentre (cellArea.getCentre()));
+            }
+            if (model.runningAt (i, part))
+            {
+                g.setColour (juce::Colours::white);
+                g.drawRoundedRectangle (cellArea.expanded (1.5f * s), 2.0f * s, 1.0f);
+            }
+        }
+    }
+
+    void paintCounter (juce::Graphics& g) const
+    {
+        const auto m = model.skips();
+        const auto pos = model.counterPosition();
+        const auto pitch = (860.0f - 24.0f) / 15.0f;
+        for (int i = 0; i < 16; ++i)
+        {
+            const auto c = juce::Point<float> ((12.0f + (float) i * pitch) * sx, 12.0f * sy);
+            const auto lamp = juce::Rectangle<float> (8.4f * s, 8.4f * s).withCentre (c);
+            if ((m >> i & 1u) != 0) // posición que se salta: piloto hueco
+            {
+                g.setColour (juce::Colour (0xff6b5a2a));
+                g.drawEllipse (lamp, 1.2f * s);
+                continue;
+            }
+            if (i == pos)
+            {
+                g.setColour (juce::Colour (0xffffb21a).withAlpha (0.35f));
+                g.fillEllipse (juce::Rectangle<float> (16.0f * s, 16.0f * s).withCentre (c));
+            }
+            g.setColour (i == pos ? juce::Colour (0xffffb21a) : juce::Colour (0xff7a6a3a));
+            g.fillEllipse (lamp);
+            g.setColour (juce::Colour (0xff5a4a20));
+            g.drawEllipse (lamp, 0.8f);
+        }
+    }
+
+    DkModel& model;
+    Style style;
+    std::array<int, 8> shown { -9, -9, -9, -9, -9, -9, -9, -9 };
+};
+
+//==============================================================================
+// Base de las caras: coordenadas de diseño (las de la maqueta, alto 500 px). Las posiciones se escalan por separado a lo
+// ancho (sx) y a lo alto (sy); el tamaño de mandos y letras, con la menor (s), para que no se deformen (como PolivoksPanel)
+struct DkFace : juce::Component
+{
+    DkFace (DkModel& m, float width) : model (m), designW (width) {}
+    static constexpr float designH = 500.0f;
+
+    void resized() override
+    {
+        sx = (float) getWidth() / designW;
+        sy = (float) getHeight() / designH;
+        s = juce::jmin (sx, sy);
+        for (auto& [c, area] : controls)
+        {
+            const auto centre = d (area.getCentreX(), area.getCentreY());
+            c->s = s;
+            c->setBounds (juce::Rectangle<float> (area.getWidth() * s, area.getHeight() * s).withCentre (centre).toNearestInt());
+            c->centre = centre - c->getPosition().toFloat();
+        }
+        for (auto& [st, area] : stepRows)
+        {
+            st->sx = sx;
+            st->sy = sy;
+            st->s = s;
+            st->setBounds (rect (area.getX(), area.getY(), area.getWidth(), area.getHeight()).getSmallestIntegerContainer());
+        }
+    }
+
+    // 30 Hz (DrumKitPanel): mandos, pasos y lo que la cara dibuja según el estado (decor)
+    void tick()
+    {
+        for (auto& c : controls) c.first->refresh();
+        for (auto& st : stepRows) st.first->refresh();
+        if (const auto now = decor(); now != shownDecor)
+        {
+            shownDecor = now;
+            repaint();
+        }
+    }
+
+    DkModel& model;
+    const float designW;
+
+protected:
+    using K = DkControl::Kind;
+
+    // Firma de lo que la cara dibuja según el estado (LED, rótulos); si cambia, se repinta
+    virtual juce::int64 decor() const { return 0; }
+
+    juce::Point<float> d (float x, float y) const { return { x * sx, y * sy }; }
+    juce::Rectangle<float> rect (float x, float y, float w, float h) const
+    {
+        return juce::Rectangle<float>::leftTopRightBottom (x * sx, y * sy, (x + w) * sx, (y + h) * sy);
+    }
+    juce::Point<float> polar (float cx, float cy, float radius, float degrees) const { return DkLook::polar (d (cx, cy), radius * s, degrees); }
+    void text (juce::Graphics& g, float x, float y, const juce::String& t, float px, juce::Colour c, bool bold = true, int anchor = 0) const
+    {
+        DkLook::text (g, d (x, y), t, px, c, bold, anchor, s);
+    }
+    void line (juce::Graphics& g, float x1, float y1, float x2, float y2, juce::Colour c, float width) const
+    {
+        g.setColour (c);
+        g.drawLine (juce::Line<float> (d (x1, y1), d (x2, y2)), width * s);
+    }
+    void box (juce::Graphics& g, float x, float y, float w, float h, juce::Colour c, float radius = 2.0f) const
+    {
+        g.setColour (c);
+        g.fillRoundedRectangle (rect (x, y, w, h), radius * s);
+    }
+    void outline (juce::Graphics& g, float x, float y, float w, float h, juce::Colour c, float width, float radius = 2.0f) const
+    {
+        g.setColour (c);
+        g.drawRoundedRectangle (rect (x, y, w, h), radius * s, width * s);
+    }
+    void led (juce::Graphics& g, float x, float y, bool on, float radius = 3.0f, juce::Colour c = juce::Colour (0xffff3020)) const
+    {
+        const auto at = d (x, y);
+        if (on)
+        {
+            g.setColour (c.withAlpha (0.25f));
+            g.fillEllipse (juce::Rectangle<float> (2.0f * (radius + 3.0f) * s, 2.0f * (radius + 3.0f) * s).withCentre (at));
+        }
+        g.setColour (on ? c : juce::Colour (0xff4a2520));
+        g.fillEllipse (juce::Rectangle<float> (2.0f * radius * s, 2.0f * radius * s).withCentre (at));
+    }
+
+    // Mando en el centro (x, y) con una caja de 2·halfW × 2·halfH px de diseño
+    DkControl& add (std::unique_ptr<DkControl> c, float x, float y, float halfW, float halfH)
+    {
+        auto& ref = *c;
+        addAndMakeVisible (ref);
+        controls.emplace_back (std::move (c), juce::Rectangle<float> (x - halfW, y - halfH, 2.0f * halfW, 2.0f * halfH));
+        return ref;
+    }
+    DkControl& make (K kind, const juce::String& id, const juce::String& name, const juce::String& tip, float x, float y, float halfW, float halfH)
+    {
+        return add (std::make_unique<DkControl> (model.koni, id, kind, name, tip), x, y, halfW, halfH);
+    }
+    DkControl& knob (const juce::String& id, float x, float y, float radius, const juce::String& name, const juce::String& tip = {})
+    {
+        auto& c = make (K::knob, id, name, tip, x, y, radius + 14.0f, radius + 10.0f);
+        c.r = radius;
+        return c;
+    }
+    DkControl& plannedKnob (float x, float y, float radius, const juce::String& tip, float value = 0.5f)
+    {
+        auto& c = make (K::knob, {}, {}, tip, x, y, radius + 8.0f, radius + 8.0f);
+        c.r = radius;
+        c.makeInert (0, value);
+        return c;
+    }
+    DkControl& slider (const juce::String& id, float x, float y, float height, const juce::String& name, const juce::String& tip = {})
+    {
+        auto& c = make (K::slider, id, name, tip, x, y, 24.0f, height * 0.5f + 14.0f);
+        c.h = height;
+        return c;
+    }
+    DkControl& key (float x, float y, float w, float h, juce::Colour fill, const juce::String& tip)
+    {
+        auto& c = make (K::key, {}, {}, tip, x, y, w * 0.5f + 2.0f, h * 0.5f + 2.0f);
+        c.w = w;
+        c.h = h;
+        c.fill = fill;
+        return c;
+    }
+    DkControl& lever (float x, float y, float w, float h, bool horizontalLever, int positions, const juce::String& tip)
+    {
+        auto& c = make (K::lever, {}, {}, tip, x, y, w * 0.5f + 4.0f, h * 0.5f + 4.0f);
+        c.w = w;
+        c.h = h;
+        c.horizontal = horizontalLever;
+        c.count = positions;
+        return c;
+    }
+    DkSteps& addSteps (DkSteps::Style st, float x, float y, float w, float h)
+    {
+        auto steps = std::make_unique<DkSteps> (model, st);
+        auto& ref = *steps;
+        addAndMakeVisible (ref);
+        stepRows.emplace_back (std::move (steps), juce::Rectangle<float> (x, y, w, h));
+        return ref;
+    }
+
+    float sx = 1.0f, sy = 1.0f, s = 1.0f;
+    std::vector<std::pair<std::unique_ptr<DkControl>, juce::Rectangle<float>>> controls;
+    std::vector<std::pair<std::unique_ptr<DkSteps>, juce::Rectangle<float>>> stepRows;
+    juce::int64 shownDecor = -1;
+};
+
+//==============================================================================
+// TR-808 (maqueta tr808_v1; panel de la S/N 051969, TR-808/Panel/SOURCES.md): columna de control a la izquierda, 12 columnas
+// de instrumento con sus 24 perillas (LEVEL naranja, el resto blancas), banda de pasos en color abajo. Panel de 1120 px:
+// más ancho que el aparato (1,70 : 1) para que ningún rótulo encoja
+namespace Tr808Look
+{
+    inline const juce::Colour panel { 0xff4a4b4d }, print { 0xffe9e9e4 }, orange { 0xfff07c2a }, cream { 0xfff1e5b0 },
+                              creamInk { 0xff2a2622 }, band { 0xff77787a }, bar { 0xffcfcfca }, yellow { 0xfff2e04a },
+                              yellowEdge { 0xffb9a62a }, separator { 0xff2b2b2b };
+}
+
+struct Tr808Face : DkFace
+{
+    explicit Tr808Face (DkModel& m) : DkFace (m, 1120.0f)
+    {
+        using namespace Tr808Look;
+        const auto dimTip = [] (const juce::String& t) { return t + ": not used in software."; };
+
+        // POWER (sin función)
+        auto& power = key (34, 19, 44, 10, juce::Colours::transparentBlack, dimTip ("POWER"));
+        power.makeInert();
+        power.caption = "POWER";
+        power.captionPx = 8.0f;
+        power.captionColour = print;
+        power.frame = juce::Colours::transparentBlack;
+
+        // Modo (PATTERN WRITE): estado de la interfaz. COMPOSE (canción) sin función
+        auto& mode = make (K::rotary, {}, "Mode", "Mode (UI only). 1st PART / 2nd PART: the step keys write steps 1-16 / 17-32 of the "
+                           "selected instrument. MANUAL PLAY / PLAY: the keys show the running step and keys 1-12 select the first "
+                           "12 rhythms of the list. CLEAR: a step key clears the selected instrument. COMPOSE (rhythm track, song "
+                           "mode) is not available.", 70, 96, 68, 38);
+        mode.r = 15.0f;
+        mode.labelR = 27.0f;
+        mode.skirt = juce::Colour (0xff1d1d1d);
+        mode.cap = juce::Colour (0xff1d1d1d);
+        mode.pointer = orange;
+        mode.labelColour = print;
+        mode.positions = { { -100.0f, "1st PART", 1 }, { -45.0f, "2nd PART", 1 }, { 5.0f, "MANUAL PLAY", 0 }, { 55.0f, "PLAY", -1 },
+                           { 100.0f, "COMPOSE", -1 }, { 180.0f, "CLEAR", 0 } };
+        mode.positionEnabled = [] (int i) { return i != 4; };
+        mode.bindState (6, [this] { return model.mode808; }, [this] (int i) { model.mode808 = i; });
+
+        // INSTRUMENT-SELECT: el instrumento que escriben las teclas (AC = acento). Atenuados, los que el kit no tiene
+        auto& inst = make (K::rotary, {}, "Instrument", "INSTRUMENT-SELECT (UI only): the instrument the step keys write and TAP "
+                           "plays. AC: the accent of each step (a click on a step with hits accents them all, or removes their "
+                           "accent).", 190, 98, 48, 42);
+        inst.r = 14.0f;
+        inst.labelR = 30.0f;
+        inst.skirt = juce::Colour (0xff1d1d1d);
+        inst.cap = juce::Colour (0xff1d1d1d);
+        inst.pointer = orange;
+        inst.labelColour = print;
+        static const char* names[12] { "AC", "BD", "SD", "LT", "MT", "HT", "RS", "CP", "CB", "CY", "OH", "CH" };
+        for (int i = 0; i < 12; ++i)
+            inst.positions.push_back ({ -165.0f + 30.0f * (float) i, names[i], 0 });
+        inst.positionEnabled = [] (int i) { return i == 0 || slotVoice (kit808, lanes[i]) >= 0; };
+        inst.bindState (12,
+                        [this] { if (model.accentLane) return 0;
+                                 for (int i = 1; i < 12; ++i) if (lanes[i] == model.lane) return i;
+                                 return 1; },
+                        [this] (int i) { model.accentLane = i == 0; if (i > 0) model.lane = lanes[i]; });
+
+        // STEP NO. / PRE-SCALE y TRACK CLEAR: sin función (longitud y rejilla en Edit Rhythms...)
+        auto& stepNo = key (27, 141.5f, 18, 11, juce::Colour (0xffc8322a), "STEP NO. / PRE-SCALE: not used in software. The length "
+                            "(16 or 32 steps) and the grid (sixteenths, waltz, triplets) of a rhythm are set in Edit Rhythms...");
+        stepNo.makeInert();
+        auto& trackClear = key (190, 144, 60, 10, juce::Colours::transparentBlack, "TRACK CLEAR: not used in software (there is no "
+                                "rhythm track, the song mode of the 808).");
+        trackClear.makeInert();
+        trackClear.caption = "TRACK CLEAR";
+        trackClear.captionPx = 6.5f;
+        trackClear.captionColour = print;
+        trackClear.frame = juce::Colours::transparentBlack;
+
+        // MEASURES / AUTO FILL IN: planeado (drumAutoFill), en MAN.
+        auto& measures = plannedKnob (196, 212, 13, DkLook::planned ("MEASURES / AUTO FILL IN (MANUAL, 2, 4, 8, 12, 16): a fill-in every "
+                                      "n measures. It needs fill-in rhythms, which KoniSynth does not have yet; shown at MANUAL"), 0.0f);
+        measures.skirt = juce::Colour (0xff1d1d1d);
+        measures.arc = orange;
+
+        // TEMPO (escala 0-10 impresa; el valor en BPM, en la burbuja y el tooltip) y FINE (sin función)
+        auto& tempo = knob ("drumTempo", 70, 228, 26, "Tempo");
+        tempo.ticks = false;
+        tempo.skirt = juce::Colour (0xff1a1a1a);
+        tempo.cap = juce::Colour (0xff262626);
+        tempo.pointer = orange;
+        tempo.arc = orange;
+        auto& fine = plannedKnob (134, 260, 11, "FINE: not used in software. The tempo is set in whole BPM; Shift-drag TEMPO for "
+                                  "fine steps.", 0.5f);
+        fine.skirt = juce::Colour (0xff1a1a1a);
+        fine.arc = orange;
+
+        // Columnas de instrumento: ACCENT LEVEL = drumAccent, SD SNAPPY = drumSnappy; el resto, parámetros planeados (§10.2)
+        for (int i = 0; i < 12; ++i)
+        {
+            const auto& col = columns()[(size_t) i];
+            const auto cx = cx0 + (float) i * cw + cw * 0.5f;
+            for (size_t k = 0; k < col.knobs.size(); ++k)
+            {
+                const auto [label, id] = col.knobs[k];
+                const auto y = 60.0f + 50.0f * (float) k;
+                const auto isLevel = juce::String (label) == "LEVEL";
+                auto& c = juce::String (id).isNotEmpty()
+                              ? knob (id, cx, y, 11, juce::String (col.name) + " " + label,
+                                      juce::String (col.name) + " " + label + ": " + paramTooltip (model.koni.apvts, id))
+                              : plannedKnob (cx, y, 11, DkLook::planned (juce::String (col.name) + " " + label));
+                c.skirt = juce::Colour (0xff151515);
+                c.cap = isLevel ? juce::Colour (0xfff08a3c) : juce::Colour (0xfff2f2ee);
+                c.pointer = juce::Colour (0xff1a1a1a);
+                c.arc = orange;
+            }
+            if (col.alt != nullptr) // conmutador tom/conga, RS/CL, CP/MA: los dos sonidos existen siempre
+            {
+                auto& sw = lever (cx, 187, 8, 14, false, 2, juce::String (col.name) + " / " + col.alt + ": both sounds are always "
+                                  "available (own keys and pattern lanes). As on the 808, the pair shares LEVEL and TUNING.");
+                sw.makeInert();
+                sw.thumb = juce::Colour (0xffcfcfca);
+                sw.slot = juce::Colour (0xff1a1a1a);
+            }
+        }
+
+        // MASTER VOLUME = outputGain del preset
+        auto& master = knob ("outputGain", 1090, 258, 14, "Master Volume");
+        master.skirt = juce::Colour (0xff151515);
+        master.arc = orange;
+
+        // Banda de pasos
+        constexpr float by = 296.0f;
+        auto& basic = lever (91, by + 32, 50, 12, true, 3, DkLook::planned ("BASIC-VARIATION A / AB / B: play the rhythm (A), the "
+                             "+ Pattern rhythm (B) or alternate them every measure (AB). Today + Pattern plays together with Pattern"));
+        basic.makeInert();
+        auto& start = key (84, by + 127, 120, 62, yellow, "START / STOP: stops the rhythm (Pattern and + Pattern to Off) and starts "
+                           "it again with the same rhythms. With Sync on, the host transport also starts and stops it.");
+        start.caption = "START";
+        start.caption2 = "STOP";
+        start.captionPx = 10.0f;
+        start.frame = yellowEdge;
+        start.onPress = [this] (const juce::MouseEvent&) { model.startStop(); };
+        auto& preScale = lever (192, by + 46, 12, 48, false, 4, "PRE-SCALE: not used in software. The grid of a rhythm (sixteenths, "
+                                "waltz or triplets) is set in Edit Rhythms...");
+        preScale.makeInert (1);
+        addSteps (DkSteps::Style::keys808, 232, by + 76, 15.0f * 49.4f + 40.0f, 92);
+        auto& ifVar = lever (1052, by + 34, 30, 12, true, 2, DkLook::planned ("I/F-VARIATION A / B: which fill-in plays. It needs "
+                             "fill-in rhythms, which KoniSynth does not have yet"));
+        ifVar.makeInert();
+        auto& tap = key (1067, by + 123, 50, 46, yellow, "TAP: plays the selected instrument (on the 808 it triggers the fill-in, which "
+                         "KoniSynth does not have yet).");
+        tap.caption = "TAP";
+        tap.frame = yellowEdge;
+        tap.onPress = [this] (const juce::MouseEvent&) { model.tap (true); };
+        tap.onRelease = [this] { model.tap (false); };
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        using namespace Tr808Look;
+        const auto dimPrint = print.withAlpha (0.35f);
+        box (g, 0, 0, designW, designH, panel, 3.0f);
+        outline (g, 0, 0, designW, designH, juce::Colour (0xff202020), 2.0f, 3.0f);
+
+        // Columna izquierda
+        outline (g, 10, 30, 226, 124, juce::Colour (0xffc8c8c0), 0.8f);
+        text (g, 70, 42, "PATTERN WRITE", 7.5f, print);
+        text (g, 190, 42, "INSTRUMENT-SELECT", 7.5f, print);
+        text (g, 190, 51, "RHYTHM TRACK", 7.0f, orange);
+        text (g, 40, 141, "STEP NO. / PRE-SCALE", 6.5f, print.withAlpha (0.4f), true, -1);
+        text (g, 196, 176, "MEASURES", 7.5f, dimPrint);
+        text (g, 196, 185, "AUTO FILL IN", 7.5f, dimPrint);
+        text (g, 174, 232, "MAN.", 6.5f, dimPrint, false, 1);
+        text (g, 218, 232, "16", 6.5f, dimPrint, false, -1);
+        text (g, 70, 172, "TEMPO", 9.0f, print);
+        {
+            juce::Path ring, dashed;
+            ring.addEllipse (juce::Rectangle<float> (70.0f * s, 70.0f * s).withCentre (d (70, 228)));
+            const float dash[] = { 1.2f * s, 3.8f * s };
+            juce::PathStrokeType (4.0f * s).createDashedStroke (dashed, ring, dash, 2);
+            g.setColour (juce::Colour (0xffd8d8d0).withAlpha (0.7f));
+            g.fillPath (dashed);
+            for (int i = 0; i <= 10; ++i)
+                DkLook::text (g, polar (70, 228, 44, -135.0f + 27.0f * (float) i).translated (0.0f, 3.0f * s), juce::String (i), 7.0f, print, true, 0, s);
+        }
+        text (g, 134, 236, "FINE", 8.0f, dimPrint);
+        text (g, 116, 284, "SLOW", 6.5f, dimPrint, false);
+        text (g, 152, 284, "FAST", 6.5f, dimPrint, false);
+
+        // Columnas de instrumento
+        for (int i = 0; i < 12; ++i)
+        {
+            const auto& col = columns()[(size_t) i];
+            const auto x = cx0 + (float) i * cw, cx = x + cw * 0.5f;
+            line (g, x, 34, x, 226, separator, 1.2f);
+            for (size_t k = 0; k < col.knobs.size(); ++k)
+            {
+                const auto planned = juce::String (col.knobs[k].second).isEmpty();
+                text (g, cx, 42.0f + 50.0f * (float) k, col.knobs[k].first, 7.5f, planned ? dimPrint : print);
+            }
+            if (col.alt != nullptr)
+            {
+                box (g, x + 5, 160, cw - 10, 15, cream, 1.0f);
+                text (g, cx, 171, col.alt, 7.5f, creamInk);
+            }
+            box (g, x + 3, 200, cw - 6, 18, cream, 1.0f);
+            text (g, cx, 213, col.name, 8.0f, creamInk);
+        }
+        line (g, cx0 + 12.0f * cw, 34, cx0 + 12.0f * cw, 226, separator, 1.2f);
+        line (g, cx0 + 6.0f, 240, cx0 + 12.0f * cw - 6.0f, 240, orange, 1.2f);
+        text (g, 650, 264, "TR-808", 15.0f, orange); // sin logotipo ni nombre comercial (decisión 13)
+        text (g, 1090, 226, "MASTER", 7.5f, print);
+        text (g, 1090, 235, "VOLUME", 7.5f, print);
+        text (g, 1074, 282, "MIN", 6.5f, print, false);
+        text (g, 1106, 282, "MAX", 6.5f, print, false);
+
+        // Banda de pasos
+        constexpr float by = 296.0f, kx = 232.0f, kp = 49.4f, kw = 40.0f;
+        box (g, 8, by, designW - 16, designH - by - 8, band, 3.0f);
+        outline (g, 8, by, designW - 16, designH - by - 8, juce::Colour (0xff3a3a3a), 1.0f, 3.0f);
+        box (g, 16, by + 8, 150, 60, bar);
+        text (g, 91, by + 20, "BASIC-VARIATION", 7.5f, juce::Colour (0xff222222).withAlpha (0.35f));
+        text (g, 66, by + 50, "A", 7.0f, juce::Colour (0xff222222).withAlpha (0.35f));
+        text (g, 91, by + 50, "AB", 7.0f, juce::Colour (0xff222222).withAlpha (0.35f));
+        text (g, 116, by + 50, "B", 7.0f, juce::Colour (0xff222222).withAlpha (0.35f));
+        led (g, 78, by + 60, false, 2.6f);
+        led (g, 104, by + 60, false, 2.6f);
+        text (g, 196, by + 16, "PRE-SCALE", 7.5f, juce::Colours::white.withAlpha (0.35f));
+        for (int i = 0; i < 4; ++i)
+            text (g, 206, by + 30 + 12.0f * (float) i, juce::String (i + 1), 7.0f, juce::Colours::white.withAlpha (0.35f), false, -1);
+        // Barras de valor de nota del aparato (decorativas)
+        for (int b = 0; b < 4; ++b)
+        {
+            box (g, kx - 4, by + 10 + 15.0f * (float) b, 15.0f * kp + kw + 8, 11, bar.withAlpha (0.45f));
+            const auto n = b < 2 ? 16 : 8;
+            const auto pitch = b < 2 ? kp : kp * 2.0f;
+            for (int k = 0; k < n; ++k)
+                text (g, kx + 6 + (float) k * pitch, by + 19 + 15.0f * (float) b, DkLook::utf8 ("\xe2\x99\xaa"), 8.5f,
+                      juce::Colour (0xff222222).withAlpha (0.35f), false, -1);
+        }
+        // 1st / 2nd PART: mitad de un ritmo de 32 pasos que muestran las teclas
+        const auto part = model.shownPart (true);
+        text (g, 210, by + 92, "STEP NO.", 7.0f, juce::Colours::white, true, 1);
+        led (g, 196, by + 112, part == 0, 2.6f);
+        text (g, 206, by + 115, "1st", 6.5f, juce::Colours::white, false, -1);
+        led (g, 196, by + 134, part == 1, 2.6f);
+        text (g, 206, by + 137, "2nd", 6.5f, juce::Colours::white, false, -1);
+        text (g, 196, by + 150, "PART", 6.5f, juce::Colours::white);
+        // Números de BASIC RHYTHM e INTRO/FILL IN bajo las teclas
+        box (g, kx - 4, by + 172, 11.0f * kp + kw + 8, 22, bar);
+        box (g, kx + 12.0f * kp - 4, by + 172, 3.0f * kp + kw + 8, 22, bar);
+        for (int i = 0; i < 16; ++i)
+            text (g, kx + (float) i * kp + kw * 0.5f, by + 188, juce::String (i < 12 ? i + 1 : i - 11), 12.0f, juce::Colour (0xff222222), false);
+        text (g, kx - 8, by + 188, "BASIC RHYTHM " + DkLook::utf8 ("\xe2\x96\xba"), 7.5f, juce::Colours::white, true, 1);
+        text (g, kx + 15.0f * kp + kw + 10, by + 188, DkLook::utf8 ("\xe2\x97\x84") + " INTRO/FILL IN", 7.5f, juce::Colours::white, true, -1);
+        // I/F-VARIATION y TAP
+        constexpr float rx = 1030.0f;
+        box (g, rx, by + 8, 74, 58, bar);
+        text (g, rx + 37, by + 20, "I/F-VARIATION", 7.0f, juce::Colour (0xff222222).withAlpha (0.35f));
+        text (g, rx + 26, by + 52, "A", 7.0f, juce::Colour (0xff222222).withAlpha (0.35f));
+        text (g, rx + 48, by + 52, "B", 7.0f, juce::Colour (0xff222222).withAlpha (0.35f));
+        text (g, rx + 37, by + 84, "INTRO SET", 7.0f, juce::Colours::white);
+        text (g, rx + 37, by + 93, "FILL IN TRIGGER", 6.5f, juce::Colours::white);
+    }
+
+private:
+    struct Column { const char* name; const char* alt; std::vector<std::pair<const char*, const char*>> knobs; };
+    static constexpr float cx0 = 242.0f, cw = 68.0f;
+    inline static const DrumSlot lanes[12] { DrumSlot::BD, DrumSlot::BD, DrumSlot::SD, DrumSlot::LT, DrumSlot::MT, DrumSlot::HT,
+                                             DrumSlot::RS, DrumSlot::CP, DrumSlot::CB, DrumSlot::CY, DrumSlot::OH, DrumSlot::CH }; // [0] = AC
+
+    // Las 12 columnas del aparato en su orden, con sus perillas: rótulo y parámetro ("" = planeado, §10.2)
+    static const std::vector<Column>& columns()
+    {
+        static const std::vector<Column> list {
+            { "ACCENT", nullptr, { { "LEVEL", "drumAccent" } } },
+            { "BASS DRUM", nullptr, { { "LEVEL", "" }, { "TONE", "" }, { "DECAY", "" } } },
+            { "SNARE DRUM", nullptr, { { "LEVEL", "" }, { "TONE", "" }, { "SNAPPY", "drumSnappy" } } },
+            { "LOW TOM", "LOW CONGA", { { "LEVEL", "" }, { "TUNING", "" } } },
+            { "MID TOM", "MID CONGA", { { "LEVEL", "" }, { "TUNING", "" } } },
+            { "HI TOM", "HI CONGA", { { "LEVEL", "" }, { "TUNING", "" } } },
+            { "RIM SHOT", "CLAVES", { { "LEVEL", "" } } },
+            { "HAND CLAP", "MARACAS", { { "LEVEL", "" } } },
+            { "COW BELL", nullptr, { { "LEVEL", "" } } },
+            { "CYMBAL", nullptr, { { "LEVEL", "" }, { "TONE", "" }, { "DECAY", "" } } },
+            { "OPEN HIHAT", nullptr, { { "LEVEL", "" }, { "DECAY", "" } } },
+            { "CLS'D HIHAT", nullptr, { { "LEVEL", "" } } },
+        };
+        return list;
+    }
+
+    juce::int64 decor() const override { return model.shownPart (true); }
+};
+
+//==============================================================================
+// CR-78 (maqueta cr78_v1; panel de la S/N 935492, CR-78/Panel/SOURCES.md): marco de nogal, panel negro, cuatro columnas
+// (VARIATION / MEASURE; deslizadores, PROGRAMMER y PROGRAM RHYTHM; ACCENT, TEMPO y CANCEL VOICE; POWER, FADE y START/STOP)
+// y las dos filas de teclas de ritmo en color. Panel de 1130 px (el aparato, 1,50 : 1)
+namespace Cr78Look
+{
+    inline const juce::Colour wood { 0xff6b3b1f }, wood2 { 0xff874c28 }, panel { 0xff151515 }, print { 0xffe6e6e2 }, orange { 0xfff08a2a },
+                              rule { 0xff9a9a95 }, cream { 0xffefe8d4 }, creamEdge { 0xff8b8776 }, blue { 0xff2f7fd8 },
+                              yellow { 0xfff2c230 }, red { 0xffe2402c }, green { 0xff21a05a }, white { 0xfff1f1ec }, grey { 0xffb9b9b4 },
+                              pointer { 0xffff3a2a };
+}
+
+struct Cr78Face : DkFace
+{
+    explicit Cr78Face (DkModel& m) : DkFace (m, 1130.0f)
+    {
+        using namespace Cr78Look;
+        const auto styleRotary = [] (DkControl& c)
+        {
+            c.skirt = juce::Colour (0xff1c1c1c);
+            c.cap = juce::Colour (0xff262626);
+            c.pointer = pointer;
+            c.labelColour = print;
+            c.selColour = orange;
+        };
+
+        // VARIATION / MEASURE / AUTO-MANUAL: planeados (cr78Variation, drumAutoFill), en OFF
+        auto& variation = make (K::rotary, {}, "Variation", DkLook::planned ("VARIATION (FILL IN 1-7, BREAK, RHYTHM A/B, OFF, SD, HB, "
+                                "ROLLING) and the fill-in keys. They need fill-in rhythms, which KoniSynth does not have yet; shown at OFF"),
+                                114, 114, 92, 62);
+        variation.r = 22.0f;
+        variation.labelR = 50.0f;
+        styleRotary (variation);
+        variation.positions = { { -80.0f, "1" }, { -55.0f, "2" }, { -30.0f, "3" }, { 0.0f, "4" }, { 30.0f, "5" }, { 55.0f, "6" },
+                                { 80.0f, "7" }, { 125.0f, "SD", -1 }, { 100.0f, "HB", -1 }, { 180.0f, "OFF" }, { -115.0f, "BREAK", 1 },
+                                { -145.0f, "RHYTHM A" + DkLook::utf8 ("\xe2\x87\x84") + "B", 1 } };
+        variation.makeInert (9);
+        auto& measure = make (K::rotary, {}, "Measure", DkLook::planned ("MEASURE (2, 4, 8, 12, 16): a fill-in every n measures"),
+                              114, 250, 44, 36);
+        measure.r = 18.0f;
+        measure.labelR = 30.0f;
+        styleRotary (measure);
+        measure.positions = { { -80.0f, "2" }, { -40.0f, "4" }, { 0.0f, "8" }, { 40.0f, "12" }, { 80.0f, "16" } };
+        measure.makeInert (2);
+        lever (114, 321, 24, 34, false, 2, DkLook::planned ("AUTO / MANUAL fill-in")).makeInert();
+        auto& manualKey = key (114, 401, 60, 50, cream, DkLook::planned ("manual fill-in key"));
+        manualKey.makeInert();
+        manualKey.frame = creamEdge;
+
+        // Deslizadores: VOLUME = outputGain; BALANCE y ADD VOICE (CY HH / METALLIC BEAT, TAMBOURINE, GUIRO), planeados
+        const auto styleSlider = [] (DkControl& c)
+        {
+            c.capFill = white;
+            c.capLine = juce::Colour (0xff888888);
+            c.tick = juce::Colour (0xffbdbdb6);
+        };
+        styleSlider (slider ("outputGain", 258, 99, 82, "Volume"));
+        const auto plannedSlider = [&] (float x, const juce::String& what, float v)
+        {
+            auto& c = make (K::slider, {}, {}, DkLook::planned (what), x, 99, 24, 55);
+            c.h = 82.0f;
+            c.makeInert (0, v);
+            styleSlider (c);
+        };
+        plannedSlider (312, "BALANCE (its function on the CR-78 is not verified yet)", 0.5f);
+        plannedSlider (410, "ADD VOICE CY HH / METALLIC BEAT, the level of the metal beat added on top of any rhythm", 0.0f);
+        plannedSlider (470, "ADD VOICE TAMBOURINE, the level of the tambourine added on top of any rhythm", 0.0f);
+        plannedSlider (530, "ADD VOICE GUIRO, the level of the guiro added on top of any rhythm", 0.0f);
+
+        // PROGRAMMER: selector de instrumento (estado), interruptor de escritura (estado), CLEAR y la tira de pasos
+        auto& inst = make (K::rotary, {}, "Instrument", "INSTRUMENTS SELECTOR (UI only): the instrument the step strip writes. ACCENT: "
+                           "the accent of each step (a click on a step with hits accents them all, or removes their accent).",
+                           300, 258, 62, 44);
+        inst.r = 17.0f;
+        inst.labelR = 30.0f;
+        styleRotary (inst);
+        inst.positions = { { -160.0f, "BD" }, { -125.0f, "SD", 1 }, { -95.0f, "RS", 1 }, { -62.0f, "HH", 1 }, { -30.0f, "CY" },
+                           { 0.0f, "M" }, { 30.0f, "C" }, { 62.0f, "HB", -1 }, { 95.0f, "LB", -1 }, { 125.0f, "LC", -1 },
+                           { 165.0f, "ACCENT", -1 } };
+        inst.bindState (11,
+                        [this] { if (model.accentLane) return 10;
+                                 for (int i = 0; i < 10; ++i) if (lanes[i] == model.lane) return i;
+                                 return 0; },
+                        [this] (int i) { model.accentLane = i == 10; if (i < 10) model.lane = lanes[i]; });
+        auto& lock = lever (417, 246, 14, 40, false, 3, "MEMORY W/D / PLAY / ALL (UI only): with MEMORY W/D the step strip writes and "
+                            "CLEAR clears the selected instrument; with ALL, CLEAR clears the whole rhythm; with PLAY the strip only "
+                            "shows. The labels of this switch are partly illegible in the photo of the panel.");
+        lock.slot = juce::Colour (0xff2a2a2a);
+        lock.thumb = juce::Colour (0xffcfcfc9);
+        lock.bindState (3, [this] { return model.lock78; }, [this] (int i) { model.lock78 = i; });
+        auto& clearKey = key (516, 240, 28, 28, cream, "CLEAR: clears the selected instrument (MEMORY W/D) or the whole rhythm (ALL) "
+                              "of the rhythm that plays, after a confirmation. A factory rhythm is copied to a free User slot first.");
+        clearKey.round = true;
+        clearKey.frame = creamEdge;
+        clearKey.onPress = [this] (const juce::MouseEvent&)
+        {
+            if (model.lock78 == 1)
+            {
+                if (model.notify) model.notify ("CLEAR in PLAY", "Set the MEMORY W/D / PLAY / ALL switch to MEMORY W/D (one instrument) or ALL (the whole rhythm) to clear.");
+                return;
+            }
+            model.confirmClear (model.lock78 == 2);
+        };
+        addSteps (DkSteps::Style::strip78, 378, 279, 16.0f * 10.5f, 12);
+
+        // PROGRAM RHYTHM I-IV = User 1-4 (las cuatro memorias del CR-78)
+        for (int i = 0; i < 4; ++i)
+        {
+            auto& k = key (276 + 76.0f * (float) i, 368, 72, 36, yellow, "PROGRAM RHYTHM " + juce::String (juce::StringArray { "I", "II", "III", "IV" }[i])
+                           + ": plays User " + juce::String (i + 1) + " (the CR-78 has 4 rhythm memories; User 5-8 are in the pattern list).");
+            k.frame = juce::Colour (0xff8a6d12);
+            k.lit = [this, i] { return model.patternParam (0) == model.userIndex (i); };
+            k.onPress = [this, i] (const juce::MouseEvent&) { model.pickPattern (model.userIndex (i), false); };
+        }
+
+        // ACCENT = drumAccent (0 % = un acento suena como un paso normal: el OFF del CR-78); TEMPO = drumTempo
+        auto& accent = knob ("drumAccent", 670, 160, 22, "Accent");
+        accent.skirt = juce::Colour (0xff1c1c1c);
+        accent.cap = juce::Colour (0xff262626);
+        accent.pointer = pointer;
+        accent.arc = orange;
+        auto& tempo = knob ("drumTempo", 830, 162, 26, "Tempo");
+        tempo.skirt = juce::Colour (0xff1c1c1c);
+        tempo.cap = juce::Colour (0xff262626);
+        tempo.pointer = pointer;
+        tempo.arc = orange;
+
+        // CANCEL VOICE: planeados (silenciar cada grupo)
+        static const char* cancelNames[4] { "CYMBAL / HIGH HAT", "BASS DRUM", "SNARE DRUM", "COW BELL / CLAVES" };
+        for (int i = 0; i < 4; ++i)
+        {
+            auto& k = key (652 + 90.0f * (float) i, 292, 32, 32, cream, DkLook::planned (juce::String ("CANCEL VOICE ") + cancelNames[i]
+                                                                                         + ", mutes that group of instruments"));
+            k.round = true;
+            k.frame = creamEdge;
+            k.makeInert();
+        }
+
+        // POWER (sin función), FADE IN / OUT (planeados), START/STOP
+        auto& power = key (1048, 62, 22, 22, juce::Colour (0xff1c1c1c), "POWER: not used in software.");
+        power.round = true;
+        power.frame = juce::Colour (0xff444444);
+        power.makeInert();
+        lever (1018, 155, 14, 46, false, 3, DkLook::planned ("FADE IN (LONG / SHORT / OFF)")).makeInert (2);
+        lever (1078, 155, 14, 46, false, 3, DkLook::planned ("FADE OUT (LONG / SHORT / OFF)")).makeInert (2);
+        auto& start = key (1048, 264, 72, 56, cream, "START/STOP: stops the rhythm (Pattern and + Pattern to Off) and starts it again "
+                           "with the same rhythms. With Sync on, the host transport also starts and stops it.");
+        start.frame = creamEdge;
+        start.onPress = [this] (const juce::MouseEvent&) { model.startStop(); };
+
+        // Teclas de ritmo: el patrón de ese nombre (clic: Pattern; Ctrl-clic: + Pattern); CANCEL = Off
+        for (size_t i = 0; i < row1().size(); ++i)
+        {
+            const auto& k = row1()[i];
+            addRhythmKey (576 + 66.0f * (float) i + 30.0f, 365, 60, 34, k);
+        }
+        for (size_t i = 0; i < row2().size(); ++i)
+        {
+            const auto& k = row2()[i];
+            addRhythmKey (240 + 66.0f * (float) i + 30.0f, 452, 60, 36, k);
+        }
+        auto& ab = lever (1066, 438, 36, 12, true, 2, "RHYTHM A / B (UI only): which name the four dual keys play (A-FOX TROT / "
+                          "B-TANGO, A-MAMBO / B-CHACHA, A-BEGUINE / B-RHUMBA).");
+        ab.slot = juce::Colour (0xff2a2a2a);
+        ab.thumb = juce::Colour (0xffcfcfc9);
+        ab.bindState (2, [this] { return model.dual78; }, [this] (int i) { model.dual78 = i; });
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        using namespace Cr78Look;
+        const auto dimPrint = print.withAlpha (0.35f);
+        // Marco de nogal y panel negro
+        box (g, 0, 0, designW, designH, wood, 5.0f);
+        for (int i = 0; i < 9; ++i)
+            line (g, 4, 8 + 60.0f * (float) i, designW - 4, 14 + 58.0f * (float) i, wood2.withAlpha (0.35f), 1.0f);
+        box (g, 14, 14, designW - 28, designH - 28, panel);
+        line (g, 214, 22, 214, 478, rule, 1.2f);
+        line (g, 980, 22, 980, 330, rule, 1.2f);
+
+        // VARIATION / MEASURE (planeados: rótulos atenuados)
+        text (g, 114, 34, "VARIATION", 10.0f, dimPrint);
+        text (g, 114, 50, "FILL IN", 7.5f, dimPrint);
+        {
+            juce::Path arcPath, dashed;
+            const auto c = d (114, 112);
+            arcPath.addCentredArc (c.x, c.y, 40.0f * s, 40.0f * s, 0.0f, juce::degreesToRadians (-90.0f), juce::degreesToRadians (90.0f), true);
+            const float dash[] = { 9.0f * s, 3.0f * s };
+            juce::PathStrokeType (7.0f * s).createDashedStroke (dashed, arcPath, dash, 2);
+            g.setColour (juce::Colour (0xffd8d8d0).withAlpha (0.8f * 0.35f));
+            g.fillPath (dashed);
+        }
+        text (g, 176, 160, "ROLLING", 7.0f, dimPrint, true, 1);
+        text (g, 114, 206, "MEASURE", 10.0f, dimPrint);
+        line (g, 114, 274, 114, 300, rule, 1.2f);
+        text (g, 134, 315, "AUTO", 7.0f, dimPrint, true, -1);
+        text (g, 134, 334, "MANUAL", 7.0f, dimPrint, true, -1);
+        line (g, 114, 340, 114, 372, rule, 1.2f);
+
+        // Deslizadores
+        text (g, 258, 40, "VOLUME", 9.5f, print);
+        text (g, 312, 40, "BALANCE", 9.5f, dimPrint);
+        text (g, 470, 26, "ADD VOICE", 9.5f, dimPrint);
+        line (g, 420, 30, 520, 30, dimPrint, 0.8f);
+        text (g, 410, 30, "CY HH", 7.5f, orange.withAlpha (0.35f));
+        text (g, 410, 39, "METALLIC", 7.5f, orange.withAlpha (0.35f));
+        text (g, 410, 48, "BEAT", 7.5f, orange.withAlpha (0.35f));
+        text (g, 470, 46, "TAMBOURINE", 8.0f, dimPrint);
+        text (g, 530, 46, "GUIRO", 8.0f, dimPrint);
+
+        // PROGRAMMER
+        outline (g, 226, 166, 330, 152, grey, 3.0f, 6.0f);
+        box (g, 240, 172, 302, 14, panel, 0.0f);
+        line (g, 246, 179, 316, 179, orange, 1.4f);
+        line (g, 470, 179, 536, 179, orange, 1.4f);
+        text (g, 393, 184, "PROGRAMMER", 12.0f, orange);
+        text (g, 326, 196, "TRACK", 7.5f, print);
+        for (int i = 0; i < 4; ++i) // TRACK 1-4: la memoria (User 1-4) que suena y que escribe la tira
+        {
+            led (g, 286 + 28.0f * (float) i, 206, model.patternParam (0) == model.userIndex (i), 3.2f, juce::Colour (0xffff2a14));
+            text (g, 286 + 28.0f * (float) i, 222, juce::String (i + 1), 7.0f, print, false);
+        }
+        text (g, 300, 304, "INSTRUMENTS SELECTOR", 7.0f, print);
+        text (g, 430, 232, "MEMORY W/D", 6.5f, print, true, -1);
+        text (g, 430, 250, "PLAY", 6.5f, print, true, -1);
+        text (g, 430, 268, "ALL", 6.5f, print, true, -1);
+        text (g, 516, 218, "CLEAR", 8.0f, print);
+        text (g, 372, 288, model.accentLane ? juce::String ("AC") : laneLabel(), 7.0f, orange, true, 1);
+        text (g, 462, 302, DkLook::utf8 ("1 \xc2\xb7 \xc2\xb7 \xc2\xb7 5 \xc2\xb7 \xc2\xb7 \xc2\xb7 9 \xc2\xb7 \xc2\xb7 \xc2\xb7 13 \xc2\xb7 \xc2\xb7 16"),
+              6.0f, juce::Colour (0xff9a9a95), false);
+
+        // PROGRAM RHYTHM
+        outline (g, 226, 326, 330, 68, grey, 3.0f, 6.0f);
+        box (g, 320, 320, 140, 12, panel, 0.0f);
+        text (g, 390, 330, "PROGRAM RHYTHM", 8.5f, print);
+        static const char* roman[4] { "I", "II", "III", "IV" };
+        for (int i = 0; i < 4; ++i)
+            text (g, 276 + 76.0f * (float) i, 346, roman[i], 9.0f, orange);
+
+        // Rótulo del modelo (sin logotipo ni nombre comercial, decisión 13), ACCENT, TEMPO
+        text (g, 830, 70, "CR-78", 26.0f, orange, false);
+        line (g, 600, 94, 970, 94, orange, 1.2f);
+        text (g, 670, 114, "ACCENT", 10.0f, print);
+        text (g, 830, 114, "TEMPO", 10.0f, print);
+        text (g, 640, 196, "OFF", 7.0f, print, false);
+        for (int i = 0; i <= 10; ++i)
+            DkLook::text (g, polar (830, 162, 40, -135.0f + 27.0f * (float) i).translated (0.0f, 3.0f * s), juce::String (i), 7.0f, print, false, 0, s);
+        led (g, 900, 122, model.beatLit(), 4.0f, juce::Colour (0xffff2a14)); // LED de TEMPO: parpadea con el tiempo
+        line (g, 604, 222, 970, 222, rule, 1.0f);
+
+        // CANCEL VOICE (planeado)
+        text (g, 787, 240, "CANCEL VOICE", 9.5f, dimPrint);
+        line (g, 640, 236, 730, 236, dimPrint, 0.8f);
+        line (g, 844, 236, 934, 236, dimPrint, 0.8f);
+        static const char* cv[4][2] { { "CYMBAL", "HIGH HAT" }, { "BASS DRUM", "" }, { "SNARE DRUM", "" }, { "COW BELL", "CLAVES" } };
+        for (int i = 0; i < 4; ++i)
+        {
+            text (g, 652 + 90.0f * (float) i, 258, cv[i][0], 8.0f, dimPrint);
+            text (g, 652 + 90.0f * (float) i, 268, cv[i][1], 8.0f, dimPrint);
+        }
+
+        // POWER, FADE, START/STOP
+        text (g, 1048, 40, "POWER", 9.0f, dimPrint);
+        line (g, 990, 90, 1110, 90, rule, 1.0f);
+        text (g, 1048, 108, "FADE", 9.0f, dimPrint);
+        text (g, 1018, 124, "IN", 7.5f, dimPrint);
+        text (g, 1078, 124, "OUT", 7.5f, dimPrint);
+        text (g, 1048, 142, "LONG", 6.5f, dimPrint, false);
+        text (g, 1048, 156, "SHORT", 6.5f, dimPrint, false);
+        text (g, 1048, 172, "OFF", 6.5f, dimPrint, false);
+        text (g, 1048, 226, "START/STOP", 9.0f, print);
+
+        // Teclas de ritmo: rótulos (los que no tienen patrón, atenuados)
+        outline (g, 560, 326, 544, 70, grey, 1.5f, 6.0f);
+        for (size_t i = 0; i < row1().size(); ++i)
+        {
+            const auto& k = row1()[i];
+            text (g, 576 + 66.0f * (float) i + 30.0f, 342, k.a, 8.0f, available (k) ? print : dimPrint);
+        }
+        outline (g, 226, 402, 878, 76, grey, 1.5f, 6.0f);
+        for (size_t i = 0; i < row2().size(); ++i)
+        {
+            const auto& k = row2()[i];
+            const auto x = 240 + 66.0f * (float) i + 30.0f;
+            const auto c = available (k) ? print : dimPrint;
+            if (k.b != nullptr)
+            {
+                text (g, x, 418, k.a, 7.5f, c);
+                text (g, x, 428, k.b, 7.5f, c);
+            }
+            else
+                text (g, x, 428, k.a, 7.5f, c);
+        }
+        text (g, 1066, 424, "RHYTHM", 8.5f, print);
+        text (g, 1054, 458, "A", 7.5f, print);
+        text (g, 1080, 458, "B", 7.5f, print);
+    }
+
+private:
+    // Tecla de ritmo: rótulo A (y B en las dobles), patrón de cada nombre (nullptr = Off; "" = sin patrón) y color
+    struct RhythmKey { const char* a; const char* b; const char* patternA; const char* patternB; juce::uint32 colour; };
+
+    inline static const DrumSlot lanes[10] { DrumSlot::BD, DrumSlot::SD, DrumSlot::RS, DrumSlot::CH, DrumSlot::CY,
+                                             DrumSlot::MA, DrumSlot::CL, DrumSlot::HT, DrumSlot::LT, DrumSlot::LC };
+    juce::String laneLabel() const
+    {
+        static const char* labels[10] { "BD", "SD", "RS", "HH", "CY", "M", "C", "HB", "LB", "LC" };
+        for (int i = 0; i < 10; ++i)
+            if (lanes[i] == model.lane) return labels[i];
+        return "BD";
+    }
+
+    static const std::vector<RhythmKey>& row1()
+    {
+        static const std::vector<RhythmKey> list {
+            { "ROCK-1", nullptr, "Rock 1", nullptr, 0xff2f7fd8 }, { "ROCK-2", nullptr, "Rock 2", nullptr, 0xff2f7fd8 },
+            { "ROCK-3", nullptr, "", nullptr, 0xff2f7fd8 },       { "ROCK-4", nullptr, "Rock 4", nullptr, 0xff2f7fd8 },
+            { "DISCO-1", nullptr, "Disco", nullptr, 0xfff2c230 }, { "DISCO-2", nullptr, "", nullptr, 0xfff2c230 },
+            { "CANCEL", nullptr, nullptr, nullptr, 0xffe2402c },
+        };
+        return list;
+    }
+    static const std::vector<RhythmKey>& row2()
+    {
+        static const std::vector<RhythmKey> list {
+            { "WALTZ", nullptr, "Waltz", nullptr, 0xffb9b9b4 },        { "SHUFFLE", nullptr, "Shuffle", nullptr, 0xfff1f1ec },
+            { "SLOW", "ROCK", "Slow Rock", nullptr, 0xfff1f1ec },      { "SWING", nullptr, "Swing", nullptr, 0xfff1f1ec },
+            { "A-FOX TROT", "B-TANGO", "Foxtrot", "Tango", 0xfff1f1ec }, { "BOOGIE", nullptr, "Boogie", nullptr, 0xfff1f1ec },
+            { "ENKA", nullptr, "", nullptr, 0xfff1f1ec },              { "BOSSA", "NOVA", "Bossa Nova", nullptr, 0xff21a05a },
+            { "SAMBA", nullptr, "Samba", nullptr, 0xff21a05a },        { "A-MAMBO", "B-CHACHA", "Mambo", "Cha-Cha", 0xff21a05a },
+            { "A-BEGUINE", "B-RHUMBA", "Beguine", "Rumba", 0xff21a05a }, { "CANCEL", nullptr, nullptr, nullptr, 0xffe2402c },
+        };
+        return list;
+    }
+    static bool available (const RhythmKey& k) { return k.patternA == nullptr || DkLook::patternByName (k.patternA) > 0; }
+    static bool dual (const RhythmKey& k) { return k.patternB != nullptr; }
+    // Rótulo de una tecla doble: "SLOW ROCK" es una sola tecla con el nombre en dos líneas, no una doble
+    static juce::String keyName (const RhythmKey& k) { return k.b != nullptr && ! dual (k) ? juce::String (k.a) + " " + k.b : juce::String (k.a); }
+
+    void addRhythmKey (float x, float y, float w, float h, const RhythmKey& k)
+    {
+        juce::String tip;
+        if (k.patternA == nullptr)
+            tip = "CANCEL: stops the rhythm (Pattern and + Pattern to Off).";
+        else if (! available (k))
+            tip = keyName (k) + ": " + DkLook::noPattern;
+        else if (dual (k))
+            tip = keyName (k) + " / " + k.b + ": plays " + k.patternA + " (RHYTHM A) or " + k.patternB + " (RHYTHM B). Ctrl-click: as + Pattern.";
+        else
+            tip = keyName (k) + ": plays the rhythm " + k.patternA + ". Ctrl-click: as + Pattern, played together with Pattern.";
+        auto& c = key (x, y, w, h, juce::Colour (k.colour), tip);
+        c.frame = juce::Colour (0x88000000);
+        if (k.patternA == nullptr)
+        {
+            c.onPress = [this] (const juce::MouseEvent&) { model.cancel(); };
+            return;
+        }
+        if (! available (k))
+        {
+            c.makeInert();
+            return;
+        }
+        const auto a = DkLook::patternByName (k.patternA), b = DkLook::patternByName (k.patternB);
+        c.lit = [this, a, b] { const auto p = model.patternParam (0); return p == a || (b > 0 && p == b); };
+        c.onPress = [this, a, b] (const juce::MouseEvent& e)
+        {
+            const auto index = b > 0 && model.dual78 == 1 ? b : a;
+            model.pickPattern (index, e.mods.isCtrlDown() || e.mods.isCommandDown());
+        };
+    }
+
+    juce::int64 decor() const override
+    {
+        // LED de tiempo, TRACK 1-4 (memoria que suena) y rótulo del instrumento de la tira
+        return (model.beatLit() ? 1 : 0) + 2 * (juce::int64) model.patternParam (0) + 4096 * ((juce::int64) model.lane + (model.accentLane ? 100 : 0));
+    }
+};
+
+//==============================================================================
+// Mini Pops 7 (maqueta minipops7_v1; placa de la S/N 61376, Mini Pops 7/Panel/SOURCES.md): mejillas de nogal, placa de
+// aluminio champán, insignia, cinco deslizadores, TEMPO, POWER y dos filas de nombres sobre diez teclas blancas. Panel de
+// 1200 px (el aparato, 2,7 : 1). Sin la placa de características: lleva el nombre del fabricante (decisión 13)
+namespace MpLook
+{
+    inline const juce::Colour wood { 0xff4a2a18 }, wood2 { 0xff5e3622 }, print { 0xff1e1e1e }, red { 0xffc8322a }, blue { 0xff3d6fae },
+                              yellow { 0xffe7c63c }, chrome { 0xffd9dadb }, keyColour { 0xfff3efe2 }, keyDown { 0xffddd8c8 },
+                              edge { 0xff8d866c };
+}
+
+struct MiniPopsFace : DkFace
+{
+    explicit MiniPopsFace (DkModel& m) : DkFace (m, 1200.0f)
+    {
+        using namespace MpLook;
+        // Deslizadores con escala 0-5-10: VOLUME = outputGain; QUIJADA, GUIRO, TAMBOURINE y BALANCE, planeados
+        const auto mpSlider = [] (DkControl& c, juce::Colour insert)
+        {
+            c.chromeCap = true;
+            c.capFill = insert;
+            c.capW = 44.0f;
+            c.capH = 22.0f;
+            c.h = 140.0f;
+        };
+        mpSlider (slider ("outputGain", 604, 144, 140, "Volume"), yellow);
+        const auto plannedSlider = [&] (float x, juce::Colour insert, const juce::String& what)
+        {
+            auto& c = make (K::slider, {}, {}, DkLook::planned (what), x, 144, 26, 84);
+            c.makeInert (0, 0.2f);
+            mpSlider (c, insert);
+        };
+        plannedSlider (282, blue, "QUIJADA, the level of the quijada");
+        plannedSlider (382, chrome, "GUIRO, the level of the guiro");
+        plannedSlider (482, blue, "TAMBOURINE, the level of the tambourine");
+        plannedSlider (706, yellow, "BALANCE (its function on the Mini Pops 7 is not verified yet)");
+
+        // TEMPO = drumTempo (sin cifras en el aparato: SLOW / FAST y 11 puntos; los BPM, en la burbuja y el tooltip)
+        auto& tempo = knob ("drumTempo", 883, 132, 26, "Tempo");
+        tempo.ticks = false;
+        tempo.arcShown = false;
+        tempo.skirt = juce::Colour (0xff151515);
+        tempo.cap = juce::Colour (0xff222222);
+        tempo.pointer = juce::Colour (0xffdddddd);
+
+        // POWER (sin función)
+        auto& power = lever (1042, 119, 40, 62, false, 2, "POWER: not used in software.");
+        power.makeInert();
+        power.slot = juce::Colour (0xff232323);
+        power.thumb = chrome;
+
+        // Conmutador de fila (estado de la interfaz) y teclas de ritmo
+        auto& row = lever (1068, 323, 40, 66, false, 2, "Row switch (UI only): the keys play the rhythms of the black row (green lamp) or "
+                           "of the red row (red lamp). This reading of the panel is not verified on a unit. The lamps light for the "
+                           "rows of the rhythms that play.");
+        row.slot = juce::Colour (0xff232323);
+        row.thumb = chrome;
+        row.bindState (2, [this] { return model.rowMp; }, [this] (int i) { model.rowMp = i; });
+
+        for (int i = 0; i < 10; ++i)
+        {
+            const auto blackIndex = DkLook::patternByName (blackRow()[i].pattern), redIndex = DkLook::patternByName (redRow()[i].pattern);
+            juce::String tip = juce::String ("Rhythm key: ") + blackRow()[i].name + " (black row) / " + redRow()[i].name + " (red row); the "
+                               "row switch at the right chooses. A click latches the rhythm (Pattern); a second latched key plays with "
+                               "it (+ Pattern), the Mini Pops trick of holding two keys; a click on a latched key releases it.";
+            if (blackIndex == 0) tip << "\n" << blackRow()[i].name << ": " << DkLook::noPattern;
+            if (redIndex == 0) tip << "\n" << redRow()[i].name << ": " << DkLook::noPattern;
+            auto& k = key (kx + (float) i * kp + kw * 0.5f, 454, kw, 68, keyColour, tip);
+            k.frame = edge;
+            k.downShift = 8.0f;
+            k.down = [this, blackIndex, redIndex]
+            {
+                const auto a = model.patternParam (0), b = model.patternParam (1);
+                return (blackIndex > 0 && (a == blackIndex || b == blackIndex)) || (redIndex > 0 && (a == redIndex || b == redIndex));
+            };
+            k.dimmed = [this, blackIndex, redIndex] { return (model.rowMp == 0 ? blackIndex : redIndex) == 0; };
+            k.onPress = [this, blackIndex, redIndex] (const juce::MouseEvent&)
+            {
+                const auto index = model.rowMp == 0 ? blackIndex : redIndex;
+                if (index > 0)
+                    model.latchPattern (index);
+            };
+        }
+        auto& start = key (984, 446, 60, 52, juce::Colour (0xff7f8f99), "START (the legend is read from the photo, uncertain): stops the "
+                           "rhythm (both latched keys released) and starts it again with the same rhythms.");
+        start.frame = juce::Colour (0xff4a5560);
+        start.onPress = [this] (const juce::MouseEvent&) { model.startStop(); };
+
+        addSteps (DkSteps::Style::counterMp, kx, 374, 10.0f * kp, 24);
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        using namespace MpLook;
+        const auto dimPrint = print.withAlpha (0.35f);
+        box (g, 0, 0, designW, designH, wood, 6.0f);
+        for (int i = 0; i < 10; ++i)
+            line (g, 4, 6 + 52.0f * (float) i, designW - 4, 10 + 50.0f * (float) i, wood2.withAlpha (0.4f), 1.0f);
+        const auto plate = rect (20, 8, designW - 40, 408);
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xffd8d0b3), 0.0f, plate.getY(), juce::Colour (0xffb8af90), 0.0f, plate.getBottom(), false));
+        g.fillRoundedRectangle (plate, 3.0f * s);
+        g.setColour (edge);
+        g.drawRoundedRectangle (plate, 3.0f * s, 1.0f);
+        for (int i = 0; i < 60; ++i) // aluminio cepillado
+            line (g, 22, 14 + 6.7f * (float) i, designW - 22, 14 + 6.7f * (float) i, juce::Colours::white.withAlpha (0.12f), 0.4f);
+
+        // Insignia
+        box (g, 50, 72, 150, 50, juce::Colour (0xfff4f3ee), 3.0f);
+        outline (g, 50, 72, 150, 50, edge, 1.5f, 3.0f);
+        text (g, 125, 104, "MINI POPS", 20.0f, juce::Colour (0xff222222), false);
+
+        // Escalas de los deslizadores
+        static const float xs[5] { 282, 382, 482, 604, 706 };
+        static const char* names[5] { "QUIJADA", "GUIRO", "TAMBOURINE", "VOLUME", "BALANCE" };
+        for (int k = 0; k < 5; ++k)
+        {
+            const auto x = xs[k];
+            const auto c = k == 3 ? print : dimPrint;
+            for (int i = 0; i <= 10; ++i)
+                line (g, x - 30, 74 + 14.0f * (float) i, x + 30, 74 + 14.0f * (float) i, juce::Colour (0xff3a3a3a).withAlpha (k == 3 ? 0.7f : 0.3f), 0.7f);
+            text (g, x + 36, 78, "10", 7.0f, c, false, -1);
+            text (g, x + 36, 147, "5", 7.0f, c, false, -1);
+            text (g, x + 36, 217, "0", 7.0f, c, false, -1);
+            text (g, x, 244, names[k], 10.0f, c);
+        }
+
+        // TEMPO: 11 puntos y disco cromado
+        for (int i = 0; i <= 10; ++i)
+        {
+            g.setColour (juce::Colour (0xff222222));
+            g.fillEllipse (juce::Rectangle<float> (4.0f * s, 4.0f * s).withCentre (polar (883, 140, 56, -135.0f + 27.0f * (float) i)));
+        }
+        g.setColour (chrome);
+        g.fillEllipse (juce::Rectangle<float> (80.0f * s, 80.0f * s).withCentre (d (883, 140)));
+        g.setColour (juce::Colour (0xff888888));
+        g.drawEllipse (juce::Rectangle<float> (80.0f * s, 80.0f * s).withCentre (d (883, 140)), 1.0f);
+        text (g, 842, 212, "SLOW", 8.0f, print);
+        text (g, 926, 212, "FAST", 8.0f, print);
+        text (g, 883, 236, "TEMPO", 10.0f, print);
+        text (g, 1042, 78, "ON", 8.0f, dimPrint);
+        text (g, 1042, 170, "POWER", 9.5f, dimPrint);
+
+        // Nombres de ritmo: fila negra y fila roja (los que no tienen patrón, atenuados)
+        for (int i = 0; i < 10; ++i)
+        {
+            const auto cx = kx + (float) i * kp + kw * 0.5f;
+            text (g, cx, 306, blackRow()[i].name, 10.0f, DkLook::patternByName (blackRow()[i].pattern) > 0 ? print : dimPrint);
+            text (g, cx, 348, redRow()[i].name, 10.0f, DkLook::patternByName (redRow()[i].pattern) > 0 ? red : red.withAlpha (0.35f));
+        }
+        // Rayos y pilotos: verde = suena un ritmo de la fila negra; rojo = de la fila roja
+        lightning (g, 962, 304, print);
+        lightning (g, 962, 346, red);
+        const auto [blackOn, redOn] = rowsPlaying();
+        lamp (g, 1002, 303, blackOn, juce::Colour (0xff2bd36a), juce::Colour (0xff0e2a1a));
+        lamp (g, 1002, 345, redOn, juce::Colour (0xffff3a2a), juce::Colour (0xff3a0e0a));
+        // Contador (añadido de KoniSynth) y marcas sobre las teclas
+        outline (g, kx - 2, 372, 10.0f * kp + 60, 28, juce::Colour (0xff6b5a2a).withAlpha (0.6f), 1.0f, 3.0f);
+        text (g, kx + 10.0f * kp + 6, 384, "COUNTER", 7.0f, print, true, -1);
+        text (g, kx + 10.0f * kp + 6, 394, "KoniSynth", 7.0f, print, false, -1);
+        for (int i = 0; i < 10; ++i)
+        {
+            const auto cx = kx + (float) i * kp + kw * 0.5f;
+            juce::Path tri;
+            tri.addTriangle (d (cx - 4, 410), d (cx + 4, 410), d (cx, 404));
+            g.setColour (juce::Colour (0xff555555));
+            g.fillPath (tri);
+        }
+        text (g, 984, 412, "START", 7.0f, juce::Colour (0xffdddddd));
+    }
+
+private:
+    struct Name { const char* name; const char* pattern; };
+    static constexpr float kx = 60.0f, kp = 86.0f, kw = 82.0f;
+
+    // Nombres impresos en el aparato ("MERINGUE" incluido) y el patrón de KoniSynth de cada uno ("" = ninguno con ese nombre)
+    static const std::array<Name, 10>& blackRow()
+    {
+        static const std::array<Name, 10> list { { { "WALTZ", "Waltz" }, { "SAMBA", "Samba" }, { "MAMBO", "Mambo" }, { "RUMBA", "Rumba" },
+                                                   { "TANGO", "Tango" }, { "BOSSANOVA", "Bossa Nova" }, { "ROCK 1", "Rock 1" },
+                                                   { "ROCK 3", "" }, { "MARCH 2/4", "March" }, { "SWING", "Swing" } } };
+        return list;
+    }
+    static const std::array<Name, 10>& redRow()
+    {
+        static const std::array<Name, 10> list { { { "JAZZ WALTZ", "Jazz Waltz" }, { "MERINGUE", "Merengue" }, { "CHA-CHA", "Cha-Cha" },
+                                                   { "BEGUINE", "Beguine" }, { "HABANERA", "Habanera" }, { "SLOW ROCK", "Slow Rock" },
+                                                   { "ROCK 2", "Rock 2" }, { "ROCK 4", "Rock 4" }, { "MARCH 6/8", "March 6/8" },
+                                                   { "LATIN SWING", "Latin Swing" } } };
+        return list;
+    }
+
+    // ¿Suena algún ritmo de la fila negra / de la roja? (con dos ritmos de filas distintas, los dos pilotos)
+    std::pair<bool, bool> rowsPlaying() const
+    {
+        auto blackOn = false, redOn = false;
+        for (int k = 0; k < 2; ++k)
+        {
+            const auto p = model.patternParam (k);
+            if (p <= 0) continue;
+            for (int i = 0; i < 10; ++i)
+            {
+                blackOn = blackOn || DkLook::patternByName (blackRow()[(size_t) i].pattern) == p;
+                redOn = redOn || DkLook::patternByName (redRow()[(size_t) i].pattern) == p;
+            }
+        }
+        return { blackOn, redOn };
+    }
+
+    void lamp (juce::Graphics& g, float x, float y, bool on, juce::Colour lit, juce::Colour off) const
+    {
+        const auto c = d (x, y);
+        if (on)
+        {
+            g.setColour (lit.withAlpha (0.25f));
+            g.fillEllipse (juce::Rectangle<float> (40.0f * s, 40.0f * s).withCentre (c));
+        }
+        g.setColour (on ? lit : off);
+        g.fillEllipse (juce::Rectangle<float> (26.0f * s, 26.0f * s).withCentre (c));
+        g.setColour (juce::Colour (0xff555555));
+        g.drawEllipse (juce::Rectangle<float> (26.0f * s, 26.0f * s).withCentre (c), 1.0f);
+    }
+
+    // Rayo serigrafiado junto a los pilotos
+    void lightning (juce::Graphics& g, float x, float y, juce::Colour c) const
+    {
+        juce::Path p;
+        p.startNewSubPath (d (x + 3, y - 9));
+        p.lineTo (d (x - 3, y));
+        p.lineTo (d (x + 2, y));
+        p.lineTo (d (x - 3, y + 9));
+        g.setColour (c);
+        g.strokePath (p, juce::PathStrokeType (1.6f * s));
+    }
+
+    juce::int64 decor() const override
+    {
+        const auto [blackOn, redOn] = rowsPlaying();
+        return (blackOn ? 1 : 0) + (redOn ? 2 : 0);
+    }
+};
+
+//==============================================================================
+// Bloque de software a la derecha de cada cara (común): Pattern y + Pattern (desplegables con todos los ritmos y User 1-8),
+// Sync, Swing, EXTRAS (Tune, Decay y Tone siempre; Snappy en CR-78 y Mini Pops 7; Accent en el Mini Pops 7, que no lo
+// tiene en el panel), atenuados en su valor neutro, y el mapa de teclas del kit
+struct DkSoftware : juce::Component
+{
+    explicit DkSoftware (DkModel& m)
+        : model (m), apvts (m.koni.apvts),
+          sync (apvts, "rhythmSync", "Sync")
+    {
+        for (auto [box, id] : { std::pair<SortableComboBox*, const char*> { &pattern, "drumPattern" }, { &pattern2, "drumPattern2" } })
+        {
+            if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (apvts.getParameter (id)))
+                box->addItemList (choice->choices, 1); // los items deben existir antes del attachment
+            box->alphabetical = true;
+            box->setTooltip (paramTooltip (apvts, id));
+            addAndMakeVisible (*box);
+            menus.push_back (std::make_unique<ParamMenu> (apvts, id, *box));
+        }
+        patternAttachment = std::make_unique<APVTS::ComboBoxAttachment> (apvts, "drumPattern", pattern);
+        pattern2Attachment = std::make_unique<APVTS::ComboBoxAttachment> (apvts, "drumPattern2", pattern2);
+        addAndMakeVisible (sync);
+
+        swing = std::make_unique<DkControl> (model.koni, "drumSwing", DkControl::Kind::knob, "Swing", juce::String());
+        addAndMakeVisible (*swing);
+        static const char* ids[5] { "drumTune", "drumDecay", "drumTone", "drumSnappy", "drumAccent" };
+        static const char* names[5] { "Tune", "Decay", "Tone", "Snappy", "Accent" };
+        for (int i = 0; i < 5; ++i)
+        {
+            extras[(size_t) i] = std::make_unique<DkControl> (model.koni, ids[i], DkControl::Kind::knob, names[i], juce::String());
+            extras[(size_t) i]->dimAtDefault = true;
+            addChildComponent (*extras[(size_t) i]);
+        }
+        for (auto* c : allKnobs())
+        {
+            c->skirt = juce::Colour (0xff262626);
+            c->cap = juce::Colour (0xff3d3d3d);
+            c->arc = juce::Colour (0xffd8742a);
+            c->tick = juce::Colour (0xff555555);
+        }
+    }
+
+    // drumModel con cara: 0 Mini Pops 7, 1 CR-78, 2 TR-808
+    void setKit (int modelIndex, float width)
+    {
+        kit = modelIndex;
+        designW = width;
+        numExtras = kit == 2 ? 3 : kit == 1 ? 4 : 5;
+        for (int i = 0; i < 5; ++i)
+            extras[(size_t) i]->setVisible (i < numExtras);
+        resized();
+        repaint();
+    }
+
+    void resized() override
+    {
+        sx = (float) getWidth() / designW;
+        sy = (float) getHeight() / 500.0f;
+        s = juce::jmin (sx, sy);
+        const auto comboW = designW - 176.0f;
+        pattern.setBounds (rect (86, 36, comboW, 20).toNearestInt());
+        pattern2.setBounds (rect (86, 62, comboW, 18).toNearestInt());
+        sync.setBounds (rect (86 + comboW + 10, 36, 66, 20).toNearestInt());
+        place (*swing, 44, 140, 17);
+        const auto pitch = (designW - 40.0f) / (float) numExtras;
+        for (int i = 0; i < numExtras; ++i)
+            place (*extras[(size_t) i], 20 + pitch * ((float) i + 0.5f), 246, 17);
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        const auto text = [&] (float x, float y, const juce::String& t, float px, juce::Colour c, bool bold, int anchor)
+        {
+            DkLook::text (g, { x * sx, y * sy }, t, px, c, bold, anchor, s);
+        };
+        const auto rule = [&] (float y) { g.setColour (juce::Colour (0xff444444)); g.drawLine (12.0f * sx, y * sy, (designW - 12.0f) * sx, y * sy, 1.0f); };
+        g.setColour (juce::Colour (0xff2a2a2a));
+        g.fillRoundedRectangle (getLocalBounds().toFloat(), 3.0f * s);
+        g.setColour (juce::Colour (0xff111111));
+        g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 3.0f * s, 1.0f);
+        const auto grey = juce::Colour (0xffaaaaaa);
+        text (16, 24, "PATTERN", 11.0f, juce::Colour (0xffdddddd), true, -1);
+        text (80, 50, "Pattern", 9.0f, grey, false, 1);
+        text (80, 75, "+ Pattern", 9.0f, grey, false, 1);
+        // Notas de cada kit (teclas de ritmo y swing)
+        const auto& kitInfo = info();
+        text (16, 100, kitInfo.keysNote1, 9.0f, grey, false, -1);
+        text (16, 113, kitInfo.keysNote2, 9.0f, grey, false, -1);
+        text (80, 140, kitInfo.swingNote1, 9.0f, grey, false, -1);
+        text (80, 153, kitInfo.swingNote2, 9.0f, grey, false, -1);
+        DkLook::text (g, { 44.0f * sx, 140.0f * sy + 30.0f * s }, "SWING", 8.5f, juce::Colour (0xffdddddd), true, 0, s);
+        rule (180);
+        text (16, 202, "EXTRAS", 11.0f, juce::Colour (0xffdddddd), true, -1);
+        text (76, 202, kitInfo.extrasNote, 9.0f, juce::Colour (0xff999999), false, -1);
+        static const char* names[5] { "TUNE", "DECAY", "TONE", "SNAPPY", "ACCENT" };
+        const auto pitch = (designW - 40.0f) / (float) numExtras;
+        for (int i = 0; i < numExtras; ++i)
+            DkLook::text (g, { (20.0f + pitch * ((float) i + 0.5f)) * sx, 246.0f * sy + 30.0f * s }, names[i], 8.5f,
+                          juce::Colour (0xffdddddd).withAlpha (extras[(size_t) i]->opacity()), true, 0, s);
+        rule (296);
+        for (int i = 0; i < 4; ++i)
+            text (16, 318 + 15.0f * (float) i, kitInfo.keys[i], 9.0f, grey, false, -1);
+    }
+
+    void tick()
+    {
+        swing->refresh();
+        auto changed = false;
+        for (int i = 0; i < numExtras; ++i)
+        {
+            extras[(size_t) i]->refresh();
+            const auto o = extras[(size_t) i]->opacity();
+            changed = changed || o != shownOpacity[(size_t) i];
+            shownOpacity[(size_t) i] = o;
+        }
+        if (changed) repaint(); // rótulos de EXTRAS con la misma atenuación que su perilla
+    }
+
+private:
+    struct KitInfo { const char* keysNote1; const char* keysNote2; const char* swingNote1; const char* swingNote2; const char* extrasNote; const char* keys[4]; };
+
+    // Mapas de teclas (DrumMachine.h gmVoice; C4 = 60) y notas de cada kit
+    const KitInfo& info() const
+    {
+        static const KitInfo kits[3] {
+            { "The rhythm keys latch up to two rhythms (Pattern and", "+ Pattern), as holding two keys on the Mini Pops.",
+              "Triplet rhythms ignore swing.", "", "not on the Mini Pops 7, neutral = original",
+              { "Keys: C2 BD, D2 Sn1, D#2/E2 Sn2, F#2 HH, A#2 Cy1", "C#3 Cy2, F#3 TB, G#3 CB, A#3 quijada, C4/C#4 bongos",
+                "D4-E4 conga, C#5/D5 guiro, D#5 claves, C#2 rim", "No accent on the Mini Pops 7: Accent is in EXTRAS" } },
+            { "The rhythm keys play the rhythms with their name; the", "rest, and User 5-8, are in these lists.",
+              "The CR-78 has no swing control;", "its shuffle rhythms are written in.", "not on the CR-78, neutral = original",
+              { "Keys: C2 BD, D2 SD, C#2 RS, F#2/A#2 HH, C#3 CY", "G#3 CB, F#3 TB, C4/D4 HB, C#4/D#4 LB, E4 LC",
+                "A#4 M, D#5 C, C#5/D5 guiro, A5 metal beat", "Accent: velocity >= 100 (Velocity off) or ACCENT" } },
+            { "Keys 1-12 in PLAY mode select the first 12 rhythms", "of the list (as the basic rhythms of the 808).",
+              "Swing delays every second", "sixteenth.", "not on the TR-808, neutral = original",
+              { "Keys: C2 BD, D2/E2 SD, D#2 CP, F2 LT, B2 MT, D3 HT", "F#2 CH, A#2 OH, C#3 CY, G#3 CB, C#2 RS, D#5 CL",
+                "D4/D#4/E4 congas, A#4 MA (GM drum map)", "Accent: velocity >= 100 (Velocity off) or the AC lane" } },
+        };
+        return kits[juce::jlimit (0, 2, kit)];
+    }
+
+    std::vector<DkControl*> allKnobs()
+    {
+        std::vector<DkControl*> v { swing.get() };
+        for (auto& e : extras) v.push_back (e.get());
+        return v;
+    }
+
+    juce::Rectangle<float> rect (float x, float y, float w, float h) const { return { x * sx, y * sy, w * s, h * s }; }
+    void place (DkControl& c, float x, float y, float radius)
+    {
+        const auto centre = juce::Point<float> (x * sx, y * sy);
+        c.r = radius;
+        c.s = s;
+        c.setBounds (juce::Rectangle<float> ((2.0f * radius + 24.0f) * s, (2.0f * radius + 20.0f) * s).withCentre (centre).toNearestInt());
+        c.centre = centre - c.getPosition().toFloat();
+    }
+
+    DkModel& model;
+    APVTS& apvts;
+    SortableComboBox pattern, pattern2;
+    std::unique_ptr<APVTS::ComboBoxAttachment> patternAttachment, pattern2Attachment;
+    std::vector<std::unique_ptr<ParamMenu>> menus;
+    ParamToggle sync;
+    std::unique_ptr<DkControl> swing;
+    std::array<std::unique_ptr<DkControl>, 5> extras;
+    std::array<float, 5> shownOpacity { -1.0f, -1.0f, -1.0f, -1.0f, -1.0f };
+    int kit = 2, numExtras = 3;
+    float designW = 420.0f, sx = 1.0f, sy = 1.0f, s = 1.0f;
+};
+
+//==============================================================================
+// Panel de la Drum Machine con cara propia por kit (cuerpo de la sección Drum Machine del editor). Diseño de 1556 x 500 px:
+// la cara del kit a la izquierda (1120 / 1130 / 1200 px) y, 16 px después, el bloque de software hasta el final. Al cambiar
+// drumModel (selector, automatización, preset) se muestra la cara que toca en el siguiente fotograma (30 Hz); el estado de
+// la interfaz (instrumento, modo...) se conserva entre caras
+class DrumKitPanel : public juce::Component, private juce::Timer
+{
+public:
+    static constexpr float designW = 1556.0f, designH = 500.0f;
+
+    // Valores de drumModel con cara propia: 0 Mini Pops 7, 1 CR-78, 2 TR-808 (TR-606, TR-909 y TR-727: secciones de siempre)
+    static bool hasPanel (int drumModel) { return drumModel >= 0 && drumModel <= 2; }
+
+    explicit DrumKitPanel (KoniSynthProcessor& p) : koni (p), model (p), tr808 (model), cr78 (model), miniPops (model), software (model)
+    {
+        model.notify = [this] (const juce::String& title, const juce::String& message)
+        {
+            overlay = Overlay::create (*this, title, message, std::nullopt, "OK", {}, [this] (bool, const juce::String&, int) { overlay.reset(); });
+        };
+        model.confirm = [this] (const juce::String& title, const juce::String& message, const juce::String& okText, std::function<void()> action)
+        {
+            overlay = Overlay::create (*this, title, message, std::nullopt, okText, "Cancel",
+                                       [this, action] (bool ok, const juce::String&, int)
+                                       {
+                                           const auto run = ok ? action : std::function<void()>();
+                                           overlay.reset(); // destruye este callback: solo se usan copias locales después
+                                           if (run) run();
+                                       });
+        };
+        for (auto* f : faces())
+            addChildComponent (*f);
+        addAndMakeVisible (software);
+        syncKit();
+        startTimerHz (30);
+    }
+
+    void resized() override
+    {
+        const auto sx = (float) getWidth() / designW;
+        auto& f = face();
+        f.setBounds (0, 0, juce::roundToInt (f.designW * sx), getHeight());
+        const auto x = juce::roundToInt ((f.designW + 16.0f) * sx);
+        software.setBounds (x, 0, juce::jmax (0, getWidth() - x), getHeight());
+    }
+
+private:
+    std::array<DkFace*, 3> faces() { return { &miniPops, &cr78, &tr808 }; }
+    DkFace& face() { return *faces()[(size_t) juce::jlimit (0, 2, shownKit)]; }
+
+    void syncKit()
+    {
+        const auto kit = DkLook::choice (koni.apvts, "drumModel");
+        if (kit == shownKit || ! hasPanel (kit))
+            return;
+        shownKit = kit;
+        for (auto* f : faces())
+            f->setVisible (f == &face());
+        software.setKit (kit, designW - face().designW - 16.0f);
+        resized();
+    }
+
+    void timerCallback() override
+    {
+        syncKit();
+        if (! isShowing())
+            return;
+        model.update();
+        face().tick();
+        software.tick();
+    }
+
+    KoniSynthProcessor& koni;
+    DkModel model;
+    Tr808Face tr808;
+    Cr78Face cr78;
+    MiniPopsFace miniPops;
+    DkSoftware software;
+    std::unique_ptr<Overlay> overlay;
+    int shownKit = -1;
+};
