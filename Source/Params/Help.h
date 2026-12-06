@@ -58,7 +58,8 @@ static juce::String paramHelp (const juce::String& id)
         { "pvDetune", "VCO2 detune in semitones, -5.0 to +3.9 (Extended range: +/-12). A little detune (0.1 st) gives the classic "
                       "thick Polivoks bass. Default 0." },
         { "pvFm", "VCO2 modulates the frequency of VCO1 (cross-modulation). Works best with VCO2 lower than VCO1." },
-        { "pvGlide", "Portamento of VCO1 (exponential, like an RC circuit)." },
+        { "pvGlide", "Portamento of VCO1 (exponential, like an RC circuit): the time constant, 0 to 1.03 s as on the original "
+                     "(Extended range: 0-2 s). Default 0." },
         { "pvDrift", "Oscillator drift, up to the factory spec of +/-0.5 % (about 9 cents)." },
         { "pvMix1", "VCO1 level. The mixer has no limiter: high levels overdrive the filter, part of the Polivoks sound." },
         { "pvMix2", "VCO2 level (also drives the filter)." },
@@ -66,26 +67,37 @@ static juce::String paramHelp (const juce::String& id)
         { "pvFilterMode", "Filter output: low-pass (12 dB/oct) or band-pass." },
         { "pvCutoff", "Filter cutoff (no keyboard tracking, as on the original). The mod wheel works like the original cutoff pedal." },
         { "pvReso", "Filter resonance: rough and unstable, self-oscillates near the top." },
-        { "pvEnvAmount", "How far the filter envelope opens the cutoff, 0 to 10000 Hz (the original filter responds linearly in "
-                         "Hz). Extended range adds negative values. Default 3000 Hz." },
-        { "pvFAttack", "Filter envelope attack." }, { "pvFDecay", "Filter envelope decay." },
-        { "pvFSustain", "Filter envelope sustain." }, { "pvFRelease", "Filter envelope release." },
+        { "pvEnvAmount", "How far the filter envelope opens the cutoff, 0 to 10000 Hz. Extended range adds negative values. "
+                         "Default 3000 Hz." },
+        { "pvFAttack", "Filter envelope attack: the time constant of the RC curve, 1 ms to 3 s, Extended range from 0.5 ms (the peak comes at about 0.65 "
+                       "of it). Default 5 ms." },
+        { "pvFDecay", "Filter envelope decay: time constant, 21.5 ms to 5 s as on the original (Extended range: 0.5 ms-12 s). "
+                      "Default 0.4 s." },
+        { "pvFSustain", "Filter envelope sustain." },
+        { "pvFRelease", "Filter envelope release: time constant, 1 ms to 5 s (Extended range: 0.5 ms-12 s). Default 0.2 s." },
         { "pvFLoop", "Repeat mode: the filter envelope repeats attack-decay while the key is held." },
-        { "pvAAttack", "Amp envelope attack." }, { "pvADecay", "Amp envelope decay." },
-        { "pvASustain", "Amp envelope sustain." }, { "pvARelease", "Amp envelope release." },
+        { "pvAAttack", "Amp envelope attack: the time constant of the RC curve, 1 ms to 3 s, Extended range from 0.5 ms (the peak comes at about 0.65 of "
+                       "it). Default 5 ms." },
+        { "pvADecay", "Amp envelope decay: time constant, 1 ms to 5 s as on the original (Extended range: 0.5 ms-12 s). "
+                      "Default 0.4 s." },
+        { "pvASustain", "Amp envelope sustain." },
+        { "pvARelease", "Amp envelope release: time constant, 1 ms to 5 s (Extended range: 0.5 ms-12 s). Default 0.2 s." },
         { "pvALoop", "Repeat mode: the amp envelope repeats attack-decay while the key is held." },
-        { "pvLfoWave", "Polivoks LFO waveform: triangle, square, noise (random pulses) or sample & hold." },
-        { "pvLfoRate", "Polivoks LFO rate." },
+        { "pvLfoWave", "Polivoks LFO waveform: triangle; square (positive only, as on the original); noise (filtered random "
+                       "pulses, they do not follow SPEED); or sample & hold of that noise, once per LFO cycle. Default triangle." },
+        { "pvLfoRate", "Polivoks LFO rate, 1.8 to 28 Hz as on the original (Extended range: 0.1-30 Hz). Default 5 Hz." },
         { "pvLfoVco1", "LFO to VCO1 pitch." }, { "pvLfoVco2", "LFO to VCO2 pitch." },
-        { "pvLfoVcf", "LFO to filter cutoff." }, { "pvLfoVca", "LFO to volume (tremolo)." },
+        { "pvLfoVcf", "LFO to filter cutoff, in octaves (up to +/-2.6 octaves at the top, as on the original). Default 0." },
+        { "pvLfoVca", "LFO to volume (tremolo)." },
         { "pvTune", "TUNE: tuning of the whole instrument, about +/-2 semitones (the original: at least +/-12 %). Default 0." },
         { "pvKeyOn", "KEY ON: as if a key were held. The last note keeps sounding and both envelopes run (with repeat mode, a "
                      "pulsing drone; with AUX IN, the filter as an effect). Off by default." },
         { "pvExt", "AUX IN: level of the audio input (Input Gain) in the mixer, through the filter and the amplifier, as the "
                    "original's external input for guitar or organ. Hold a key, or use KEY ON. Default 0." },
-        { "pvRangeMode", "Range of DETUNE and ENV AMOUNT. Original (default): DETUNE -5.0 to +3.9 semitones (+/-25 %) and the "
-                         "envelope only opens the filter, as on the original. Extended: DETUNE +/-12 semitones and ENV AMOUNT "
-                         "+/-10000 Hz (negative closes the filter; 0 Hz at the 3 mark)." },
+        { "pvRangeMode", "Range of the knobs. Original (default): the ranges of the original: DETUNE -5.0 to +3.9 semitones "
+                         "(+/-25 %), the envelope only opens the filter, SPEED 1.8-28 Hz, GLIDE up to 1.03 s, envelope times "
+                         "1 ms-5 s (filter decay from 21.5 ms). Extended: DETUNE +/-12 semitones, ENV AMOUNT +/-10000 Hz "
+                         "(negative closes the filter; 0 Hz at the 3 mark), SPEED 0.1-30 Hz, GLIDE 0-2 s, times 0.5 ms-12 s." },
         { "ansScore", "ANS score (the glass plate): factory scores or User (draw your own with Plate...)." },
         { "ansSpeed", "Plate speed in mm per second (up to 24, as on the ANS). 1 mm is one column of the score." },
         { "ansHold", "Hold: the plate keeps playing without a key. Off: it plays while a key is held. In both modes the last key "

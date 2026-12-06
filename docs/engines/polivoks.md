@@ -34,25 +34,32 @@ slow oscillator drift, up to the factory spec of +/-0.5 % in 4 h (about 9 cents)
 
 A blinking dot next to a control's name means its value differs from the loaded preset.
 
-**Range** (menu in the block header) sets the travel of DETUNE and ENV AMOUNT:
+**Range** (menu in the block header) sets the travel of the knobs whose range on the original is known:
 
-| Option | DETUNE | ENV AMOUNT |
+| Control | Original range (default) | Extended range |
 |---|---|---|
-| Original range (default) | -5.0..+3.9 st (+/-25 %, the manual's spec), 0 at 12 o'clock | 0..+10000 Hz: the envelope only opens the filter, as on the original |
-| Extended range | -12..+12 st | -10000..+10000 Hz (0 Hz at the 3 mark; negative closes the filter) |
+| DETUNE | -5.0..+3.9 st (+/-25 %, the manual's spec), 0 at 12 o'clock | -12..+12 st |
+| ENV AMOUNT | 0..+10000 Hz: the envelope only opens the filter, as on the original | -10000..+10000 Hz (0 Hz at the 3 mark; negative closes the filter) |
+| SPEED | 1.8-28 Hz (from the service schematic) | 0.1-30 Hz |
+| GLIDE | 0-1.03 s (from the service schematic) | 0-2 s |
+| ATTACK | 1 ms-3 s (the original reaches 5 s) | 0.5 ms-3 s |
+| DECAY | filter 21.5 ms-5 s, amplifier 1 ms-5 s | 0.5 ms-12 s |
+| RELEASE | 1 ms-5 s | 0.5 ms-12 s |
 
 Switching back to Original keeps the values; the sound uses the nearest value inside the original range. Presets and
 projects saved before this option, with values outside the original range, open in Extended so that they sound the same.
+
+The envelope and glide times are RC time constants (the time to fall to 37 %), as on the original's circuit.
 
 ### MODULATOR (МОДУЛЯТОР) and the master controls
 
 | Control | What it does | Range / default |
 |---|---|---|
-| SPEED (ЧАСТОТА) | LFO rate. The red LED next to it follows the LFO, as on the original. | 0.1-30 Hz / 5 Hz |
-| MODE (РЕЖИМ) | LFO waveform. | Triangle, Square, Noise (random pulses), S&H / Triangle |
+| SPEED (ЧАСТОТА) | LFO rate. The red LED next to it follows the LFO, as on the original. | 1.8-28 Hz (Extended: 0.1-30 Hz) / 5 Hz |
+| MODE (РЕЖИМ) | LFO waveform. Square is positive only (0 to +1), as on the original. Noise is filtered random pulses (about 64-480 Hz) that do not follow SPEED; S&H holds a sample of that noise once per LFO cycle. | Triangle, Square, Noise, S&H / Triangle |
 | PHONES (ТЛФ.) | Headphone level on the original. Dimmed: set the level in your audio device or host. | - |
 | TUNE (НАСТРОЙКА) | Tuning of the whole instrument (adds to the global fine tune). The original's range is at least +/-12 %. | -221..+221 cents / 0 |
-| GLIDE (ГЛИССАНДО) | Portamento of generator I only (exponential, like an RC circuit). | 0-2 s / 0 s |
+| GLIDE (ГЛИССАНДО) | Portamento of generator I only (exponential, like an RC circuit). | 0-1.03 s (Extended: 0-2 s) / 0 s |
 | VOICE (1-ГОЛ. / 2-ГОЛ.) | 1 voice (Mono) or 2 voices (Duo: lowest key to generator II, highest to generator I). | Mono, Duo / Mono |
 | VOLUME (ГРОМКОСТЬ) | Output level of the preset (the same as OUTPUT in the effects strip). | -30..+24 dB / 0 dB |
 | OUTPUT (ВЫХОД) | Output mute on the original. Dimmed: mute the track in your host, or use PANIC. | - |
@@ -61,7 +68,7 @@ projects saved before this option, with values outside the original range, open 
 
 | Control | What it does | Range / default |
 |---|---|---|
-| BAND (ДИАПАЗОН) | Range, one octave per step (8' = the written note). | 32', 16', 8', 4', 2' / 8' |
+| BAND (ДИАПАЗОН) | Range, one octave per step (8' = the written note). The original's 48 keys (F to E) are MIDI notes 41-88 (F2-E6 at 8'): from 21.8 Hz (F, 32') to 5274 Hz (E, 2'), the manual's range. | 32', 16', 8', 4', 2' / 8' |
 | WAVEFORM (ФОРМА) | Waveform. | Triangle, Saw, Square, Pulse 1, Pulse 2 / Saw |
 | LFO MOD (МОДУЛЯЦИЯ) | LFO to the pitch of that generator (up to +/-0.5 octave). | 0-100 % / 0 % |
 | FM FROM II (ГЕНЕРАТОР II), generator I | Generator II modulates the frequency of generator I (up to +/-2 octaves). Works best with generator II lower than generator I. | 0-100 % / 0 % |
@@ -79,13 +86,13 @@ projects saved before this option, with values outside the original range, open 
 
 | Control | What it does | Range / default |
 |---|---|---|
-| ATTACK, DECAY, SUSTAIN, RELEASE | Filter envelope. | A 0.5 ms-3 s / 5 ms; D, R 0.5 ms-12 s / 0.4 s, 0.2 s; S 0-100 % / 20 % |
+| ATTACK, DECAY, SUSTAIN, RELEASE | Filter envelope (RC curves; the attack stops at the peak on its way to about twice the peak, as on the original). | A 1 ms-3 s / 5 ms; D 21.5 ms-5 s / 0.4 s; R 1 ms-5 s / 0.2 s; S 0-100 % / 20 % (Extended: A from 0.5 ms, D and R 0.5 ms-12 s) |
 | ENV MODE (Λ / ΛΛ) | Released: single envelope. Pressed: the envelope repeats attack-decay while the key is held. | Off / On / Off |
 | CUTOFF (ЧАСТОТА СРЕЗА) | Filter cutoff, no keyboard tracking. | 100 Hz-10 kHz / 1500 Hz |
 | RES (РЕЗОНАНС) | Resonance: rough and unstable, self-oscillates near the top. | 0-100 % / 20 % |
 | BPF / LPF (ПФ / ФНЧ) | Released: band-pass. Pressed: low-pass (12 dB/oct), as on the original. | LP, BP / LP |
-| LFO MOD (МОДУЛЯЦИЯ) | LFO to the cutoff (up to +/-3000 Hz). | 0-100 % / 0 % |
-| ENV AMOUNT (ОГИБАЮЩАЯ) | How far the filter envelope opens the cutoff, in Hz (the filter responds linearly in Hz). | 0..+10000 Hz (Extended: -10000..+10000) / 3000 Hz |
+| LFO MOD (МОДУЛЯЦИЯ) | LFO to the cutoff, in octaves (up to +/-2.6 octaves). | 0-100 % / 0 % |
+| ENV AMOUNT (ОГИБАЮЩАЯ) | How far the filter envelope opens the cutoff, in Hz. | 0..+10000 Hz (Extended: -10000..+10000) / 3000 Hz |
 
 The response diagram printed on the panel (ФНЧ / ПФ) shows the current cutoff and resonance; the selected mode is
 drawn bright.
@@ -94,7 +101,7 @@ drawn bright.
 
 | Control | What it does | Range / default |
 |---|---|---|
-| ATTACK, DECAY, SUSTAIN, RELEASE | Amplifier envelope. | as the filter; S / 80 % |
+| ATTACK, DECAY, SUSTAIN, RELEASE | Amplifier envelope. | as the filter, but D 1 ms-5 s; S / 80 % |
 | ENV MODE (Λ / ΛΛ) | Repeat mode of the amplifier envelope. | Off / On / Off |
 | LFO MOD (МОДУЛЯЦИЯ) | LFO to volume, tremolo (up to +/-50 %). | 0-100 % / 0 % |
 | KEY ON (ВКЛ.) | As if a key were held: the last note keeps sounding and both envelopes run. With ENV MODE pressed it pulses on its own; with AUX IN, the filter works as an effect. | Off / On / Off |
@@ -106,8 +113,9 @@ POWER (СЕТЬ) is drawn only; its lamp is lit while the engine runs.
 - **Mono:** both VCOs play the last key held. Releasing a key returns to the previous held key.
 - **Duo:** with two keys held, the highest goes to VCO1 and the lowest to VCO2. With one key, both play it.
 - **Envelopes retrigger** on every new key (multiple trigger).
-- **Mod wheel** works like the original cutoff pedal: it adds up to +5000 Hz to the cutoff.
-- The total cutoff (knob + envelope + LFO + wheel) can go beyond the knob range, from 20 Hz to 18 kHz.
+- **Mod wheel** works like the original cutoff pedal: it adds up to +5000 Hz to the cutoff (estimated range).
+- The total cutoff ((knob + envelope + wheel) shifted by the LFO in octaves) can go beyond the knob range, from 20 Hz to
+  18 kHz.
 
 ### Recipes
 
@@ -135,8 +143,19 @@ RES 85 %, CUTOFF 1800 Hz, GLIDE 0.08 s.
   Kuzmin; amount estimated).
 - **Factory cutoff range:** 100 Hz-10 kHz. **VCO drift:** +/-0.5 % in 4 h, the manual's spec.
 - **Duo assignment** (highest key to VCO1) and **glide on VCO1 only**, as on the original.
-- Sources named in the code: the Soviet owner's manual (archive.org), Sound On Sound (Polivoks Pro), Wikipedia,
-  vintagesynth, modularsynthesis.com (Kuzmin's VCF), North Coast Synthesis (SVF) and monosounds (Duovox).
+- **From the service schematic** (component values and the calculation are in the code):
+  - LFO rate 1.8-28 Hz (6.8 kΩ + 100 kΩ rheostat, 10 µF);
+  - triangle made of slightly curved RC segments;
+  - square positive only;
+  - noise as band-limited random pulses that do not follow SPEED, and S&H holding that noise once per cycle;
+  - envelope time constants of 1 ms-5 s (filter decay from 21.5 ms, 4.3 kΩ in series) on 5 µF, with the attack aimed at
+    about twice the peak (+12.5 V source, +6 V peak);
+  - glide time constant up to 1.03 s (4.7 MΩ, 0.22 µF);
+  - the filter's control is exponential (a transistor converts the summed control current), so the LFO moves the cutoff in
+    octaves, up to +/-2.6 octaves. A sweep recorded from a real Polivoks spans 4.1 octaves peak to peak with that shape.
+- Sources named in the code: the Soviet owner's manual (archive.org), the service schematic (ruskeys.net), Sound On Sound
+  (Polivoks Pro), Wikipedia, vintagesynth, modularsynthesis.com (Kuzmin's VCF), North Coast Synthesis (SVF) and monosounds
+  (Duovox).
 
 There is no "beautify" switch in this engine. Setting **DRIFT** to 0 % removes the oscillator drift.
 
@@ -155,8 +174,14 @@ There is no "beautify" switch in this engine. Setting **DRIFT** to 0 % removes t
 
 Estimated, with no data from the original:
 
-- envelope times (range taken from the Erica clone: attack 0-3 s, decay/release 0-12 s);
-- LFO rate range;
-- the widths of the two pulse waveforms (Pulse 1 = 25 %, Pulse 2 = 10 %);
+- the widths of the two pulse waveforms (Pulse 1 = 25 %, Pulse 2 = 10 %): on the original they are set by factory trimmers;
+- the depth of FM FROM II (+/-2 octaves) and of LFO MOD to the generators (+/-0.5 octave) and to the amplifier (+/-50 %);
+- the range of the mod wheel as the cutoff pedal (+5000 Hz);
 - the amount of crossover distortion;
 - that every new key retriggers the envelopes.
+
+Known differences from the original:
+
+- ATTACK stops at 3 s; the original reaches 5 s.
+- ENV AMOUNT and the mod wheel move the cutoff in Hz. On the original, the envelope also moves it in octaves (up to about
+  10 octaves at the top).

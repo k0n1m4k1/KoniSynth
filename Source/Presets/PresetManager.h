@@ -775,14 +775,20 @@ private:
     }
 
 public:
-    // Formato 17 -> 18: pvRangeMode (nuevo, Original por defecto) limita DETUNE a -4,98..+3,86 st y ENV AMOUNT a >= 0. Un
-    // preset o estado anterior con valores fuera pasa a Extended para sonar igual. get (id, defecto) y set (id, valor), en
-    // valores reales (también los estados sin pvRangeMode: setStateInformation)
+    // Formato 17 -> 18: pvRangeMode (nuevo, Original por defecto) limita DETUNE a -4,98..+3,86 st, ENV AMOUNT a >= 0, y
+    // ЧАСТОТА del LFO, GLIDE y los tiempos de las envolventes a los del esquema (PolivoksRange). Un preset o estado anterior
+    // con valores fuera pasa a Extended para sonar igual. get (id, defecto) y set (id, valor), en valores reales (también los
+    // estados sin pvRangeMode: setStateInformation). Los defectos, los de Layout.h
     template <typename Get, typename Set>
     static void polivoksRangeFromFormat17 (Get get, Set set)
     {
-        const auto detune = get ("pvDetune", 0.0f), env = get ("pvEnvAmount", 3000.0f);
-        if (detune < PolivoksRange::detuneMin || detune > PolivoksRange::detuneMax || env < 0.0f)
+        namespace R = PolivoksRange;
+        const auto outside = [&get] (const char* id, float def, float lo, float hi) { const auto v = get (id, def); return v < lo || v > hi; };
+        if (outside ("pvDetune", 0.0f, R::detuneMin, R::detuneMax) || get ("pvEnvAmount", 3000.0f) < 0.0f
+            || outside ("pvLfoRate", 5.0f, R::lfoRateMin, R::lfoRateMax) || outside ("pvGlide", 0.0f, 0.0f, R::glideMax)
+            || outside ("pvFAttack", 0.005f, R::attackMin, R::timeMax) || outside ("pvAAttack", 0.005f, R::attackMin, R::timeMax)
+            || outside ("pvFDecay", 0.4f, R::filterDecayMin, R::filterDecayMax) || outside ("pvADecay", 0.4f, R::ampDecayMin, R::timeMax)
+            || outside ("pvFRelease", 0.2f, R::releaseMin, R::timeMax) || outside ("pvARelease", 0.2f, R::releaseMin, R::timeMax))
             set ("pvRangeMode", 1.0f);
     }
 

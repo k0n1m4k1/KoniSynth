@@ -468,15 +468,33 @@ public:
             c.bottomText = bottom;
         };
 
+        // Rango Original (pvRangeMode 0): DETUNE recorre -4,98..+3,86 st con el 0 a las 12 (escala SBI del aparato), ENV
+        // AMOUNT 0..+10000 Hz, y SPEED, GLIDE y los tiempos de las envolventes los recorridos del esquema (PolivoksRange, lineal
+        // en la escala 0..1 del parámetro entre sus extremos); Extended: el parámetro entero. Los valores fuera del rango se
+        // conservan y el motor los limita
+        const auto extended = [this] { return koni.apvts.getRawParameterValue ("pvRangeMode")->load() > 0.5f; };
+        const auto norm = [this] (const char* id, float v) { return koni.apvts.getParameter (id)->convertTo0to1 (v); };
+        const auto originalTravel = [extended, norm] (const char* id, float lo, float hi)
+        {
+            return [extended, norm, id, lo, hi]
+            {
+                const auto a = norm (id, lo), b = norm (id, hi);
+                return extended() ? std::array<float, 3> { 0.0f, 0.5f, 1.0f } : std::array<float, 3> { a, 0.5f * (a + b), b };
+            };
+        };
+        namespace R = PolivoksRange;
+
         // МОДУЛЯТОР
-        pot ("pvLfoRate", 150, 112, S::minMax, "SPEED", "\xd0\xa7\xd0\x90\xd0\xa1\xd0\xa2\xd0\x9e\xd0\xa2\xd0\x90");
+        pot ("pvLfoRate", 150, 112, S::minMax, "SPEED", "\xd0\xa7\xd0\x90\xd0\xa1\xd0\xa2\xd0\x9e\xd0\xa2\xd0\x90")->travel =
+            originalTravel ("pvLfoRate", R::lfoRateMin, R::lfoRateMax);
         rotary ("pvLfoWave", 272, 108, lfo, "MODE", "\xd0\xa0\xd0\x95\xd0\x96\xd0\x98\xd0\x9c");
         // Bloque maestro (sin título)
         pot ("", 160, 228, S::zeroToSix, "PHONES", "\xd0\xa2\xd0\x9b\xd0\xa4.",
              u ("PHONES (\xd0\xa2\xd0\x9b\xd0\xa4.): headphone level of the original. Not used in software: set the level in your "
                 "audio device or host."));
         pot ("pvTune", 292, 228, S::bipolar, "TUNE", "\xd0\x9d\xd0\x90\xd0\xa1\xd0\xa2\xd0\xa0\xd0\x9e\xd0\x99\xd0\x9a\xd0\x90");
-        pot ("pvGlide", 160, 350, S::minMax, "GLIDE", "\xd0\x93\xd0\x9b\xd0\x98\xd0\xa1\xd0\xa1\xd0\x90\xd0\x9d\xd0\x94\xd0\x9e");
+        pot ("pvGlide", 160, 350, S::minMax, "GLIDE", "\xd0\x93\xd0\x9b\xd0\x98\xd0\xa1\xd0\xa1\xd0\x90\xd0\x9d\xd0\x94\xd0\x9e")->travel =
+            originalTravel ("pvGlide", 0.0f, R::glideMax);
         key ("pvVoice", 292, 345, 1, "1 VOICE", "2 VOICES", "VOICE", "1-\xd0\x93\xd0\x9e\xd0\x9b. / 2-\xd0\x93\xd0\x9e\xd0\x9b.");
         pot ("outputGain", 160, 450, S::zeroToSix, "VOLUME", "\xd0\x93\xd0\xa0\xd0\x9e\xd0\x9c\xd0\x9a\xd0\x9e\xd0\xa1\xd0\xa2\xd0\xac",
              u ("VOLUME (\xd0\x93\xd0\xa0\xd0\x9e\xd0\x9c\xd0\x9a\xd0\x9e\xd0\xa1\xd0\xa2\xd0\xac): ") + paramTooltip (koni.apvts, "outputGain"));
@@ -491,10 +509,6 @@ public:
         rotary ("pvRange2", 668, 206, band, "BAND", "\xd0\x94\xd0\x98\xd0\x90\xd0\x9f\xd0\x90\xd0\x97\xd0\x9e\xd0\x9d");
         rotary ("pvWave2", 800, 206, wave, "WAVEFORM", "\xd0\xa4\xd0\x9e\xd0\xa0\xd0\x9c\xd0\x90");
         pot ("pvLfoVco2", 668, 312, S::zeroToSix, "LFO MOD", "\xd0\x9c\xd0\x9e\xd0\x94\xd0\xa3\xd0\x9b\xd0\xaf\xd0\xa6\xd0\x98\xd0\xaf");
-        // Rango Original (pvRangeMode 0): DETUNE recorre -4,98..+3,86 st con el 0 a las 12 (escala SBI del aparato) y ENV
-        // AMOUNT 0..+10000 Hz; Extended: el parámetro entero. Los valores fuera del rango se conservan y el motor los limita
-        const auto extended = [this] { return koni.apvts.getRawParameterValue ("pvRangeMode")->load() > 0.5f; };
-        const auto norm = [this] (const char* id, float v) { return koni.apvts.getParameter (id)->convertTo0to1 (v); };
         pot ("pvDetune", 800, 312, S::bipolar, "DETUNE", "\xd0\xa0\xd0\x90\xd0\xa1\xd0\xa1\xd0\xa2\xd0\xa0\xd0\x9e\xd0\x99\xd0\x9a\xd0\x90")->travel =
             [extended, norm]
             {
@@ -508,11 +522,14 @@ public:
         pot ("pvNoise", 670, 450, S::zeroToSix, "NOISE", "\xd0\xa8\xd0\xa3\xd0\x9c");
         pot ("pvExt", 800, 450, S::zeroToSix, "AUX IN", "\xd0\x92\xd0\x9d\xd0\x95\xd0\xa8.");
         // ФИЛЬТР
-        pot ("pvFAttack", 920, 105, S::minMax, "ATTACK", "\xd0\x90\xd0\xa2\xd0\x90\xd0\x9a\xd0\x90");
+        pot ("pvFAttack", 920, 105, S::minMax, "ATTACK", "\xd0\x90\xd0\xa2\xd0\x90\xd0\x9a\xd0\x90")->travel =
+            originalTravel ("pvFAttack", R::attackMin, R::timeMax);
         key ("pvFLoop", 1132, 100, 1, juce::CharPointer_UTF8 ("\xce\x9b"), juce::CharPointer_UTF8 ("\xce\x9b\xce\x9b"), "", "");
-        pot ("pvFDecay", 915, 225, S::minMax, "DECAY", "\xd0\x97\xd0\x90\xd0\xa2\xd0\xa3\xd0\xa5\xd0\x90\xd0\x9d\xd0\x98\xd0\x95");
+        pot ("pvFDecay", 915, 225, S::minMax, "DECAY", "\xd0\x97\xd0\x90\xd0\xa2\xd0\xa3\xd0\xa5\xd0\x90\xd0\x9d\xd0\x98\xd0\x95")->travel =
+            originalTravel ("pvFDecay", R::filterDecayMin, R::filterDecayMax);
         pot ("pvFSustain", 1020, 225, S::zeroToSix, "SUSTAIN", "\xd0\x9f\xd0\xac\xd0\x95\xd0\x94\xd0\x95\xd0\xa1\xd0\xa2\xd0\x90\xd0\x9b");
-        pot ("pvFRelease", 1135, 225, S::minMax, "RELEASE", "\xd0\x9f\xd0\x9e\xd0\xa1\xd0\x9b\xd0\x95\xd0\x97\xd0\x92\xd0\xa3\xd0\xa7.");
+        pot ("pvFRelease", 1135, 225, S::minMax, "RELEASE", "\xd0\x9f\xd0\x9e\xd0\xa1\xd0\x9b\xd0\x95\xd0\x97\xd0\x92\xd0\xa3\xd0\xa7.")->travel =
+            originalTravel ("pvFRelease", R::releaseMin, R::timeMax);
         pot ("pvCutoff", 915, 342, S::minMax, "CUTOFF", "\xd0\xa7\xd0\x90\xd0\xa1\xd0\xa2\xd0\x9e\xd0\xa2\xd0\x90 \xd0\xa1\xd0\xa0\xd0\x95\xd0\x97\xd0\x90");
         pot ("pvReso", 1020, 342, S::minMax, "RES", "\xd0\xa0\xd0\x95\xd0\x97\xd0\x9e\xd0\x9d\xd0\x90\xd0\x9d\xd0\xa1");
         // ПФ / ФНЧ: suelta = ПФ (manual p. 13); pvFilterMode 0 = LP, así que la tapa está hundida en el índice 0
@@ -525,10 +542,13 @@ public:
                 return extended() ? std::array<float, 3> { 0.0f, 0.5f, 1.0f } : std::array<float, 3> { zero, 0.5f * (zero + 1.0f), 1.0f };
             };
         // УСИЛИТЕЛЬ
-        pot ("pvAAttack", 1240, 105, S::minMax, "ATTACK", "\xd0\x90\xd0\xa2\xd0\x90\xd0\x9a\xd0\x90");
-        pot ("pvADecay", 1345, 105, S::minMax, "DECAY", "\xd0\x97\xd0\x90\xd0\xa2\xd0\xa3\xd0\xa5\xd0\x90\xd0\x9d\xd0\x98\xd0\x95");
+        pot ("pvAAttack", 1240, 105, S::minMax, "ATTACK", "\xd0\x90\xd0\xa2\xd0\x90\xd0\x9a\xd0\x90")->travel =
+            originalTravel ("pvAAttack", R::attackMin, R::timeMax);
+        pot ("pvADecay", 1345, 105, S::minMax, "DECAY", "\xd0\x97\xd0\x90\xd0\xa2\xd0\xa3\xd0\xa5\xd0\x90\xd0\x9d\xd0\x98\xd0\x95")->travel =
+            originalTravel ("pvADecay", R::ampDecayMin, R::timeMax);
         pot ("pvASustain", 1240, 225, S::zeroToSix, "SUSTAIN", "\xd0\x9f\xd0\xac\xd0\x95\xd0\x94\xd0\x95\xd0\xa1\xd0\xa2\xd0\x90\xd0\x9b");
-        pot ("pvARelease", 1345, 225, S::minMax, "RELEASE", "\xd0\x9f\xd0\x9e\xd0\xa1\xd0\x9b\xd0\x95\xd0\x97\xd0\x92\xd0\xa3\xd0\xa7.");
+        pot ("pvARelease", 1345, 225, S::minMax, "RELEASE", "\xd0\x9f\xd0\x9e\xd0\xa1\xd0\x9b\xd0\x95\xd0\x97\xd0\x92\xd0\xa3\xd0\xa7.")->travel =
+            originalTravel ("pvARelease", R::releaseMin, R::timeMax);
         key ("pvALoop", 1330, 335, 1, juce::CharPointer_UTF8 ("\xce\x9b"), juce::CharPointer_UTF8 ("\xce\x9b\xce\x9b"), "", "");
         pot ("pvLfoVca", 1225, 450, S::zeroToSix, "LFO MOD", "\xd0\x9c\xd0\x9e\xd0\x94\xd0\xa3\xd0\x9b\xd0\xaf\xd0\xa6\xd0\x98\xd0\xaf");
         key ("pvKeyOn", 1330, 440, 1, {}, {}, "KEY ON", "\xd0\x92\xd0\x9a\xd0\x9b.");
