@@ -55,7 +55,8 @@ static juce::String paramHelp (const juce::String& id)
         { "pvRange1", "VCO1 range, 32' (lowest) to 2', one octave per step. Glide acts only on VCO1, as on the original." },
         { "pvWave2", "Polivoks VCO2 waveform." },
         { "pvRange2", "VCO2 range, 32' to 2'." },
-        { "pvDetune", "VCO2 detune in semitones. A little detune (0.1 st) gives the classic thick Polivoks bass." },
+        { "pvDetune", "VCO2 detune in semitones, -5.0 to +3.9 (Extended range: +/-12). A little detune (0.1 st) gives the classic "
+                      "thick Polivoks bass. Default 0." },
         { "pvFm", "VCO2 modulates the frequency of VCO1 (cross-modulation). Works best with VCO2 lower than VCO1." },
         { "pvGlide", "Portamento of VCO1 (exponential, like an RC circuit)." },
         { "pvDrift", "Oscillator drift, up to the factory spec of +/-0.5 % (about 9 cents)." },
@@ -65,7 +66,8 @@ static juce::String paramHelp (const juce::String& id)
         { "pvFilterMode", "Filter output: low-pass (12 dB/oct) or band-pass." },
         { "pvCutoff", "Filter cutoff (no keyboard tracking, as on the original). The mod wheel works like the original cutoff pedal." },
         { "pvReso", "Filter resonance: rough and unstable, self-oscillates near the top." },
-        { "pvEnvAmount", "How far the filter envelope moves the cutoff, in Hz (the original filter responds linearly in Hz)." },
+        { "pvEnvAmount", "How far the filter envelope opens the cutoff, 0 to 10000 Hz (the original filter responds linearly in "
+                         "Hz). Extended range adds negative values. Default 3000 Hz." },
         { "pvFAttack", "Filter envelope attack." }, { "pvFDecay", "Filter envelope decay." },
         { "pvFSustain", "Filter envelope sustain." }, { "pvFRelease", "Filter envelope release." },
         { "pvFLoop", "Repeat mode: the filter envelope repeats attack-decay while the key is held." },
@@ -81,6 +83,9 @@ static juce::String paramHelp (const juce::String& id)
                      "pulsing drone; with AUX IN, the filter as an effect). Off by default." },
         { "pvExt", "AUX IN: level of the audio input (Input Gain) in the mixer, through the filter and the amplifier, as the "
                    "original's external input for guitar or organ. Hold a key, or use KEY ON. Default 0." },
+        { "pvRangeMode", "Range of DETUNE and ENV AMOUNT. Original (default): DETUNE -5.0 to +3.9 semitones (+/-25 %) and the "
+                         "envelope only opens the filter, as on the original. Extended: DETUNE +/-12 semitones and ENV AMOUNT "
+                         "+/-10000 Hz (negative closes the filter; 0 Hz at the 3 mark)." },
         { "ansScore", "ANS score (the glass plate): factory scores or User (draw your own with Plate...)." },
         { "ansSpeed", "Plate speed in mm per second (up to 24, as on the ANS). 1 mm is one column of the score." },
         { "ansHold", "Hold: the plate keeps playing without a key. Off: it plays while a key is held. In both modes the last key "

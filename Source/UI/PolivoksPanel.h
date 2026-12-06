@@ -130,15 +130,17 @@ struct PvControl : juce::Component, public juce::SettableTooltipClient
     void refresh()
     {
         const auto v = param != nullptr ? param->getValue() : 0.0f;
+        const auto knob = knobFromParam (v); // cambia también con el modo de rango, sin que cambie el valor
         const auto armed = WheelGate::armed (*this);
         auto modified = false;
         if (param != nullptr)
             if (const auto ref = koni.presetManager.presetValue (param->getParameterID()); ref.has_value())
                 modified = std::abs (v - *ref) > 1.0e-4f; // tolerancia de isDirty, en escala 0..1
         const auto dot = modified && Knob::blinkOn();
-        if (std::abs (v - shownValue) > 1.0e-5f || armed != shownArmed || dot != dotShown)
+        if (std::abs (v - shownValue) > 1.0e-5f || std::abs (knob - shownKnob) > 1.0e-5f || armed != shownArmed || dot != dotShown)
         {
             shownValue = v;
+            shownKnob = knob;
             shownArmed = armed;
             dotShown = dot;
             repaint();
@@ -155,7 +157,7 @@ struct PvControl : juce::Component, public juce::SettableTooltipClient
         if (e.mods.isPopupMenu() || inert || param == nullptr)
             return; // el menú contextual lo abre ParamMenu
         dragged = false;
-        dragStartValue = param->getValue();
+        dragStartValue = knobFromParam (param->getValue());
         dragStartIndex = PvLook::index (*param);
         if (kind == Kind::key)
         {
@@ -183,7 +185,7 @@ struct PvControl : juce::Component, public juce::SettableTooltipClient
         else // recorrido entero en 250 px; con Mayúsculas, 5 veces más fino
         {
             const auto span = e.mods.isShiftDown() ? 1250.0f : 250.0f;
-            param->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, dragStartValue + dy / span));
+            param->setValueNotifyingHost (paramFromKnob (dragStartValue + dy / span));
             showBubble (true);
         }
     }
@@ -214,7 +216,7 @@ struct PvControl : juce::Component, public juce::SettableTooltipClient
         if (kind == Kind::rotary)
             PvLook::setIndex (*param, PvLook::index (*param) + (w.deltaY > 0.0f ? 1 : -1));
         else
-            PvLook::setNormalised (*param, param->getValue() + (w.deltaY > 0.0f ? 0.01f : -0.01f));
+            PvLook::setNormalised (*param, paramFromKnob (knobFromParam (param->getValue()) + (w.deltaY > 0.0f ? 0.01f : -0.01f)));
     }
 
     KoniSynthProcessor& koni;
@@ -227,6 +229,25 @@ struct PvControl : juce::Component, public juce::SettableTooltipClient
     int pressedIndex = 1;                        // tecla: índice del parámetro con la tapa hundida
     bool inert = false;
     bool ticksOnly = false;                      // escala sin cifras (DRIFT, en la franja estrecha de СЕТЬ)
+    // Recorrido de la perilla en la escala 0..1 del parámetro: valor al principio, a las 12 en punto y al final (lineal a
+    // tramos). Vacío = el parámetro entero. Lo usan DETUNE y ENV AMOUNT para el rango Original / Extended
+    std::function<std::array<float, 3>()> travel;
+
+    float knobFromParam (float v) const
+    {
+        if (! travel) return v;
+        const auto t = travel();
+        const auto u = v <= t[1] ? (t[1] > t[0] ? 0.5f * (v - t[0]) / (t[1] - t[0]) : 0.0f)
+                                 : (t[2] > t[1] ? 0.5f + 0.5f * (v - t[1]) / (t[2] - t[1]) : 1.0f);
+        return juce::jlimit (0.0f, 1.0f, u);
+    }
+    float paramFromKnob (float u) const
+    {
+        u = juce::jlimit (0.0f, 1.0f, u);
+        if (! travel) return u;
+        const auto t = travel();
+        return u <= 0.5f ? t[0] + (t[1] - t[0]) * 2.0f * u : t[1] + (t[2] - t[1]) * (2.0f * u - 1.0f);
+    }
 
 private:
     static juce::Point<float> polar (juce::Point<float> c, float r, float degrees)
@@ -306,7 +327,7 @@ private:
             text (g, l.translated (-8.0f * s, 15.0f * s), juce::CharPointer_UTF8 ("\xd0\x9c\xd0\x98\xd0\x9d."), 7.5f, false, op * 0.85f);
             text (g, r.translated (8.0f * s, 15.0f * s), juce::CharPointer_UTF8 ("\xd0\x9c\xd0\x90\xd0\x9a\xd0\xa1."), 7.5f, false, op * 0.85f);
         }
-        const auto v = param != nullptr ? param->getValue() : 0.0f;
+        const auto v = param != nullptr ? knobFromParam (param->getValue()) : 0.0f;
         drawKnobBody (g, potR, -135.0f + 270.0f * v, true, op);
         legends (g, centre.y + (potR + (scale == Scale::minMax ? 34.0f : 26.0f)) * s, op);
     }
@@ -333,7 +354,7 @@ private:
     void paintKey (juce::Graphics& g, float op) const
     {
         const auto down = param != nullptr && PvLook::index (*param) == pressedIndex;
-        const auto w = capW * s, h = capH * s, travel = down ? 3.0f * s : 0.0f;
+        const auto w = capW * s, h = capH * s, sink = down ? 3.0f * s : 0.0f;
         const auto well = juce::Rectangle<float> (w + 4.0f * s, h + 4.0f * s).withCentre (centre);
         // Rótulos de las dos posiciones: el activo, entero; el otro, atenuado (arriba = tapa suelta, abajo = hundida)
         if (topText.isNotEmpty())
@@ -342,7 +363,7 @@ private:
             text (g, { centre.x, well.getBottom() + 8.0f * s }, bottomText, 10.5f, true, op * (down ? 1.0f : 0.45f));
         g.setColour (juce::Colour (0xff0a0d0a).withMultipliedAlpha (op));
         g.fillRoundedRectangle (well, 2.0f * s);
-        auto capArea = juce::Rectangle<float> (w, h).withCentre (centre).withTrimmedTop (travel);
+        auto capArea = juce::Rectangle<float> (w, h).withCentre (centre).withTrimmedTop (sink);
         g.setColour ((down ? PvLook::capDown : PvLook::cap).withMultipliedAlpha (op).brighter (hovered && ! inert ? 0.08f : 0.0f));
         g.fillRoundedRectangle (capArea, 2.0f * s);
         g.setColour (juce::Colour (0xff7c745e).withMultipliedAlpha (op));
@@ -408,7 +429,7 @@ private:
     Knob::Bubble bubble;
     bool hovered = false, gesture = false, dragged = false, shownArmed = false, dotShown = false;
     mutable float legendY = 0.0f; // altura del rótulo inglés, para el punto de preset
-    float dragStartValue = 0.0f, shownValue = -1.0f;
+    float dragStartValue = 0.0f, shownValue = -1.0f, shownKnob = -1.0f; // dragStartValue: posición de la perilla (0..1)
     int dragStartIndex = 0;
 };
 
@@ -451,10 +472,10 @@ public:
         pot ("pvLfoRate", 150, 112, S::minMax, "SPEED", "\xd0\xa7\xd0\x90\xd0\xa1\xd0\xa2\xd0\x9e\xd0\xa2\xd0\x90");
         rotary ("pvLfoWave", 272, 108, lfo, "MODE", "\xd0\xa0\xd0\x95\xd0\x96\xd0\x98\xd0\x9c");
         // Bloque maestro (sin título)
-        pot ("", 150, 228, S::zeroToSix, "PHONES", "\xd0\xa2\xd0\x9b\xd0\xa4.",
+        pot ("", 160, 228, S::zeroToSix, "PHONES", "\xd0\xa2\xd0\x9b\xd0\xa4.",
              u ("PHONES (\xd0\xa2\xd0\x9b\xd0\xa4.): headphone level of the original. Not used in software: set the level in your "
                 "audio device or host."));
-        pot ("pvTune", 272, 228, S::bipolar, "TUNE", "\xd0\x9d\xd0\x90\xd0\xa1\xd0\xa2\xd0\xa0\xd0\x9e\xd0\x99\xd0\x9a\xd0\x90");
+        pot ("pvTune", 292, 228, S::bipolar, "TUNE", "\xd0\x9d\xd0\x90\xd0\xa1\xd0\xa2\xd0\xa0\xd0\x9e\xd0\x99\xd0\x9a\xd0\x90");
         pot ("pvGlide", 160, 350, S::minMax, "GLIDE", "\xd0\x93\xd0\x9b\xd0\x98\xd0\xa1\xd0\xa1\xd0\x90\xd0\x9d\xd0\x94\xd0\x9e");
         key ("pvVoice", 292, 345, 1, "1 VOICE", "2 VOICES", "VOICE", "1-\xd0\x93\xd0\x9e\xd0\x9b. / 2-\xd0\x93\xd0\x9e\xd0\x9b.");
         pot ("outputGain", 160, 450, S::zeroToSix, "VOLUME", "\xd0\x93\xd0\xa0\xd0\x9e\xd0\x9c\xd0\x9a\xd0\x9e\xd0\xa1\xd0\xa2\xd0\xac",
@@ -470,7 +491,17 @@ public:
         rotary ("pvRange2", 668, 206, band, "BAND", "\xd0\x94\xd0\x98\xd0\x90\xd0\x9f\xd0\x90\xd0\x97\xd0\x9e\xd0\x9d");
         rotary ("pvWave2", 800, 206, wave, "WAVEFORM", "\xd0\xa4\xd0\x9e\xd0\xa0\xd0\x9c\xd0\x90");
         pot ("pvLfoVco2", 668, 312, S::zeroToSix, "LFO MOD", "\xd0\x9c\xd0\x9e\xd0\x94\xd0\xa3\xd0\x9b\xd0\xaf\xd0\xa6\xd0\x98\xd0\xaf");
-        pot ("pvDetune", 800, 312, S::bipolar, "DETUNE", "\xd0\xa0\xd0\x90\xd0\xa1\xd0\xa1\xd0\xa2\xd0\xa0\xd0\x9e\xd0\x99\xd0\x9a\xd0\x90");
+        // Rango Original (pvRangeMode 0): DETUNE recorre -4,98..+3,86 st con el 0 a las 12 (escala SBI del aparato) y ENV
+        // AMOUNT 0..+10000 Hz; Extended: el parámetro entero. Los valores fuera del rango se conservan y el motor los limita
+        const auto extended = [this] { return koni.apvts.getRawParameterValue ("pvRangeMode")->load() > 0.5f; };
+        const auto norm = [this] (const char* id, float v) { return koni.apvts.getParameter (id)->convertTo0to1 (v); };
+        pot ("pvDetune", 800, 312, S::bipolar, "DETUNE", "\xd0\xa0\xd0\x90\xd0\xa1\xd0\xa1\xd0\xa2\xd0\xa0\xd0\x9e\xd0\x99\xd0\x9a\xd0\x90")->travel =
+            [extended, norm]
+            {
+                return extended() ? std::array<float, 3> { 0.0f, 0.5f, 1.0f }
+                                  : std::array<float, 3> { norm ("pvDetune", PolivoksRange::detuneMin), norm ("pvDetune", 0.0f),
+                                                           norm ("pvDetune", PolivoksRange::detuneMax) };
+            };
         // МИКШЕР
         pot ("pvMix1", 415, 450, S::zeroToSix, "GEN I", "\xd0\x93\xd0\x95\xd0\x9d\xd0\x95\xd0\xa0\xd0\x90\xd0\xa2\xd0\x9e\xd0\xa0 I");
         pot ("pvMix2", 545, 450, S::zeroToSix, "GEN II", "\xd0\x93\xd0\x95\xd0\x9d\xd0\x95\xd0\xa0\xd0\x90\xd0\xa2\xd0\x9e\xd0\xa0 II");
@@ -487,7 +518,12 @@ public:
         // ПФ / ФНЧ: suelta = ПФ (manual p. 13); pvFilterMode 0 = LP, así que la tapa está hundida en el índice 0
         key ("pvFilterMode", 1132, 335, 0, "BPF", "LPF", "", "");
         pot ("pvLfoVcf", 915, 450, S::zeroToSix, "LFO MOD", "\xd0\x9c\xd0\x9e\xd0\x94\xd0\xa3\xd0\x9b\xd0\xaf\xd0\xa6\xd0\x98\xd0\xaf");
-        pot ("pvEnvAmount", 1020, 450, S::zeroToSix, "ENV AMOUNT", "\xd0\x9e\xd0\x93\xd0\x98\xd0\x91\xd0\x90\xd0\xae\xd0\xa9\xd0\x90\xd0\xaf");
+        pot ("pvEnvAmount", 1020, 450, S::zeroToSix, "ENV AMOUNT", "\xd0\x9e\xd0\x93\xd0\x98\xd0\x91\xd0\x90\xd0\xae\xd0\xa9\xd0\x90\xd0\xaf")->travel =
+            [extended, norm]
+            {
+                const auto zero = norm ("pvEnvAmount", 0.0f);
+                return extended() ? std::array<float, 3> { 0.0f, 0.5f, 1.0f } : std::array<float, 3> { zero, 0.5f * (zero + 1.0f), 1.0f };
+            };
         // УСИЛИТЕЛЬ
         pot ("pvAAttack", 1240, 105, S::minMax, "ATTACK", "\xd0\x90\xd0\xa2\xd0\x90\xd0\x9a\xd0\x90");
         pot ("pvADecay", 1345, 105, S::minMax, "DECAY", "\xd0\x97\xd0\x90\xd0\xa2\xd0\xa3\xd0\xa5\xd0\x90\xd0\x9d\xd0\x98\xd0\x95");
@@ -579,9 +615,10 @@ public:
 
         paintResponse (g);
 
-        // LED del modulador junto a la cifra 3 de ЧАСТОТА (PANEL.md: en la foto de 2009 y en el dibujo de la traducción)
+        // LED del modulador sobre la cifra 3 de ЧАСТОТА (PANEL.md: en la foto de 2009 y en el dibujo de la traducción). A
+        // -27 px tocaba la cifra desde que potR pasó a 17: ahora va por encima de la escala
         {
-            const auto c = photo (150, 112).translated (0.0f, -27.0f * s);
+            const auto c = lfoLedCentre();
             const auto glow = juce::jlimit (0.0f, 1.0f, 0.5f + 0.5f * lfoShown);
             g.setColour (PvLook::led.withAlpha (0.35f * glow));
             g.fillEllipse (juce::Rectangle<float> (12.0f * s, 12.0f * s).withCentre (c));
@@ -640,6 +677,7 @@ private:
         static constexpr float k = 1400.0f / 1351.0f;
         return d (14.0f + (x - 105.0f) * k, 3.0f + (y - 24.0f) * k);
     }
+    juce::Point<float> lfoLedCentre() const { return photo (150, 112).translated (0.0f, -40.0f * s); }
 
     PvControl& add (std::unique_ptr<PvControl> c, float x, float y)
     {
@@ -737,7 +775,7 @@ private:
         if (std::abs (lfo - lfoShown) > 0.02f)
         {
             lfoShown = lfo;
-            repaint (juce::Rectangle<float> (16.0f * s, 16.0f * s).withCentre (photo (150, 112).translated (0.0f, -27.0f * s)).toNearestInt());
+            repaint (juce::Rectangle<float> (16.0f * s, 16.0f * s).withCentre (lfoLedCentre()).toNearestInt());
         }
         const auto key = koni.apvts.getRawParameterValue ("pvCutoff")->load() * 7.0f + koni.apvts.getRawParameterValue ("pvReso")->load()
                        + koni.apvts.getRawParameterValue ("pvFilterMode")->load() * 3.0f;

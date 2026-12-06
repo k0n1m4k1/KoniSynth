@@ -2010,6 +2010,16 @@ public:
                         [&xml] (const char* id) { auto* m = xml->getChildByAttribute ("id", id); return m != nullptr ? (float) m->getDoubleAttribute ("value") : 0.0f; },
                         [&xml] (const char* id, float v) { if (auto* m = xml->getChildByAttribute ("id", id)) m->setAttribute ("value", v); });
                 xml->removeAttribute (layerMakeupAttribute);
+                // Estados anteriores a pvRangeMode (sin ese PARAM): con DETUNE o ENV AMOUNT fuera del rango original, Extended
+                if (xml->getChildByAttribute ("id", "pvRangeMode") == nullptr)
+                    PresetManager::polivoksRangeFromFormat17 (
+                        [&xml] (const char* id, float def) { auto* m = xml->getChildByAttribute ("id", id); return m != nullptr ? (float) m->getDoubleAttribute ("value") : def; },
+                        [&xml] (const char* id, float v)
+                        {
+                            auto* m = xml->createNewChildElement ("PARAM");
+                            m->setAttribute ("id", id);
+                            m->setAttribute ("value", v);
+                        });
 
                 apvts.replaceState (juce::ValueTree::fromXml (*xml));
                 presetManager.invalidateSnapshot();

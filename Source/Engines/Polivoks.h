@@ -16,6 +16,7 @@
 // Estimado (sin dato del original): tiempos de las envolventes (rango del clon Erica: A 0-3 s, D/R 0-12 s), rango del LFO,
 // anchos de los dos pulsos (25 % y 10 %), distorsión de cruce a corriente baja (observada por Kuzmin, sin cifra).
 // Calculado a 4× de sobremuestreo (juce::dsp::Oversampling, IIR de media banda) por la no linealidad.
+
 struct PolivoksEngine
 {
     // Aleatoriedad reproducible (Dsp/RandomClock.h): el procesador la resiembra en cada anclaje del transporte
@@ -209,7 +210,9 @@ private:
         // НАСТРОЙКА (pvTune) se suma a la afinación fina global
         const auto bend = std::exp2 (p.pitchBend.load() / 12.0) * std::exp2 ((p.fineTune->load() + p.pvTune->load()) / 1200.0);
         const auto f1Target = 440.0 * std::exp2 ((note1 - 69) / 12.0) * KoniTuning::ratio (note1) * footage[juce::jlimit (0, 4, (int) p.pvRange1->load())] * bend;
-        const auto f2 = 440.0 * std::exp2 ((note2 - 69) / 12.0 + p.pvDetune->load() / 12.0) * KoniTuning::ratio (note2) * footage[juce::jlimit (0, 4, (int) p.pvRange2->load())] * bend
+        const auto original = p.pvRangeMode->load() < 0.5f;
+        const auto detune = original ? juce::jlimit (PolivoksRange::detuneMin, PolivoksRange::detuneMax, p.pvDetune->load()) : p.pvDetune->load();
+        const auto f2 = 440.0 * std::exp2 ((note2 - 69) / 12.0 + detune / 12.0) * KoniTuning::ratio (note2) * footage[juce::jlimit (0, 4, (int) p.pvRange2->load())] * bend
                         * d2 * std::exp2 (0.5 * p.pvLfoVco2->load() * lfoValue);
         // Portamento RC exponencial, solo en el VCO1
         const auto glide = (double) p.pvGlide->load();
@@ -228,7 +231,9 @@ private:
         envStep (aEnv, p.pvAAttack->load(), p.pvADecay->load(), p.pvASustain->load(), p.pvARelease->load(), loopA, gate);
 
         // Corte lineal en Hz: mando + envolvente + LFO + rueda de modulación (el pedal del original), 100 Hz - 10 kHz (extensible)
-        cutoffOut = juce::jlimit (20.0, 18000.0, (double) p.pvCutoff->load() + p.pvEnvAmount->load() * fEnv.level
+        // Rango original: la envolvente solo abre el filtro (manual p. 12), la profundidad negativa es del modo Extended
+        const auto envAmount = original ? std::max (0.0f, p.pvEnvAmount->load()) : p.pvEnvAmount->load();
+        cutoffOut = juce::jlimit (20.0, 18000.0, (double) p.pvCutoff->load() + envAmount * fEnv.level
                                                  + 3000.0 * p.pvLfoVcf->load() * lfoValue + 5000.0 * p.modWheel.load());
         ampOut = (float) (aEnv.level * (1.0 + 0.5 * p.pvLfoVca->load() * lfoValue));
 

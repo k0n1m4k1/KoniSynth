@@ -34,6 +34,16 @@ slow oscillator drift, up to the factory spec of +/-0.5 % in 4 h (about 9 cents)
 
 A blinking dot next to a control's name means its value differs from the loaded preset.
 
+**Range** (menu in the block header) sets the travel of DETUNE and ENV AMOUNT:
+
+| Option | DETUNE | ENV AMOUNT |
+|---|---|---|
+| Original range (default) | -5.0..+3.9 st (+/-25 %, the manual's spec), 0 at 12 o'clock | 0..+10000 Hz: the envelope only opens the filter, as on the original |
+| Extended range | -12..+12 st | -10000..+10000 Hz (0 Hz at the 3 mark; negative closes the filter) |
+
+Switching back to Original keeps the values; the sound uses the nearest value inside the original range. Presets and
+projects saved before this option, with values outside the original range, open in Extended so that they sound the same.
+
 ### MODULATOR (МОДУЛЯТОР) and the master controls
 
 | Control | What it does | Range / default |
@@ -55,7 +65,7 @@ A blinking dot next to a control's name means its value differs from the loaded 
 | WAVEFORM (ФОРМА) | Waveform. | Triangle, Saw, Square, Pulse 1, Pulse 2 / Saw |
 | LFO MOD (МОДУЛЯЦИЯ) | LFO to the pitch of that generator (up to +/-0.5 octave). | 0-100 % / 0 % |
 | FM FROM II (ГЕНЕРАТОР II), generator I | Generator II modulates the frequency of generator I (up to +/-2 octaves). Works best with generator II lower than generator I. | 0-100 % / 0 % |
-| DETUNE (РАССТРОЙКА), generator II | Detune of generator II. A little detune (0.1 st) gives the classic thick Polivoks bass. | -12..+12 st / 0 st |
+| DETUNE (РАССТРОЙКА), generator II | Detune of generator II. A little detune (0.1 st) gives the classic thick Polivoks bass. | -5.0..+3.9 st (Extended: -12..+12) / 0 st |
 
 ### MIXER (МИКШЕР)
 
@@ -75,7 +85,7 @@ A blinking dot next to a control's name means its value differs from the loaded 
 | RES (РЕЗОНАНС) | Resonance: rough and unstable, self-oscillates near the top. | 0-100 % / 20 % |
 | BPF / LPF (ПФ / ФНЧ) | Released: band-pass. Pressed: low-pass (12 dB/oct), as on the original. | LP, BP / LP |
 | LFO MOD (МОДУЛЯЦИЯ) | LFO to the cutoff (up to +/-3000 Hz). | 0-100 % / 0 % |
-| ENV AMOUNT (ОГИБАЮЩАЯ) | How far the filter envelope moves the cutoff, in Hz (the filter responds linearly in Hz). | -10000..+10000 Hz / 3000 Hz |
+| ENV AMOUNT (ОГИБАЮЩАЯ) | How far the filter envelope opens the cutoff, in Hz (the filter responds linearly in Hz). | 0..+10000 Hz (Extended: -10000..+10000) / 3000 Hz |
 
 The response diagram printed on the panel (ФНЧ / ПФ) shows the current cutoff and resonance; the selected mode is
 drawn bright.

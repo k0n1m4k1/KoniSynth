@@ -76,7 +76,8 @@ public:
     // 13 (1.1.0): Saw Up y Saw Down (en ese orden) en las formas de los osciladores y del LFO; nombres de las mezclas con su aparato
     // 14 (1.1.0): LP 18 y LP 6 del ladder en filterMode (tras LP 24 y tras LP 12)
     // 15 (1.1.0): Osc 2 y Osc 3 como fuentes de la matriz, delante de Noise (mtxSrc1..8: Noise pasa de 12 a 14)
-    static constexpr int formatVersion = 17;
+    // 18 (1.1.0): pvRangeMode del Polivoks; los anteriores con DETUNE o ENV AMOUNT fuera del rango original, en Extended
+    static constexpr int formatVersion = 18;
     static int modSourceFromFormat14 (int index) { return index >= 12 ? index + 2 : index; }
     // Formato 15 -> 16 (1.1.0): destinos de la matriz en su orden lógico, con Osc 1 Pitch (Dsp/ModMatrix.h)
     static int modDestinationFromFormat15 (int index)
@@ -768,9 +769,23 @@ private:
         if (from < 17) // 16 -> 17 (al final: con los índices ya migrados): Level de Math Model y de las tablas / su compensación
             layerMakeupFromFormat16 ([&real] (const char* id) { return real.count (id) != 0 ? real[id] : 0.0f; },
                                      [&real] (const char* id, float v) { real[id] = v; });
+        if (from < 18) // 17 -> 18: rango Original del Polivoks
+            polivoksRangeFromFormat17 ([&real] (const char* id, float def) { const auto it = real.find (id); return it != real.end() ? it->second : def; },
+                                       [&real] (const char* id, float v) { real[id] = v; });
     }
 
 public:
+    // Formato 17 -> 18: pvRangeMode (nuevo, Original por defecto) limita DETUNE a -4,98..+3,86 st y ENV AMOUNT a >= 0. Un
+    // preset o estado anterior con valores fuera pasa a Extended para sonar igual. get (id, defecto) y set (id, valor), en
+    // valores reales (también los estados sin pvRangeMode: setStateInformation)
+    template <typename Get, typename Set>
+    static void polivoksRangeFromFormat17 (Get get, Set set)
+    {
+        const auto detune = get ("pvDetune", 0.0f), env = get ("pvEnvAmount", 3000.0f);
+        if (detune < PolivoksRange::detuneMin || detune > PolivoksRange::detuneMax || env < 0.0f)
+            set ("pvRangeMode", 1.0f);
+    }
+
     // Formato 16 -> 17: la capa suena ahora con la compensación LayerMakeup (Engines/SynthData.h); su Level se divide por ella
     // para que suene igual. get (id) y set (id, valor), en valores reales (también los estados: setStateInformation)
     template <typename Get, typename Set>

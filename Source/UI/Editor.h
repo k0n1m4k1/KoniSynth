@@ -641,8 +641,9 @@ public:
         chipStereoSection.withKnob (s, "chipPan1", "P1").withKnob (s, "chipPan2", "P2").withKnob (s, "chipPan3", "Wave")
                          .withKnob (s, "chipPan4", "Noise").withKnob (s, "chipOutput", "Output");
         // Polivoks: un solo módulo con el panel del aparato (UI/PolivoksPanel.h: cada mando en su sitio medido, rótulo en inglés
-        // y el original ruso debajo; Drift, que no está en el aparato, en la columna de СЕТЬ)
-        pvSection.withBody (polivoksPanel, 0, 1300);
+        // y el original ruso debajo; Drift, que no está en el aparato, en la columna de СЕТЬ). En la cabecera, el rango de
+        // DETUNE y ENV AMOUNT (Original por defecto / Extended)
+        pvSection.withCombo (s, "pvRangeMode").withBody (polivoksPanel, 0, 1300);
         mt32Section.withCombo (s, "mt32Model").withExtraToggle (s, "mt32Multi", "Multitimbral")
                    .withHeaderButton ("ROMs...", "The Roland ROMs (control + PCM) are not included: put yours in a folder and choose it "
                                       "here. They are recognised by size and SHA-1 (MT-32 v1.04-2.07, CM-32L, LAPC-I; halves are merged).",

@@ -62,6 +62,13 @@ inline float tableDb (int table)    // índice de wtTable / osc2WtTable / osc3Wt
 inline float gain (float db) { return std::pow (10.0f, db / 20.0f); }
 } // namespace LayerMakeup
 
+// Rango original de РАССТРОЙКА del Polivoks (manual p. 6, "не менее ±25 %"): 1200·log2(1,25) = +386,3 cents y
+// 1200·log2(0,75) = -498,0 cents. Lo usan el motor (límite), el panel (recorrido de la perilla) y la migración de presets
+namespace PolivoksRange
+{
+constexpr float detuneMin = -4.980f, detuneMax = 3.863f; // semitonos
+}
+
 // Prefijos de los controladores del modo Function del DX7 (motor FM): rueda (CC 1), foot (CC 4), breath (CC 2), aftertouch
 static constexpr const char* fmCtlIds[4] = { "fmWheel", "fmFoot", "fmBreath", "fmAt" };
 
@@ -746,6 +753,12 @@ static APVTS::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterBool>   (ParameterID { "pvKeyOn", 1 }, "Polivoks Key On", false));
     // ВНЕШ. (manual p. 11): nivel de la entrada externa (ВХОД) en el mezclador, antes del filtro
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "pvExt", 1 },   "Polivoks Mix Aux In", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
+    // Rango de DETUNE y ENV AMOUNT. Original (por defecto): РАССТРОЙКА ±25 % = +386 / -498 cents (manual p. 6) y ОГИБАЮЩАЯ
+    // solo hacia arriba (manual p. 12; SOS 2018). Extended: los rangos amplios de antes (±12 st, ±10000 Hz). Los parámetros
+    // conservan su rango amplio para no cambiar el significado de automatizaciones grabadas; el motor limita y la perilla
+    // recorre solo el rango del modo
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "pvRangeMode", 1 }, "Polivoks Range Mode",
+                                                   StringArray { "Original range", "Extended range" }, 0));
 
     // ANS: partitura (de fábrica o pintada), velocidad de la placa 0-24 mm/s, 20 registros de media octava
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ansScore", 1 }, "ANS Score",
