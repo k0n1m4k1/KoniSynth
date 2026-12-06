@@ -3484,7 +3484,8 @@ private:
                 auto w = juce::roundToInt (juce::jmax (natural (col.top), natural (col.bottom))) - (mod.flush ? 8 : 0);
                 // FM-1: su columna llega hasta el borde derecho de lo visible (los bloques de efectos siguen a su derecha, con
                 // el scroll); con ese ancho la pantalla del aparato ocupa todo el alto
-                if (col.full && col.top.size() == 1 && col.top[0] == &fm1Section)
+                // DX7: igual, para ganar el hueco de la derecha (rejilla y serigrafía más anchas)
+                if (col.full && col.top.size() == 1 && (col.top[0] == &fm1Section || col.top[0] == &fmSection))
                     w = juce::jmax (w, rowsView.getWidth() - x);
                 const auto colTopH = col.split > 0.0f ? juce::roundToInt ((float) height * col.split) : topH;
                 placeRackRow ({ x, 0, w, col.full ? height : colTopH }, col.top, inset);

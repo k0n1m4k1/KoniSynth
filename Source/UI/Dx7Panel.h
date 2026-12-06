@@ -14,7 +14,9 @@ namespace Dx7Look
                               panel { 0xff3a302a }, strip { 0xff3a2c25 }, print { 0xffe6e2d2 }, editPrint { 0xffa9a4d0 },
                               funcPrint { 0xffc08a58 }, playBar { 0xffdde0d4 }, cornerInk { 0xff123c35 };
 
-    inline juce::FontOptions font (float px, bool bold = false) { return juce::FontOptions (px, bold ? juce::Font::bold : juce::Font::plain); }
+    // +1 px sobre el cuerpo pedido en todo el panel (serigrafía, rótulos de las teclas, celdas): con el bloque hasta el borde
+    // derecho de lo visible hay ancho para ello
+    inline juce::FontOptions font (float px, bool bold = false) { return juce::FontOptions (px + 1.0f, bold ? juce::Font::bold : juce::Font::plain); }
 
     // Pasos de un parámetro discreto e índice actual (entero, elección o interruptor)
     inline int steps (const juce::RangedAudioParameter& p) { return juce::jmax (2, p.getNumSteps()); }
