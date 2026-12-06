@@ -108,6 +108,8 @@ struct Params
         drumKit = get ("drumKit"); drumModel = get ("drumModel"); drumPattern = get ("drumPattern"); drumPattern2 = get ("drumPattern2"); drumTempo = get ("drumTempo"); drumSwing = get ("drumSwing");
         drumTune = get ("drumTune"); drumDecay = get ("drumDecay"); drumTone = get ("drumTone"); drumSnappy = get ("drumSnappy");
         drumAccent = get ("drumAccent"); drumVelocity = get ("drumVelocity"); drumCh10 = get ("drumCh10");
+        d606Accent = get ("d606Accent");
+        { int d = 0; for (const auto* id : { "d606BdLevel", "d606SdLevel", "d606TomLevel", "d606CyLevel", "d606HatLevel" }) d606Level[(size_t) d++] = get (id); }
         chipModel = get ("chipModel"); chipVoice = get ("chipVoice"); chipDuty = get ("chipDuty"); chipVolume = get ("chipVolume");
         chipEnvelope = get ("chipEnvelope"); chipEnvRate = get ("chipEnvRate"); chipRelease = get ("chipRelease");
         chipSweep = get ("chipSweep"); chipSweepRate = get ("chipSweepRate"); chipArp = get ("chipArp"); chipArpSpeed = get ("chipArpSpeed");
@@ -317,6 +319,8 @@ struct Params
     std::atomic<float> *chipExpansion {}, *chipVrc6Duty {}, *chipVrc6Overdrive {};
     std::atomic<float> *opllInstrument {}, *opllVolume {}, *opllSustain {}, *opllRhythm {};
     std::array<std::atomic<float>*, 5> oplDrumTl {}; // BD, SD, TOM, CY (TC), HH
+    std::atomic<float>* d606Accent {};                // TR-606: ACCENT del panel
+    std::array<std::atomic<float>*, 5> d606Level {};  // TR-606: BD, SD, L/H TOM, CY, O/C HIHAT (DrumMachine.h Tr606::levelRs)
     std::atomic<float> *oplModel {}, *oplFourOp {}, *oplGm {}, *oplAlgorithm {}, *oplFeedback {}, *oplDeepTremolo {}, *oplDeepVibrato {},
                        *oplVelocity {}, *oplPan {}, *oplOutput {},
                        *oplRhythm {}, *oplGold {}, *oplGoldBass {}, *oplGoldTreble {}, *oplGoldStereo {}, *oplGoldSurround {}, *oplGoldLevel {},

@@ -1,7 +1,7 @@
 # Drum Machine
 
-The Drum Machine engine synthesizes three analog rhythm machines from their circuit tunings: the Roland TR-808 (1980),
-the Roland CR-78 (1978) and the Korg Mini Pops 7 (1966). Nothing is sampled: frequencies and decay times come from the
+The Drum Machine engine synthesizes four analog rhythm machines from their circuit tunings: the Roland TR-808 (1980),
+the Roland TR-606 (1981), the Roland CR-78 (1978) and the Korg Mini Pops 7 (1966). Nothing is sampled: frequencies and decay times come from the
 tuning tables of the TR-808 and CR-78 service notes, and the noise filters and envelopes were calculated from the
 schematics. You can play the kit from the keyboard (General MIDI drum map), run one of 29 built-in patterns or one of
 your own 8 user rhythms, or both at once. Use it for classic analog drum parts, or for the combined-rhythm trick of the Mini Pops 7.
@@ -22,7 +22,7 @@ two sections side by side.
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Kit menu (header) | Drum kit, by year: Mini Pops 7 (1966), CR-78 (1978), TR-808 (1980), TR-606 (1981), TR-909 (1983) or TR-727 (1985). Keys follow the General MIDI drum map. TR-606, TR-909 and TR-727 are silent for now: their voices are not built yet. | Mini Pops 7, CR-78, TR-808, TR-606, TR-909, TR-727 / TR-808 |
+| Kit menu (header) | Drum kit, by year: Mini Pops 7 (1966), CR-78 (1978), TR-808 (1980), TR-606 (1981), TR-909 (1983) or TR-727 (1985). Keys follow the General MIDI drum map. TR-909 and TR-727 are silent for now: their voices are not built yet. | Mini Pops 7, CR-78, TR-808, TR-606, TR-909, TR-727 / TR-808 |
 | Velocity (switch) | Off: a MIDI note plays at the normal level, or accented from velocity 100. On: velocity sets the level continuously. | Off / On / **Off** |
 | Tune | Tunes all drums together. | -12 to +12 st / 0 st |
 | Decay | Scales all decay times; x1 is the factory decay of each voice. | x0.25 to x4 / x1.00 |
@@ -30,6 +30,21 @@ two sections side by side.
 | Snappy | Amount of snare wires (noise) in the snare. | 0-100 % / 50 % |
 | Accent | Level of accented steps and of notes played at full velocity. | 0-100 % / 50 % |
 | Ch 10 (header switch) | Off: notes on any MIDI channel play the drums. On: only channel 10, the General MIDI drum channel, so a multitrack GM song plays just its drum part. Notes follow the General MIDI drum map (35-81). | Off / On / **Off** |
+
+With the **TR-606** kit, Tune, Decay, Tone, Snappy and Accent are dimmed and have no effect (the TR-606 has no such
+controls), and the six knobs of the TR-606 panel appear instead:
+
+| Control | What it does | Range / default |
+|---|---|---|
+| AC | Accent level, like the ACCENT knob of the TR-606. At 0 % an accented hit is as loud as a normal one; at 100 % about 3 times louder (accent voltage 2 to 6 Vpp, TR-606 service notes). | 0-100 % / 50 % (x1.5) |
+| BD | Bass drum level. | 0-100 % / 50 % |
+| SD | Snare drum level. | 0-100 % / 50 % |
+| L/H Tom | Level of both toms. | 0-100 % / 50 % |
+| CY | Cymbal level. | 0-100 % / 50 % |
+| O/C Hat | Level of both hi-hats. | 0-100 % / 50 % |
+
+The level knobs follow the taper of the original 50 kOhm pots working into the mixer, so the level does not change
+linearly with the knob; 50 % is the reference level.
 
 The kit menu is the **Drum Kit** parameter. Projects and presets from KoniSynth 1.1.0 and earlier used **Drum Kit
 (legacy)**, with only the first three kits. When they load, their kit is taken from it. After that the legacy parameter
@@ -94,12 +109,17 @@ reloads a changed file by itself. Presets store only the slot number. Folder loc
 
 Notes outside this map are ignored.
 
+The TR-606 has no MIDI; KoniSynth maps its seven voices to General MIDI notes: bass drum C2 (36), snare D2 (38), low tom
+F2 and A2 (41, 45), high tom C3 and D3 (48, 50), closed hat F#2 (42), open hat A#2 (46), cymbal C#3 (49).
+
 ### Velocity and accent
 
 - **Velocity off (default, as the machines):** velocity 1-99 plays at the normal level (0.75, the same as a normal
   pattern step); velocity 100-127 plays accented. The TR-808 has a single global accent level.
 - **Velocity on:** the level follows velocity continuously; velocity 127 plays at the accent level.
 - Accent level = 0.75 + 0.5 x Accent, so with Accent at 50 % an accent is level 1.0.
+- TR-606: a normal hit plays at the voice's level knob; an accented hit (velocity 100-127, or an accented pattern step)
+  is multiplied by the AC knob (x1 to x3). With Velocity on, velocity 127 plays accented.
 
 ### Running a pattern
 
@@ -140,6 +160,12 @@ Recipe: Kit = Mini Pops 7, Pattern = Slow Rock, + Pattern = Rock 2, Tempo = 96 B
 - **Mini Pops 7:** LC resonators and filtered noise, no integrated circuits; resonator frequencies read from the
   "MP-7 over-all circuit diagram" (Tubbutec). Bass drum, snare 1 and cymbal 1 decays measured on a Mini Pops 45
   (sister circuit).
+- **TR-606:** bridged-T resonators for bass drum, snare and toms (frequencies, pitch drop and decays fitted to
+  recordings of a real unit); snare noise through a 2.7 kHz high-pass (calculated from the schematic: 2.67 kHz; fitted:
+  2.68 kHz). Hats and cymbal share six square oscillators at 390.5 / 444.3 / 604.8 / 655.9 / 803.4 / 1241.7 Hz (measured
+  on a recording of the cymbal), a hat band-pass at 6.25 kHz and a cymbal band-pass at 3.45 kHz.
+- **TR-606 closed hat chokes open hat:** in the original, transistor Q25, driven by the closed-hat envelope, discharges
+  the open-hat envelope capacitor through R137 (time constant (100 kOhm || 1 MOhm) x 1 uF = 91 ms).
 - **No continuous velocity by default:** see Velocity above.
 
 Optional setting that goes beyond the original: **Velocity** (continuous velocity), off by default.
@@ -175,3 +201,7 @@ Optional setting that goes beyond the original: **Velocity** (continuous velocit
   not verified; guiro and quijada pulse rates and durations are estimated.
 - When two patterns are combined, adding their skips together is an assumption (not published).
 - The Oxygene presets use estimated tempos.
+- TR-606: the envelope shapes, the click of each drum, the second harmonic of the bass drum and toms, the hat
+  intermodulation and the relative level of the voices are fitted to recordings, not taken from the schematic. The open
+  hat decay was fitted at 2.2 s, about twice the value calculated from the schematic (1.0 s). In the original the
+  tempo clock may shorten the open hat while the sequencer runs; this is not modelled.

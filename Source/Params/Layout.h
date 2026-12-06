@@ -452,6 +452,15 @@ static APVTS::ParameterLayout createLayout()
     // Velocidad MIDI continua (apagado = como el aparato: nivel normal o acento)
     l.add (std::make_unique<AudioParameterBool>   (ParameterID { "drumVelocity", 1 }, "Drum Velocity", false));
     l.add (std::make_unique<AudioParameterBool>   (ParameterID { "drumCh10", 1 }, "Drum Channel 10", false)); // solo el canal 10 (percusión GM)
+    // TR-606: los seis mandos de nivel del panel, en su orden (ACCENT, BD, SD, L/H TOM, CY, O/C HIHAT; service notes, spec).
+    // Posición del mando 0..1; la ley de cada potenciómetro (carga del mezclador) y la del acento están en DrumMachine.h
+    // (Tr606). Centro = la posición de las especificaciones de salida
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d606Accent", 1 },   "TR-606 Accent", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d606BdLevel", 1 },  "TR-606 BD Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d606SdLevel", 1 },  "TR-606 SD Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d606TomLevel", 1 }, "TR-606 L/H Tom Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d606CyLevel", 1 },  "TR-606 CY Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d606HatLevel", 1 }, "TR-606 O/C Hi-Hat Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
 
     // Efectos nuevos: flanger de BBD, desplazador de frecuencia, Leslie y muelles
     l.add (std::make_unique<AudioParameterBool>   (ParameterID { "flangerOn", 1 },    "Flanger On", false));

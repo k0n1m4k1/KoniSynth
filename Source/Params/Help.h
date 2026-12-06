@@ -195,18 +195,26 @@ static juce::String paramHelp (const juce::String& id)
         { "omniRhythmLevel", "Volume of the Omnichord drums." },
         { "drumPattern2", "Second pattern played at the same time, like holding two rhythm buttons on the Mini Pops 7: hits add up, and waltz or triplet rhythms make the counter skip steps (the trick behind the Oxygene rhythms)." },
         { "drumKit", "Drum kit selector of KoniSynth 1.1.0 and earlier. It no longer has any effect: Drum Kit replaces it. Old projects and presets take their kit from it when they load. Default: TR-808." },
-        { "drumModel", "Drum kit, by year: Korg Mini Pops 7 (1966), CR-78 (1978), TR-808 (1980), TR-606 (1981), TR-909 (1983) or TR-727 (1985). The first three are synthesized from their circuit tunings; TR-606, TR-909 and TR-727 are silent for now (their voices are not built yet). Keys follow the General MIDI drum map (C2 kick, D2 snare, F#2 closed hat, A#2 open hat...). Default: TR-808." },
+        { "drumModel", "Drum kit, by year: Korg Mini Pops 7 (1966), CR-78 (1978), TR-808 (1980), TR-606 (1981), TR-909 (1983) or TR-727 (1985). Mini Pops 7, CR-78, TR-808 and TR-606 are synthesized from their circuits (the TR-606 has its own six level knobs, as on its panel); TR-909 and TR-727 are silent for now (their voices are not built yet). Keys follow the General MIDI drum map (C2 kick, D2 snare, F#2 closed hat, A#2 open hat...). Default: TR-808." },
         { "drumPattern", "Pattern played by the drum machine. Off: play the kit from the keys only. Patterns are KoniSynth's own, in each style. "
                          "User 1-8: your own rhythms, one MIDI file each (drums on channel 10, General MIDI notes) in the KoniSynth "
                          "settings folder, rhythms/Drum Machine/User 1.mid ... User 8.mid; edit them in any sequencer and they reload by "
                          "themselves. An empty slot plays nothing." },
         { "drumTempo", "Pattern tempo (with Sync on, the host tempo and position take over while the host plays)." },
         { "drumSwing", "Delays every second 16th note. 0 = straight; 33 % = triplet feel." },
-        { "drumTune", "Tunes all drums together, in semitones." },
-        { "drumDecay", "Scales all decay times (x0.25 to x4; x1 = the factory decay of each voice)." },
-        { "drumTone", "Brightness: kick click, snare tone and noise filters." },
-        { "drumSnappy", "Amount of snare wires (noise) in the snare." },
-        { "drumAccent", "Level of accented steps and of notes played at full velocity." },
+        { "drumTune", "Tunes all drums together, in semitones. No effect on the TR-606 (it has no tune knobs)." },
+        { "drumDecay", "Scales all decay times (x0.25 to x4; x1 = the factory decay of each voice). No effect on the TR-606 (it has no decay knobs)." },
+        { "drumTone", "Brightness: kick click, snare tone and noise filters. No effect on the TR-606." },
+        { "drumSnappy", "Amount of snare wires (noise) in the snare. No effect on the TR-606." },
+        { "drumAccent", "Level of accented steps and of notes played at full velocity. The TR-606 uses its own AC knob instead." },
+        { "d606Accent", "TR-606 ACCENT knob: how much louder accented steps (and notes from velocity 100) are than normal ones. "
+                        "Minimum: same level; maximum: three times louder (+9.5 dB), as in the service notes (2 to 6 Vpp). Default: 50 % (x1.5)." },
+        { "d606BdLevel", "TR-606 BD level knob: bass drum volume in the mix. Default: 50 % (the centre position)." },
+        { "d606SdLevel", "TR-606 SD level knob: snare drum volume in the mix. Default: 50 % (the centre position)." },
+        { "d606TomLevel", "TR-606 L/H TOM level knob: one knob for both toms, as on the original. Default: 50 % (the centre position)." },
+        { "d606CyLevel", "TR-606 CY level knob: cymbal volume in the mix. Default: 50 % (the centre position)." },
+        { "d606HatLevel", "TR-606 O/C HIHAT level knob: one knob for the open and the closed hi-hat, as on the original. A closed "
+                          "hi-hat cuts a ringing open one. Default: 50 % (the centre position)." },
         { "styloModel", "1968: the original Stylophone (relaxation oscillator, vintage tuning, vibrato switch). Gen X-2: Dubreq's 2025 analogue synth (pulse, sub-octaves, resonant filter, envelope, LFO, delay), EXPERIMENTAL: controls from the official manual, ranges estimated." },
         { "styloRegister", "1968 model: which of the three originals (each with 20 keys): Standard A2-E4, Bass A1-E3, Treble A3-E5. With Range = Original it sets the playable range; it always sets the attack (Treble fastest, from its smaller capacitor)." },
         { "genxPwm", "Gen X-2 'X' button: the LFO sweeps the pulse width (official manual). EXPERIMENTAL: amounts estimated." },

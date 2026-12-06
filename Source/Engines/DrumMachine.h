@@ -20,12 +20,132 @@
 //  125 / 77 Hz (tabla del manual) sobre un tanque de 6,13 kHz, sin ruido.
 // Estimado (no publicado): curva de tono de los toms y del bombo, nivel relativo de las voces, Q de los tanques de la CR-78.
 // Los resonadores en doble T se modelan como senoides amortiguadas (respuesta al impulso de un pasabanda de Q alto).
+// TR-606 (1981): ver Tr606 más abajo (voces al final del enum: los índices de las demás no cambian).
 enum class DrumVoice
 {
     BD808, SD808, LT808, MT808, HT808, LC808, MC808, HC808, RS808, CL808, CP808, MA808, CB808, CY808, OH808, CH808,
     BD78, SD78, RS78, HH78, CY78, M78, C78, HB78, LB78, LC78, CB78, TB78, GU78S, GU78L, MB78,
     BDMP, SN1MP, SN2MP, HHMP, CY1MP, CY2MP, TAMP, CBMP, COMP, SBMP, LBMP, CLMP, RSMP, GUMP, QUMP,
+    BD606, SD606, LT606, HT606, CH606, OH606, CY606,
     count
+};
+
+//==============================================================================
+// Roland TR-606 (1981). Fuentes: Roland, "TR-606 Service Notes", 1.ª ed., 6-1-1982 (esquema p. 5, leído en el escaneo de
+// 600 ppp; especificaciones), y medidas propias de grabaciones de una unidad real (pack "606 Drums" de Wave Alchemy, acento
+// más fuerte "ac3"; solo para análisis privado). Etiquetas: [C] calculado de los valores del esquema; [M] medido en las
+// grabaciones; [A] ajustado por mínimos cuadrados a las métricas de las grabaciones (tiempos a -20/-40 dB, centroide,
+// bandas de octava, tono); [E] estimado. Las métricas del modelo se comprobaron con un prototipo en Python que hace las
+// mismas operaciones que este código; el render real se compara con la herramienta de calibración del 606 (fuera del
+// repositorio, con las grabaciones).
+// - Bombo: doble T de IC5A, f0 = 1/(2πC√(R59·R58)) = 60,0 Hz [C] (R59 680k, R58 3k3, C19 = C20 56 nF), Q 7,2 [C]; la unidad
+//   grabada suena a 58,8 Hz [M] (-2 %, tolerancia de C). Segunda doble T (IC5B, C 15 nF, R61 560k): su resonancia, a
+//   209 Hz en la grabación [M], es un golpe corto a -29 dB [A]. El 2.º armónico (-34 dB en 125 Hz) [M] sale de un término
+//   cuadrático [A].
+// - Caja: doble T de IC10A, 205 Hz con Q17 cortado [C] (R112 820k, C32 = C33 27 nF, R107 330 + R115 680); Q17 cortocircuita
+//   parte de Rg durante el golpe: el tono baja de 276 a 194 Hz en 50 ms [M]. Ruido: paso alto Sallen-Key de Q32, 2,67 kHz
+//   Q 0,75 [C] (C52 = C58 1,8 nF, R153 22k, R152 ∥ R155); el ajuste da 2,68 kHz [A], que lo confirma; paso bajo de 8,3 kHz y
+//   envolvente [A].
+// - Toms (placa secundaria): LT 131,8 Hz Q 22,4 y HT 206 Hz Q 23,3 [C] (R324 + R325 2 M, C304 = C305 27 nF, Rg 1000 Ω; R335 +
+//   R336 2 M, C310 = C311 18 nF, Rg 920 Ω). Como la caja, Q307 / Q308 bajan Rg al golpear: LT de 159 a 123 Hz, HT de 215 a
+//   199 Hz [M]. Ruido de Q310 (C313 68 nF, R338 1 M) a nivel bajo [A].
+// - Metal (CY, OH, CH): seis osciladores Schmitt (HD14584BP, IC16) sumados por 150 kΩ. Sus frecuencias, MEDIDAS en las series
+//   de armónicos impares del platillo grabado: 390,5 / 444,3 / 604,8 / 655,9 / 803,4 / 1241,7 Hz [M] (±0,1 Hz; aparecen
+//   también las fundamentales 1241,7 a -18 dB y 803,4 a -28 dB). La estimación 1,23/RC con umbrales típicos daba 147-373 Hz:
+//   los umbrales reales del chip dan ×2,4-3,3. Pasabandas MFB IC15A (3,3 nF, 82k, 560 Ω: 7,12 kHz Q 6,0 [C]) e IC15B (6,8 nF:
+//   3,45 kHz Q 6,0 [C]). El reparto de niveles de los parciales de la grabación pide la banda de los charles en 6,25 kHz
+//   Q 5,99 [A]: la Q coincide con la calculada; el centro, 12 % por debajo (tolerancia de C94/C95, o R223 mal leída).
+//   Paso alto de entrada de un polo C96/R211 (1 nF, 22k: 7,2 kHz) e IC15B C92/R221 (3,3 nF, 33k: 1,46 kHz) [C]; paso alto de
+//   salida Sallen-Key IC12A/B, 1 nF y 39k: 4,08 kHz [C], Q 0,5 [E]. La grabación tiene además una meseta entre 8 y 13 kHz
+//   (paso alto de 9,9 kHz Q 0,6) y productos de intermodulación de 200-1000 Hz (término cuadrático del VCA) [A]: su
+//   origen exacto en el circuito no está identificado.
+// - Envolventes de charles y platillo: tensión de condensador e^(-t/τ) y un VCA de transistor que deja de conducir bajo un
+//   umbral θ: amplitud (e^(-t/τ) - θ) / (1 - θ) [A]. Los tiempos de los condensadores (OH: C45 1 µF con R167 1 M = 1,0 s [C])
+//   no reproducen la grabación (2,2 s) [A]: se usa el ajuste.
+// - Choke: el CH corta el OH. Q25 (base en la envolvente del CH, C42) descarga C45 por R137 100k: (R137 ∥ R167)·C45 = 91 ms
+//   [C] (esquema leído; el manual del usuario no se ha comprobado en este punto).
+// - Acento (Q9-Q11): reóstato VR2 10 kB en serie con R43 4k7 desde +15 V: la tensión de disparo acentuada va de 15·4,7/14,7
+//   a 15 V, ×3,13 [C]; la especificación da 2 Vpp (AC al mínimo) y 6 Vpp (al máximo) a la salida, ×3 [service notes]. Se
+//   usa ×1..×3 con la ley del reóstato; que un paso sin acento suene como uno acentuado con AC al mínimo es un supuesto [E].
+// - Niveles: potenciómetros lineales de 50 kB entre la salida de la voz (resistencia de fuente Rs) y una resistencia de carga
+//   RL hacia la tierra virtual del mezclador: BD Rs 18k (R60) / RL 47k (R57); SD 10k (R111) / 10k (R102); toms 15k (R327) /
+//   22k (R108); CY 22k (R200) / 10k (R109); charles 0 (salida de IC12A) / 22k (R149) [C, valores leídos en el esquema]. La
+//   ganancia se normaliza a 1 con el mando en el centro (la posición de las especificaciones).
+// - Nivel relativo entre voces: las grabaciones están normalizadas; picos iguales con el acento al máximo [E].
+// - Sin verificar: que el reloj de tempo (D1 -> C41 -> Q24) acorte el OH mientras el secuenciador corre (el esquema lo
+//   sugiere; las grabaciones disponibles no lo resuelven): no se modela.
+struct Tr606
+{
+    // Bombo
+    static constexpr double bdF = 58.77, bdDrop = 0.01405, bdDropTau = 0.0300, bdT = 0.0943; // [A] (T: tiempo hasta 1/10)
+    static constexpr double bdF2 = 209.0, bdT2 = 0.018, bdK2 = 0.0876;   // 2.ª doble T [M] / Q 5,1 [C] / nivel [A]
+    static constexpr double bdSq = 0.1707, bdClick = 0.1085, bdClickTau = 0.00097, bdGain = 1.534; // [A]; ganancia [E]
+    // Caja
+    static constexpr double sdF = 193.96, sdBend = 0.5717, sdBendTau = 0.01208, sdT = 0.03416;   // [A]
+    static constexpr double sdHp = 2682.0, sdHpQ = 0.75, sdLp = 8293.0;                          // [C] 2,67 kHz / [A]
+    static constexpr double sdNoise = 0.7743, sdNoiseTau = 0.09963, sdNoiseTh = 0.2135;          // [A]
+    static constexpr double sdClick = 0.0434, sdClickTau = 0.00072, sdGain = 1.152;              // [A]; ganancia [E]
+    // Toms: f final, curva de tono (umbral), T, término cuadrático, golpe, ruido (paso bajo de 1 kHz [E]), ganancia [E]
+    struct Tom { double f, bend, bendTau, bendTh, T, sq, click, clickTau, noise, noiseTau, gain; };
+    static constexpr Tom lt { 117.31, 0.3002, 0.1205, 0.2514, 0.1154, 0.0635, 0.0663, 0.00274, 0.0764, 0.1144, 1.403 };
+    static constexpr Tom ht { 209.76, 0.0486, 0.0687, 0.3028, 0.0782, 0.0377, 0.0958, 0.00102, 0.0592, 0.1070, 1.459 };
+    static constexpr double tomNoiseLp = 1000.0;
+    // Metal
+    static constexpr double metalF[6] = { 390.5, 444.3, 604.8, 655.9, 803.4, 1241.7 };          // [M]
+    static constexpr double hatBandF = 6249.8, hatBandQ = 5.994, hatInHp = 7200.0;               // [A] / [C]
+    static constexpr double cyBandF = 3450.0, cyBandQ = 6.0, cyInHp = 1460.0, cyBand = 0.4167;   // [C] / nivel [A]
+    static constexpr double direct = 0.05655, high = 0.4096, highF = 9885.0, highQ = 0.598;      // [A]
+    static constexpr double outHp = 4080.0, outHpQ = 0.5, imd = 4.535;                           // [C] / [E] / [A]
+    static constexpr double metalClick = 0.0442, metalClickTau = 0.00445;                        // [A]
+    static constexpr double chTau = 0.05062, chTh = 0.06715;                                     // [A]
+    static constexpr double ohTau = 2.203, ohTh = 0.1222, ohChokeTau = 0.091;                    // [A] / [C]
+    static constexpr double cyTau = 1.096, cyTh = 0.0884, cyFast = 0.4009, cyFastTau = 0.03045;  // [A]
+    static constexpr double hatGain = 13.5, cyGain = 12.7;                                       // [E]
+
+    // Amplitud tras el VCA con umbral: (v - θ) / (1 - θ), nunca negativa
+    static double gate (double v, double th) { return std::max (0.0, (v - th) / (1.0 - th)); }
+
+    // Mando ACCENT (0..1) -> ganancia del paso acentuado respecto al normal: 1..3 con la ley del reóstato VR2 + R43
+    static double accentGain (double k)
+    {
+        const auto r = [] (double x) { return 14.7 / (4.7 + 10.0 * (1.0 - x)); }; // kΩ: R43 4,7 + VR2 10·(1 - x)
+        return 1.0 + 2.0 * (r (juce::jlimit (0.0, 1.0, k)) - 1.0) / (r (1.0) - 1.0);
+    }
+
+    // Mando de nivel (0..1): corriente hacia el mezclador por RL desde el cursor de un potenciómetro de 50 kΩ alimentado
+    // por Rs; 1 con el mando en el centro
+    static double levelGain (double k, double rs, double rl)
+    {
+        const auto current = [rs, rl] (double x)
+        {
+            const auto lower = x * 50.0, upper = rs + (1.0 - x) * 50.0;
+            const auto shunt = lower * rl / std::max (lower + rl, 1.0e-9);
+            return shunt / (upper + shunt) / rl;
+        };
+        return current (juce::jlimit (0.0, 1.0, k)) / current (0.5);
+    }
+    // Grupos de nivel del panel (BD, SD, L/H TOM, CY, O/C HAT): Rs y RL en kΩ
+    static constexpr double levelRs[5] = { 18.0, 10.0, 15.0, 22.0, 0.0 };
+    static constexpr double levelRl[5] = { 47.0, 10.0, 22.0, 10.0, 22.0 };
+};
+
+// Paso alto de un polo (transformada bilineal de un RC)
+struct OnePoleHp
+{
+    double b0 = 1.0, a1 = 0.0, x1 = 0.0, y1 = 0.0;
+    void set (double f, double sr)
+    {
+        const auto k = std::tan (juce::MathConstants<double>::pi * f / sr);
+        b0 = 1.0 / (1.0 + k);
+        a1 = (k - 1.0) / (k + 1.0);
+    }
+    double process (double x)
+    {
+        const auto y = b0 * (x - x1) - a1 * y1;
+        x1 = x;
+        y1 = y;
+        return y;
+    }
 };
 
 struct DrumKit
@@ -40,6 +160,16 @@ struct DrumKit
         sampleRate = sr;
         for (auto& v : voices)
             v = {};
+        // TR-606: fuente de metal compartida (osciladores libres y filtros comunes, como en la placa)
+        metalPhase = { 0.0, 0.31, 0.62, 0.13, 0.47, 0.83 }; // fase de partida arbitraria (osciladores libres) y fija
+        metalHatHp = {}; metalCyHp = {};
+        metalHatHp.set (Tr606::hatInHp, sr);
+        metalCyHp.set (Tr606::cyInHp, sr);
+        metalHatBand = {}; metalCyBand = {}; metalHigh = {};
+        metalHatBand.set (0, Tr606::hatBandF, Tr606::hatBandQ, sr);
+        metalCyBand.set (0, Tr606::cyBandF, Tr606::cyBandQ, sr);
+        metalHigh.set (2, Tr606::highF, Tr606::highQ, sr);
+        hatBand = hatSource = cyBand = cySource = 0.0;
     }
 
     void reset()
@@ -48,11 +178,18 @@ struct DrumKit
             v.active = false;
     }
 
-    // Choke: el charles cerrado corta el abierto (Q23 en la 808)
+    // Choke: el charles cerrado corta el abierto (Q23 en la 808). En el TR-606 no lo corta en seco: Q25 descarga la
+    // envolvente del OH por R137 (Tr606::ohChokeTau)
     void trigger (DrumVoice id, float velocity, const Settings& s)
     {
         if (id == DrumVoice::CH808)
             voices[(size_t) DrumVoice::OH808].active = false;
+        if (id == DrumVoice::CH606)
+            if (auto& oh = voices[(size_t) DrumVoice::OH606]; oh.active && oh.release < 0.0)
+            {
+                oh.release = oh.t;
+                oh.releaseLevel = std::exp (-oh.t / Tr606::ohTau);
+            }
         auto& v = voices[(size_t) id];
         v = {};
         v.active = true;
@@ -63,6 +200,9 @@ struct DrumKit
 
     float render()
     {
+        if (voices[(size_t) DrumVoice::CH606].active || voices[(size_t) DrumVoice::OH606].active
+            || voices[(size_t) DrumVoice::CY606].active)
+            metal606();
         float sum = 0.0f;
         for (size_t k = 0; k < voices.size(); ++k)
             if (voices[k].active)
@@ -80,6 +220,8 @@ private:
         std::array<double, 6> phase {};
         std::array<Biquad, 4> filter;
         float lp = 0.0f, pink = 0.0f;
+        OnePoleHp dc;                         // TR-606: quita la continua de los términos cuadráticos
+        double release = -1.0, releaseLevel = 0.0; // TR-606 OH: instante del choke (-1: sin choke) y tensión de C45 entonces
     };
 
     // Senoide amortiguada: frecuencia f (con curva de tono), T = tiempo hasta 1/10
@@ -112,12 +254,39 @@ private:
         return s / 6.0;
     }
 
+    // TR-606: una muestra de la fuente de metal (seis cuadradas libres, sumadas por resistencias iguales) y de sus filtros
+    // comunes: banda de los charles (IC15A) y del platillo (IC15A + IC15B), con la vía directa y la meseta alta (Tr606)
+    void metal606()
+    {
+        double m = 0.0;
+        for (size_t k = 0; k < 6; ++k)
+        {
+            const auto dt = Tr606::metalF[k] / sampleRate;
+            metalPhase[k] += dt;
+            if (metalPhase[k] >= 1.0) metalPhase[k] -= 1.0;
+            m += oscillator (square, metalPhase[k], dt);
+        }
+        m /= 6.0;
+        const auto common = Tr606::direct * m + Tr606::high * metalHigh.process (m);
+        hatBand = metalHatBand.process (metalHatHp.process (m));
+        hatSource = hatBand + common;
+        cyBand = hatBand + Tr606::cyBand * metalCyBand.process (metalCyHp.process (m));
+        cySource = cyBand + common;
+    }
+
     void setupFilters (DrumVoice id, Voice& v)
     {
         const auto sr = sampleRate;
         auto& f = v.filter;
         switch (id)
         {
+            case DrumVoice::BD606: v.dc.set (20.0, sr); break;
+            case DrumVoice::SD606: f[0].set (2, Tr606::sdHp, Tr606::sdHpQ, sr); f[1].set (1, Tr606::sdLp, 0.707, sr); break;
+            case DrumVoice::LT606:
+            case DrumVoice::HT606: f[0].set (1, Tr606::tomNoiseLp, 0.707, sr); v.dc.set (20.0, sr); break;
+            case DrumVoice::CH606:
+            case DrumVoice::OH606:
+            case DrumVoice::CY606: f[0].set (2, Tr606::outHp, Tr606::outHpQ, sr); v.dc.set (20.0, sr); break;
             case DrumVoice::SD808: f[0].set (2, 2750.0, 0.73, sr); f[1].set (1, 17900.0, 0.707, sr); break;
             case DrumVoice::SD78:  f[0].set (2, 2000.0, 0.707, sr); f[1].set (1, 12000.0, 0.707, sr); break; // grabación real (Freesound)
             case DrumVoice::CP808: f[0].set (0, 1271.0, 1.48, sr); break;
@@ -391,6 +560,75 @@ private:
                 life = len;
                 break;
             }
+            // TR-606 (constantes y fuentes en Tr606). Sin Tune / Decay / Tone / Snappy: el aparato no tiene esos mandos
+            case DrumVoice::BD606:
+            {
+                // El tono sube un 1,4 % en los primeros ~30 ms (58,0 -> 58,8 Hz) [A]
+                const auto f = Tr606::bdF * (1.0 - Tr606::bdDrop * std::exp (-t / Tr606::bdDropTau));
+                const auto body = ring (v, 0, f, Tr606::bdT, sr);
+                y = body + v.dc.process (Tr606::bdSq * body * body) + Tr606::bdK2 * ring (v, 1, Tr606::bdF2, Tr606::bdT2, sr)
+                  + Tr606::bdClick * std::exp (-t / Tr606::bdClickTau);
+                y *= Tr606::bdGain;
+                life = 1.5 * Tr606::bdT; // corte a 3 T = -60 dB
+                break;
+            }
+            case DrumVoice::SD606:
+            {
+                const auto f = Tr606::sdF * (1.0 + Tr606::sdBend * std::exp (-t / Tr606::sdBendTau));
+                const auto n = v.filter[1].process (v.filter[0].process (noise()));
+                y = ring (v, 0, f, Tr606::sdT, sr) + Tr606::sdNoise * n * Tr606::gate (std::exp (-t / Tr606::sdNoiseTau), Tr606::sdNoiseTh)
+                  + Tr606::sdClick * std::exp (-t / Tr606::sdClickTau);
+                y *= Tr606::sdGain;
+                // la envolvente del ruido llega a 0 en τ·ln(1/θ) = 154 ms
+                life = std::max (1.5 * Tr606::sdT, 0.5 * Tr606::sdNoiseTau * std::log (1.0 / Tr606::sdNoiseTh));
+                break;
+            }
+            case DrumVoice::LT606:
+            case DrumVoice::HT606:
+            {
+                const auto& p = id == DrumVoice::LT606 ? Tr606::lt : Tr606::ht;
+                // Q307 / Q308 bajan Rg mientras conducen: tono más alto al principio, con umbral de corte [A]
+                const auto f = p.f * (1.0 + p.bend * Tr606::gate (std::exp (-t / p.bendTau), p.bendTh));
+                const auto body = ring (v, 0, f, p.T, sr);
+                y = body + v.dc.process (p.sq * body * body) + p.click * std::exp (-t / p.clickTau)
+                  + p.noise * v.filter[0].process (noise()) * std::exp (-t / p.noiseTau);
+                y *= p.gain;
+                life = 1.5 * p.T;
+                break;
+            }
+            case DrumVoice::CH606:
+            case DrumVoice::OH606:
+            case DrumVoice::CY606:
+            {
+                double a = 0.0;
+                if (id == DrumVoice::CH606)
+                {
+                    a = Tr606::gate (std::exp (-t / Tr606::chTau), Tr606::chTh);
+                    life = 0.5 * Tr606::chTau * std::log (1.0 / Tr606::chTh) + 0.01;
+                }
+                else if (id == DrumVoice::OH606)
+                {
+                    // Tras el choke, C45 se descarga desde la tensión que tenía con la constante de R137 ∥ R167
+                    const auto e = v.release < 0.0 ? std::exp (-t / Tr606::ohTau)
+                                                   : v.releaseLevel * std::exp (-(t - v.release) / Tr606::ohChokeTau);
+                    a = Tr606::gate (e, Tr606::ohTh);
+                    life = v.release < 0.0 ? 0.5 * Tr606::ohTau * std::log (1.0 / Tr606::ohTh) + 0.01
+                                           : 0.5 * (v.release + Tr606::ohChokeTau * std::log (std::max (v.releaseLevel, Tr606::ohTh) / Tr606::ohTh)) + 0.01;
+                }
+                else
+                {
+                    // Dos envolventes (Q35 lenta, Q38 rápida, ambas en el esquema): parte rápida y cola con umbral [A]
+                    a = Tr606::cyFast * std::exp (-t / Tr606::cyFastTau)
+                      + (1.0 - Tr606::cyFast) * Tr606::gate (std::exp (-t / Tr606::cyTau), Tr606::cyTh);
+                    life = 0.5 * Tr606::cyTau * std::log (1.0 / Tr606::cyTh) + 0.01;
+                }
+                const auto cy = id == DrumVoice::CY606;
+                const auto band = (cy ? cyBand : hatBand) * a;
+                y = v.filter[0].process ((cy ? cySource : hatSource) * a) + v.dc.process (Tr606::imd * band * band)
+                  + Tr606::metalClick * std::exp (-t / Tr606::metalClickTau);
+                y *= cy ? Tr606::cyGain : Tr606::hatGain;
+                break;
+            }
             case DrumVoice::count: break;
         }
 
@@ -403,6 +641,11 @@ private:
     double sampleRate = 44100.0;
     std::array<Voice, (size_t) DrumVoice::count> voices;
     juce::Random random;
+    // TR-606: fuente de metal común (metal606) y sus filtros, solo activos mientras suena una voz de metal
+    std::array<double, 6> metalPhase {};
+    OnePoleHp metalHatHp, metalCyHp;
+    Biquad metalHatBand, metalCyBand, metalHigh;
+    double hatBand = 0.0, hatSource = 0.0, cyBand = 0.0, cySource = 0.0;
 };
 
 //==============================================================================
@@ -526,12 +769,18 @@ static int slotVoice (int kit, DrumSlot slot)
                               V::LBMP, V::SBMP, V::COMP, V::QUMP, V::CLMP, V::TAMP, V::GUMP,
                               V::SBMP, V::CY2MP, none, none, V::COMP, V::COMP, none, none, none, none, none, none, none,
                               V::QUMP, none };
-    static_assert (std::size (k808) == numLanes && std::size (k78) == numLanes && std::size (kMP) == numLanes,
+    // TR-606: sus 7 instrumentos (drumKitInfo); los demás carriles, sin voz (el aparato no los tiene)
+    static const V k606[] = { V::BD606, V::SD606, none, none, V::CH606, V::OH606, V::CY606, none,
+                              V::LT606, V::HT606, none, none, none, none, none,
+                              none, none, none, none, none, none, none, none, none, none, none, none, none,
+                              none, none };
+    static_assert (std::size (k808) == numLanes && std::size (k78) == numLanes && std::size (kMP) == numLanes
+                       && std::size (k606) == numLanes,
                    "una voz (o none) por carril de percusión");
     const auto i = (size_t) slot;
-    if (i >= numLanes || kit < kit808 || kit > kitMiniPops7)
-        return -1; // Bass, o un kit sin voces todavía (606, 909, 727: suenan en silencio)
-    const auto v = kit == kit808 ? k808[i] : kit == kitCR78 ? k78[i] : kMP[i];
+    if (i >= numLanes || kit < kit808 || kit > kit606)
+        return -1; // Bass, o un kit sin voces todavía (909, 727: suenan en silencio)
+    const auto v = kit == kit808 ? k808[i] : kit == kitCR78 ? k78[i] : kit == kitMiniPops7 ? kMP[i] : k606[i];
     return v == none ? -1 : (int) v;
 }
 
@@ -629,6 +878,33 @@ struct DrumMachine
         s.snappy = p.drumSnappy->load();
         const auto accent = p.drumAccent->load();
         const auto continuousVelocity = p.drumVelocity->load() > 0.5f;
+        // TR-606: mandos del panel. Paso normal = 1/3 del acento máximo (2 y 6 Vpp de las especificaciones; Tr606), acento =
+        // ganancia de ACCENT / 3, y el nivel de su grupo (BD, SD, L/H TOM, CY, O/C HAT). Los demás kits no pasan por aquí
+        const auto tr606 = kitIndex == kit606;
+        std::array<float, 5> level606 {};
+        auto accent606 = 1.0f;
+        if (tr606)
+        {
+            for (size_t g = 0; g < level606.size(); ++g)
+                level606[g] = (float) Tr606::levelGain (p.d606Level[g]->load(), Tr606::levelRs[g], Tr606::levelRl[g]);
+            accent606 = (float) Tr606::accentGain (p.d606Accent->load());
+        }
+        const auto group606 = [] (int voice)
+        {
+            switch ((DrumVoice) voice)
+            {
+                case DrumVoice::BD606: return 0;
+                case DrumVoice::SD606: return 1;
+                case DrumVoice::LT606: case DrumVoice::HT606: return 2;
+                case DrumVoice::CY606: return 3;
+                default: return 4; // CH606, OH606
+            }
+        };
+        // vel: 0,75 = paso normal ('x'), menos = más suave ('o', velocidad continua); accented: paso o nota acentuada
+        const auto level606For = [&] (int voice, float vel, bool accented)
+        {
+            return level606[(size_t) group606 (voice)] * (accented ? accent606 : vel / 0.75f) / 3.0f;
+        };
         // Ch 10: solo el canal de percusión GM (una canción multipista toca solo su batería)
         const auto ch10Only = p.drumCh10->load() > 0.5f;
         const auto heard = [ch10Only] (const juce::MidiMessage& m) { return ! ch10Only || m.getChannel() == 10; };
@@ -698,7 +974,8 @@ struct DrumMachine
                         for (const auto& [slot, lane] : pat.lanes)
                             if (const auto vel = stepVelocity (lane[idx]); vel > 0.0f)
                                 if (const auto voice = slotVoice (kitIndex, slot); voice >= 0 && numHits < (int) hits.size())
-                                    hits[(size_t) numHits++] = { sample, voice, vel < 1.0f ? vel : 0.75f + 0.5f * accent };
+                                    hits[(size_t) numHits++] = { sample, voice, tr606 ? level606For (voice, vel, vel >= 1.0f)
+                                                                                      : vel < 1.0f ? vel : 0.75f + 0.5f * accent };
                     }
                 });
         }
@@ -716,7 +993,9 @@ struct DrumMachine
                         // Como el aparato (por defecto): nivel normal (0,75, el "x" de los patrones) o acento desde velocidad
                         // 100 (la 808 tiene un único nivel de acento global). Drum Velocity: continua (127 = acento)
                         const auto vel = m.getFloatVelocity();
-                        const auto level = continuousVelocity ? (vel >= 0.99f ? 0.75f + 0.5f * accent : vel)
+                        const auto level = tr606 ? level606For (voice, continuousVelocity ? vel : 0.75f,
+                                                                continuousVelocity ? vel >= 0.99f : m.getVelocity() >= 100)
+                                         : continuousVelocity ? (vel >= 0.99f ? 0.75f + 0.5f * accent : vel)
                                                               : (m.getVelocity() >= 100 ? 0.75f + 0.5f * accent : 0.75f);
                         kit.trigger ((DrumVoice) voice, level, s);
                     }

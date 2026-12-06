@@ -497,6 +497,10 @@ public:
         drumSection.withCombo (s, "drumModel").withExtraToggle (s, "drumVelocity", "Velocity")
                    .withKnob (s, "drumTune", "Tune").withKnob (s, "drumDecay", "Decay").withKnob (s, "drumTone", "Tone")
                    .withKnob (s, "drumSnappy", "Snappy").withKnob (s, "drumAccent", "Accent")
+                   // TR-606: sus seis mandos de nivel, en el orden del panel; solo visibles con ese kit (updateInert). El
+                   // panel propio del 606 llegará en otra fase
+                   .withKnob (s, "d606Accent", "AC").withKnob (s, "d606BdLevel", "BD").withKnob (s, "d606SdLevel", "SD")
+                   .withKnob (s, "d606TomLevel", "L/H Tom").withKnob (s, "d606CyLevel", "CY").withKnob (s, "d606HatLevel", "O/C Hat")
                    .withHeaderControl ({}, drumCh10Toggle, 80); // LED Ch 10 (solo el canal de percusión GM)
         drumPatternSection.withHeaderButton ("Edit Rhythms...", "Open the rhythm editor: draw your own rhythms (User 1-8) on a grid of "
                                              "instrument lanes and steps. Each one is a MIDI file you can also edit elsewhere.",
@@ -2046,6 +2050,22 @@ private:
             if (changed)
                 master.resized();
             dim (master.knobFor (clock), koni.isDisplayBpmFromHost());
+        }
+        // Drum Machine: los mandos del TR-606 solo se ven con ese kit (drumModel 3 = TR-606, DrumMachine.h kitFromModel); con
+        // él, Tune / Decay / Tone / Snappy / Accent no actúan (el 606 no los tiene; su acento es AC) y se atenúan
+        {
+            const auto tr606 = kitFromModel (v ("drumModel")) == kit606;
+            auto changed = false;
+            for (const char* id : { "d606Accent", "d606BdLevel", "d606SdLevel", "d606TomLevel", "d606CyLevel", "d606HatLevel" })
+                if (auto* k = drumSection.knobFor (id); k != nullptr && k->isVisible() != tr606)
+                {
+                    k->setVisible (tr606);
+                    changed = true;
+                }
+            if (changed)
+                drumSection.resized();
+            for (const char* id : { "drumTune", "drumDecay", "drumTone", "drumSnappy", "drumAccent" })
+                dim (drumSection.knobFor (id), tr606);
         }
         // Ladder quality solo actúa en los modos ladder; es de la instancia y se puede elegir siempre: atenuación más suave
         filter.setHeaderControlAlpha ((int) v ("filterMode") < VoiceFilters::svfLp ? 1.0f : 0.6f);
