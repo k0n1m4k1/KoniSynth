@@ -1,5 +1,24 @@
 cmake_minimum_required(VERSION 3.22)
-project(KoniSynth VERSION 1.1.0) # numérica (VST3/CLAP); la visible es KONI_VERSION_LABEL
+
+# macOS (sin compilar ni probar todavía: ver docs/BUILDING-macos.md). Solo cuando CMake corre en un Mac (CMAKE_HOST_APPLE
+# existe antes de project(); APPLE, no) y antes de project(), que es donde CMake fija el destino: en Windows y Linux este
+# bloque no hace nada.
+# - Versión mínima de macOS: 11.0, la primera de Apple Silicon (JUCE 9.0.4, README.md: "Apple Silicon macOS 11.0"; su
+#   destino mínimo es 10.11). Sin fijarla, CMake usa la del SDK instalado y el binario solo arranca en ese macOS o posterior.
+#   Además, clap-juce-extensions compara la variable sin comprobar que tenga valor (cmake/ClapTargetHelpers.cmake:123).
+#   Se cambia con -DCMAKE_OSX_DEPLOYMENT_TARGET=<versión> (un valor dado con -D no se pisa: set(CACHE) sin FORCE).
+# - Arquitectura: por defecto la del equipo (arm64 en Apple Silicon). KONISYNTH_MACOS_UNIVERSAL=ON equivale a
+#   -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" (JUCE, docs/CMake API.md, "Building universal binaries for macOS"); solo en
+#   una carpeta de build nueva (no se cambia la arquitectura de una ya configurada).
+if(CMAKE_HOST_APPLE)
+    option(KONISYNTH_MACOS_UNIVERSAL "macOS: build universal binaries (arm64 + x86_64) instead of the host architecture" OFF)
+    if(KONISYNTH_MACOS_UNIVERSAL AND NOT CMAKE_OSX_ARCHITECTURES)
+        set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "macOS target architectures" FORCE)
+    endif()
+    set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version the binaries run on")
+endif()
+
+project(KoniSynth VERSION 1.1.0) # numérica (VST3/CLAP/AU); la visible es KONI_VERSION_LABEL
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -31,7 +50,19 @@ juce_add_plugin(KoniSynth
     IS_MIDI_EFFECT           FALSE
     COPY_PLUGIN_AFTER_BUILD  FALSE
     ICON_BIG                 Resources/KoniSynth-512.png # icono del ejecutable (JUCE genera el .ico; original: KoniSynth.png)
-    FORMATS                  VST3 Standalone)
+    # macOS: el bus de entrada (vocoder, monitor, Polivoks) está activo por defecto y el standalone abre el dispositivo de
+    # entrada. Apple exige NSMicrophoneUsageDescription en el Info.plist de toda app que use el micrófono, desde macOS 10.14
+    # (developer.apple.com/documentation/bundleresources/information-property-list/nsmicrophoneusagedescription); qué pasa
+    # sin ella (entrada muda o cierre de la app) no está verificado. Solo cambia el Info.plist de los bundles de Apple
+    # (JUCE, docs/CMake API.md, MICROPHONE_PERMISSION_ENABLED; juce_PlistOptions.cpp:146)
+    MICROPHONE_PERMISSION_ENABLED TRUE
+    MICROPHONE_PERMISSION_TEXT "KoniSynth uses the audio input for its vocoder, the input monitor and the Polivoks external input."
+    # AU (Audio Unit v2, para Logic Pro y GarageBand): JUCE solo lo activa al compilar en macOS
+    # (JUCEModuleSupport.cmake:278, _juce_get_platform_plugin_kinds); en Windows y Linux la lista queda como estaba.
+    # Con IS_SYNTH TRUE el tipo es kAudioUnitType_MusicDevice, 'aumu' (JUCEUtils.cmake:1903): auval -v aumu Ksyn Koni.
+    # Los códigos Koni / Ksyn cumplen lo que pide JUCE para AU y GarageBand 10.3 (docs/CMake API.md: primera letra
+    # mayúscula y el resto minúsculas). No cambiarlos: identifican al plugin en los proyectos guardados
+    FORMATS                  VST3 AU Standalone)
 
 target_sources(KoniSynth PRIVATE Source/KoniSynth.cpp Source/SimdAvx2.cpp
     Source/WinMaximiseFix.cpp # Windows: ventana maximizada con la barra de tareas a la izquierda o arriba (en otros sistemas, vacío)
