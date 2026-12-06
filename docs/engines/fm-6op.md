@@ -15,52 +15,88 @@ Nothing extra. Optional: Yamaha DX7 SysEx files (`.syx`) if you want to load ori
 
 ## Controls
 
-Select **FM 6-Op (DX7)** in the Engine menu. Choosing it from that menu loads the preset **DX7 E.Piano 1**. The engine shows three
-sections side by side: **FM 6-Op (DX7)**, **FM LFO** and **Display**.
+Select **FM 6-Op (DX7)** in the Engine menu. Choosing it from that menu loads the preset **DX7 E.Piano 1**. The engine
+shows one module laid out like the front panel of the 1983 DX7: same order, groups, legends and colours, so a DX7 player
+finds everything where it was. What changes is how you edit: every one of the 32 membrane keys is a value you change in
+place, instead of pressing the key and moving DATA ENTRY.
 
-### FM 6-Op (DX7)
+Header of the module:
 
-| Control | What it does | Range / default |
-|---|---|---|
-| Mode | DX7: the original chip arithmetic, its 49 kHz rate and floating-point 12-bit DAC. Clean: smooth floating-point FM. | DX7, Clean / DX7 |
-| Algorithm | How the 6 operators modulate each other (as on the DX7). Carriers are heard; modulators shape their tone. | 1-32 / 1 |
-| Feedback | Feedback of the operator marked fb in the algorithm: from sine towards saw and then noise. | 0-7 / 0 |
-| OP1 ... OP6 | Output level of each operator. On a carrier it is volume; on a modulator, brightness (99 = about 12.6 rad of modulation). | 0-99 / OP1 99, others 0 |
-
-Header buttons:
-
-- **Operators...** opens the FM editor (see below).
-- **Function...** opens the DX7 Function settings: performance controllers, Mono and portamento (see below).
+- **Mode**: DX7 (the original chip arithmetic, its 49 kHz rate and floating-point 12-bit DAC) or Clean (smooth
+  floating-point FM). Default DX7.
+- **Operators...** opens the FM editor (see below): all six operators side by side.
+- **Function...** opens the DX7 Function settings as knobs (see below).
 - **Load .syx...** loads a DX7 voice or a 32-voice bank into the 6 operators.
 - **Voice** lists the voices of the loaded .syx: pick one to load it (one undo step). Greyed out until a .syx is loaded.
 
-### FM LFO
+### Upper strip
 
-| Control | What it does | Range / default |
+The screen print of the DX7, drawn with the current voice:
+
+| Part | What it shows |
+|---|---|
+| ALGORITHM | The 32 algorithms; the current one is lit. Click one to choose it. |
+| EG | The envelope of the selected operator (L4 -> L1 -> L2 -> L3, KEY OFF -> L4), or the pitch EG after you touch cells 29-30. Schematic widths, not the DX7 time law. |
+| KEYBOARD LEVEL SCALING | Left and right curve and depth of the selected operator, from its break point. |
+
+### Left and centre
+
+| Control | What it does |
+|---|---|
+| VOLUME | Output level of the preset (the same as OUTPUT). |
+| DATA ENTRY, NO -1 / YES +1 | Move the last value you touched, as on the DX7. |
+| STORE | Save the sound as a preset (Save As). |
+| MEMORY PROTECT | Drawn but inactive: it has no meaning in software. |
+| OPERATOR SELECT | Next operator that is switched on (as on the DX7). |
+| EDIT / FUNCTION | Which layer the 32 cells edit: EDIT (legends above the keys) or FUNCTION (legends below). The other layer's legends dim. |
+| MEMORY SELECT INTERNAL / CARTRIDGE | INTERNAL opens the preset browser; CARTRIDGE lists the voices of the loaded .syx (or loads one). |
+| LED + LCD | The DX7 display (see below). |
+
+### The 32 cells
+
+Above them, **OP1 ... OP6** tabs choose the operator that cells 16-28 edit (their corner shows `OPn`); the lamp on each tab
+switches that operator on or off. To change a cell: drag up or down, use the mouse wheel (after resting on the cell), or
+double-click to type the value. Right-click for Reset, Set value, MIDI Learn and macros. Lists (LFO wave, curves,
+portamento mode) open a menu; on / off values change with a click.
+
+EDIT layer:
+
+| Keys | Parameters | Range / default |
 |---|---|---|
-| Wave menu (header) | LFO waveform. | Triangle, Saw Down, Saw Up, Square, Sine, S&H / Triangle |
-| Sync (switch) | LFO key sync: restarts the LFO cycle when you play a note after all keys were released. | Off / On / **On** (DX7 INIT VOICE) |
-| Speed | LFO speed, about 0.06 to 49 Hz (from the DX7 table). | 0-99 / 35 |
-| Delay | Time before the LFO fades in after you play (0 = at once). | 0-99 / 0 |
-| PMD | Pitch modulation depth (vibrato), scaled by PMS. | 0-99 / 0 |
-| AMD | Amplitude modulation depth (tremolo / wah), for operators with AMS above 0. | 0-99 / 0 |
-| PMS | Pitch modulation sensitivity; with depth 99, 7 is about one octave. | 0-7 / 3 |
+| 1-6 OPERATOR ON-OFF | Switch an operator on or off. It counts from the next note; loading a voice or preset switches all six on. Not part of the voice (as on the DX7). | on / off |
+| 7 ALGORITHM, 8 FEEDBACK | How the operators modulate each other; feedback of the operator marked in the algorithm. | 1-32 / 1; 0-7 / 0 |
+| 9-14 LFO | WAVE (Triangle, Saw Down, Saw Up, Square, Sine, S&H), SPEED (about 0.06 to 49 Hz), DELAY, PMD (vibrato depth), AMD (tremolo depth), SYNC (key sync) | Triangle; 35; 0; 0; 0; On |
+| 15-16 MOD SENSITIVITY | PITCH (PMS; with depth 99, 7 is about one octave), AMPLITUDE (AMS of the operator) | 0-7 / 3; 0-3 / 0 |
+| 17-20 OSCILLATOR | MODE/SYNC (ratio or fixed frequency of the operator, and oscillator key sync of the voice), FREQUENCY COARSE, FINE, DETUNE | Ratio, On; 1; 0; 0 |
+| 21-22 EG | RATE 1-4 and LEVEL 1-4 of the operator | 99 x 4; 99 99 99 0 |
+| 23-25 KEYBOARD LEVEL SCALING | BREAK POINT, CURVE (left, right), DEPTH (left, right) | C3; -LIN -LIN; 0 0 |
+| 26 KEYBOARD RATE SCALING | Faster envelope higher up the keyboard | 0-7 / 0 |
+| 27-28 OPERATOR | OUTPUT LEVEL (volume of a carrier, brightness of a modulator), KEY VELOCITY SENSITIVITY | 0-99; 0-7 |
+| 29-30 PITCH EG | RATE 1-4 and LEVEL 1-4 (50 = no pitch change) | 99 x 4; 50 x 4 |
+| 31 KEY TRANSPOSE | The note that plays as middle C | C1-C5 / C3 |
+| 32 VOICE NAME | The name of the voice or preset (save a new name with STORE) | - |
+
+FUNCTION layer: 2 POLY/MONO, 3-4 PITCH BEND RANGE / STEP, 5-7 PORTAMENTO MODE / GLISSANDO / TIME, 10 VOICE INIT (every
+voice parameter to the DX7 initial voice, one undo step), 16 CARTRIDGE LOAD (load a .syx), 17-32 MODULATION WHEEL, FOOT
+CONTROL, BREATH CONTROL and AFTER TOUCH, each with RANGE, PITCH, AMPLITUDE and EG BIAS (see Function below). Keys without
+a software meaning are drawn dimmed and tell in their tooltip where the equivalent is: MASTER TUNE ADJ (Options > Tuning),
+key 8 (MIDI: Options > MIDI), EDIT RECALL (Undo), cartridge format (11), 12-13, BATTERY CHECK and CARTRIDGE SAVE (STORE).
 
 ### Display
 
-The DX7's front panel display, after the figures of its operating manual: a 16-character x 2-line LCD without
-backlight and, to its left, the red 2-digit LED with the voice number.
+The DX7's display, with the texts of its firmware v1.8: a 16-character x 2-line LCD without backlight and, to its left,
+the red 2-digit LED with the voice number.
 
 | What you do | What it shows |
 |---|---|
 | Load a voice from a .syx bank | `CARTRIDGE VOICE` / `CRT 5 BRASSHORNS`; the LED shows the voice's position in the bank (none for a single voice) |
 | Load a KoniSynth preset | `INTERNAL VOICE` / `INT` and the preset name; the LED is off |
 | Change any voice parameter | A dot after the LED number: the voice has been edited |
-| Move an FM control | For 2 s, the DX7 EDIT mode: line 1 `ALG1 111111 OP2` (algorithm, operators, the operator edited), line 2 the parameter and its value (`OUTPUT LEVEL =69`) |
+| Point at or move a voice value | For 2 s, the DX7 EDIT mode: line 1 `ALG 1 111111 OP2` (algorithm, operators on (1) or off (0), the operator edited), line 2 the parameter and its value (`OUTPUT LEVEL =69`) |
+| Point at or move a FUNCTION value | `FUNCTION CONTROL` and the parameter (`P BEND RANGE= 2`, `WHEEL  PITCH=ON`) |
 
-The labels come from the manual's figures; those it does not show (feedback, detune, fixed mode, oscillator key sync,
-transpose, pitch envelope and most LFO waveform names) are estimated. The voice loaded from a .syx is saved with the
-project and with user presets. The display only shows; its colours do not follow the skin.
+The voice loaded from a .syx is saved with the project and with user presets. The panel and display colours are those of
+the instrument and do not follow the skin.
 
 ### FM editor (Operators...)
 

@@ -108,7 +108,10 @@ public:
             const auto& n = nodes[(size_t) op];
             return juce::Point<float> (origin.x + cell * (n.x + 0.5f), origin.y + cell * ((float) (rows - 1 - n.row) + 0.5f));
         };
-        const auto ink = Skin::c (0xffd8dde3), wire = ink.withAlpha (0.75f);
+        // Serigrafía (tabla de algoritmos del panel del DX7): trazo crema sobre el panel, el elegido en el verde de las teclas;
+        // colores del aparato, sin skin
+        const auto ink = silkscreen ? juce::Colour (lit ? 0xff4fd1b4 : 0xffd9d2c4) : Skin::c (0xffd8dde3);
+        const auto wire = ink.withAlpha (silkscreen ? 0.9f : 0.75f);
         const auto stroke = juce::jmax (1.0f, cell * 0.035f);
         g.setColour (wire);
 
@@ -152,24 +155,32 @@ public:
             p.lineTo (xR, yTop);
             p.lineTo (b.x, yTop);
             p.lineTo (b.x, b.y - box * 0.5f);
-            g.setColour (Skin::accent());
+            g.setColour (silkscreen ? wire : Skin::accent());
             g.strokePath (p, juce::PathStrokeType (stroke));
         }
-        // Cajas: portadoras con el tono de las columnas de portadora del panel
-        g.setFont (juce::FontOptions (juce::jlimit (9.0f, 22.0f, box * 0.55f), juce::Font::bold));
+        // Cajas: portadoras con el tono de las columnas de portadora del panel. En serigrafía, cajas huecas y el número solo si
+        // cabe legible (>= 9 px de letra)
+        const auto fontPx = silkscreen ? box * 0.7f : juce::jlimit (9.0f, 22.0f, box * 0.55f);
+        g.setFont (juce::FontOptions (fontPx, juce::Font::bold));
         for (int op = 1; op <= graph.operators; ++op)
         {
             const auto c = centre (op);
             const auto r = juce::Rectangle<float> (box, box).withCentre (c);
             const auto isCarrier = std::find (graph.carriers.begin(), graph.carriers.end(), op) != graph.carriers.end();
-            g.setColour (isCarrier ? Skin::c (0xff42a2c8).withAlpha (0.55f).overlaidWith (Skin::black().withAlpha (0.25f))
-                                   : Skin::black().withAlpha (0.55f));
-            g.fillRoundedRectangle (r, 0.0f);
+            if (! silkscreen)
+            {
+                g.setColour (isCarrier ? Skin::c (0xff42a2c8).withAlpha (0.55f).overlaidWith (Skin::black().withAlpha (0.25f))
+                                       : Skin::black().withAlpha (0.55f));
+                g.fillRoundedRectangle (r, 0.0f);
+            }
             g.setColour (ink);
             g.drawRoundedRectangle (r, 0.0f, stroke);
-            g.drawText (juce::String (op), r, juce::Justification::centred);
+            if (! silkscreen || fontPx >= 9.0f)
+                g.drawText (juce::String (op), r, juce::Justification::centred);
         }
     }
+
+    bool silkscreen = false, lit = false; // estilo de la tabla del panel del DX7 (Dx7Panel) y algoritmo elegido
 
 private:
     struct Node { int row = 0; float x = 0.0f; bool placed = false; };

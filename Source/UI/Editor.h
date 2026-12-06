@@ -512,9 +512,14 @@ public:
                                     "algorithm, LFO, pitch envelope, transpose and key sync, as stored in the voice.",
                                     [this] { chooseDx7Syx(); })
                  .withHeaderControl ("Voice", dx7VoiceBox, 190) // voces del .syx cargado (no es un parámetro)
-                 .withKnob (s, "fmMode", "Mode").withKnob (s, "fmAlgorithm", "Algorithm").withKnob (s, "fmFeedback", "Feedback");
-        for (int op = 1; op <= 6; ++op)
-            fmSection.withKnob (s, "fm" + juce::String (op) + "Level", "OP" + juce::String (op));
+                 .withCombo (s, "fmMode")
+                 .withBody (dx7Panel, 0, 1400); // panel del DX7 (UI/Dx7Panel.h): 32 celdas, banda serigrafiada, LED + LCD
+        // Teclas del panel que usan el editor: STORE = Save As; MEMORY SELECT INTERNAL = navegador de presets; CARTRIDGE = voces
+        // del .syx cargado (o cargar uno); CARTRIDGE LOAD (FUNCTION 16) = cargar .syx
+        dx7Panel.onStore = [this] { presetBar.askSaveAs(); };
+        dx7Panel.onInternal = [this] { if (presetBar.onBrowse) presetBar.onBrowse(); };
+        dx7Panel.onCartridge = [this] { if (dx7VoiceBox.isEnabled()) dx7VoiceBox.showPopup(); else chooseDx7Syx(); };
+        dx7Panel.onLoad = [this] { chooseDx7Syx(); };
         dx7VoiceBox.onChange = [this] { if (const auto id = dx7VoiceBox.getSelectedId(); id > 0) koni.selectDx7Voice (id - 1); };
         fm1FirmwareBox.onChange = [this]
         {
@@ -523,9 +528,6 @@ public:
                 koni.chooseFm1 (fm1BoxFiles[id - 1]);
         };
         refreshDx7Voices();
-        fmLfoSection.withCombo (s, "fmLfoWave").withExtraToggle (s, "fmLfoSync", "Sync")
-                    .withKnob (s, "fmLfoSpeed", "Speed").withKnob (s, "fmLfoDelay", "Delay").withKnob (s, "fmLfoPmd", "PMD")
-                    .withKnob (s, "fmLfoAmd", "AMD").withKnob (s, "fmLfoPms", "PMS");
         // Datos de cada chip: NESdev (CPU, 2A03, APU Mixer), Pan Docs (Specifications, Audio details), AtariAge (ports PAL)
         chipSection.withHeaderButton ("Sample...", "This engine's own user sample for DPCM = User Sample: load a sound (WAV, AIFF, FLAC, OGG, "
                                       ".sf2) to convert to 1-bit DPCM, or a .dmc file to play as it is.",
@@ -688,8 +690,6 @@ public:
         if (auto* list = gusSection.listFor ("gusProgram")) list->setPhosphor (56); // lista grande, letra de 30 px
         if (auto* list = mt32Section.listFor ("mt32Program")) list->setPhosphor (48); // igual, en la fila de perillas: 3 de ancho
         mt32DisplaySection.withBody (mt32Lcd, 0, 900); // todo el alto; 900 px: ~6,4 px por punto (121 × 6,4 + márgenes) y el LED
-        fmDisplaySection.withBody (dx7Display, 0, 560); // 16 × 2 caracteres y el LED de 2 dígitos a ~4,6 px por punto
-        fmDisplaySection.stretchToFill = true; // en el rack, la pantalla toma el ancho que deja FM LFO
         ansSection.withCombo (s, "ansScore").withExtraToggle (s, "ansHold", "Hold")
                   .withHeaderButton ("Plate...", "Open the ANS plate: draw the score (pitch vertically, time horizontally) and set the 20 registers.",
                                      [this] { openAnsPanel(); }).withResetSource (panelParams ([this] { return std::make_unique<AnsPanel> (koni); }))
@@ -862,7 +862,7 @@ public:
         content.addChildComponent (modBar);
         for (auto* c : std::initializer_list<juce::Component*> { &signalStrip, &waveSection, &filter, &complexSection, &noiseSection, &thereminSection,
                                                                  &vl1Section, &vl1RhythmSection, &vl1DisplaySection, &styloSection, &genxOscSection, &genxFxSection, &omniSection, &omniRhythmSection,
-                                                                 &drumSection, &drumPatternSection, &fmSection, &fmLfoSection, &fmDisplaySection, &chipSection, &chipDriverSection, &chipStereoSection, &chipVrc6Section, &mdSection, &mdLfoSection, &mdVoiceSection, &mdPsgSection, &snesSection, &snesEnvSection, &snesEchoSection, &n64Section, &n64EnvSection, &n64FxSection, &oplSection, &oplRhythmSection, &oplLfoSection, &opllSection, &mt32Section, &mt32DisplaySection, &gusSection, &fm1Section, &pvOscSection, &pvFilterSection,
+                                                                 &drumSection, &drumPatternSection, &fmSection, &chipSection, &chipDriverSection, &chipStereoSection, &chipVrc6Section, &mdSection, &mdLfoSection, &mdVoiceSection, &mdPsgSection, &snesSection, &snesEnvSection, &snesEchoSection, &n64Section, &n64EnvSection, &n64FxSection, &oplSection, &oplRhythmSection, &oplLfoSection, &opllSection, &mt32Section, &mt32DisplaySection, &gusSection, &fm1Section, &pvOscSection, &pvFilterSection,
                                                                  &pvFEnvSection, &pvAEnvSection, &pvLfoSection, &ansSection, &filterEnvSection, &satSection,
                                                                  &ampEnvSection })
             rows.addChildComponent (*c);
@@ -1347,8 +1347,6 @@ private:
         drumSection.setVisible (engine == 5);
         drumPatternSection.setVisible (engine == 5);
         fmSection.setVisible (engine == 6);
-        fmLfoSection.setVisible (engine == 6);
-        fmDisplaySection.setVisible (engine == 6);
         chipSection.setVisible (engine == 7);
         chipDriverSection.setVisible (engine == 7);
         chipStereoSection.setVisible (engine == 7);
@@ -2404,7 +2402,7 @@ private:
                      return { { 1.0f, { &styloSection }, 1 } };
             case 4:  return { { 1.0f, { &omniSection, &omniRhythmSection }, 1 } };
             case 5:  return { { 1.0f, { &drumSection, &drumPatternSection }, 1 } };
-            case 6:  return { { 1.0f, { &fmSection, &fmLfoSection, &fmDisplaySection }, 1 } };
+            case 6:  return { { 1.0f, { &fmSection }, 1 } }; // LFO y pantalla van dentro del panel del DX7
             case 7:  return { { 1.0f, { &chipSection, &chipDriverSection, &chipVrc6Section, &chipStereoSection }, 1 } };
             case 8:  return { { 1.0f, { &pvOscSection, &pvFilterSection }, 2 }, { 1.0f, { &pvFEnvSection, &pvAEnvSection, &pvLfoSection }, 0 } };
             case 10: return { { 1.0f, { &mdSection, &mdLfoSection }, 1 }, { 1.0f, { &mdVoiceSection, &mdPsgSection }, 0 } };
@@ -3241,7 +3239,7 @@ private:
     // Displays que van arriba de su bloque, con la primera sección de mandos debajo
     bool rackDisplay (const Section* s) const
     {
-        return s == &fmDisplaySection || s == &mt32DisplaySection || s == &vl1DisplaySection;
+        return s == &mt32DisplaySection || s == &vl1DisplaySection;
     }
 
     // Columnas de una lista de secciones en orden: el display primero (arriba) con la sección siguiente debajo; las 2U
@@ -3308,9 +3306,8 @@ private:
             }
             else if (engine == 6)
             {
-                // FM 6-Op, igual: la pantalla arriba y FM LFO a su derecha; los operadores debajo. Antes FM LFO iba solo en su
-                // columna con el hueco de abajo vacío
-                m.push_back ({ { { { &fmDisplaySection, &fmLfoSection }, { &fmSection } } } });
+                // FM 6-Op: un solo módulo de 2U con el panel del DX7 (Dx7Panel: LFO, pantalla y las 32 teclas en su sitio)
+                m.push_back ({ { { { &fmSection }, {}, true } } });
             }
             else if (engine == 14)
             {
@@ -4169,7 +4166,7 @@ private:
     juce::Array<juce::File> fm1BoxFiles;
     int fm1BoxTicks = 0;
     int shownDx7Bank = -1;
-    Dx7Display dx7Display { koni }; // ídem con fmDisplaySection
+    Dx7Panel dx7Panel { koni }; // ídem con fmSection (cuerpo de la sección)
     Vl1Display vl1Display { koni }; // ídem con vl1DisplaySection
     DrumStepLeds drumLeds { koni }; // ídem con drumPatternSection
     juce::uint32 shownMt32Names = ~0u; // versión de los nombres de programa mostrados en la lista
@@ -4191,11 +4188,11 @@ private:
             stringSection { "Math Model" }, arpSection { "Arpeggiator" }, wavetableSection { "Wavetable" },
             seqSection { "Sequencer" }, chordSection { "Chord Memory" }, macroSection { "Macros" }, styloSection { "Stylophone" }, genxOscSection { "Gen X-2 Osc / Envelope (experimental)" }, genxFxSection { "Gen X-2 LFO / Filter / Delay" }, omniSection { "Omnichord" },
             omniRhythmSection { "Omnichord Rhythm" }, drumSection { "Drum Kit" }, drumPatternSection { "Pattern" },
-            fmSection { "FM 6-Op (DX7)" }, fmLfoSection { "FM LFO" }, chipSection { "8-Bit/DPCM" }, chipDriverSection { "8-Bit/DPCM Driver" }, chipStereoSection { "GB Stereo" }, chipVrc6Section { "Famicom Expansion" },
+            fmSection { "FM 6-Op (DX7)" }, chipSection { "8-Bit/DPCM" }, chipDriverSection { "8-Bit/DPCM Driver" }, chipStereoSection { "GB Stereo" }, chipVrc6Section { "Famicom Expansion" },
             pvOscSection { "Polivoks VCO" }, pvFilterSection { "Polivoks Mixer / VCF" }, pvFEnvSection { "Polivoks Filter EG" },
             pvAEnvSection { "Polivoks Amp EG" }, pvLfoSection { "Polivoks LFO" }, ansSection { "ANS" },
             mdSection { "Mega Drive" }, mdLfoSection { "MD LFO" }, mdVoiceSection { "MD Voice" }, mdPsgSection { "MD PSG (SN76489)" }, snesSection { "SNES" }, snesEnvSection { "SNES Envelope" },
-            snesEchoSection { "SNES Echo / Output" }, n64Section { "N64" }, n64EnvSection { "N64 Envelope" }, n64FxSection { "N64 Effect" }, oplSection { "OPL" }, oplRhythmSection { "OPL Rhythm / GM" }, oplLfoSection { "OPL LFO / Output" }, opllSection { "OPLL / VRC7" }, mt32Section { "Roland MT-32" }, mt32DisplaySection { "Display" }, gusSection { "Gravis UltraSound" }, fm1Section { "M-VAVE FM-1" }, fmDisplaySection { "Display" }, vl1DisplaySection { "Display" },
+            snesEchoSection { "SNES Echo / Output" }, n64Section { "N64" }, n64EnvSection { "N64 Envelope" }, n64FxSection { "N64 Effect" }, oplSection { "OPL" }, oplRhythmSection { "OPL Rhythm / GM" }, oplLfoSection { "OPL LFO / Output" }, opllSection { "OPLL / VRC7" }, mt32Section { "Roland MT-32" }, mt32DisplaySection { "Display" }, gusSection { "Gravis UltraSound" }, fm1Section { "M-VAVE FM-1" }, vl1DisplaySection { "Display" },
             flangerSection { "Flanger" }, fshiftSection { "Freq Shifter" }, leslieSection { "Leslie" }, springSection { "Spring Reverb" }, eqSection { "Equalizer" },
             transSection { "Transient" }, sidechainSection { "Sidechain" }, compSection { "Compressor" }, limiterSection { "Limiter" },
             ampSection { "Amplifier" }, waveSection { "Wave" };

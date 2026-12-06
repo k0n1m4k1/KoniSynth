@@ -78,6 +78,7 @@ public:
     }
 
     std::function<void()> onBrowse; // lo instala el editor: abre el navegador (UI/PresetBrowser.h)
+    void askSaveAs() { saveAs(); } // Save As desde otro sitio (STORE del panel del DX7)
 
     // Ancho que necesita: 4 botones de icono (34 + 6) + lupa y categoría (30 + 4 + 110 + 6) + anterior / siguiente (4 + 26 + 26)
     // + selector de 280 px (el nombre de fábrica más largo, 25 caracteres con " *", mide ~205 px). El resto queda libre

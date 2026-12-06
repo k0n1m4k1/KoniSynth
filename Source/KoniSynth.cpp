@@ -456,7 +456,14 @@ public:
         Dx7Syx::apply (dx7BankVoices[(size_t) index], apvts);
         setDx7VoiceProperty (index);
         undoHistory.endGroup();
+        setFmOperatorStatus (0x3F); // cargar una voz enciende los 6 operadores (FW:2610)
     }
+    // OPERATOR ON-OFF del DX7 (botones 1-6 en EDIT): bit 5 = OP1 ... bit 0 = OP6, como M_PATCH_OPERATOR_STATUS_CURRENT. De la
+    // instancia, no del preset (en el DX7 tampoco es de la voz). Cuenta desde la siguiente nota
+    int getFmOperatorStatus() const { return fmEngine.operatorStatus.load(); }
+    void setFmOperatorStatus (int status) { fmEngine.operatorStatus = status & 0x3F; }
+    bool isFmOperatorOn (int op) const { return ((getFmOperatorStatus() >> (6 - op)) & 1) != 0; }
+    void toggleFmOperator (int op) { if (op >= 1 && op <= 6) setFmOperatorStatus (getFmOperatorStatus() ^ (1 << (6 - op))); }
     juce::String getGusStatus() const { const juce::ScopedLock sl (sampleInfoLock); return gusStatus; }
     // FM-1: estado (el error al arrancar, o el del emulador en marcha) y pantalla para la interfaz
     Fm1Engine::View getFm1View() const
@@ -3603,6 +3610,7 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 
 #include "UI/AlgorithmDiagram.h" // diagrama de algoritmo de FmPanel y OplPanel
 #include "UI/FmPanel.h"
+#include "UI/Dx7Panel.h" // panel del motor FM 6-Op con la disposición del DX7
 
 #include "UI/MdPanel.h"
 #include "UI/OplPanel.h"

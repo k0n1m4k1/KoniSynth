@@ -389,7 +389,8 @@ public:
     explicit Dx7Display (KoniSynthProcessor& p) : processor (p)
     {
         for (auto* prm : p.getParameters())
-            if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (prm); rp != nullptr && isDx7Param (rp->getParameterID()))
+            if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (prm); rp != nullptr && (isDx7Param (rp->getParameterID())
+                                                                                              || isFunctionParam (rp->getParameterID())))
                 params.push_back (rp);
         snapshot = lastSeen = values();
         processor.apvts.state.addListener (this);
@@ -451,7 +452,19 @@ public:
             }
     }
 
-private:
+    // Muestra el parámetro 'id' como al pulsar su botón en el DX7 (el panel lo llama al tocar o señalar una celda)
+    void showParam (const juce::String& id)
+    {
+        for (size_t i = 0; i < params.size(); ++i)
+            if (params[i]->getParameterID() == id)
+            {
+                editIndex = (int) i;
+                editUntil = juce::Time::getMillisecondCounter() + 2000;
+                timerCallback();
+                return;
+            }
+    }
+
     // Parámetros que el DX7 tiene en su memoria de voz (no fmMode: la emulación "Clean" es de KoniSynth)
     static bool isDx7Param (const juce::String& id)
     {
@@ -459,6 +472,23 @@ private:
                || id.startsWith ("fmPR") || id.startsWith ("fmPL")
                || (id.length() > 3 && id.startsWith ("fm") && id[2] >= '1' && id[2] <= '6');
     }
+    // Parámetros del modo FUNCTION (no son de la voz: no encienden el punto de "editada"). fmPortaPedal no tiene tecla
+    static bool isFunctionParam (const juce::String& id)
+    {
+        return id == "fmMono" || id == "fmPbRange" || id == "fmPbStep" || id == "fmPortaMode" || id == "fmGlissando"
+               || id == "fmPortaTime" || id.startsWith ("fmWheel") || id.startsWith ("fmFoot") || id.startsWith ("fmBreath")
+               || id.startsWith ("fmAt");
+    }
+
+    // Nota como el DX7: letra, '#' o espacio y octava de Yamaha (C3 = MIDI 60), "A-1".."C8"
+    static juce::String yamahaNote (int midi)
+    {
+        static const char* names[12] = { "C ", "C#", "D ", "D#", "E ", "F ", "F#", "G ", "G#", "A ", "A#", "B " };
+        const auto octave = midi / 12 - 2;
+        return octave < 0 ? juce::String (names[midi % 12]).trimEnd() + juce::String (octave) : juce::String (names[midi % 12]) + juce::String (octave);
+    }
+
+private:
 
     std::vector<float> values() const
     {
@@ -473,35 +503,28 @@ private:
         return p != nullptr ? p->convertFrom0to1 (p->getValue()) : 0.0f;
     }
 
-    // Nota del break point como el DX7: letra, '#' o espacio y octava de Yamaha (C3 = MIDI 60), "A-1".."C8"
-    static juce::String yamahaNote (int midi)
-    {
-        static const char* names[12] = { "C ", "C#", "D ", "D#", "E ", "F ", "F#", "G ", "G#", "A ", "A#", "B " };
-        const auto octave = midi / 12 - 2;
-        return octave < 0 ? juce::String (names[midi % 12]).trimEnd() + juce::String (octave) : juce::String (names[midi % 12]) + juce::String (octave);
-    }
-
-    // Línea 2 del modo EDIT para el parámetro 'id' con valor real v (formatos de las figuras del manual)
+    // Línea 2 del modo EDIT para el parámetro 'id' con valor real v. Formatos del firmware v1.8 (User/DX7/PANEL.md, sección 4:
+    // '=' en la columna 13 y valor de 2 caracteres alineado a la derecha en las 14-15, salvo donde se indica)
     juce::String editLine (const juce::String& id, float v) const
     {
         const auto n = juce::roundToInt (v);
         if (id == "fmAlgorithm") return "ALGORITHM SELECT";
-        if (id == "fmFeedback")  return "FEEDBACK     =" + juce::String (n);                       // estimada
+        if (id == "fmFeedback")  return juce::String::formatted ("FEEDBACK     =%2d", n);
         if (id == "fmLfoWave")
         {
-            static const char* waves[6] = { "TRIANGL", "SAW DWN", "SAW UP", "SQUARE", "SINE", "S/HOLD" }; // solo SINE verificada
+            static const char* waves[6] = { "TRIANGL", "SAW DWN", "SAW UP", "SQUARE", "SINE", "S/HOLD" };
             return juce::String ("LFO WAVE=") + waves[juce::jlimit (0, 5, n)];
         }
-        if (id == "fmLfoSpeed") return juce::String::formatted ("LFO SPEED   =%2d", n);
-        if (id == "fmLfoDelay") return juce::String::formatted ("LFO DELAY   =%2d", n);
+        if (id == "fmLfoSpeed") return juce::String::formatted ("LFO SPEED    =%2d", n);
+        if (id == "fmLfoDelay") return juce::String::formatted ("LFO DELAY    =%2d", n);
         if (id == "fmLfoPmd")   return juce::String::formatted ("LFO PM DEPTH =%2d", n);
         if (id == "fmLfoAmd")   return juce::String::formatted ("LFO AM DEPTH =%2d", n);
-        if (id == "fmLfoPms")   return juce::String::formatted ("P MOD SENS.  =%d", n);
+        if (id == "fmLfoPms")   return juce::String::formatted ("P MOD SENS.  =%2d", n);
         if (id == "fmLfoSync")  return juce::String ("LFO KEY SYNC=") + (n != 0 ? "ON" : "OFF");
-        if (id == "fmOscSync")  return juce::String ("OSC KEY SYNC=") + (n != 0 ? "ON" : "OFF");                   // estimada
-        if (id == "fmTranspose") return "MIDDLE C = " + yamahaNote (60 + n);                                       // estimada
-        if (id.startsWith ("fmPR")) return juce::String::formatted ("P EG RATE %d  =%2d", id[4] - '0', n);         // estimada
-        if (id.startsWith ("fmPL")) return juce::String::formatted ("P EG LEVEL %d =%2d", id[4] - '0', n);         // estimada
+        if (id == "fmOscSync")  return juce::String ("OSC KEY SYNC=") + (n != 0 ? "ON" : "OFF");
+        if (id == "fmTranspose") return "MIDDLE C = " + yamahaNote (60 + n);
+        if (id.startsWith ("fmPR")) return juce::String::formatted ("P EG RATE  %d =%2d", id[4] - '0', n);
+        if (id.startsWith ("fmPL")) return juce::String::formatted ("P EG LEVEL %d =%2d", id[4] - '0', n);
 
         const auto op = juce::String::charToString (id[2]);
         const auto suffix = id.substring (3);
@@ -509,19 +532,20 @@ private:
         {
             const auto coarse = juce::roundToInt (value ("fm" + op + "Coarse")), fine = juce::roundToInt (value ("fm" + op + "Fine"));
             const auto label = suffix == "Coarse" ? "F COARSE=" : "F FINE  =";
-            if (value ("fm" + op + "Fixed") > 0.5f) // estimada: frecuencia fija en Hz, 10^(coarse%4 + fine/100) (FmEngine.h)
+            if (value ("fm" + op + "Fixed") > 0.5f) // frecuencia fija en Hz, 10^(coarse%4 + fine/100) (FmEngine.h); 4 cifras (FW:14700-14896)
             {
                 const auto hz = std::pow (10.0, (coarse & 3) + fine / 100.0);
-                return label + juce::String (hz, hz >= 1000.0 ? 0 : 1) + "Hz"; // 16 caracteres como mucho
+                return label + (hz >= 1000.0 ? juce::String (juce::roundToInt (hz)) + " Hz"
+                                             : juce::String (hz, hz >= 100.0 ? 1 : hz >= 10.0 ? 2 : 3) + "Hz");
             }
             return label + juce::String::formatted ("%5.2f", (coarse == 0 ? 0.5 : (double) coarse) * (1.0 + fine / 100.0));
         }
-        if (suffix == "Detune")    return "OSC DETUNE =" + juce::String (n > 0 ? "+" : "") + juce::String (n); // estimada
-        if (suffix == "Fixed")     return juce::String ("OSC MODE=") + (n != 0 ? "FIXED" : "RATIO");           // estimada
+        if (suffix == "Detune")    return "OSC DETUNE =" + (n > 0 ? "+" + juce::String (n) : n < 0 ? juce::String (n) : juce::String (" 0"));
+        if (suffix == "Fixed")     return n != 0 ? "FIXED FREQ.(Hz)" : "FREQUENCY(RATIO)";
         if (suffix == "Level")     return juce::String::formatted ("OUTPUT LEVEL =%2d", n);
-        if (suffix == "Vel")       return juce::String::formatted ("KEY VELOCITY = %d", n);
-        if (suffix == "RateScale") return juce::String::formatted ("RATE SCALING = %d", n);
-        if (suffix == "Ams")       return juce::String::formatted ("A MOD SENS.  =%d", n);
+        if (suffix == "Vel")       return juce::String::formatted ("KEY VELOCITY =%2d", n);
+        if (suffix == "RateScale") return juce::String::formatted ("RATE SCALING =%2d", n);
+        if (suffix == "Ams")       return juce::String::formatted ("A MOD SENS.  =%2d", n);
         if (suffix == "Break")     return "BREAK POINT=" + yamahaNote (n);
         if (suffix == "LDepth")    return juce::String::formatted ("L SCALE DEPTH=%2d", n);
         if (suffix == "RDepth")    return juce::String::formatted ("R SCALE DEPTH=%2d", n);
@@ -531,7 +555,28 @@ private:
             return juce::String (suffix == "LCurve" ? "L" : "R") + " KEY SCALE=" + curves[juce::jlimit (0, 3, n)];
         }
         if (suffix.length() == 2 && (suffix[0] == 'R' || suffix[0] == 'L'))
-            return juce::String::formatted (suffix[0] == 'R' ? "EG RATE %d  =%2d" : "EG LEVEL %d  =%2d", suffix[1] - '0', n);
+            return juce::String::formatted (suffix[0] == 'R' ? "EG  RATE  %d  =%2d" : "EG  LEVEL %d  =%2d", suffix[1] - '0', n);
+        return {};
+    }
+
+    // Línea 2 del modo FUNCTION (UI_FUNCTION_MODE, FW:15849; PANEL.md sección 4): '=' tras el texto y 2 caracteres de valor;
+    // 17-32: fuente de 6 caracteres, una columna en blanco y el parámetro de 5 (FW:16019-16049)
+    juce::String functionLine (const juce::String& id, float v) const
+    {
+        const auto n = juce::roundToInt (v);
+        const auto onOff = [n] { return juce::String (n != 0 ? "ON" : "OFF"); };
+        if (id == "fmMono")      return n != 0 ? "MONO MODE" : "POLY MODE";
+        if (id == "fmPbRange")   return juce::String::formatted ("P BEND RANGE=%2d", value ("fmPbStep") > 0.5f ? 12 : n); // FW:15995
+        if (id == "fmPbStep")    return juce::String::formatted ("P BEND STEP=%2d", n);
+        if (id == "fmPortaMode") return value ("fmMono") > 0.5f ? (n != 0 ? "FULL TIME PORTA" : "FINGERED PORTA")
+                                                                 : (n != 0 ? "SUS-KEY P FOLLOW" : "SUS-KEY P RETAIN");
+        if (id == "fmGlissando") return "GLISSANDO=" + onOff();
+        if (id == "fmPortaTime") return juce::String::formatted ("PORTA TIME=%2d", n);
+        const auto source = id.startsWith ("fmWheel") ? "WHEEL " : id.startsWith ("fmFoot") ? "FOOT  " : id.startsWith ("fmBreath") ? "BREATH" : "AFTER ";
+        if (id.endsWith ("Range")) return juce::String (source) + " RANGE=" + juce::String::formatted ("%2d", n);
+        if (id.endsWith ("Pitch")) return juce::String (source) + " PITCH=" + onOff();
+        if (id.endsWith ("Amp"))   return juce::String (source) + " AMP  =" + onOff();
+        if (id.endsWith ("Eg"))    return juce::String (source) + " EG B.=" + onOff();
         return {};
     }
 
@@ -540,7 +585,10 @@ private:
     void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier& property) override
     {
         if (property.toString() == "dx7Voice" || property.toString() == "presetName")
+        {
             resetPending = true;
+            processor.setFmOperatorStatus (0x3F); // como al cargar una voz en el DX7 (FW:2610); el estado es atómico
+        }
     }
 
     void timerCallback() override
@@ -564,29 +612,41 @@ private:
         if (editIndex >= 0 && juce::Time::getMillisecondCounter() > editUntil)
             editIndex = -1;
 
-        auto isEdited = false;
+        auto isEdited = false; // solo los parámetros de la voz (los de FUNCTION no la editan)
         for (size_t i = 0; i < now.size(); ++i)
-            isEdited = isEdited || std::abs (now[i] - snapshot[i]) > 1.0e-4f;
+            isEdited = isEdited || (std::abs (now[i] - snapshot[i]) > 1.0e-4f && isDx7Param (params[i]->getParameterID()));
 
         const auto voice = processor.apvts.state.getProperty ("dx7Voice").toString();
         const auto voiceNumber = voice.isNotEmpty() ? voice.upToFirstOccurrenceOf ("|", false, false).getIntValue() : 0;
         std::array<juce::String, 2> text;
-        if (editIndex >= 0)
+        if (editIndex >= 0 && isFunctionParam (params[(size_t) editIndex]->getParameterID()))
         {
+            text[0] = "FUNCTION CONTROL";
+            text[1] = functionLine (params[(size_t) editIndex]->getParameterID(), now[(size_t) editIndex]);
+        }
+        else if (editIndex >= 0)
+        {
+            // "ALG 1 111111 OP1": número alineado a la derecha en las columnas 3-4, estado de OP1..OP6 y "OPn" solo con los
+            // parámetros de operador (FW:15328, 16608)
             const auto& id = params[(size_t) editIndex]->getParameterID();
             const auto perOperator = id[2] >= '1' && id[2] <= '6';
-            text[0] = "ALG" + juce::String (juce::roundToInt (value ("fmAlgorithm"))) + " 111111" + (perOperator ? " OP" + juce::String::charToString (id[2]) : juce::String());
+            juce::String status;
+            for (int op = 1; op <= 6; ++op)
+                status << (processor.isFmOperatorOn (op) ? "1" : "0");
+            text[0] = juce::String::formatted ("ALG%2d ", juce::roundToInt (value ("fmAlgorithm"))) + status
+                      + (perOperator ? " OP" + juce::String::charToString (id[2]) : juce::String());
             text[1] = editLine (id, now[(size_t) editIndex]);
         }
         else if (voice.isNotEmpty())
         {
+            // "CRT32 name", "CRT 5 name": número en las columnas 3-4 y nombre desde la 6 (FW, PANEL.md sección 10)
             text[0] = "CARTRIDGE VOICE";
-            text[1] = "CRT " + (voiceNumber > 0 ? juce::String (voiceNumber) : juce::String()) + " " + voice.fromFirstOccurrenceOf ("|", false, false);
+            text[1] = juce::String::formatted ("CRT%2d ", voiceNumber) + voice.fromFirstOccurrenceOf ("|", false, false);
         }
         else
         {
             text[0] = "INTERNAL VOICE";
-            text[1] = "INT  " + processor.apvts.state.getProperty ("presetName").toString();
+            text[1] = "INT   " + processor.apvts.state.getProperty ("presetName").toString();
         }
         if (text != lines || voiceNumber != number || isEdited != edited)
         {

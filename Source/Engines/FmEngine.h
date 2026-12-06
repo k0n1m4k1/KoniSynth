@@ -617,12 +617,17 @@ private:
         v.playNote = juce::jlimit (0, 127, note + transpose);
         v.velocity = velocity;
         v.age = ++ageCounter;
+        const auto status = operatorStatus.load (std::memory_order_relaxed);
         for (int k = 0; k < 6; ++k)
         {
             auto& op = v.ops[(size_t) k];
             const auto& pk = patch[(size_t) k];
             auto ol = juce::jlimit (0, 127, scaleOutLevel (pk.outLevel) + scaleLevel (v.playNote, pk)); // el firmware limita a 0-127 antes de la velocidad
             op.outlevel = outLevelWithVelocity (ol, velocity, pk.velSens);
+            // Operador apagado (VOICE_ADD, FW:9544-9580): registro de nivel del EGS a 0xFF, solo al empezar la nota; las que ya
+            // suenan no cambian. Con reg = 255 la fórmula de outLevelWithVelocity da (269 - 255) << 4
+            if (((status >> k) & 1) == 0)
+                op.outlevel = (269 - 255) << 4;
             op.rateScaling = (pk.rateScale * juce::jlimit (0, 31, v.playNote / 3 - 7)) >> 3;
             if (! wasActive)
             {
@@ -1102,6 +1107,12 @@ private:
         ampA = 0, pitchReg = 0;
     int transpose = 0;
     bool oscSync = true, lfoSync = true;
+public:
+    // OPERATOR ON-OFF del modo EDIT (botones 1-6): M_PATCH_OPERATOR_STATUS_CURRENT, bit 5 = OP1 ... bit 0 = OP6
+    // (TABLE_OP_NUMBER_BITMASK, FW:15191), es decir, bit k = índice de motor k. No es parámetro de voz: el firmware lo pone a
+    // 0x3F al cargar una voz (FW:2610). Lo escribe el procesador antes de render
+    std::atomic<int> operatorStatus { 0x3F };
+private:
     std::array<int, 4> pitchRates { 99, 99, 99, 99 }, pitchLevels { 50, 50, 50, 50 };
     bool sustainPedal = false;
     std::array<int, 4> ctlValue {}; // últimos valores (0-127) de rueda, foot, breath y aftertouch; persisten tras reset()
