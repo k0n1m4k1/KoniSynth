@@ -1616,8 +1616,8 @@ struct Fm1Keys : juce::Component, juce::SettableTooltipClient
 //==============================================================================
 // El aparato: la pantalla en el centro y, a los lados, los mandos del panel del FM-1 en su sitio (disposición del dibujo
 // de controles de Felucca, como fm1-emu crates/fm1-live/src/panel.rs, MIT): a la izquierda MASTER (potenciómetro, ADC
-// canal 4), SELECT, PRESETS, ALGORITHM y OCT- / OCT+; a la derecha K1-K4, dos filas de seis botones y, debajo, las 27
-// teclas (Fm1Keys; las notas también llegan por MIDI). Botones y teclas se iluminan con sus LED. Los botones se mantienen
+// canal 4), SELECT, PRESETS, ALGORITHM y OCT- / OCT+; a la derecha K1-K4 y dos filas de seis botones; abajo, a todo el
+// ancho como en el aparato, las 27 teclas (Fm1Keys; las notas también llegan por MIDI). Botones y teclas se iluminan con sus LED. Los botones se mantienen
 // mientras se pulsan; los encoders mandan clics (Fm1Engine::panel)
 class Fm1Device : public juce::Component, private juce::Timer
 {
@@ -1751,6 +1751,13 @@ public:
     void resized() override
     {
         auto r = getLocalBounds().reduced (6);
+        // las 27 teclas abajo, a todo el ancho, como en el aparato (fm1-live: de x 61 a 1218 de 1280, bajo todo el panel).
+        // Alto: el 24 % del bloque (en el aparato son 212 de 820 = 26 %), entre 90 y 150 px; la pantalla cede solo eso. El
+        // dibujo de Fm1Keys escala ancho y alto por separado: en un bloque más apaisado que el aparato, las teclas se ensanchan
+        constexpr int kKeysGap = 12;
+        const auto keysH = juce::jlimit (90, 150, juce::roundToInt ((float) r.getHeight() * 0.24f));
+        noteKeys.setBounds (r.removeFromBottom (keysH).reduced (6, 0));
+        r.removeFromBottom (kKeysGap);
         // la pantalla, lo más grande que quepa a lo alto (con su pie) dejando a los lados su ancho mínimo; lo que sobre de
         // ancho se reparte entre los lados (40 % / 60 %). Arriba del todo: sin margen encima
         constexpr int kGap = 20, kPad = 8; // hueco entre columnas; marco de Fm1Screen (4 px por lado)
@@ -1800,10 +1807,6 @@ public:
                 keys[row * 6 + i]->setBounds (line.removeFromLeft (bw).reduced (kSpace / 2, 0));
             right.removeFromTop (kSpace + 4);
         }
-        // debajo, las 27 teclas: con la proporción de fm1-live (1157 × 212) en lo que quede, hasta ese alto
-        const auto keysW = right.getWidth() - kSpace;
-        const auto keysH = juce::jmin (right.getHeight() - kSpace, juce::roundToInt ((float) keysW * 212.0f / 1157.0f));
-        noteKeys.setBounds (right.getX() + kSpace / 2, right.getY(), keysW, juce::jmax (0, keysH));
     }
 
     // anchos mínimos de los lados (Editor: el del cuerpo = los dos + la pantalla a 240 px)
