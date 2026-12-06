@@ -451,7 +451,12 @@ public:
                      .withSideBody (ampEnvView, 160, true);
 
         // Motores alternativos
+        // El pad (acoplado) va dentro de la sección, encima de los mandos: ya no ocupa una banda bajo el rack. Float pad lo
+        // lleva a su ventana; al cerrarla vuelve aquí
         thereminSection.withCombo (s, "thereminModel")
+                       .withHeaderButton ("Float pad", "Open the pad in its own window. Close the window to bring it back here.",
+                                          [this] { setPadMode (2); })
+                       .withBody (pad, Section::bodyAboveControls, 600)
                        .withKnob (s, "thereminRange", "Range").withKnob (s, "thereminGlide", "Glide")
                        .withKnob (s, "thereminTone", "Tone").withKnob (s, "thereminField", "Field")
                        .withKnob (s, "thereminLock", "Lock").withKnob (s, "thereminZero", "Zero")
@@ -468,7 +473,11 @@ public:
                   .withSlider (s, "vl1SustainLevel", "4 Sustain Level").withSlider (s, "vl1SustainTime", "5 Sustain Time")
                   .withSlider (s, "vl1Release", "6 Release").withKnob (s, "vl1Vibrato", "7 Vibrato").withKnob (s, "vl1Tremolo", "8 Tremolo")
                   .withSideBody (vl1EnvView, 150, true);
+        // Las placas (acopladas) dentro de la sección, encima de los mandos, como el pad del Theremin
         styloSection.withCombo (s, "styloModel").withExtraToggle (s, "styloVibrato", "Vibrato")
+                   .withHeaderButton ("Float pad", "Open the plates in their own window. Close the window to bring them back here.",
+                                      [this] { setPadMode (2); })
+                   .withBody (styloPad, Section::bodyAboveControls, 900)
                    .withKnob (s, "styloRange", "Range").withKnob (s, "styloRegister", "Register")
                    .withKnob (s, "styloVibDepth", "Depth").withKnob (s, "styloTuning", "Tuning")
                    .withKnob (s, "styloOutput", "Output").withKnob (s, "styloClick", "Click");
@@ -855,7 +864,7 @@ public:
                                                                  &ampEnvSection })
             rows.addChildComponent (*c);
         rows.addChildComponent (drumKitSection); // panel de los kits de la Drum Machine (DrumKitPanel)
-        for (auto* c : std::initializer_list<juce::Component*> { &keyboard, &pad, &styloPad, &playDock.tiles })
+        for (auto* c : std::initializer_list<juce::Component*> { &keyboard, &playDock.tiles }) // pad y styloPad: en su sección
             content.addChildComponent (*c);
         rowsView.setViewedComponent (&rows, false);
         rowsView.horizontal = true;                // rack: módulos de izquierda a derecha (layoutRack)
@@ -1372,7 +1381,7 @@ private:
                 c->setVisible (false);
         keyboard.setVisible (keyboardMode() == 0); // el piano en todos los motores (el Theremin y el Stylophone lo doblan a su rango)
         styloPad.setVisible (engine == 3 && padMode() == 0);
-        padTab->setVisible (engine == 1 || engine == 3);
+        padTab->setVisible ((engine == 1 || engine == 3) && padMode() != 0); // acoplado: el pad está en su sección, sin pestaña
         syncFloatingPad();
         signalStrip.setVisible (true); // la tira SIGNAL, en todos los motores (layoutContent la oculta si ENGINE está plegado)
         for (auto* c : std::initializer_list<juce::Component*> { &waveSection, sourceTabs.get(), &filter, &complexSection, osc2Tabs.get(), osc3Tabs.get(), &noiseSection, &filterEnvSection, &satSection, &ampEnvSection,
@@ -3235,16 +3244,6 @@ private:
             band.removeFromLeft (6);
             keyboard.setBounds (band);
             keyboard.setKeyWidth ((float) band.getWidth() / 75.0f); // 128 notas MIDI = 75 teclas blancas: llena el ancho
-            r.removeFromBottom (8);
-        }
-        if ((engine == 1 || engine == 3) && padMode() == 0)
-        {
-            auto band = r.removeFromBottom (engine == 3 ? 110 : 100);
-            padTab->setFolded (false);
-            padTab->setFloating (false);
-            padTab->setBounds (tabColumn.withY (band.getY()).withHeight (band.getHeight()));
-            pad.setBounds (band);
-            styloPad.setBounds (band);
             r.removeFromBottom (8);
         }
 
