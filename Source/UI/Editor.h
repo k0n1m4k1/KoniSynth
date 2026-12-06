@@ -645,9 +645,10 @@ public:
         chipStereoSection.withKnob (s, "chipPan1", "P1").withKnob (s, "chipPan2", "P2").withKnob (s, "chipPan3", "Wave")
                          .withKnob (s, "chipPan4", "Noise").withKnob (s, "chipOutput", "Output");
         // Polivoks: un solo módulo con el panel del aparato (UI/PolivoksPanel.h: cada mando en su sitio medido, rótulo en inglés
-        // y el original ruso debajo; Drift, que no está en el aparato, en la columna de СЕТЬ). En la cabecera, el rango de
-        // DETUNE y ENV AMOUNT (Original por defecto / Extended)
-        pvSection.withCombo (s, "pvRangeMode").withBody (polivoksPanel, 0, 1300);
+        // y el original ruso debajo; Drift y la tecla RANGE (Original por defecto / Extended), que no están en el aparato, en
+        // la columna de СЕТЬ). Sin cabecera: el panel gana sus 28 px de alto y, para no deformarse, un 5,6 % de ancho
+        // (cuerpo de ~497 px de alto en el rack: 1300 x 525 / 497 = 1373 -> 1375)
+        pvSection.withBody (polivoksPanel, 0, 1375);
         // Drum Machine con TR-808, CR-78 o Mini Pops 7: un solo módulo con el panel del kit (UI/DrumKitPanel.h; cambia con
         // drumModel). Con TR-606, TR-909 y TR-727, las secciones Drum Kit y Pattern de siempre (drumKitPanelShown)
         drumKitSection.withCombo (s, "drumModel").withExtraToggle (s, "drumVelocity", "Velocity")

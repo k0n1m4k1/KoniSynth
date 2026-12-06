@@ -34,7 +34,7 @@ slow oscillator drift, up to the factory spec of +/-0.5 % in 4 h (about 9 cents)
 
 A blinking dot next to a control's name means its value differs from the loaded preset.
 
-**Range** (menu in the block header) sets the travel of the knobs whose range on the original is known:
+**Range** (the key above DRIFT, at the right edge of the panel: up = Original, down = Extended; not on the original) sets the travel of the knobs whose range on the original is known:
 
 | Control | Original range (default) | Extended range |
 |---|---|---|

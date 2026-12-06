@@ -555,6 +555,10 @@ public:
         // Columna de СЕТЬ: Drift (no es un mando del aparato: la deriva de los generadores, hasta la especificación de fábrica)
         pot ("pvDrift", 1422, 200, S::zeroToSix, "DRIFT", "\xd0\x94\xd0\xa0\xd0\x95\xd0\x99\xd0\xa4",
              "DRIFT: " + paramTooltip (koni.apvts, "pvDrift") + " Not a control of the original panel.")->ticksOnly = true;
+        // Encima de DRIFT, la tecla RANGE (pvRangeMode; tampoco es del aparato, sin rótulo ruso): suelta = Original, hundida =
+        // Extended. Antes era el desplegable de la cabecera de la sección, que restaba 28 px de alto al panel
+        key ("pvRangeMode", 1422, 95, 1, "ORIGINAL", "EXTENDED", "RANGE", "",
+             "RANGE: " + paramTooltip (koni.apvts, "pvRangeMode") + " Not a control of the original panel.");
 
         startTimerHz (30);
     }
