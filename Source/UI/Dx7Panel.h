@@ -128,12 +128,32 @@ struct Dx7Cell : juce::Component, public juce::SettableTooltipClient
             g.setColour (juce::Colour (0xff0b2622).withMultipliedAlpha (dim ? 0.45f : 1.0f));
             g.drawFittedText (values[i], cell.toNearestInt(), juce::Justification::centred, 1, 0.7f);
         }
+        // Algún valor distinto del preset cargado: punto del acento arriba a la derecha, parpadeando (como Knob)
+        if (dotShown)
+        {
+            const auto dot = juce::Rectangle<float> (6.0f, 6.0f).withCentre ({ r.getRight() - 7.0f, r.getY() + 7.0f });
+            g.setColour (juce::Colours::black.withAlpha (0.6f));
+            g.fillEllipse (dot.expanded (1.0f));
+            g.setColour (Skin::accent());
+            g.fillEllipse (dot);
+        }
+    }
+
+    // ¿Algún campo con un valor distinto del preset cargado? (tolerancia de isDirty, en escala 0..1)
+    bool differsFromPreset() const
+    {
+        for (int f = 0; f < (int) fields.size(); ++f)
+            if (auto* p = param (f))
+                if (const auto ref = koni.presetManager.presetValue (p->getParameterID()); ref.has_value() && std::abs (p->getValue() - *ref) > 1.0e-4f)
+                    return true;
+        return false;
     }
 
     // Repinta solo si cambió lo que se ve (el panel lo llama a 15 Hz)
     void refresh()
     {
-        const auto now = texts().joinIntoString ("|") + cornerText() + (dimmed && dimmed() ? "d" : "");
+        dotShown = ! text && differsFromPreset() && Knob::blinkOn();
+        const auto now = texts().joinIntoString ("|") + cornerText() + (dimmed && dimmed() ? "d" : "") + (dotShown ? "*" : "");
         if (now != shown)
         {
             shown = now;
@@ -296,7 +316,7 @@ struct Dx7Cell : juce::Component, public juce::SettableTooltipClient
     std::unique_ptr<ParamMenu> menu;
 
 private:
-    bool hovered = false;
+    bool hovered = false, dotShown = false;
     int hoverField = 0, dragStart = 0;
     juce::RangedAudioParameter* drag = nullptr;
     juce::String shown;
@@ -645,11 +665,14 @@ public:
         controlLabels.push_back ({ "DATA ENTRY", deArea.removeFromTop (18) });
         dataEntry.setBounds (deArea.reduced (2, 2));
 
-        // Centro: arriba (a la altura de las pestañas y la fila superior) las 2 filas de 4 teclas de control con sus rótulos;
-        // abajo, a la altura de la fila inferior, la ventana LED + LCD (en el aparato está alineada con esa fila)
+        // Centro: arriba, justo bajo las gráficas EG y KLS, la ventana LED + LCD (alto de una fila de la rejilla); debajo, las
+        // 2 filas de 4 teclas de control con sus rótulos. En el aparato la ventana está a la derecha de estas teclas, alineada
+        // con la fila inferior (PANEL.md sección 1); aquí se apila para leer de arriba abajo: gráfica, valor, tecla
         const auto rowH = rowHeight (grid.getHeight());
         auto tabsRow = grid.removeFromTop (tabH);
         grid.removeFromTop (gap);
+        display.setBounds (centre.removeFromTop (rowH).reduced (0, 4));
+        centre.removeFromTop (gap);
         auto controls = centre.withHeight (tabH + gap + rowH);
         const auto keyH = juce::jlimit (20, 34, (controls.getHeight() - 2 * labelH - 18) / 2);
         controls = controls.withSizeKeepingCentre (controls.getWidth(), 2 * (labelH + keyH) + 18);
@@ -680,7 +703,6 @@ public:
         controlLabels.push_back ({ "MEMORY SELECT\nINTERNAL  CARTRIDGE", label2.withX (slot[1].getX()).withRight (slot[2].getRight()) });
         controlLabels.push_back ({ "FUNCTION", label2.withX (slot[3].getX()).withWidth (slot[3].getWidth()) });
         playBar = juce::Rectangle<int> (slot[1].getX(), slot[1].getBottom() + 3, slot[2].getRight() - slot[1].getX(), 9); // barra PLAY
-        display.setBounds (centre.withTrimmedTop (tabH + gap + rowH + gap).reduced (0, 4));
 
         // Rejilla: pestañas de operador y, a la derecha, EDIT / FUNCTION; después las dos filas de 16
         const auto tabW = juce::jmin (90, tabsRow.getWidth() / 9);

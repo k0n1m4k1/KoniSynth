@@ -57,7 +57,8 @@ The screen print of the DX7, drawn with the current voice:
 Above them, **OP1 ... OP6** tabs choose the operator that cells 16-28 edit (their corner shows `OPn`); the lamp on each tab
 switches that operator on or off. To change a cell: drag up or down, use the mouse wheel (after resting on the cell), or
 double-click to type the value. Right-click for Reset, Set value, MIDI Learn and macros. Lists (LFO wave, curves,
-portamento mode) open a menu; on / off values change with a click.
+portamento mode) open a menu; on / off values change with a click. A blinking dot in the top right corner of a cell means one of its
+values differs from the loaded preset.
 
 EDIT layer:
 
