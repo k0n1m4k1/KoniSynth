@@ -27,8 +27,11 @@ Select **ANS** in the Engine menu. Choosing it from that menu loads the preset *
 | Speed | Plate speed in mm per second (up to 24, as on the ANS). 1 mm is one column of the score. | 0-24 mm/s / 12 mm/s |
 | Emulsion | Slow irregularity of each optical track, which made the ANS sound alive (amount not documented: estimate). | 0-100 % / 20 % |
 
-Header button **Plate...** opens the ANS plate editor. The block also shows a small view of the plate with the reading
-cursor; clicking it opens Plate... too.
+The block also holds the plate itself, ready to draw on: the plate with its octave notes and a time ruler in seconds,
+the 20 registers as bars at the height of their tones (drag sideways, double click = 100 %, right click = Reset, Set
+value and MIDI Learn), the readout under the mouse and the basic tools (Scratch, Erase, Line, Band, Size, Depth, Snap).
+The tools are shared with Plate...: what you pick in one is used in the other. Header button **Plate...** opens the
+large plate editor with the rest (Soft / Hard, Clear plate, register knobs).
 
 ### ANS plate editor (Plate...)
 
@@ -64,7 +67,7 @@ cursor; clicking it opens Plate... too.
 
 ### Drawing your own score
 
-1. Click **Plate...**.
+1. Draw on the plate in the ANS block, or click **Plate...** for a larger one.
 2. Left-drag on the plate to scratch tones. A horizontal stroke is a sustained tone; a slanted stroke is a glissando; a
    wide vertical band of tones sounds like noise. Line and Band draw those shapes in one drag.
 3. Right-drag (or the Erase tool) to erase.

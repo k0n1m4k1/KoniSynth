@@ -4,13 +4,14 @@
 
 //==============================================================================
 // Placa del ANS en pantalla de fósforo: la partitura (720 tonos × 512 mm) con el trazo del skin, líneas de octava con Hz y
-// nota, regla de tiempo en mm y segundos a la velocidad actual, y el cursor de lectura. Compacta (bloque ANS del panel):
-// solo la placa y el cursor; un clic llama a onClick (abre Plate...). Grande (diálogo Plate...): se dibuja con las
-// herramientas de 'brush' (Scratch, Erase, Line, Band; botón derecho = borrar con la herramienta elegida) y da una lectura
-// de lo que hay bajo el ratón (onHover). Cada trazo es un paso de deshacer (propiedad "ansUser")
-class AnsPlateView : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
+// nota, regla de tiempo en mm y segundos a la velocidad actual, y el cursor de lectura. Dos tamaños: rack (bloque ANS del
+// panel, rótulos cortos: solo la nota y los segundos) y full (diálogo Plate...). En los dos se dibuja con las herramientas
+// de 'brush' (Scratch, Erase, Line, Band; botón derecho = borrar con la herramienta elegida) y se da una lectura de lo que
+// hay bajo el ratón (onHover). Cada trazo es un paso de deshacer (propiedad "ansUser")
+class AnsPlateView : public juce::Component, private juce::Timer
 {
 public:
+    enum class Mode { rack, full };
     enum class Tool { scratch, erase, line, band };
     struct Brush
     {
@@ -20,21 +21,24 @@ public:
         bool soft = true;    // borde suave (cae linealmente hasta el radio) o duro
         int snap = 0;        // 0 = libre; 6 = semitono del ANS (6 tonos); 3 = cuarto de tono
     };
-    // Márgenes de la placa grande: rótulos de octava a la izquierda y regla de tiempo abajo. La franja de registros usa los
-    // mismos arriba y abajo para quedar a la altura de sus tonos
-    static constexpr int gutterLeft = 92, gutterRight = 6, gutterTop = 8, gutterBottom = 28;
+    // Márgenes: rótulos de octava a la izquierda y regla de tiempo abajo. La franja de registros usa los mismos arriba y
+    // abajo para quedar a la altura de sus tonos
+    struct Gutters { int left, right, top, bottom; };
+    static constexpr Gutters gutters (Mode m) { return m == Mode::full ? Gutters { 92, 6, 8, 28 } : Gutters { 40, 6, 6, 20 }; }
 
-    std::function<void()> onClick;                      // compacta
-    std::function<void (const juce::String&)> onHover;  // grande: lectura bajo el ratón (vacía al salir)
-    Brush brush;
+    // El pincel es uno solo para la placa del rack y la de Plate...: lo elegido en una vale en la otra (dura la sesión)
+    static Brush& sharedBrush() { static Brush b; return b; }
 
-    AnsPlateView (KoniSynthProcessor& p, bool isCompact) : koni (p), compact (isCompact)
+    std::function<void (const juce::String&)> onHover; // lectura bajo el ratón (vacía al salir)
+    Brush& brush = sharedBrush();
+
+    AnsPlateView (KoniSynthProcessor& p, Mode m) : koni (p), mode (m)
     {
-        if (compact)
-            setTooltip ("The ANS plate (the score) with the reading cursor. Click: Plate... (draw your own score).");
-        setMouseCursor (compact ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::CrosshairCursor);
+        setMouseCursor (juce::MouseCursor::CrosshairCursor);
         rebuildImage();
-        startTimerHz (compact ? 15 : 30);
+        // Rack: 15 Hz bastan para el cursor (a 12 mm/s recorre ~15 px/s en ~650 px de placa); al dibujar se repinta en
+        // cada arrastre
+        startTimerHz (mode == Mode::full ? 30 : 15);
     }
 
     // Placa vacía (Clear plate): un paso de deshacer
@@ -47,51 +51,51 @@ public:
     // Área de la partitura dentro del componente
     juce::Rectangle<float> plot() const
     {
-        auto r = getLocalBounds().toFloat();
-        if (compact)
-            return r.reduced (6.0f);
-        return r.withTrimmedLeft ((float) gutterLeft).withTrimmedRight ((float) gutterRight)
-                .withTrimmedTop ((float) gutterTop).withTrimmedBottom ((float) gutterBottom);
+        const auto gut = gutters (mode);
+        return getLocalBounds().toFloat().withTrimmedLeft ((float) gut.left).withTrimmedRight ((float) gut.right)
+                .withTrimmedTop ((float) gut.top).withTrimmedBottom ((float) gut.bottom);
     }
 
     void paint (juce::Graphics& g) override
     {
         const auto screen = getLocalBounds().toFloat();
-        Skin::screen (g, screen, compact ? 6.0f : 8.0f);
+        Skin::screen (g, screen, 8.0f);
         const auto r = plot();
         const auto trace = Skin::trace();
+        const auto full = mode == Mode::full;
         g.drawImage (displayImage (r), r);
 
-        if (! compact)
+        // Octavas: cada 72 tonos, con la nota temperada más cercana (el tono 0 son 21,09 Hz) y, en full, su frecuencia
+        g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), full ? 12.0f : 11.0f, juce::Font::plain));
+        const auto left = (float) gutters (mode).left;
+        for (int o = 0; o <= 10; ++o)
         {
-            // Octavas: cada 72 tonos, con su frecuencia y la nota temperada más cercana (el tono 0 son 21,09 Hz)
-            g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 12.0f, juce::Font::plain));
-            for (int o = 0; o <= 10; ++o)
+            const auto y = r.getBottom() - (float) o * 72.0f / AnsScore::kRows * r.getHeight();
+            g.setColour (trace.withAlpha (0.16f));
+            g.drawHorizontalLine (juce::roundToInt (y), r.getX(), r.getRight());
+            if (o < 10)
             {
-                const auto y = r.getBottom() - (float) o * 72.0f / AnsScore::kRows * r.getHeight();
-                g.setColour (trace.withAlpha (0.16f));
-                g.drawHorizontalLine (juce::roundToInt (y), r.getX(), r.getRight());
-                if (o < 10)
-                {
-                    const auto hz = AnsScore::toneHz (o * 72);
-                    g.setColour (trace.withAlpha (0.75f));
-                    g.drawText (noteName (hz) + " " + juce::String (hz, hz < 100.0 ? 1 : 0) + " Hz",
-                                juce::Rectangle<float> (4.0f, y - 16.0f, (float) gutterLeft - 8.0f, 14.0f), juce::Justification::centredRight);
-                }
+                const auto hz = AnsScore::toneHz (o * 72);
+                g.setColour (trace.withAlpha (0.75f));
+                g.drawText (full ? noteName (hz) + " " + juce::String (hz, hz < 100.0 ? 1 : 0) + " Hz" : noteName (hz),
+                            juce::Rectangle<float> (4.0f, y - (full ? 16.0f : 14.0f), left - (full ? 8.0f : 6.0f), full ? 14.0f : 13.0f),
+                            juce::Justification::centredRight);
             }
-            // Regla de tiempo: cada 64 mm, en mm y en segundos a la velocidad de la placa
-            const auto speed = koni.apvts.getRawParameterValue ("ansSpeed")->load();
-            for (int mm = 0; mm <= AnsScore::kColumns; mm += 64)
+        }
+        // Regla de tiempo: cada 64 mm, en segundos a la velocidad de la placa (y en mm en full)
+        const auto speed = koni.apvts.getRawParameterValue ("ansSpeed")->load();
+        for (int mm = 0; mm <= AnsScore::kColumns; mm += 64)
+        {
+            const auto x = r.getX() + (float) mm / AnsScore::kColumns * r.getWidth();
+            g.setColour (trace.withAlpha (0.12f));
+            g.drawVerticalLine (juce::roundToInt (x), r.getY(), r.getBottom());
+            if (mm < AnsScore::kColumns)
             {
-                const auto x = r.getX() + (float) mm / AnsScore::kColumns * r.getWidth();
-                g.setColour (trace.withAlpha (0.12f));
-                g.drawVerticalLine (juce::roundToInt (x), r.getY(), r.getBottom());
-                if (mm < AnsScore::kColumns)
-                {
-                    g.setColour (trace.withAlpha (0.75f));
-                    g.drawText (juce::String (mm) + " mm  " + (speed > 0.0f ? juce::String (mm / speed, 1) + " s" : juce::String ("-")),
-                                juce::Rectangle<float> (x + 3.0f, r.getBottom() + 6.0f, 120.0f, 16.0f), juce::Justification::centredLeft);
-                }
+                const auto secs = speed > 0.0f ? juce::String (mm / speed, 1) + " s" : juce::String ("-");
+                g.setColour (trace.withAlpha (0.75f));
+                g.drawText (full ? juce::String (mm) + " mm  " + secs : secs,
+                            juce::Rectangle<float> (x + 3.0f, r.getBottom() + (full ? 6.0f : 3.0f), 120.0f, full ? 16.0f : 14.0f),
+                            juce::Justification::centredLeft);
             }
         }
 
@@ -102,14 +106,13 @@ public:
         g.setColour (Skin::c (0xffe04040));
         g.fillRect (x - 0.75f, r.getY(), 1.5f, r.getHeight());
 
-        if (! compact && hovering)
+        if (hovering)
             paintBrushPreview (g, r);
-        Skin::glass (g, screen, compact ? 6.0f : 8.0f);
+        Skin::glass (g, screen, 8.0f);
     }
 
     void mouseMove (const juce::MouseEvent& e) override
     {
-        if (compact) return;
         hovering = plot().contains (e.position);
         mousePos = e.position;
         report (e.position);
@@ -117,7 +120,6 @@ public:
     }
     void mouseExit (const juce::MouseEvent&) override
     {
-        if (compact) return;
         hovering = false;
         if (onHover) onHover ({});
         repaint();
@@ -125,11 +127,6 @@ public:
 
     void mouseDown (const juce::MouseEvent& e) override
     {
-        if (compact)
-        {
-            if (onClick) onClick();
-            return;
-        }
         if (! plot().contains (e.position))
             return;
         edit = std::make_unique<AnsScore> (koni.copyAnsScore());
@@ -144,7 +141,7 @@ public:
 
     void mouseDrag (const juce::MouseEvent& e) override
     {
-        if (compact || edit == nullptr) return;
+        if (edit == nullptr) return;
         mousePos = e.position;
         report (e.position);
         const auto now = cellAt (e.position);
@@ -162,7 +159,7 @@ public:
 
     void mouseUp (const juce::MouseEvent&) override
     {
-        if (compact || edit == nullptr) return;
+        if (edit == nullptr) return;
         if (brush.tool == Tool::line)
         {
             // Línea de A a B con la forma del pincel; cada celda queda con el máximo (no se acumula donde se solapan)
@@ -372,7 +369,7 @@ private:
     }
 
     KoniSynthProcessor& koni;
-    const bool compact;
+    const Mode mode;
     juce::Image image, pooled; // la partitura (una celda por píxel) y reducida a la pantalla (displayImage)
     bool pooledDirty = true;
     juce::Colour lcd, ink;
@@ -384,21 +381,26 @@ private:
 
 //==============================================================================
 // Los 20 registros del ANS junto a la placa: una barra por banda de media octava (36 tonos), a la altura de los tonos que
-// filtra (mismos márgenes que AnsPlateView), y a su derecha una perilla. Arrastrar la barra en horizontal = nivel (un gesto:
-// deshacer, automatización); doble clic = 100 %. Las perillas, como cualquier mando: menú con Reset, Set value y MIDI Learn
+// filtra (mismos márgenes que la AnsPlateView del mismo modo). Arrastrar la barra en horizontal = nivel (un gesto: deshacer,
+// automatización); doble clic = 100 %. En Plate... cada barra lleva a su derecha una perilla, como cualquier mando (menú con
+// Reset, Set value y MIDI Learn); en el rack no caben (filas de ~20 px) y ese menú sale con el botón derecho en la barra
 class AnsRegisters : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
 {
 public:
-    static constexpr int knobWidth = 34;
-
-    explicit AnsRegisters (APVTS& s)
+    AnsRegisters (APVTS& s, AnsPlateView::Mode m)
+        : gut (AnsPlateView::gutters (m)), knobWidth (m == AnsPlateView::Mode::full ? 34 : 0)
     {
-        setTooltip ("ANS registers: gain of each half-octave band (36 tones), drawn at the height of the tones it filters. "
-                    "Drag a bar sideways or turn its knob; double click = 100 %.");
+        setTooltip (knobWidth > 0
+                        ? "ANS registers: gain of each half-octave band (36 tones), drawn at the height of the tones it filters. "
+                          "Drag a bar sideways or turn its knob; double click = 100 %."
+                        : "ANS registers: gain of each half-octave band (36 tones), drawn at the height of the tones it filters. "
+                          "Drag a bar sideways; double click = 100 %; right click: reset, set value, MIDI Learn.");
         for (int b = 0; b < 20; ++b)
         {
             const auto id = "ansReg" + juce::String (b + 1);
             params[(size_t) b] = dynamic_cast<juce::RangedAudioParameter*> (s.getParameter (id));
+            if (knobWidth == 0)
+                continue;
             auto& k = knobs[(size_t) b];
             k.setSliderStyle (juce::Slider::RotaryVerticalDrag);
             k.setTextBoxStyle (juce::Slider::NoTextBox, true, 0, 0);
@@ -407,11 +409,19 @@ public:
             menus[(size_t) b] = std::make_unique<ParamMenu> (s, id, k);
             addAndMakeVisible (k);
         }
+        if (knobWidth == 0)
+        {
+            // Un solo menú para las 20 barras: el parámetro es el de la barra bajo el clic (mouseDown lo anota antes, porque
+            // JUCE llama al componente antes que a sus oyentes)
+            barMenu = std::make_unique<ParamMenu> (s, "ansReg1", *this);
+            barMenu->paramSource = [this] { return menuBand >= 0 ? params[(size_t) menuBand] : nullptr; };
+        }
         startTimerHz (15);
     }
 
     void resized() override
     {
+        if (knobWidth == 0) return;
         for (int b = 0; b < 20; ++b)
         {
             const auto row = rowArea (b);
@@ -422,7 +432,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        const auto screen = getLocalBounds().withTrimmedRight (knobWidth + 4).toFloat();
+        const auto screen = getLocalBounds().withTrimmedRight (knobWidth > 0 ? knobWidth + 4 : 0).toFloat();
         Skin::screen (g, screen, 8.0f);
         const auto trace = Skin::trace();
         g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 11.0f, juce::Font::plain));
@@ -445,6 +455,11 @@ public:
 
     void mouseDown (const juce::MouseEvent& e) override
     {
+        if (e.mods.isPopupMenu()) // menú del parámetro (barMenu), sin tocar el nivel
+        {
+            menuBand = bandAt (e.position);
+            return;
+        }
         dragged = bandAt (e.position);
         if (dragged < 0 || params[(size_t) dragged] == nullptr) return;
         params[(size_t) dragged]->beginChangeGesture();
@@ -471,19 +486,19 @@ private:
     // Fila de la banda b (0 = la grave, abajo), entre los mismos márgenes que la placa
     juce::Rectangle<int> rowArea (int b) const
     {
-        const auto top = (float) AnsPlateView::gutterTop, bottom = (float) (getHeight() - AnsPlateView::gutterBottom);
+        const auto top = (float) gut.top, bottom = (float) (getHeight() - gut.bottom);
         const auto h = (bottom - top) / 20.0f;
         const auto y0 = bottom - (float) (b + 1) * h;
         return juce::Rectangle<float> (0.0f, y0, (float) getWidth(), h).toNearestInt();
     }
     juce::Rectangle<float> barArea (juce::Rectangle<float> row) const
     {
-        return row.withX (28.0f).withRight ((float) (getWidth() - knobWidth - 12));
+        return row.withX (28.0f).withRight ((float) (getWidth() - (knobWidth > 0 ? knobWidth + 12 : 8)));
     }
     int bandAt (juce::Point<float> p) const
     {
         for (int b = 0; b < 20; ++b)
-            if (rowArea (b).toFloat().contains (p) && p.x < (float) (getWidth() - knobWidth - 4))
+            if (rowArea (b).toFloat().contains (p) && p.x < (float) (getWidth() - (knobWidth > 0 ? knobWidth + 4 : 0)))
                 return b;
         return -1;
     }
@@ -500,7 +515,10 @@ private:
     std::array<juce::Slider, 20> knobs;
     std::array<std::unique_ptr<APVTS::SliderAttachment>, 20> attachments;
     std::array<std::unique_ptr<ParamMenu>, 20> menus;
-    int dragged = -1;
+    std::unique_ptr<ParamMenu> barMenu; // rack: menú de la barra bajo el clic
+    const AnsPlateView::Gutters gut;
+    const int knobWidth; // px de la columna de perillas (0 en el rack)
+    int dragged = -1, menuBand = -1;
 };
 
 //==============================================================================
@@ -523,22 +541,16 @@ private:
 };
 
 //==============================================================================
-// Diálogo Plate... del ANS: cabecera (partitura, Hold, Speed, Emulsion), herramientas de dibujo, lectura bajo el ratón y la
-// placa con los 20 registros a su derecha, ambos con el mismo alto. La placa conserva su proporción (2,1:1, ~ 0,7 mm de
-// placa por tono a lo ancho) y se centra en el sitio que quede
-class AnsPanel : public juce::Component
+// Herramientas de dibujo de la placa (no son parámetros): Scratch, Erase, Line, Band, tamaño, profundidad y ajuste de tono;
+// en Plate... además borde Soft/Hard y Clear plate. Actúan sobre el pincel común (AnsPlateView::sharedBrush) y se
+// resincronizan con él a 4 Hz: lo elegido en el rack se ve en Plate... y al revés
+class AnsTools : public juce::Component, private juce::Timer
 {
 public:
-    explicit AnsPanel (KoniSynthProcessor& p) : koni (p), plate (p, false), registers (p.apvts)
-    {
-        auto& s = p.apvts;
-        header.withList (s, "ansScore", "Score", 3.0f).withExtraToggle (s, "ansHold", "Hold")
-              .withKnob (s, "ansSpeed", "Speed").withKnob (s, "ansEmulsion", "Emulsion");
-        if (auto* list = header.listFor ("ansScore")) list->setPhosphor (44);
-        addAndMakeVisible (header);
+    std::function<void()> onClear;
 
-        // Herramientas (de esta ventana, no son parámetros; se recuerdan mientras dure la sesión)
-        plate.brush = lastBrush();
+    explicit AnsTools (bool isFull) : full (isFull)
+    {
         static const char* toolNames[4] = { "Scratch", "Erase", "Line", "Band" };
         static const char* toolTips[4] = { "Add sound where you drag (repeated passes get louder).", "Remove sound where you drag.",
                                            "Drag from A to B: a straight tone or glissando with the brush's width.",
@@ -550,37 +562,120 @@ public:
             b.setTooltip (juce::String (toolTips[t]) + " Right drag: erase with the same tool.");
             b.setClickingTogglesState (true);
             b.setRadioGroupId (701);
-            b.setToggleState ((int) plate.brush.tool == t, juce::dontSendNotification);
-            b.onClick = [this, t] { if (tools[(size_t) t].getToggleState()) { plate.brush.tool = (AnsPlateView::Tool) t; remember(); } };
-            toolBox.addAndMakeVisible (b);
+            b.onClick = [this, t] { if (tools[(size_t) t].getToggleState()) brush().tool = (AnsPlateView::Tool) t; };
+            addAndMakeVisible (b);
         }
-        setupBar (size, 1.0, 36.0, 1.0, " tones", plate.brush.size, "Brush size in tones (rows): 1-36. 72 tones = one octave.",
-                  [this] { plate.brush.size = (int) size.getValue(); remember(); });
-        setupBar (depth, 10.0, 100.0, 1.0, " %", plate.brush.depth * 100.0f, "How much each pass adds (or removes) at the brush centre.",
-                  [this] { plate.brush.depth = (float) depth.getValue() / 100.0f; remember(); });
-        for (int k = 0; k < 2; ++k)
-        {
-            auto& b = edges[(size_t) k];
-            b.setButtonText (k == 0 ? "Soft" : "Hard");
-            b.setTooltip (k == 0 ? "Soft edge: the brush fades towards its rim." : "Hard edge: full level up to the rim.");
-            b.setClickingTogglesState (true);
-            b.setRadioGroupId (702);
-            b.setToggleState (plate.brush.soft == (k == 0), juce::dontSendNotification);
-            b.onClick = [this, k] { if (edges[(size_t) k].getToggleState()) { plate.brush.soft = k == 0; remember(); } };
-            toolBox.addAndMakeVisible (b);
-        }
+        setupBar (size, 1.0, 36.0, " tones", "Brush size in tones (rows): 1-36. 72 tones = one octave.",
+                  [this] { brush().size = (int) size.getValue(); });
+        setupBar (depth, 10.0, 100.0, " %", "How much each pass adds (or removes) at the brush centre.",
+                  [this] { brush().depth = (float) depth.getValue() / 100.0f; });
         snap.addItemList ({ "Snap: off", "Snap: semitone", "Snap: quarter tone" }, 1);
-        snap.setSelectedId (plate.brush.snap == 6 ? 2 : plate.brush.snap == 3 ? 3 : 1, juce::dontSendNotification);
         snap.setTooltip ("Snap the pitch of strokes to the ANS's semitones (6 tones) or quarter tones (3 tones), counted from "
                          "tone 0 (21.09 Hz). The keyboard transposes in the same semitone steps.");
-        snap.onChange = [this] { plate.brush.snap = snap.getSelectedId() == 2 ? 6 : snap.getSelectedId() == 3 ? 3 : 0; remember(); };
-        toolBox.addAndMakeVisible (snap);
-        clear.setButtonText ("Clear plate");
-        clear.setTooltip ("Erase the whole plate (one undo step).");
-        clear.onClick = [this] { plate.clearPlate(); };
-        toolBox.addAndMakeVisible (clear);
-        addAndMakeVisible (toolBox);
+        snap.onChange = [this] { brush().snap = snap.getSelectedId() == 2 ? 6 : snap.getSelectedId() == 3 ? 3 : 0; };
+        addAndMakeVisible (snap);
+        if (full)
+        {
+            for (int k = 0; k < 2; ++k)
+            {
+                auto& b = edges[(size_t) k];
+                b.setButtonText (k == 0 ? "Soft" : "Hard");
+                b.setTooltip (k == 0 ? "Soft edge: the brush fades towards its rim." : "Hard edge: full level up to the rim.");
+                b.setClickingTogglesState (true);
+                b.setRadioGroupId (702);
+                b.onClick = [this, k] { if (edges[(size_t) k].getToggleState()) brush().soft = k == 0; };
+                addAndMakeVisible (b);
+            }
+            clear.setButtonText ("Clear plate");
+            clear.setTooltip ("Erase the whole plate (one undo step).");
+            clear.onClick = [this] { if (onClear) onClear(); };
+            addAndMakeVisible (clear);
+        }
+        sync();
+        startTimerHz (4);
+    }
 
+    void resized() override
+    {
+        if (full)
+        {
+            // Dos filas: las cuatro de dibujo y Clear plate; debajo, tamaño, profundidad, borde y ajuste
+            auto b = getLocalBounds().reduced (4, 8);
+            auto row1 = b.removeFromTop (34);
+            b.removeFromTop (12);
+            auto row2 = b.removeFromTop (34);
+            for (auto& t : tools) t.setBounds (row1.removeFromLeft (100).reduced (3, 0));
+            clear.setBounds (row1.removeFromRight (130).reduced (3, 0));
+            size.setBounds (row2.removeFromLeft (150).reduced (3, 2));
+            depth.setBounds (row2.removeFromLeft (150).reduced (3, 2));
+            row2.removeFromLeft (10);
+            for (auto& e : edges) e.setBounds (row2.removeFromLeft (70).reduced (3, 0));
+            row2.removeFromLeft (10);
+            snap.setBounds (row2.removeFromLeft (220).reduced (3, 2));
+            return;
+        }
+        // Rack: una fila; el ajuste de tono se lleva lo que sobre (hasta 220 px)
+        auto row = getLocalBounds();
+        for (auto& t : tools) t.setBounds (row.removeFromLeft (84).reduced (3, 0));
+        row.removeFromLeft (8);
+        size.setBounds (row.removeFromLeft (130).reduced (3, 2));
+        depth.setBounds (row.removeFromLeft (130).reduced (3, 2));
+        row.removeFromLeft (8);
+        snap.setBounds (row.removeFromLeft (juce::jmin (220, row.getWidth())).reduced (3, 2));
+    }
+
+private:
+    static AnsPlateView::Brush& brush() { return AnsPlateView::sharedBrush(); }
+
+    void setupBar (juce::Slider& s, double lo, double hi, const juce::String& suffix, const juce::String& tip, std::function<void()> changed)
+    {
+        s.setSliderStyle (juce::Slider::LinearBar);
+        s.setRange (lo, hi, 1.0);
+        s.setTextValueSuffix (suffix);
+        s.setNumDecimalPlacesToDisplay (0);
+        s.setTooltip (tip);
+        s.onValueChange = std::move (changed);
+        addAndMakeVisible (s);
+    }
+
+    // Controles = pincel común. Sin notificar (no reescribe el pincel); un deslizador que se está arrastrando no se toca
+    void sync()
+    {
+        const auto& b = brush();
+        for (int t = 0; t < 4; ++t)
+            tools[(size_t) t].setToggleState ((int) b.tool == t, juce::dontSendNotification);
+        if (! size.isMouseButtonDown())  size.setValue (b.size, juce::dontSendNotification);
+        if (! depth.isMouseButtonDown()) depth.setValue (std::round (b.depth * 100.0f), juce::dontSendNotification);
+        snap.setSelectedId (b.snap == 6 ? 2 : b.snap == 3 ? 3 : 1, juce::dontSendNotification);
+        for (int k = 0; k < 2; ++k)
+            edges[(size_t) k].setToggleState (b.soft == (k == 0), juce::dontSendNotification);
+    }
+    void timerCallback() override { sync(); }
+
+    const bool full;
+    std::array<juce::TextButton, 4> tools;
+    std::array<juce::TextButton, 2> edges;
+    juce::Slider size, depth;
+    juce::ComboBox snap;
+    juce::TextButton clear;
+};
+
+//==============================================================================
+// Diálogo Plate... del ANS: cabecera (partitura, Hold, Speed, Emulsion), herramientas de dibujo, lectura bajo el ratón y la
+// placa con los 20 registros a su derecha, ambos con el mismo alto. La placa conserva su proporción (2,1:1, ~ 0,7 mm de
+// placa por tono a lo ancho) y se centra en el sitio que quede
+class AnsPanel : public juce::Component
+{
+public:
+    explicit AnsPanel (KoniSynthProcessor& p) : plate (p, AnsPlateView::Mode::full), registers (p.apvts, AnsPlateView::Mode::full)
+    {
+        auto& s = p.apvts;
+        header.withList (s, "ansScore", "Score", 3.0f).withExtraToggle (s, "ansHold", "Hold")
+              .withKnob (s, "ansSpeed", "Speed").withKnob (s, "ansEmulsion", "Emulsion");
+        if (auto* list = header.listFor ("ansScore")) list->setPhosphor (44);
+        addAndMakeVisible (header);
+        tools.onClear = [this] { plate.clearPlate(); };
+        addAndMakeVisible (tools);
         readout.setText (help);
         plate.onHover = [this] (const juce::String& t) { readout.setText (t.isEmpty() ? help : t); };
         addAndMakeVisible (readout);
@@ -593,8 +688,7 @@ public:
         auto r = getLocalBounds();
         auto top = r.removeFromTop (124);
         header.setBounds (top.removeFromLeft (520));
-        toolBox.setBounds (top.withTrimmedLeft (8));
-        layoutTools();
+        tools.setBounds (top.withTrimmedLeft (8));
         r.removeFromTop (6);
         readout.setBounds (r.removeFromTop (32));
         r.removeFromTop (6);
@@ -611,49 +705,50 @@ public:
     }
 
 private:
-    static AnsPlateView::Brush& lastBrush() { static AnsPlateView::Brush b; return b; }
-    void remember() { lastBrush() = plate.brush; }
-
-    void setupBar (juce::Slider& s, double lo, double hi, double step, const juce::String& suffix, double value, const juce::String& tip,
-                   std::function<void()> changed)
-    {
-        s.setSliderStyle (juce::Slider::LinearBar);
-        s.setRange (lo, hi, step);
-        s.setTextValueSuffix (suffix);
-        s.setNumDecimalPlacesToDisplay (0);
-        s.setValue (value, juce::dontSendNotification);
-        s.setTooltip (tip);
-        s.onValueChange = std::move (changed);
-        toolBox.addAndMakeVisible (s);
-    }
-
-    // Herramientas en dos filas: las cuatro de dibujo y Clear plate; debajo, tamaño, profundidad, borde y ajuste
-    void layoutTools()
-    {
-        auto b = toolBox.getLocalBounds().reduced (4, 8);
-        auto row1 = b.removeFromTop (34);
-        b.removeFromTop (12);
-        auto row2 = b.removeFromTop (34);
-        for (auto& t : tools) t.setBounds (row1.removeFromLeft (100).reduced (3, 0));
-        clear.setBounds (row1.removeFromRight (130).reduced (3, 0));
-        size.setBounds (row2.removeFromLeft (150).reduced (3, 2));
-        depth.setBounds (row2.removeFromLeft (150).reduced (3, 2));
-        row2.removeFromLeft (10);
-        for (auto& e : edges) e.setBounds (row2.removeFromLeft (70).reduced (3, 0));
-        row2.removeFromLeft (10);
-        snap.setBounds (row2.removeFromLeft (220).reduced (3, 2));
-    }
-
-    KoniSynthProcessor& koni;
     Section header { "ANS" };
-    juce::Component toolBox;
-    std::array<juce::TextButton, 4> tools;
-    std::array<juce::TextButton, 2> edges;
-    juce::Slider size, depth;
-    juce::ComboBox snap;
-    juce::TextButton clear;
+    AnsTools tools { true };
     PhosphorReadout readout;
     AnsPlateView plate;
     AnsRegisters registers;
     const juce::String help { "Left drag: draw with the tool. Right drag: erase. Up: higher pitch (72 tones per octave). Right: later in time." };
+};
+
+//==============================================================================
+// El ANS en su bloque del rack (a medio camino de Plate...): la placa para dibujar, los 20 registros como barras a la altura
+// de sus tonos, la lectura bajo el ratón y las herramientas básicas en una fila. Soft/Hard, Clear plate, las perillas de los
+// registros y la placa grande quedan en Plate.... Ancho fijo (preferredWidth); la placa toma el alto que haya
+class AnsRack : public juce::Component
+{
+public:
+    // 830 px: placa de ~650 px de partitura (1,27 mm de placa por px) + 130 de registros
+    static constexpr int preferredWidth = 830, regWidth = 130, gap = 8;
+
+    explicit AnsRack (KoniSynthProcessor& p) : plate (p, AnsPlateView::Mode::rack), registers (p.apvts, AnsPlateView::Mode::rack)
+    {
+        readout.setText (help);
+        plate.onHover = [this] (const juce::String& t) { readout.setText (t.isEmpty() ? help : t); };
+        addAndMakeVisible (plate);
+        addAndMakeVisible (registers);
+        addAndMakeVisible (readout);
+        addAndMakeVisible (tools);
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds();
+        tools.setBounds (r.removeFromBottom (30));
+        r.removeFromBottom (6);
+        readout.setBounds (r.removeFromBottom (26));
+        r.removeFromBottom (gap);
+        registers.setBounds (r.removeFromRight (regWidth)); // mismo alto y márgenes que la placa: cada barra a la altura de sus tonos
+        r.removeFromRight (gap);
+        plate.setBounds (r);
+    }
+
+private:
+    AnsPlateView plate;
+    AnsRegisters registers;
+    PhosphorReadout readout;
+    AnsTools tools { false };
+    const juce::String help { "Left drag: draw. Right drag: erase. Up: higher pitch. Right: later in time. Plate...: large plate and more tools." };
 };

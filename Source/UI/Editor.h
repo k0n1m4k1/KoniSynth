@@ -682,9 +682,8 @@ public:
         ansSection.withCombo (s, "ansScore").withExtraToggle (s, "ansHold", "Hold")
                   .withHeaderButton ("Plate...", "Open the ANS plate: draw the score (pitch vertically, time horizontally) and set the 20 registers.",
                                      [this] { openAnsPanel(); }).withResetSource (panelParams ([this] { return std::make_unique<AnsPanel> (koni); }))
-                  .withKnob (s, "ansSpeed", "Speed").withKnob (s, "ansEmulsion", "Emulsion")
-                  .withSideBody (ansMiniPlate, 220, true); // la placa, pequeña: un clic abre Plate...
-        ansMiniPlate.onClick = [this] { openAnsPanel(); };
+                  .withKnob (s, "ansSpeed", "Speed").withKnob (s, "ansEmulsion", "Emulsion").withControlRows (2) // en columna
+                  .withSideBody (ansRack, AnsRack::preferredWidth); // placa, registros y herramientas; el resto, en Plate...
         flangerSection.withToggle (s, "flangerOn").withExtraToggle (s, "flangerMatrix", "Matrix")
                       .withKnob (s, "flangerRate", "Rate").withKnob (s, "flangerRange", "Range").withKnob (s, "flangerColor", "Color")
                       .withKnob (s, "flangerMix", "Mix");
@@ -4148,7 +4147,7 @@ private:
     SlideSwitch noisePathSwitch { koni.apvts, "noisePath", "Pre", "Post" };         // Path de Noise: 0 = Pre, a la izquierda
     SlideSwitch satPosSwitch { koni.apvts, "voiceSatPos", "Pre-filter", "Post-filter", true };     // Position de Saturation: 1 = Pre-filter, a la izquierda
     ParamToggle drumCh10Toggle { koni.apvts, "drumCh10", "Ch 10" };     // antes que drumSection
-    AnsPlateView ansMiniPlate { koni, true }; // placa del ANS en su bloque (UI/AnsPanel.h)
+    AnsRack ansRack { koni }; // el ANS en su bloque: placa, registros y herramientas (UI/AnsPanel.h)
     // Paneles de conexiones (UI/PatchBay.h): el del complejo (dentro de su sección) y el de los destinos de los LFO
     PatchBay complexBay { koni.apvts, complexPatch (koni.apvts) };
     PatchBay lfoBay { koni.apvts, lfoPatch (koni.apvts, [this] { return engine == 0; }) };
