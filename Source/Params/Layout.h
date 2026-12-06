@@ -40,6 +40,10 @@ static inline float gainDbFromLinear (float g) noexcept
 static constexpr float engineTrimDb[17] = { 5, -2, -5, 1, -2, -4, 4, 8, -4, 5, -6, -4, 1, -4, 7, 5, 5 };
 static inline float engineTrimFor (int engine) noexcept { return engine >= 0 && engine < 17 ? engineTrimDb[engine] : 0.0f; }
 
+// Pasos del secuenciador (stepNote/stepOn/stepTie 1..32). Hasta la 1.1.0 eran 16 (seqSteps 1-16); seqLength (1-32) los
+// sustituye. Lo usan el diseño de parámetros, Params, el motor (Midi/StepSequencer.h) y el diálogo (UI/SequencerPanel.h)
+static constexpr int seqMaxSteps = 32;
+
 // Compensación de nivel (1.1.0): ganancia en dB que lleva cada capa a la altura de Osc 1 con su Level al 100 % (antes, con el mismo
 // Level, Math Model sonaba de 0,4 a 13,7 dB por debajo y dos tablas incluidas de 3,8 a 7,6 dB). Medida con KoniBench (scratchpad
 // layer_calib.py): Init, filtro apagado, C3 / C4 / C5 a velocidad 100, frente al seno de Osc 1. Excitaciones sostenidas (Bow,
@@ -692,7 +696,12 @@ static APVTS::ParameterLayout createLayout()
     // Secuenciador por pasos (antes del motor; si está activo sustituye al arpegiador). Transpone el patrón con la tecla pulsada:
     // el paso con tono 0 suena en la nota tocada. Tie liga el paso con el siguiente (con Voice Mode Legato: slide tipo TB-303)
     l.add (std::make_unique<AudioParameterBool>   (ParameterID { "seqOn", 1 },    "Seq On", false));
-    l.add (std::make_unique<AudioParameterInt>    (ParameterID { "seqSteps", 1 }, "Seq Steps", 1, 16, 16));
+    // seqSteps: la longitud de la 1.1.0 y anteriores (1-16). Sigue registrado (los ID no se borran: un proyecto que lo trae
+    // carga sin avisos), pero ya no tiene efecto ni control: solo se lee al cargar un estado o un preset sin seqLength, que
+    // toma su valor (KoniSynth.cpp setStateInformation, PresetManager formato 19)
+    l.add (std::make_unique<AudioParameterInt>    (ParameterID { "seqSteps", 1 }, "Seq Steps (legacy)", 1, 16, 16));
+    // seqLength: pasos del patrón, 1-32 (seqMaxSteps). El defecto, 16, es el de seqSteps: un patrón antiguo dura lo mismo
+    l.add (std::make_unique<AudioParameterInt>    (ParameterID { "seqLength", 1 }, "Seq Length", 1, seqMaxSteps, 16));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "seqRate", 1 },  "Seq Rate", StringArray { "1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32" }, 3));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "seqGate", 1 },  "Seq Gate", NormalisableRange<float> (0.05f, 1.0f), 0.5f, percent));
     l.add (std::make_unique<AudioParameterBool>   (ParameterID { "seqLatch", 1 }, "Seq Latch", false));
@@ -1018,7 +1027,9 @@ static APVTS::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "snesPan", 1 },    "SNES Pan", NormalisableRange<float> (-1.0f, 1.0f), 0.0f));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "snesSpread", 1 }, "SNES Spread", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
 
-    for (int i = 1; i <= 16; ++i)
+    // Pasos 1-32 (17-32 desde la 1.1.0, con sus mismos rangos y defectos: un preset antiguo no los trae y quedan por defecto;
+    // con seqLength <= 16 nunca suenan). Los ID de host son hash del ID de texto: añadir no mueve los de 1-16
+    for (int i = 1; i <= seqMaxSteps; ++i)
     {
         l.add (std::make_unique<AudioParameterInt>  (ParameterID { "stepNote" + String (i), 1 }, "Step " + String (i) + " Note", -24, 24, 0));
         l.add (std::make_unique<AudioParameterBool> (ParameterID { "stepOn" + String (i), 1 },   "Step " + String (i) + " On", true));

@@ -598,7 +598,8 @@ static juce::String paramHelp (const juce::String& id)
         { "fineTune", "Fine tuning of the whole synth in cents." },
         { "lfoDepth", "LFO amount." },
         { "seqOn", "Turns the step sequencer on: holding a key plays the pattern transposed to that key (overrides the arpeggiator)." },
-        { "seqSteps", "Number of steps in the pattern (1-16): odd lengths give shifting, irregular cycles." },
+        { "seqSteps", "Pattern length of KoniSynth 1.1.0 and earlier (1-16). It no longer has any effect: Seq Length replaces it. Old projects and presets take their length from it when they load. Default: 16." },
+        { "seqLength", "Number of steps in the pattern (1-32): steps beyond it do not play. Odd lengths give shifting, irregular cycles. Default: 16." },
         { "seqRate", "Step length, synced to the host tempo when it is playing (T = triplets); otherwise Arp BPM sets the tempo." },
         { "seqGate", "How long each step sounds, as a fraction of the step." },
         { "seqLatch", "Keeps the sequence running after you release the key; pressing a new key transposes it." },
@@ -976,7 +977,7 @@ static juce::String paramHelp (const juce::String& id)
     const auto it = help.find (id);
     if (it != help.end())
         return juce::String::fromUTF8 (it->second);
-    // Pasos del secuenciador (stepNote1..16, stepOn1..16, stepTie1..16)
+    // Pasos del secuenciador (stepNote1..32, stepOn1..32, stepTie1..32)
     // Operadores FM: fm<N><campo>
     if (id.startsWith ("fm") && id.length() > 3 && juce::CharacterFunctions::isDigit (id[2]))
     {

@@ -3,8 +3,13 @@
 #pragma once
 
 //==============================================================================
-// Rejilla del secuenciador (vista principal), con el lenguaje del editor de ritmos: 16 pasos agrupados por pulsos (según
-// Rate: 1/16 = 4 pasos por pulso, 1/8T = 3...), el paso que suena resaltado y los de más allá de Steps atenuados.
+// Rejilla del secuenciador (vista principal), con el lenguaje del editor de ritmos: 32 pasos en dos bancos de 16 (1-16
+// arriba, 17-32 debajo), agrupados por pulsos (según Rate: 1/16 = 4 pasos por pulso, 1/8T = 3...), el paso que suena
+// resaltado y los de más allá de seqLength atenuados (con 16 pasos o menos, el segundo banco entero).
+// Dos bancos y no una fila de 32: con el diálogo de 1300 × 560 px (Editor.h openSequencerPanel) la rejilla mide unos
+// 1268 × 330 px; quitando los 150 px de etiquetas y 7 separaciones de 6 px (1/16), 32 columnas darían (1118 - 42) / 32 =
+// 33,6 px, menos que "Normal" o "Tie →" a 13 px (~35-45 px). En dos bancos cada columna conserva sus 68,8 px y cada banco
+// tiene 160 px de alto: contorno de 44 px y 4 filas de 27 px (texto de 13 px).
 // Filas: intervalo (semitonos desde la tecla pulsada: +7 = una quinta sobre ella, no una nota fija; "—" = silencio), la
 // nota que daría con una raíz de referencia (solo de vista, se guarda con la instancia) y la articulación (Normal, Tie =
 // ligado al siguiente sin nuevo ataque, — silencio). Encima, el contorno melódico.
@@ -28,39 +33,42 @@ public:
     {
         const auto steps = stepsUsed();
         const auto font = juce::FontOptions (13.0f), bold = juce::FontOptions (13.0f, juce::Font::bold);
-        // Etiquetas de fila
-        g.setFont (bold);
-        g.setColour (Skin::white().withAlpha (0.7f));
         static const char* rowNames[] = { "Step", "Interval", "", "Articulation" };
-        for (int row = 0; row < 4; ++row)
+        for (int bank = 0; bank < numBanks; ++bank)
         {
-            auto b = rowArea (row).withWidth (labelWidth - 8);
-            g.drawText (row == 2 ? "Note (root " + noteName (root()) + ")" : juce::String (rowNames[row]), b, juce::Justification::centredLeft);
+            // Etiquetas de fila (en cada banco)
+            g.setFont (bold);
+            g.setColour (Skin::white().withAlpha (0.7f));
+            for (int row = 0; row < 4; ++row)
+            {
+                auto b = rowArea (bank, row).withWidth (labelWidth - 8);
+                g.drawText (row == 2 ? "Note (root " + noteName (root()) + ")" : juce::String (rowNames[row]), b, juce::Justification::centredLeft);
+            }
+            // Contorno del banco: intervalos de -24 a +24; los silencios cortan la línea; la ligadura une con el siguiente
+            const auto cont = contourArea (bank).toFloat();
+            g.setColour (Skin::black().withAlpha (0.3f));
+            g.fillRoundedRectangle (cont, 0.0f);
+            g.setColour (Skin::white().withAlpha (0.12f));
+            g.drawHorizontalLine (juce::roundToInt (yForInterval (bank, 0)), cont.getX(), cont.getRight());
+            juce::Path line;
+            bool open = false;
+            for (int i = bank * bankSize; i < (bank + 1) * bankSize; ++i)
+            {
+                const auto x = (float) column (i).getCentreX();
+                if (! on (i)) { open = false; continue; }
+                const juce::Point<float> pt (x, yForInterval (bank, note (i)));
+                if (open) line.lineTo (pt); else line.startNewSubPath (pt);
+                open = true;
+                g.setColour ((i < steps ? Skin::c (0xffffb000) : Skin::white().withAlpha (0.3f)));
+                g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre (pt));
+            }
+            g.setColour (Skin::c (0xffffb000).withAlpha (0.7f));
+            g.strokePath (line, juce::PathStrokeType (1.5f));
         }
-        // Contorno: intervalos de -24 a +24; los silencios cortan la línea; la ligadura une con el siguiente
-        const auto cont = contourArea().toFloat();
-        g.setColour (Skin::black().withAlpha (0.3f));
-        g.fillRoundedRectangle (cont, 0.0f);
-        g.setColour (Skin::white().withAlpha (0.12f));
-        g.drawHorizontalLine (juce::roundToInt (yForInterval (0)), cont.getX(), cont.getRight());
-        juce::Path line;
-        bool open = false;
-        for (int i = 0; i < 16; ++i)
-        {
-            const auto x = (float) column (i).getCentreX();
-            if (! on (i)) { open = false; continue; }
-            const juce::Point<float> pt (x, yForInterval (note (i)));
-            if (open) line.lineTo (pt); else line.startNewSubPath (pt);
-            open = true;
-            g.setColour ((i < steps ? Skin::c (0xffffb000) : Skin::white().withAlpha (0.3f)));
-            g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre (pt));
-        }
-        g.setColour (Skin::c (0xffffb000).withAlpha (0.7f));
-        g.strokePath (line, juce::PathStrokeType (1.5f));
 
         // Celdas
         const auto perBeat = stepsPerBeat();
-        for (int i = 0; i < 16; ++i)
+        for (int i = 0; i < seqMaxSteps; ++i)
         {
             const auto active = i < steps;
             const auto beatStart = i % perBeat == 0;
@@ -98,7 +106,9 @@ public:
         {
             g.setColour (Skin::c (0xffffb000));
             g.setFont (bold);
-            g.drawText ("Enter: " + typed + " st", rowArea (0).withWidth (labelWidth - 8).translated (0, -18), juce::Justification::centredLeft);
+            // En la columna de etiquetas, junto al contorno del banco del paso seleccionado (a la izquierda del contorno no hay nada)
+            const auto bank = juce::jlimit (0, numBanks - 1, selEnd / bankSize);
+            g.drawText ("Enter: " + typed + " st", contourArea (bank).withX (0).withWidth (labelWidth - 8), juce::Justification::centredLeft);
         }
     }
 
@@ -156,13 +166,13 @@ public:
         const auto code = k.getKeyCode();
         const auto shift = k.getModifiers().isShiftDown(), cmd = k.getModifiers().isCommandDown();
         const auto ch = k.getTextCharacter();
-        if (cmd && (ch == 'a' || ch == 'A')) { selStart = 0; selEnd = 15; repaint(); return true; }
+        if (cmd && (ch == 'a' || ch == 'A')) { selStart = 0; selEnd = seqMaxSteps - 1; repaint(); return true; }
         if (cmd && (ch == 'c' || ch == 'C')) { copy(); return true; }
         if (cmd && (ch == 'v' || ch == 'V')) { paste(); return true; }
         if (code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey)
         {
             const auto d = code == juce::KeyPress::leftKey ? -1 : 1;
-            selEnd = juce::jlimit (0, 15, selEnd + d);
+            selEnd = juce::jlimit (0, seqMaxSteps - 1, selEnd + d); // del 16 a la derecha pasa al 17 (banco de abajo)
             if (! shift) selStart = selEnd;
             typed.clear();
             repaint();
@@ -179,7 +189,7 @@ public:
             const auto v = juce::jlimit (-24, 24, typed.getIntValue());
             forSelection ([this, v] (int i) { setOn (i, true); setNote (i, v); });
             typed.clear();
-            selStart = selEnd = juce::jmin (15, juce::jmax (selStart, selEnd) + 1); // siguiente paso, como en una hoja de cálculo
+            selStart = selEnd = juce::jmin (seqMaxSteps - 1, juce::jmax (selStart, selEnd) + 1); // siguiente paso, como en una hoja de cálculo
             repaint();
             return true;
         }
@@ -207,41 +217,67 @@ public:
     void resized() override {}
 
     static constexpr int labelWidth = 150;
+    static constexpr int bankSize = 16, numBanks = seqMaxSteps / bankSize; // 2 bancos: pasos 1-16 y 17-32
+    static_assert (numBanks * bankSize == seqMaxSteps);
 
 private:
     struct StepValue { int note; bool on, tie; };
 
-    // Geometría: contorno arriba (70 px); 4 filas de celdas; columna de etiquetas a la izquierda; separación de 6 px entre pulsos
-    juce::Rectangle<int> contourArea() const { return { labelWidth, 0, getWidth() - labelWidth, 70 }; }
-    juce::Rectangle<int> rowArea (int row) const
+    // Geometría, por banco: contorno arriba (44 px), 6 px, 4 filas de celdas; columna de etiquetas a la izquierda;
+    // separación de 6 px entre pulsos y de 10 px entre bancos. Con 330 px de alto: bancos de 160 px y filas de 27 px
+    static constexpr int contourH = 44, contourGap = 6, bankGap = 10, beatGap = 6;
+    juce::Rectangle<int> bankArea (int bank) const
     {
-        const auto top = 80, h = (getHeight() - top) / 4;
+        const auto h = (getHeight() - bankGap * (numBanks - 1)) / numBanks;
+        return { 0, bank * (h + bankGap), getWidth(), h };
+    }
+    juce::Rectangle<int> contourArea (int bank) const
+    {
+        const auto b = bankArea (bank);
+        return { labelWidth, b.getY(), getWidth() - labelWidth, contourH };
+    }
+    juce::Rectangle<int> rowArea (int bank, int row) const
+    {
+        const auto b = bankArea (bank);
+        const auto top = b.getY() + contourH + contourGap, h = (b.getHeight() - contourH - contourGap) / 4;
         return { 0, top + row * h, getWidth(), h };
     }
+    // Columna del paso i (0-31) a lo alto de su banco. Los pulsos se cuentan desde el paso 1 (i / perBeat), también en el
+    // segundo banco: con 1/8T (3 por pulso) los pasos 17 y 18 cierran el pulso que empezó en el 16. El ancho sale del banco con más
+    // separaciones, para que las columnas de los dos bancos midan lo mismo (el otro acaba hasta 6 px antes)
     juce::Rectangle<int> column (int i) const
     {
         const auto perBeat = stepsPerBeat();
-        const auto groups = (16 + perBeat - 1) / perBeat;
-        const auto gap = 6;
-        const auto w = (float) (getWidth() - labelWidth - gap * (groups - 1)) / 16.0f;
-        const auto x = (float) labelWidth + w * (float) i + (float) (gap * (i / perBeat));
-        return { juce::roundToInt (x), 0, juce::roundToInt (w), getHeight() };
+        const auto bank = i / bankSize, first = bank * bankSize;
+        auto maxGaps = 0;
+        for (int b = 0; b < numBanks; ++b)
+            maxGaps = juce::jmax (maxGaps, (b * bankSize + bankSize - 1) / perBeat - (b * bankSize) / perBeat);
+        const auto w = (float) (getWidth() - labelWidth - beatGap * maxGaps) / (float) bankSize;
+        const auto x = (float) labelWidth + w * (float) (i - first) + (float) (beatGap * (i / perBeat - first / perBeat));
+        const auto b = bankArea (bank);
+        return { juce::roundToInt (x), b.getY(), juce::roundToInt (w), b.getHeight() };
     }
-    juce::Rectangle<int> cellArea (int i, int row) const { const auto r = rowArea (row); return column (i).withY (r.getY()).withHeight (r.getHeight()); }
+    juce::Rectangle<int> cellArea (int i, int row) const { const auto r = rowArea (i / bankSize, row); return column (i).withY (r.getY()).withHeight (r.getHeight()); }
     int stepAt (juce::Point<int> p) const
     {
-        for (int i = 0; i < 16; ++i)
-            if (p.x >= column (i).getX() && p.x < column (i).getRight() + 6) return i;
-        return -1;
+        for (int bank = 0; bank < numBanks; ++bank)
+        {
+            if (! bankArea (bank).contains (p))
+                continue;
+            for (int i = bank * bankSize; i < (bank + 1) * bankSize; ++i)
+                if (p.x >= column (i).getX() && p.x < column (i).getRight() + beatGap) return i;
+        }
+        return -1; // etiquetas, separación entre bancos o fuera
     }
     int rowAt (juce::Point<int> p) const
     {
-        for (int row = 0; row < 4; ++row) if (rowArea (row).contains (p)) return row;
+        for (int bank = 0; bank < numBanks; ++bank)
+            for (int row = 0; row < 4; ++row) if (rowArea (bank, row).contains (p)) return row;
         return -1; // contorno: se edita como el intervalo
     }
-    float yForInterval (int st) const
+    float yForInterval (int bank, int st) const
     {
-        const auto r = contourArea().toFloat().reduced (0.0f, 6.0f);
+        const auto r = contourArea (bank).toFloat().reduced (0.0f, 4.0f);
         return r.getCentreY() - (float) st / 24.0f * r.getHeight() * 0.5f;
     }
 
@@ -263,7 +299,7 @@ private:
     void setOn (int i, bool v) { set ("stepOn", i, v ? 1.0f : 0.0f); }
     void setTie (int i, bool v) { set ("stepTie", i, v ? 1.0f : 0.0f); }
 
-    int stepsUsed() const { return (int) koni.apvts.getRawParameterValue ("seqSteps")->load(); }
+    int stepsUsed() const { return (int) koni.apvts.getRawParameterValue ("seqLength")->load(); }
     int stepsPerBeat() const
     {
         static constexpr int perBeat[6] = { 1, 2, 3, 4, 6, 8 }; // 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32
@@ -285,7 +321,7 @@ private:
     void paste()
     {
         const auto first = juce::jmin (selStart, selEnd);
-        for (size_t k = 0; k < clipboard.size() && first + (int) k < 16; ++k)
+        for (size_t k = 0; k < clipboard.size() && first + (int) k < seqMaxSteps; ++k) // lo que pase del 32 se descarta
         {
             const auto i = first + (int) k;
             setNote (i, clipboard[k].note);
@@ -310,7 +346,7 @@ private:
     {
         // Repinta si cambia el paso que suena o cualquier valor (preset, automatización, la vista de sliders)
         double h = koni.getSequencerStep() * 7.0 + stepsUsed() * 131.0 + stepsPerBeat() * 977.0 + root();
-        for (int i = 0; i < 16; ++i) h = h * 1.0001 + note (i) * 3.0 + (on (i) ? 1.0 : 0.0) + (tie (i) ? 2.0 : 0.0);
+        for (int i = 0; i < seqMaxSteps; ++i) h = h * 1.0001 + note (i) * 3.0 + (on (i) ? 1.0 : 0.0) + (tie (i) ? 2.0 : 0.0);
         if (h != lastHash) { lastHash = h; playing = koni.getSequencerStep(); repaint(); }
     }
 
@@ -323,9 +359,11 @@ private:
 };
 
 //==============================================================================
-// UI: secuenciador de 16 pasos. Vista principal: la rejilla (SeqGrid). Vista "Sliders" (opcional, la analógica): por
-// columna, slider de tono (±24 st), LED de paso activo y LED de Tie. La vista elegida y la raíz de referencia de la rejilla
-// se guardan con la instancia (propiedades de estado seqView y seqViewRoot, no parámetros).
+// UI: secuenciador de 32 pasos. Vista principal: la rejilla (SeqGrid). Vista "Sliders" (opcional, la analógica): por
+// columna, slider de tono (±24 st), LED de paso activo y LED de Tie, en dos bancos de 16 como la rejilla (en una fila de
+// 32, las columnas de 1268 / 32 = 39 px no dejan sitio a "Tie" tras el LED de 12 px; en dos bancos miden 79 px y el
+// slider, ~107 px de alto). La vista elegida y la raíz de referencia de la rejilla se guardan con la instancia
+// (propiedades de estado seqView y seqViewRoot, no parámetros).
 class SequencerPanel : public juce::Component, private juce::Timer
 {
 public:
@@ -333,9 +371,9 @@ public:
     {
         auto& s = p.apvts;
         header.withToggle (s, "seqOn").withCombo (s, "seqRate").withExtraToggle (s, "seqLatch", "Latch")
-              .withKnob (s, "seqSteps", "Steps").withKnob (s, "seqGate", "Gate").withKnob (s, "arpBpm", "BPM");
+              .withKnob (s, "seqLength", "Steps").withKnob (s, "seqGate", "Gate").withKnob (s, "arpBpm", "BPM");
         addAndMakeVisible (header);
-        for (int i = 0; i < 16; ++i)
+        for (int i = 0; i < seqMaxSteps; ++i)
         {
             auto& c = columns[(size_t) i];
             const auto n = juce::String (i + 1);
@@ -381,8 +419,8 @@ public:
     {
         if (view != 1)
             return;
-        const auto steps = (int) koni.apvts.getRawParameterValue ("seqSteps")->load();
-        for (int i = 0; i < 16; ++i)
+        const auto steps = (int) koni.apvts.getRawParameterValue ("seqLength")->load();
+        for (int i = 0; i < seqMaxSteps; ++i)
         {
             const auto b = columnArea (i).toFloat();
             const auto active = i < steps;
@@ -405,7 +443,7 @@ public:
         r.removeFromTop (4);
         area = r;
         grid.setBounds (r);
-        for (int i = 0; i < 16; ++i)
+        for (int i = 0; i < seqMaxSteps; ++i)
         {
             auto b = columnArea (i).reduced (3);
             auto& c = columns[(size_t) i];
@@ -434,22 +472,26 @@ private:
         repaint();
     }
 
+    // Columna del paso i (0-31): bancos de 16 (SeqGrid::bankSize) uno debajo de otro, con 8 px entre ellos
     juce::Rectangle<int> columnArea (int i) const
     {
-        const auto w = area.getWidth() / 16;
-        return { area.getX() + i * w, area.getY(), w, area.getHeight() };
+        constexpr int gap = 8;
+        const auto w = area.getWidth() / SeqGrid::bankSize;
+        const auto h = (area.getHeight() - gap * (SeqGrid::numBanks - 1)) / SeqGrid::numBanks;
+        const auto bank = i / SeqGrid::bankSize, j = i % SeqGrid::bankSize;
+        return { area.getX() + j * w, area.getY() + bank * (h + gap), w, h };
     }
 
     void timerCallback() override
     {
         if (view != 1) return;
         const auto step = koni.getSequencerStep();
-        const auto steps = (int) koni.apvts.getRawParameterValue ("seqSteps")->load();
+        const auto steps = (int) koni.apvts.getRawParameterValue ("seqLength")->load();
         if (step != playing || steps != lastSteps)
         {
             playing = step;
             lastSteps = steps;
-            for (int i = 0; i < 16; ++i)
+            for (int i = 0; i < seqMaxSteps; ++i)
                 columns[(size_t) i].note->setAlpha (i < steps ? 1.0f : 0.45f);
             repaint();
         }
@@ -469,7 +511,7 @@ private:
     juce::TextButton gridButton { "Grid" }, slidersButton { "Sliders" };
     juce::ComboBox rootBox;
     juce::Label rootLabel;
-    std::array<Column, 16> columns;
+    std::array<Column, seqMaxSteps> columns;
     juce::Rectangle<int> area;
     int playing = -1, lastSteps = -1, view = 0;
 };

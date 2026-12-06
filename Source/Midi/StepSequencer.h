@@ -76,7 +76,9 @@ struct StepSequencer
         const auto gateSamples = juce::jmax (1, (int) (p.seqGate->load() * samplesPerStep));
         const auto sync = host.playing && host.ppq.has_value() && host.bpm.has_value();
         const auto latch = p.seqLatch->load() > 0.5f;
-        const auto steps = juce::jlimit (1, 16, (int) p.seqSteps->load());
+        // Longitud del patrón: seqLength (1-32). Los pasos k >= steps no se leen nunca (k = step % steps): con 16 o menos,
+        // los pasos 17-32 no suenan y un patrón de la 1.1.0 suena igual
+        const auto steps = juce::jlimit (1, seqMaxSteps, (int) p.seqLength->load());
 
         auto it = midi.cbegin();
         for (int i = 0; i < numSamples; ++i)

@@ -77,7 +77,8 @@ public:
     // 14 (1.1.0): LP 18 y LP 6 del ladder en filterMode (tras LP 24 y tras LP 12)
     // 15 (1.1.0): Osc 2 y Osc 3 como fuentes de la matriz, delante de Noise (mtxSrc1..8: Noise pasa de 12 a 14)
     // 18 (1.1.0): pvRangeMode del Polivoks; los anteriores con DETUNE o ENV AMOUNT fuera del rango original, en Extended
-    static constexpr int formatVersion = 18;
+    // 19 (1.1.0): secuenciador de 32 pasos; seqLength (1-32) sustituye a seqSteps (1-16), que solo se lee para migrar
+    static constexpr int formatVersion = 19;
     static int modSourceFromFormat14 (int index) { return index >= 12 ? index + 2 : index; }
     // Formato 15 -> 16 (1.1.0): destinos de la matriz en su orden lógico, con Osc 1 Pitch (Dsp/ModMatrix.h)
     static int modDestinationFromFormat15 (int index)
@@ -708,6 +709,10 @@ private:
     // siguiente. Para añadir uno: subir formatVersion y añadir aquí "if (from < N) { ... }"
     static void migrateValues (std::map<juce::String, float>& real, int from)
     {
+        // 18 -> 19: la longitud del patrón pasa de seqSteps (1-16) a seqLength (1-32), con el mismo valor; sin seqSteps, su
+        // defecto (16), que es el de seqLength. Los pasos 17-32 no vienen en el preset: quedan por defecto y no suenan
+        if (from < 19 && real.count ("seqLength") == 0 && real.count ("seqSteps") != 0)
+            real["seqLength"] = (float) juce::jlimit (1, 16, juce::roundToInt (real["seqSteps"]));
         if (from < 2) // 1 -> 2: presets anteriores a "engine": thereminOn = 1 -> engine = Theremin
             if (real.count ("engine") == 0 && real.count ("thereminOn") != 0)
                 real["engine"] = real["thereminOn"] > 0.5f ? 1.0f : 0.0f;

@@ -43,8 +43,8 @@ struct Params
         glideMode = get ("glideMode");
         voiceMode = get ("voiceMode"); keyPriority = get ("keyPriority"); voiceDetune = get ("voiceDetune"); unisonStack = get ("unisonStack");
         voiceCount = get ("voiceCount"); glide = get ("glide"); pitchEnvAmount = get ("pitchEnvAmount"); pitchEnvDecay = get ("pitchEnvDecay");
-        seqOn = get ("seqOn"); seqSteps = get ("seqSteps"); seqRate = get ("seqRate"); seqGate = get ("seqGate"); seqLatch = get ("seqLatch");
-        for (int i = 0; i < 16; ++i)
+        seqOn = get ("seqOn"); seqLength = get ("seqLength"); seqRate = get ("seqRate"); seqGate = get ("seqGate"); seqLatch = get ("seqLatch");
+        for (int i = 0; i < seqMaxSteps; ++i)
         {
             stepNote[(size_t) i] = get (("stepNote" + juce::String (i + 1)).toRawUTF8());
             stepOn[(size_t) i]   = get (("stepOn" + juce::String (i + 1)).toRawUTF8());
@@ -293,8 +293,8 @@ struct Params
 
     std::atomic<float> *bendRange {}, *modWheelDepth {}, *atFilter {}, *atVibrato {}, *atAmp {};
     std::atomic<float> *formantOn {}, *formantVoice {}, *formantVowel {}, *formantShift {}, *formantRate {}, *formantDepth {}, *formantMix {};
-    std::atomic<float> *seqOn {}, *seqSteps {}, *seqRate {}, *seqGate {}, *seqLatch {};
-    std::array<std::atomic<float>*, 16> stepNote {}, stepOn {}, stepTie {};
+    std::atomic<float> *seqOn {}, *seqLength {}, *seqRate {}, *seqGate {}, *seqLatch {}; // (seqSteps, legado: sin puntero, no suena)
+    std::array<std::atomic<float>*, seqMaxSteps> stepNote {}, stepOn {}, stepTie {};
     struct FmOp
     {
         std::array<std::atomic<float>*, 4> rate {}, level {};

@@ -2032,6 +2032,27 @@ public:
                     e->setAttribute ("id", "drumModel");
                     e->setAttribute ("value", legacy != nullptr ? (double) juce::jlimit (0, 2, juce::roundToInt (legacy->getDoubleAttribute ("value"))) : 2.0);
                 }
+                // Estados anteriores a seqLength (1.1.0, 32 pasos): la longitud sale de seqSteps (1-16; sin él, su defecto 16,
+                // que es el de seqLength). Se escribe siempre: un PARAM ausente dejaría el valor que tenía la instancia. Es la
+                // única lectura de seqSteps
+                if (xml->getChildByAttribute ("id", "seqLength") == nullptr)
+                {
+                    const auto* legacy = xml->getChildByAttribute ("id", "seqSteps");
+                    auto* e = xml->createNewChildElement ("PARAM");
+                    e->setAttribute ("id", "seqLength");
+                    e->setAttribute ("value", legacy != nullptr ? (double) juce::jlimit (1, 16, juce::roundToInt (legacy->getDoubleAttribute ("value"))) : 16.0);
+                }
+                // Pasos 17-32 ausentes (estados de 16 pasos): sus defectos (Layout.h: nota 0, On, sin Tie), no lo que tuviera la
+                // instancia. Con 16 pasos o menos no suenan; así, al alargar el patrón, el proyecto se abre siempre igual
+                static constexpr std::pair<const char*, double> stepDefaults[] { { "stepNote", 0.0 }, { "stepOn", 1.0 }, { "stepTie", 0.0 } };
+                for (int i = 17; i <= seqMaxSteps; ++i)
+                    for (const auto& [base, def] : stepDefaults)
+                        if (const auto id = juce::String (base) + juce::String (i); xml->getChildByAttribute ("id", id) == nullptr)
+                        {
+                            auto* e = xml->createNewChildElement ("PARAM");
+                            e->setAttribute ("id", id);
+                            e->setAttribute ("value", def);
+                        }
 
                 apvts.replaceState (juce::ValueTree::fromXml (*xml));
                 presetManager.invalidateSnapshot();
