@@ -476,8 +476,11 @@ public:
                      .withKnob (s, "genxLfoWave", "Wave").withKnob (s, "genxLfoRate", "Rate").withKnob (s, "genxLfoDepth", "Depth")
                      .withKnob (s, "genxCutoff", "Cutoff").withKnob (s, "genxRes", "Res")
                      .withKnob (s, "genxTime", "Time").withKnob (s, "genxRepeats", "Repeats").withKnob (s, "genxLevel", "Level");
-        omniSection.withKnob (s, "omniSplit", "Split").withKnob (s, "omniSustain", "Sustain").withKnob (s, "omniHarpOctave", "Oct")
-                   .withKnob (s, "omniHarpLevel", "Harp").withKnob (s, "omniChordLevel", "Chord").withKnob (s, "omniBassLevel", "Bass");
+        // Dos filas agrupadas como en el aparato (OM-84: Harp Volume, Harp Sustain, Chord Volume; fuente: ficha de
+        // keyboardkountry.com, sin la posición de cada mando): arriba el arpa, debajo los acordes, el bajo y el punto de división
+        omniSection.withKnob (s, "omniHarpLevel", "Harp").withKnob (s, "omniSustain", "Sustain").withKnob (s, "omniHarpOctave", "Oct")
+                   .withKnob (s, "omniChordLevel", "Chord").withKnob (s, "omniBassLevel", "Bass").withKnob (s, "omniSplit", "Split")
+                   .withControlRows (2);
         omniRhythmSection.withHeaderButton ("Edit Rhythms...", "Open the rhythm editor: draw your own rhythms (User 1-8) with drum lanes and the "
                                             "automatic bass (root, low root, 5th, 3rd of the chord you hold). Each one is a MIDI file "
                                             "you can also edit elsewhere (drums on channel 10, bass on channel 2).",
@@ -679,6 +682,7 @@ public:
         if (auto* list = mt32Section.listFor ("mt32Program")) list->setPhosphor (48); // igual, en la fila de perillas: 3 de ancho
         mt32DisplaySection.withBody (mt32Lcd, 0, 900); // todo el alto; 900 px: ~6,4 px por punto (121 × 6,4 + márgenes) y el LED
         fmDisplaySection.withBody (dx7Display, 0, 560); // 16 × 2 caracteres y el LED de 2 dígitos a ~4,6 px por punto
+        fmDisplaySection.stretchToFill = true; // en el rack, la pantalla toma el ancho que deja FM LFO
         ansSection.withCombo (s, "ansScore").withExtraToggle (s, "ansHold", "Hold")
                   .withHeaderButton ("Plate...", "Open the ANS plate: draw the score (pitch vertically, time horizontally) and set the 20 registers.",
                                      [this] { openAnsPanel(); }).withResetSource (panelParams ([this] { return std::make_unique<AnsPanel> (koni); }))
@@ -3293,6 +3297,18 @@ private:
                 // debajo, a todo el ancho, el sonido y la envolvente. Antes la caja de ritmos iba sola en su columna con el
                 // hueco de abajo vacío
                 m.push_back ({ { { { &vl1DisplaySection, &vl1RhythmSection }, { &vl1Section } } } });
+            }
+            else if (engine == 6)
+            {
+                // FM 6-Op, igual: la pantalla arriba y FM LFO a su derecha; los operadores debajo. Antes FM LFO iba solo en su
+                // columna con el hueco de abajo vacío
+                m.push_back ({ { { { &fmDisplaySection, &fmLfoSection }, { &fmSection } } } });
+            }
+            else if (engine == 14)
+            {
+                // MT-32: el LCD está limitado por el ancho (121 puntos en línea), así que su fila va al 40 % del alto y los
+                // mandos ganan el resto. Antes, al 58 %, sobraba alto por encima y por debajo del LCD
+                m.push_back ({ { { { &mt32DisplaySection }, { &mt32Section }, false, 0.4f } } });
             }
             else
             {
