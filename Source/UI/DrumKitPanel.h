@@ -14,10 +14,16 @@
 // con su explicación. Colores fijos (fotos de los paneles): no siguen el skin
 namespace DkLook
 {
+    // Tipografía geométrica de rótulos técnicos, la misma que PolivoksPanel (Bahnschrift en Windows; en otro sistema, la
+    // que JUCE sustituya)
     inline juce::FontOptions font (float px, bool bold = true)
     {
-        return juce::FontOptions (px, bold ? juce::Font::bold : juce::Font::plain);
+        return juce::FontOptions ("Bahnschrift", px, bold ? juce::Font::bold : juce::Font::plain);
     }
+
+    // Cuerpo en pantalla de un rótulo de la maqueta: x1,3 para leerse como los del Polivoks (rótulo principal 10 -> 13 px,
+    // el del Polivoks). Los logotipos (14 px o más) conservan su tamaño: ya ocupan su sitio en la maqueta
+    inline float silkPx (float px) { return px < 14.0f ? px * 1.3f : px; }
 
     inline int steps (const juce::RangedAudioParameter& p) { return juce::jmax (2, p.getNumSteps()); }
     inline int index (const juce::RangedAudioParameter& p) { return juce::roundToInt (p.getValue() * (float) (steps (p) - 1)); }
@@ -53,9 +59,10 @@ namespace DkLook
 
     // Texto con la línea base en at.y, como el SVG de las maquetas. anchor: -1 empieza en x, 0 centrado, 1 acaba en x
     inline void text (juce::Graphics& g, juce::Point<float> at, const juce::String& t, float px, juce::Colour c, bool bold,
-                      int anchor, float s)
+                      int anchor, float s, bool grow = true)
     {
         g.setColour (c);
+        if (grow) px = silkPx (px); // grow = false: posiciones de conmutador giratorio, apretadas alrededor del mando
         g.setFont (font (px * s, bold));
         const auto w = 420.0f * s, h = px * s * 1.3f;
         const auto x = anchor < 0 ? at.x : anchor > 0 ? at.x - w : at.x - w * 0.5f;
@@ -399,7 +406,7 @@ private:
             const auto enabled = ! positionEnabled || positionEnabled (i);
             const auto at = DkLook::polar (centre, labelR * s, p.angle).translated (0.0f, 3.0f * s);
             const auto c = (i == sel ? selColour : labelColour).withMultipliedAlpha (op * (enabled ? 1.0f : 0.4f));
-            DkLook::text (g, at, p.text, labelPx, c, true, p.anchor, s);
+            DkLook::text (g, at, p.text, labelPx, c, true, p.anchor, s, false); // x1,3 se solapaban y salían del componente (TR-808)
         }
         const auto rr = r * s;
         halo (g, rr);
@@ -489,7 +496,7 @@ private:
             DkLook::text (g, { area.getCentreX(), mid + 15.0f * s }, caption2, captionPx, captionColour.withMultipliedAlpha (op), true, 0, s);
         }
         else if (caption.isNotEmpty())
-            DkLook::text (g, { area.getCentreX(), area.getCentreY() + captionPx * 0.38f * s }, caption, captionPx,
+            DkLook::text (g, { area.getCentreX(), area.getCentreY() + DkLook::silkPx (captionPx) * 0.38f * s }, caption, captionPx,
                           captionColour.withMultipliedAlpha (op), true, 0, s);
     }
 
@@ -1438,9 +1445,9 @@ struct Tr808Face : DkFace
 
         // Columna izquierda
         outline (g, 10, 30, 226, 124, juce::Colour (0xffc8c8c0), 0.8f);
-        text (g, 70, 42, "PATTERN WRITE", 7.5f, print);
-        text (g, 190, 42, "INSTRUMENT-SELECT", 7.5f, print);
-        text (g, 190, 51, "RHYTHM TRACK", 7.0f, orange);
+        text (g, 70, 42, "PATTERN WRITE", 6.5f, print); // 6,5 (8,5 en pantalla): a 7,5 se salía del recuadro
+        text (g, 190, 42, "INSTRUMENT-SELECT", 6.5f, print);
+        text (g, 190, 51, "RHYTHM TRACK", 6.0f, orange);
         text (g, 40, 141, "STEP NO. / PRE-SCALE", 6.5f, print.withAlpha (0.4f), true, -1);
         text (g, 196, 176, "MEASURES", 7.5f, dimPrint);
         text (g, 196, 185, "AUTO FILL IN", 7.5f, dimPrint);
