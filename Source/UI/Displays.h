@@ -1773,8 +1773,10 @@ public:
         right.removeFromTop (kSpace);
         // izquierda: MASTER y SELECT; PRESETS y ALGORITHM
         const auto colW = left.getWidth() / 2;
-        constexpr int kTools = 26, kOct = 30; // alto de PANIC / RESET y de OCT- / OCT+, abajo
-        const auto knob = std::min ({ colW - kSpace, (left.getHeight() - 28 - 4 * kSpace - kTools - kOct) / 2, 100 });
+        // alto de PANIC / RESET y de OCT- / OCT+, abajo: el de los botones de la derecha (kBtn), con los que se alinean
+        constexpr int kBtn = 34, kTools = kBtn, kOct = kBtn;
+        // perillas algo más pequeñas (tope 84 px, antes 100) y 2 kSpace más de aire sobre OCT- / OCT+
+        const auto knob = std::min ({ colW - kSpace, (left.getHeight() - 28 - 6 * kSpace - kTools - kOct) / 2, 84 });
         auto row1 = left.removeFromTop (knob + 14);
         left.removeFromTop (2 * kSpace);
         auto row2 = left.removeFromTop (knob + 14);
@@ -1793,19 +1795,19 @@ public:
         auto oct = left.removeFromBottom (kOct);
         keys[12]->setBounds (oct.removeFromLeft (colW).reduced (kSpace / 2, 0));
         keys[13]->setBounds (oct.reduced (kSpace / 2, 0));
-        // derecha: K1-K4 y dos filas de seis botones, con hueco para su rótulo entero
+        // derecha: K1-K4 arriba y las dos filas de seis botones abajo, como en el aparato: la fila inferior (HOME...REC)
+        // alineada con PANIC / RESET y la superior (FX...GLO) con OCT- / OCT+; el hueco queda entre perillas y botones
         auto kRow = right.removeFromTop (std::min (right.getWidth() / 4 - kSpace, 84) + 14);
         const auto kw = kRow.getWidth() / 4;
         for (int i = 0; i < 4; ++i)
             encoders[3 + i]->setBounds (kRow.removeFromLeft (kw).reduced (kSpace / 2, 0));
-        right.removeFromTop (2 * kSpace);
-        for (int row = 0; row < 2; ++row)
+        for (int row = 1; row >= 0; --row)
         {
-            auto line = right.removeFromTop (34);
+            auto line = right.removeFromBottom (kBtn);
             const auto bw = line.getWidth() / 6;
             for (int i = 0; i < 6; ++i)
                 keys[row * 6 + i]->setBounds (line.removeFromLeft (bw).reduced (kSpace / 2, 0));
-            right.removeFromTop (kSpace + 4);
+            right.removeFromBottom (kSpace);
         }
     }
 
