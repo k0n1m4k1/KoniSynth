@@ -8,6 +8,7 @@ Targets:
 | Target | Output |
 |---|---|
 | `KoniSynth_VST3` | VST3 plugin |
+| `KoniSynth_AU` | Audio Unit (macOS only; see [BUILDING-macos.md](BUILDING-macos.md)) |
 | `KoniSynth_CLAP` | CLAP plugin (option `KONISYNTH_CLAP`, on by default) |
 | `KoniSynth_Standalone` | standalone application |
 | `KoniBench` | command-line renderer used by the tests (loads the VST3) |
@@ -66,24 +67,30 @@ newer (measured with objdump); build on an older distribution (or in a container
 
 ## macOS, not built yet
 
-There is no macOS build: it requires a Mac with Xcode (Apple's SDK may only be used on Apple hardware). What is ready:
+There is no macOS build yet: it requires a Mac (Apple's SDK may only be used on Apple hardware), and nothing below has
+been tried on one. The full guide is [BUILDING-macos.md](BUILDING-macos.md): requirements, signing, installing,
+validation with `auval`, rescanning in Logic Pro, what is not verified and what to report.
 
-- Apple Silicon: the AVX2 oscillator path is x86-only. `Source/SimdAvx2.cpp` compiles empty functions on ARM, and the plugin
+```
+tools/build-macos.sh --check     # diagnose only
+tools/build-macos.sh             # check, build, sign ad hoc, offer to install, validate
+```
+
+or by hand (Apple silicon; `"arm64;x86_64"` for a universal build, in its own folder):
+
+```
+cmake -S . -B build-mac -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64
+cmake --build build-mac --config Release --target KoniSynth_AU KoniSynth_VST3 KoniSynth_CLAP KoniSynth_Standalone
+```
+
+What is ready in the code:
+
+- Audio Unit (AUv2, `aumu` `Ksyn` `Koni`): `AU` is in `FORMATS`; JUCE builds it only on macOS.
+- Apple silicon: the AVX2 oscillator path is x86-only. `Source/SimdAvx2.cpp` compiles empty functions on ARM, and the plugin
   never calls them there, because it checks for AVX2 at run time. CMake passes `-mavx2` only for the x86_64 slice
   (`-Xarch_x86_64`).
 - Munt, Nuked-OPLL and the MTS-ESP client have macOS code paths. The agent dialog and bridge use `~/Library` (JUCE's
   application data folder) and `.venv/bin/python`.
-
-Untested steps for a Mac:
-
-```
-cmake -S . -B build-mac -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
-cmake --build build-mac --config Release --target KoniSynth_VST3 KoniSynth_CLAP KoniSynth_Standalone
-```
-
-Adding the Audio Unit format is one word in `CMakeLists.txt` (`FORMATS VST3 AU Standalone`). Without an Apple Developer ID
-signature and notarization, macOS Gatekeeper blocks the plugin until its quarantine flag is removed
-(`xattr -dr com.apple.quarantine KoniSynth.vst3`).
 
 ## Tests
 

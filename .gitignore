@@ -9,3 +9,5 @@ build-linux/
 .mcp.json
 *.zip
 CLAUDE.md
+build-mac*/
+macos-report/
