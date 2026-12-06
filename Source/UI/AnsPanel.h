@@ -63,6 +63,9 @@ public:
         const auto r = plot();
         const auto trace = Skin::trace();
         const auto full = mode == Mode::full;
+        // drawImage pinta con la opacidad del color actual: Skin::screen termina con las líneas de barrido en negro al 10 %
+        // (Vintage) o al 18 % (fósforo), y la partitura salía a esa opacidad, casi invisible
+        g.setOpacity (1.0f);
         g.drawImage (displayImage (r), r);
 
         // Octavas: cada 72 tonos, con la nota temperada más cercana (el tono 0 son 21,09 Hz) y, en full, su frecuencia
@@ -638,9 +641,14 @@ private:
         addAndMakeVisible (s);
     }
 
-    // Controles = pincel común. Sin notificar (no reescribe el pincel); un deslizador que se está arrastrando no se toca
+    // Controles = pincel común. Sin notificar (no reescribe el pincel); un deslizador que se está arrastrando no se toca.
+    // La herramienta y el borde elegidos llevan el acento del skin (sin buttonOnColourId propio no se distinguían del
+    // resto); se reaplica aquí para seguir un cambio de skin
     void sync()
     {
+        const auto on = Skin::accent().withAlpha (0.8f);
+        for (auto& t : tools) t.setColour (juce::TextButton::buttonOnColourId, on);
+        for (auto& e : edges) e.setColour (juce::TextButton::buttonOnColourId, on);
         const auto& b = brush();
         for (int t = 0; t < 4; ++t)
             tools[(size_t) t].setToggleState ((int) b.tool == t, juce::dontSendNotification);
@@ -720,8 +728,8 @@ private:
 class AnsRack : public juce::Component
 {
 public:
-    // 830 px: placa de ~650 px de partitura (1,27 mm de placa por px) + 130 de registros
-    static constexpr int preferredWidth = 830, regWidth = 130, gap = 8;
+    // 950 px: placa de ~770 px de partitura (0,66 mm de placa por px) + 130 de registros
+    static constexpr int preferredWidth = 950, regWidth = 130, gap = 8;
 
     explicit AnsRack (KoniSynthProcessor& p) : plate (p, AnsPlateView::Mode::rack), registers (p.apvts, AnsPlateView::Mode::rack)
     {
