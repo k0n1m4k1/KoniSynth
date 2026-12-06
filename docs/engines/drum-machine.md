@@ -22,7 +22,7 @@ two sections side by side.
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Kit menu (header) | Drum kit, by year: Mini Pops 7 (1966), CR-78 (1978) or TR-808 (1980). Keys follow the General MIDI drum map. | Mini Pops 7, CR-78, TR-808 / TR-808 |
+| Kit menu (header) | Drum kit, by year: Mini Pops 7 (1966), CR-78 (1978), TR-808 (1980), TR-606 (1981), TR-909 (1983) or TR-727 (1985). Keys follow the General MIDI drum map. TR-606, TR-909 and TR-727 are silent for now: their voices are not built yet. | Mini Pops 7, CR-78, TR-808, TR-606, TR-909, TR-727 / TR-808 |
 | Velocity (switch) | Off: a MIDI note plays at the normal level, or accented from velocity 100. On: velocity sets the level continuously. | Off / On / **Off** |
 | Tune | Tunes all drums together. | -12 to +12 st / 0 st |
 | Decay | Scales all decay times; x1 is the factory decay of each voice. | x0.25 to x4 / x1.00 |
@@ -30,6 +30,11 @@ two sections side by side.
 | Snappy | Amount of snare wires (noise) in the snare. | 0-100 % / 50 % |
 | Accent | Level of accented steps and of notes played at full velocity. | 0-100 % / 50 % |
 | Ch 10 (header switch) | Off: notes on any MIDI channel play the drums. On: only channel 10, the General MIDI drum channel, so a multitrack GM song plays just its drum part. Notes follow the General MIDI drum map (35-81). | Off / On / **Off** |
+
+The kit menu is the **Drum Kit** parameter. Projects and presets from KoniSynth 1.1.0 and earlier used **Drum Kit
+(legacy)**, with only the first three kits. When they load, their kit is taken from it. After that the legacy parameter
+has no effect: it is still listed by the host, but moving it or automating it does not change the kit. Automation
+recorded on it must be moved to **Drum Kit**.
 
 ### Pattern
 
@@ -50,8 +55,9 @@ p. 11): while a pattern runs, the light moves across the steps of the measure fr
 uses lights 1-12; with no pattern running, all are off. The lights do not change colour with the skin.
 
 **User rhythms.** User 1-8 are MIDI files (channel 10, General MIDI drum notes, three levels: soft, normal, accent) in
-the KoniSynth settings folder, `rhythms/Drum Machine/User 1.mid` to `User 8.mid`. Draw them with **Edit Rhythms...** (15
-instrument lanes, 12, 16 or 32 steps; lanes the selected kit does not have are dimmed) or in any sequencer: KoniSynth
+the KoniSynth settings folder, `rhythms/Drum Machine/User 1.mid` to `User 8.mid`. Draw them with **Edit Rhythms...** (the
+instrument lanes of the selected kit, 12, 16 or 32 steps; with the TR-808, CR-78 and Mini Pops 7 the editor shows their 15
+lanes and dims the ones the kit does not have) or in any sequencer: KoniSynth
 reloads a changed file by itself. Presets store only the slot number. Folder locations, the editor and the file format:
 [User rhythms](../user-rhythms.md).
 

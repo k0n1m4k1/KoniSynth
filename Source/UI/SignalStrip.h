@@ -375,7 +375,7 @@ private:
                     chip ("Pattern 2 " + text ("drumPattern2"), 1, "drumPattern2", "Second pattern, played on top.");
                 }
                 glyph (trigger);
-                chip (text ("drumKit"), 1, "drumKit", "The drum kit: the pattern and the keys trigger its instruments (Accent in its controls).");
+                chip (text ("drumModel"), 1, "drumModel", "The drum kit: the pattern and the keys trigger its instruments (Accent in its controls).");
                 break;
             case 6: // DX7: OP6..OP1 según el algoritmo -> DAC
             {

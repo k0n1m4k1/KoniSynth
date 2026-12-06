@@ -412,8 +412,16 @@ static APVTS::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "omniTempo", 1 },       "Omnichord Tempo", NormalisableRange<float> (60.0f, 240.0f, 1.0f), 100.0f, bpm));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "omniRhythmLevel", 1 }, "Omnichord Rhythm Level", NormalisableRange<float> (0.0f, 1.0f), 0.7f, percent));
 
-    // Caja de ritmos: kit TR-808 / CR-78 desde el teclado (mapa GM) y patrones
-    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "drumKit", 1 }, "Drum Kit", StringArray { "Mini Pops 7 (1966)", "CR-78 (1978)", "TR-808 (1980)" }, 2)); // por año (DrumMachine.h kitFromParam)
+    // Caja de ritmos: kit desde el teclado (mapa GM) y patrones.
+    // drumKit: el selector de la 1.1.0 y anteriores (3 kits). Sigue registrado (los ID no se borran: un proyecto que lo trae
+    // carga sin avisos), pero ya no tiene efecto ni control: solo se lee al cargar un estado o un preset sin drumModel, para
+    // derivarlo (KoniSynth.cpp setStateInformation, PresetManager::targetValues). Su automatización grabada ya no elige kit
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "drumKit", 1 }, "Drum Kit (legacy)", StringArray { "Mini Pops 7 (1966)", "CR-78 (1978)", "TR-808 (1980)" }, 2));
+    // drumModel (1.1.0): los 6 kits por año; los índices 0-2 son los de drumKit. Es el único que elige kit (DrumMachine.h
+    // kitFromModel). Insertarlo aquí y no al final no cambia la identidad de los demás en VST3, CLAP ni AU: JUCE los identifica
+    // por el hash de su ID (JUCE_FORCE_USE_LEGACY_PARAM_IDS = 0). 606, 909 y 727 aún sin voces: silencio
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "drumModel", 1 }, "Drum Kit",
+                                                   StringArray { "Mini Pops 7 (1966)", "CR-78 (1978)", "TR-808 (1980)", "TR-606 (1981)", "TR-909 (1983)", "TR-727 (1985)" }, 2)); // DrumMachine.h kitFromModel
     {
         StringArray patterns { "Off" };
         for (const auto& r : drumPatterns()) patterns.add (r.name);

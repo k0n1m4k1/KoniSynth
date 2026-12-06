@@ -26,7 +26,11 @@ for m in re.finditer(r'for \(const auto\* pre : \{ ([^}]*) \}\s*\{', lay):
         for suf in re.findall(r'ParameterID \{ id \+ "(\w+)"', lay[m.end():i]):
             ids.add(p + suf)
 dynamic_ok = {'macro%d' % k for k in range(1, 9)}  # la UI los crea con PerfMacros::paramId (m)
-missing = sorted(i for i in ids if '"%s"' % i not in ui and i not in dynamic_ok)
+# Parámetros de compatibilidad sin control propio: su función la cubre otro que sí lo tiene. drumKit (3 kits, 1.1.0) sigue
+# registrado pero sin efecto; solo se lee al cargar proyectos y presets sin drumModel, que lo sustituye (Layout.h)
+legacy_ok = {'drumKit': 'drumModel'}
+missing = sorted(i for i in ids if '"%s"' % i not in ui and i not in dynamic_ok
+                 and not (i in legacy_ok and '"%s"' % legacy_ok[i] in ui))
 c.check(not missing, 'parámetros con control en la UI: %d de %d%s' % (len(ids) - len(missing), len(ids), (' (faltan: ' + ' '.join(missing) + ')') if missing else ''))
 
 engines = re.search(r'ParameterID \{ "engine", 1 \}, "Engine", StringArray \{ ([^}]*) \}', lay).group(1)

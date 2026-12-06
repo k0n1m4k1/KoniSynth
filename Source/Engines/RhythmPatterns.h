@@ -8,7 +8,21 @@
 // Bajo (solo Omnichord): 'r' raíz, 'R' raíz una octava abajo, 'f' quinta, 't' tercera.
 // Son patrones propios escritos con las convenciones de cada estilo, NO transcripciones de las ROM de Roland ni Suzuki
 // (las de la CR-78 solo están publicadas como partitura en su service notes, y las del Omnichord no se han encontrado).
-enum class DrumSlot { BD, SD, RS, CP, CH, OH, CY, CB, LT, HT, LC, MA, CL, TB, GU, Bass, count };
+// Carriles (instrumentos de patrón). BD..GU son los de la 1.1.0 y anteriores; detrás, los de los kits TR-909 (MT tom medio,
+// RD ride) y TR-727 (set latino, en el orden de sus pads: bongo alto/bajo, conga alta apagada/abierta, timbal alto/bajo,
+// agogó alto/bajo, cabasa, silbato corto/largo, quijada, Star Chime). La conga baja y las maracas del 727 usan LC y MA, que
+// ya existían con la misma nota GM (64 y 70). Bass (bajo automático del Omnichord) va siempre el último: allDrumLanes =
+// todos los anteriores. Los ficheros de ritmos guardan notas GM, no estos índices (Engines/UserRhythms.h gmNote)
+enum class DrumSlot { BD, SD, RS, CP, CH, OH, CY, CB, LT, HT, LC, MA, CL, TB, GU,
+                      MT, RD, BGH, BGL, CGM, CGO, TBH, TBL, AGH, AGL, CA, WHS, WHL, QJ, CHM,
+                      Bass, count };
+
+// Máscara de carriles: un bit por DrumSlot (31 hoy; 64 bits para los kits que vengan)
+using LaneMask = juce::uint64;
+static_assert ((int) DrumSlot::count <= 64, "LaneMask tiene 64 bits");
+constexpr LaneMask laneBit (DrumSlot s) { return LaneMask { 1 } << (int) s; }
+constexpr LaneMask allDrumLanes = laneBit (DrumSlot::Bass) - 1u;  // BD..CHM: todos los de percusión
+constexpr LaneMask legacyDrumLanes = laneBit (DrumSlot::MT) - 1u; // BD..GU: los de la 1.1.0 y anteriores
 
 struct RhythmPattern
 {

@@ -920,7 +920,7 @@ int rhythmTest()
     }
 
     // 3) Importación como de un DAW: tipo 1, tempo en la pista 0, batería en la 1 con 480 ticks por negra, notas adelantadas
-    //    o retrasadas 20 ticks, alias GM (35 = bombo, 44 = charles pedal), una nota fuera del mapa (60) y velocities intermedias
+    //    o retrasadas 20 ticks, alias GM (35 = bombo, 44 = charles pedal), una nota fuera del mapa (33) y velocities intermedias
     {
         juce::MidiMessageSequence tempo, drums;
         tempo.addEvent (juce::MidiMessage::tempoMetaEvent (468750), 0.0); // 128 BPM
@@ -930,7 +930,7 @@ int rhythmTest()
         at (35, 0.0, 120);     // bombo acento, paso 0
         at (38, 960.0 + 20.0, 100); // caja normal, paso 8 (retrasada 20 ticks)
         at (44, 480.0 - 20.0, 60);  // charles suave, paso 4 (adelantado)
-        at (60, 240.0, 100);   // bongo: fuera del mapa -> ignorada
+        at (33, 240.0, 100);   // por debajo del mapa GM (35-84) -> ignorada (la 60, bongo, tiene carril desde el kit TR-727)
         drums.updateMatchedPairs();
         juce::MidiFile mf; mf.setTicksPerQuarterNote (480); mf.addTrack (tempo); mf.addTrack (drums);
         juce::MemoryOutputStream out; mf.writeTo (out, 1);
@@ -940,7 +940,40 @@ int rhythmTest()
         check (read && r.name == "DAW Beat" && r.numSteps == 16 && r.stepsPerBeat == 4, "MIDI de DAW: nombre, 16 pasos, semicorcheas " + e);
         check (read && r.lanes[(size_t) DrumSlot::BD].substr (0, 1) == "X" && r.lanes[(size_t) DrumSlot::SD][8] == 'x'
                && r.lanes[(size_t) DrumSlot::CH][4] == 'o' && r.ignored == 1,
-               "cuantización ±20 ticks, alias GM 35/44, niveles por velocity (120 X, 100 x, 60 o), 1 nota ignorada (60)");
+               "cuantización ±20 ticks, alias GM 35/44, niveles por velocity (120 X, 100 x, 60 o), 1 nota ignorada (33)");
+    }
+
+    // 3b) Carriles nuevos (MT, RD y el set latino del TR-727, antes de Bass): ida y vuelta de todos los carriles de percusión
+    //     (cada uno en un paso distinto: 30 carriles en 32 pasos) y lectura de las notas de la 1.1.0: 45 sigue en LT, 47 va a MT,
+    //     51 a RD, 58 a QJ, 62 a CGM; el Omnichord admite los carriles separados y no el set latino
+    {
+        UserRhythms::Rhythm r, back; juce::String e;
+        r.name = "All lanes"; r.clear (32, 4);
+        for (int s = 0; s < (int) DrumSlot::Bass; ++s)
+        {
+            r.lanes[(size_t) s].assign (32, '.');
+            r.lanes[(size_t) s][(size_t) s] = 'x';
+        }
+        check (roundTrip (r, back, e) && same (r, back), "ida y vuelta de los " + juce::String ((int) DrumSlot::Bass) + " carriles de percusión " + e);
+
+        juce::MidiMessageSequence drums;
+        drums.addEvent (juce::MidiMessage::timeSignatureMetaEvent (4, 4), 0.0);
+        const int notes[] = { 45, 47, 51, 58, 62, 60 };
+        for (int k = 0; k < (int) std::size (notes); ++k)
+            drums.addEvent (juce::MidiMessage::noteOn (10, notes[k], (juce::uint8) 100), k * 24.0);
+        juce::MidiFile mf; mf.setTicksPerQuarterNote (96); mf.addTrack (drums);
+        juce::MemoryOutputStream out; mf.writeTo (out, 0);
+        juce::MemoryInputStream in (out.getData(), out.getDataSize(), false);
+        UserRhythms::Rhythm old; e.clear();
+        const auto read = UserRhythms::read (in, "old", old, e);
+        using S = DrumSlot;
+        const auto at = [&old] (S s, int step) { const auto& l = old.lanes[(size_t) s]; return l.size() > (size_t) step && l[(size_t) step] == 'x'; };
+        check (read && at (S::LT, 0) && at (S::MT, 1) && at (S::RD, 2) && at (S::QJ, 3) && at (S::CGM, 4) && at (S::BGH, 5) && old.ignored == 0,
+               "notas 45/47/51/58/62/60 -> LT/MT/RD/QJ/CGM/BGH " + e);
+        auto omni = old;
+        const auto omniOk = UserRhythms::restrict (omni, UserRhythms::spec (UserRhythms::Target::omnichord), e);
+        check (omniOk && ! omni.lanes[(size_t) S::MT].empty() && omni.lanes[(size_t) S::BGH].empty() && omni.ignored == 1,
+               "Omnichord: carriles separados sí, bongo no (1 nota ignorada): " + juce::String (omni.ignored) + " " + e);
     }
 
     // 4) Ficheros que no son ritmos

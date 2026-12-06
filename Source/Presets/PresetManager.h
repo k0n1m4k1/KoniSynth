@@ -925,6 +925,11 @@ private:
             }
         }
 
+        // Presets sin drumModel (1.1.0; los de fábrica y los de usuario anteriores, sin cambio de formato): el kit sale de
+        // drumKit, con los mismos índices 0-2. Sin ninguno de los dos, los dos por defecto (TR-808)
+        if (real.count ("drumModel") == 0 && real.count ("drumKit") != 0)
+            real["drumModel"] = (float) juce::jlimit (0, 2, juce::roundToInt (real["drumKit"]));
+
         Values out;
         for (auto* p : rangedParameters())
         {

@@ -405,25 +405,133 @@ private:
     juce::Random random;
 };
 
-// Instrumento de patrón -> voz de cada kit (-1: el kit no lo tiene)
-// Parámetro drumKit (por año en la UI: Mini Pops 7, CR-78, TR-808) -> kit interno (0 TR-808, 1 CR-78, 2 Mini Pops 7)
-static int kitFromParam (float value) { return 2 - juce::jlimit (0, 2, (int) value); }
+//==============================================================================
+// Tabla de kits. Índice interno (el que usan slotVoice, gmVoice y el Omnichord, que toca el kit 1): los tres primeros
+// conservan el de siempre; los nuevos van detrás. El parámetro drumModel los ordena por año (kitFromModel)
+enum DrumKitId { kit808 = 0, kitCR78 = 1, kitMiniPops7 = 2, kit606 = 3, kit909 = 4, kit727 = 5, numDrumKits = 6 };
 
+struct DrumKitInfo
+{
+    const char* name;  // como en el selector
+    int year;          // año de salida (DESIGN-kits-ui.md §1; el 909, 1983 por decisión del autor)
+    LaneMask lanes;    // carriles del secuenciador que tiene el aparato (bit por DrumSlot)
+    bool legacy;       // kit de la 1.1.0 y anteriores (mapa de teclado propio en gmVoice; carriles separados, plegados)
+};
+
+static const DrumKitInfo& drumKitInfo (int kit)
+{
+    using S = DrumSlot;
+    const auto lanes = [] (std::initializer_list<S> list) { LaneMask m = 0; for (const auto s : list) m |= laneBit (s); return m; };
+    // 808/CR-78/Mini Pops 7: los carriles con voz en slotVoice (sin los plegados). 606: 7 voces (service notes, spec; HARDWARE.md
+    // §1). 909: 11 instrumentos (service notes p.14). 727: 15 sonidos en los 16 pads (HARDWARE.md §2; los pads 12 y 13 son el
+    // mismo silbato corto)
+    static const DrumKitInfo table[numDrumKits] {
+        { "TR-808",      1980, lanes ({ S::BD, S::SD, S::RS, S::CP, S::CH, S::OH, S::CY, S::CB, S::LT, S::HT, S::LC, S::MA, S::CL }), true },
+        { "CR-78",       1978, lanes ({ S::BD, S::SD, S::RS, S::CH, S::OH, S::CY, S::CB, S::LT, S::HT, S::LC, S::MA, S::CL, S::TB, S::GU }), true },
+        { "Mini Pops 7", 1966, legacyDrumLanes, true },
+        { "TR-606",      1981, lanes ({ S::BD, S::SD, S::LT, S::HT, S::CH, S::OH, S::CY }), false },
+        { "TR-909",      1983, lanes ({ S::BD, S::SD, S::LT, S::MT, S::HT, S::RS, S::CP, S::CH, S::OH, S::CY, S::RD }), false },
+        { "TR-727",      1985, lanes ({ S::BGH, S::BGL, S::CGM, S::CGO, S::LC, S::TBH, S::TBL, S::AGH, S::AGL, S::CA, S::MA,
+                                        S::WHS, S::WHL, S::QJ, S::CHM }), false },
+    };
+    return table[juce::jlimit (0, numDrumKits - 1, kit)];
+}
+
+// Parámetro drumModel (6 kits por año: Mini Pops 7, CR-78, TR-808, TR-606, TR-909, TR-727) -> kit interno
+static int kitFromModel (float value)
+{
+    static constexpr int map[numDrumKits] { kitMiniPops7, kitCR78, kit808, kit606, kit909, kit727 };
+    return map[juce::jlimit (0, numDrumKits - 1, (int) value)];
+}
+// El parámetro drumKit de la 1.1.0 y anteriores (3 kits por año: Mini Pops 7, CR-78, TR-808) tiene los índices 0-2 de
+// drumModel. Ya no elige kit: solo se lee al cargar un estado o un preset sin drumModel (drumModel = índice de drumKit)
+
+// Teclas de los kits nuevos -> carril (los anteriores tienen su mapa directo a voces en gmVoice); -1 = sin instrumento
+static int kitKeyLane (int kit, int note)
+{
+    using S = DrumSlot;
+    switch (kit)
+    {
+        case kit606: // sin MIDI en el aparato (HARDWARE.md §4): notas GM (DESIGN-kits-ui.md §2)
+            switch (note)
+            {
+                case 36:          return (int) S::BD;
+                case 38:          return (int) S::SD;
+                case 41: case 45: return (int) S::LT;
+                case 48: case 50: return (int) S::HT;
+                case 42:          return (int) S::CH;
+                case 46:          return (int) S::OH;
+                case 49:          return (int) S::CY;
+                default:          return -1;
+            }
+        case kit909: // mapa del aparato: service notes p.14 (OH 46 según Lemus)
+            switch (note)
+            {
+                case 35: case 36: return (int) S::BD;
+                case 37:          return (int) S::RS;
+                case 38: case 40: return (int) S::SD;
+                case 39:          return (int) S::CP;
+                case 41: case 43: return (int) S::LT;
+                case 42: case 44: return (int) S::CH;
+                case 45: case 47: return (int) S::MT;
+                case 46:          return (int) S::OH;
+                case 48: case 50: return (int) S::HT;
+                case 49:          return (int) S::CY;
+                case 51:          return (int) S::RD;
+                default:          return -1;
+            }
+        case kit727: // notas GM del set latino (HARDWARE.md §6, propuesta [E]: el mapa del aparato no se ha leído)
+            switch (note)
+            {
+                case 60: return (int) S::BGH;
+                case 61: return (int) S::BGL;
+                case 62: return (int) S::CGM;
+                case 63: return (int) S::CGO;
+                case 64: return (int) S::LC;
+                case 65: return (int) S::TBH;
+                case 66: return (int) S::TBL;
+                case 67: return (int) S::AGH;
+                case 68: return (int) S::AGL;
+                case 69: return (int) S::CA;
+                case 70: return (int) S::MA;
+                case 71: return (int) S::WHS;
+                case 72: return (int) S::WHL;
+                case 58: return (int) S::QJ;  // Vibraslap
+                case 84: return (int) S::CHM; // GM no tiene campanillas (84 = Belltree en GS)
+                default: return -1;
+            }
+        default:
+            return -1;
+    }
+}
+
+// Instrumento de patrón -> voz de cada kit (-1: el kit no lo tiene)
 static int slotVoice (int kit, DrumSlot slot)
 {
     using V = DrumVoice;
     static constexpr V none = V::count;
+    constexpr auto numLanes = (size_t) DrumSlot::Bass;
+    // Detrás de GU, los carriles nuevos. Los separados de otro (MT de HT, RD de CY, CGM y CGO de LC, QJ de MA: splitLanes en
+    // UserRhythms.h) suenan con la voz de aquel, como sonaban sus notas antes; los demás, sin voz
     static const V k808[] = { V::BD808, V::SD808, V::RS808, V::CP808, V::CH808, V::OH808, V::CY808, V::CB808,
-                              V::LT808, V::HT808, V::LC808, V::MA808, V::CL808, none, none };
+                              V::LT808, V::HT808, V::LC808, V::MA808, V::CL808, none, none,
+                              V::HT808, V::CY808, none, none, V::LC808, V::LC808, none, none, none, none, none, none, none,
+                              V::MA808, none };
     static const V k78[]  = { V::BD78, V::SD78, V::RS78, none, V::HH78, V::CY78, V::CY78, V::CB78,
-                              V::LB78, V::HB78, V::LC78, V::M78, V::C78, V::TB78, V::GU78S };
+                              V::LB78, V::HB78, V::LC78, V::M78, V::C78, V::TB78, V::GU78S,
+                              V::HB78, V::CY78, none, none, V::LC78, V::LC78, none, none, none, none, none, none, none,
+                              V::M78, none };
     // Mini Pops 7: CP -> Snare 2, MA -> quijada (no tiene maracas)
     static const V kMP[]  = { V::BDMP, V::SN1MP, V::RSMP, V::SN2MP, V::HHMP, V::CY1MP, V::CY2MP, V::CBMP,
-                              V::LBMP, V::SBMP, V::COMP, V::QUMP, V::CLMP, V::TAMP, V::GUMP };
+                              V::LBMP, V::SBMP, V::COMP, V::QUMP, V::CLMP, V::TAMP, V::GUMP,
+                              V::SBMP, V::CY2MP, none, none, V::COMP, V::COMP, none, none, none, none, none, none, none,
+                              V::QUMP, none };
+    static_assert (std::size (k808) == numLanes && std::size (k78) == numLanes && std::size (kMP) == numLanes,
+                   "una voz (o none) por carril de percusión");
     const auto i = (size_t) slot;
-    if (i >= std::size (k808))
-        return -1;
-    const auto v = kit == 0 ? k808[i] : kit == 1 ? k78[i] : kMP[i];
+    if (i >= numLanes || kit < kit808 || kit > kitMiniPops7)
+        return -1; // Bass, o un kit sin voces todavía (606, 909, 727: suenan en silencio)
+    const auto v = kit == kit808 ? k808[i] : kit == kitCR78 ? k78[i] : kMP[i];
     return v == none ? -1 : (int) v;
 }
 
@@ -431,6 +539,11 @@ static int slotVoice (int kit, DrumSlot slot)
 static int gmVoice (int kit, int note)
 {
     using V = DrumVoice;
+    if (! drumKitInfo (kit).legacy) // kits nuevos: tecla -> carril (su mapa) -> voz
+    {
+        const auto lane = kitKeyLane (kit, note);
+        return lane >= 0 ? slotVoice (kit, (DrumSlot) lane) : -1;
+    }
     if (kit == 2) // Mini Pops 7. La quijada va en 58 (Vibraslap: la versión moderna de la quijada)
         switch (note)
         {
@@ -508,7 +621,7 @@ struct DrumMachine
     void render (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi, const Params& p, const StepClock::Transport& transport,
                  const UserRhythms::Bank* userBank)
     {
-        const auto kitIndex = kitFromParam (p.drumKit->load());
+        const auto kitIndex = kitFromModel (p.drumModel->load()); // drumKit (1.1.0) ya no elige kit: solo drumModel
         DrumKit::Settings s;
         s.tune = std::exp2 (p.drumTune->load() / 12.0);
         s.decay = std::exp2 (2.0 * p.drumDecay->load()); // -1..1 -> ×0,25..×4

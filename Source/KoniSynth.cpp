@@ -506,6 +506,8 @@ public:
     juce::uint32 getVl1Notes() const { return vl1.displayNotes(); }
     int getVl1Pulse() const { return vl1.rhythmPulse(); }
     int getDrumLed() const { return drumMachine.currentLed(); }
+    // Kit interno que suena (DrumMachine.h DrumKitId, de drumModel): el editor de ritmos atenúa los carriles que no tiene
+    int getDrumKit() const { return kitFromModel (params.drumModel->load()); }
     // Paso del ritmo que suena (-1 parado) para el editor de ritmos de cada motor
     long long getRhythmStep (UserRhythms::Target t) const
     {
@@ -2010,6 +2012,15 @@ public:
                         [&xml] (const char* id) { auto* m = xml->getChildByAttribute ("id", id); return m != nullptr ? (float) m->getDoubleAttribute ("value") : 0.0f; },
                         [&xml] (const char* id, float v) { if (auto* m = xml->getChildByAttribute ("id", id)) m->setAttribute ("value", v); });
                 xml->removeAttribute (layerMakeupAttribute);
+                // Estados anteriores a drumModel (1.1.0, 6 kits): el kit sale de drumKit, cuyos índices 0-2 son los mismos
+                // (sin drumKit, su defecto: TR-808). Es la única lectura de drumKit: después no elige kit
+                if (xml->getChildByAttribute ("id", "drumModel") == nullptr)
+                {
+                    const auto* legacy = xml->getChildByAttribute ("id", "drumKit");
+                    auto* e = xml->createNewChildElement ("PARAM");
+                    e->setAttribute ("id", "drumModel");
+                    e->setAttribute ("value", legacy != nullptr ? (double) juce::jlimit (0, 2, juce::roundToInt (legacy->getDoubleAttribute ("value"))) : 2.0);
+                }
 
                 apvts.replaceState (juce::ValueTree::fromXml (*xml));
                 presetManager.invalidateSnapshot();
