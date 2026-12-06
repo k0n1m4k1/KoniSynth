@@ -78,11 +78,17 @@ struct MidiLearn
     // de mensajes (KoniSynthProcessor::pollActions, 50 Hz)
     // actionRevoke: Take back control de la sesión del agente (Agent/AgentSession.h). Se guardan por su id: solo al final
     // actionFm1Panic: el PANIC del panel del FM-1 (reinicia la máquina; KoniSynthProcessor::fm1Panic)
-    enum Action { actionPanic = 0, actionRecord, actionStop, actionPlay, actionRevoke, actionFm1Panic, numActions };
+    // actionVl1Reset..actionVl1OneKey: la botonera del VL-1 (KoniSynthProcessor::vl1Key), en el orden del panel.
+    // actionVl1Adsr: enciende y apaga el selector ADSR del VL-1 (KoniSynthProcessor::setVl1Adsr)
+    enum Action { actionPanic = 0, actionRecord, actionStop, actionPlay, actionRevoke, actionFm1Panic,
+                  actionVl1Reset, actionVl1Del, actionVl1TempoUp, actionVl1TempoDown, actionVl1Rhythm, actionVl1Mlc,
+                  actionVl1Music, actionVl1AutoPlay, actionVl1OneKey, actionVl1Adsr, numActions };
     static constexpr int actionBase = 1 << 20;
     static const char* actionId (int k)
     {
-        static const char* ids[numActions] { "panic", "record", "stop", "play", "revoke", "fm1panic" };
+        static const char* ids[numActions] { "panic", "record", "stop", "play", "revoke", "fm1panic",
+                                             "vl1reset", "vl1del", "vl1tempoup", "vl1tempodown", "vl1rhythm", "vl1mlc",
+                                             "vl1music", "vl1autoplay", "vl1onekey", "vl1adsr" };
         return ids[k];
     }
     bool takeAction (int k) { return actionPending[(size_t) k].exchange (false); }

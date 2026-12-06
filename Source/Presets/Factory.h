@@ -160,19 +160,32 @@ static const std::vector<FactoryPreset>& factoryPresets()
         // Códigos de fábrica del VL-1 (VL1Defs.h): Fantasy 10099630, Violin 23099130
         { "VL-1 Fantasy", "Machines", { { "outputGain", -2.3f }, { "engine", 2 }, { "vl1Sound", 1 }, { "vl1Attack", 0 }, { "vl1Decay", 0 }, { "vl1SustainLevel", 9 },
                           { "vl1SustainTime", 9 }, { "vl1Release", 6 }, { "vl1Vibrato", 3 }, { "vl1Tremolo", 0 } }, {}, "Monophonic melody, C4-C5", 60, 72 },
-        { "VL-1 Violin Bossa", "Machines", { { "outputGain", -1.1f }, { "engine", 2 }, { "vl1Sound", 2 }, { "vl1Attack", 3 }, { "vl1Decay", 0 }, { "vl1SustainLevel", 9 },
+        { "VL-1 Violin Bossa", "Machines", { { "outputGain", 1.1f }, { "engine", 2 }, { "vl1Sound", 2 }, { "vl1Attack", 3 }, { "vl1Decay", 0 }, { "vl1SustainLevel", 9 },
                           { "vl1SustainTime", 9 }, { "vl1Release", 1 }, { "vl1Vibrato", 3 }, { "vl1Tremolo", 0 },
                           { "vl1Rhythm", 7 }, { "vl1Tempo", 2 } }, {}, "The rhythm starts by itself; play a melody, C4-C5", 60, 72 },
         // Sonidos de ROM con su código de fábrica (VL1Defs.h del emulador linuxmao-org; formato de 8 cifras: muzines.co.uk
         // "Casiotone VL1"). Piano sin ritmo = el que carga el selector de motor
-        { "VL-1 Piano", "Machines", { { "outputGain", 1.1f }, { "engine", 2 }, { "vl1Sound", 0 }, { "vl1Attack", 0 }, { "vl1Decay", 4 }, { "vl1SustainLevel", 5 },
+        { "VL-1 Piano", "Machines", { { "outputGain", 0 }, { "engine", 2 }, { "vl1Sound", 0 }, { "vl1Attack", 0 }, { "vl1Decay", 4 }, { "vl1SustainLevel", 5 },
                           { "vl1SustainTime", 3 }, { "vl1Release", 2 }, { "vl1Vibrato", 0 }, { "vl1Tremolo", 0 } }, {}, "Monophonic melody, C4-C5", 60, 72 },
         { "VL-1 Flute", "Machines", { { "outputGain", -3.8f }, { "engine", 2 }, { "vl1Sound", 3 }, { "vl1Attack", 3 }, { "vl1Decay", 0 }, { "vl1SustainLevel", 9 },
                           { "vl1SustainTime", 9 }, { "vl1Release", 1 }, { "vl1Vibrato", 3 }, { "vl1Tremolo", 0 } }, {}, "Monophonic melody, C4-C5", 60, 72 },
-        { "VL-1 Guitar", "Machines", { { "outputGain", 8.7f }, { "engine", 2 }, { "vl1Sound", 4 }, { "vl1Attack", 1 }, { "vl1Decay", 0 }, { "vl1SustainLevel", 7 },
+        { "VL-1 Guitar 1", "Machines", { { "outputGain", 7.1f }, { "engine", 2 }, { "vl1Sound", 4 }, { "vl1Attack", 1 }, { "vl1Decay", 0 }, { "vl1SustainLevel", 7 },
                           { "vl1SustainTime", 1 }, { "vl1Release", 2 }, { "vl1Vibrato", 0 }, { "vl1Tremolo", 0 } }, {}, "Monophonic melody, C4-C5", 60, 72 },
+        // Un preset por forma de onda (cifra 1 del código), con el nombre del sonido en el VL-1. Los de fábrica (los cinco
+        // del selector de sonido) van sin prefijo; los programados con un código ADSR, con "VL-1 ADSR". Del manual del VL-1 (cap. IX, "Some examples of ADSR
+        // compositions"): English horn 61079130 y Synthe-sounds 70099924 (Electro-Sound 1). Propios, para las formas sin
+        // código en el manual (docs/engines): Guitar 2 50343200 (pulsada: caída corta a un sostenido bajo) y Electro 2
+        // 80099300 (órgano que salta de octava con el tempo)
+        { "VL-1 ADSR English Horn", "Machines", { { "outputGain", 4.3f }, { "engine", 2 }, { "vl1Sound", 6 }, { "vl1Attack", 1 }, { "vl1Decay", 0 }, { "vl1SustainLevel", 7 },
+                          { "vl1SustainTime", 9 }, { "vl1Release", 1 }, { "vl1Vibrato", 3 }, { "vl1Tremolo", 0 } }, {}, "Monophonic melody, C4-C5", 60, 72 },
+        { "VL-1 ADSR Electro 1", "Machines", { { "outputGain", -1.7f }, { "engine", 2 }, { "vl1Sound", 7 }, { "vl1Attack", 0 }, { "vl1Decay", 0 }, { "vl1SustainLevel", 9 },
+                          { "vl1SustainTime", 9 }, { "vl1Release", 9 }, { "vl1Vibrato", 2 }, { "vl1Tremolo", 4 } }, {}, "Hold notes: the octave jumps with the tempo, C4-C5", 60, 72 },
+        { "VL-1 ADSR Guitar 2", "Machines", { { "outputGain", 1.3f }, { "engine", 2 }, { "vl1Sound", 5 }, { "vl1Attack", 0 }, { "vl1Decay", 3 }, { "vl1SustainLevel", 4 },
+                          { "vl1SustainTime", 3 }, { "vl1Release", 2 }, { "vl1Vibrato", 0 }, { "vl1Tremolo", 0 } }, {}, "Monophonic melody, C4-C5", 60, 72 },
+        { "VL-1 ADSR Electro 2", "Machines", { { "outputGain", -3.2f }, { "engine", 2 }, { "vl1Sound", 8 }, { "vl1Attack", 0 }, { "vl1Decay", 0 }, { "vl1SustainLevel", 9 },
+                          { "vl1SustainTime", 9 }, { "vl1Release", 3 }, { "vl1Vibrato", 0 }, { "vl1Tremolo", 0 } }, {}, "Hold notes: the octave jumps with the tempo, C4-C5", 60, 72 },
         // Código de ejemplo del manual: 90099914 (Wikipedia "Casio VL-1")
-        { "VL-1 Manual ADSR", "Machines", { { "outputGain", 3.6f }, { "engine", 2 }, { "vl1Sound", 9 }, { "vl1Attack", 0 }, { "vl1Decay", 0 }, { "vl1SustainLevel", 9 },
+        { "VL-1 ADSR Electro 3", "Machines", { { "outputGain", 1.3f }, { "engine", 2 }, { "vl1Sound", 9 }, { "vl1Attack", 0 }, { "vl1Decay", 0 }, { "vl1SustainLevel", 9 },
                           { "vl1SustainTime", 9 }, { "vl1Release", 9 }, { "vl1Vibrato", 1 }, { "vl1Tremolo", 4 } }, {}, "Monophonic melody, C4-C5", 60, 72 },
         // Stylophone 1968 (rango completo: un preset por sonido, no por registro; el vibrato de ≈7 Hz es un interruptor): altavoz y salida de línea
         { "Stylophone", "Machines", { { "outputGain", 0 }, { "engine", 3 }, { "styloModel", 0 } }, {}, "Drag on the PAD, or play A2-E4 (its 20 keys)", 45, 64 },

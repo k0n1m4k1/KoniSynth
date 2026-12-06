@@ -473,7 +473,8 @@ static juce::String paramHelp (const juce::String& id)
         { "vl1SustainTime", "ST: how long the sustain lasts (0-9; 9 = forever)." },
         { "vl1Release", "R: release after you let go (0-9)." },
         { "vl1Vibrato", "V: vibrato (0 = off; 1 fast and subtle ... 9 slow and deep)." },
-        { "vl1Tremolo", "T: tremolo (0 = off; 1 fast ... 9 slow)." },
+        { "vl1Tremolo", "T: tremolo (0 = off; 1 fast and shallow ... 9 slow and deep). Like the VL-1, it starts when the note reaches its "
+                         "sustain; with a low SL it can pulse up from silence. Default: 0." },
         { "vl1Rhythm", "VL-1 rhythm box (Rock 1 is the one from \"Da Da Da\"). Off stops it. User 1-8: your own rhythms (Edit Rhythms...), one MIDI "
                        "file each in the KoniSynth settings folder, rhythms/Casio VL-1/User 1.mid ... User 8.mid: channel 10, notes 36 "
                        "(Pock), 37 (Peek) and 42 (Noise), one sound per sixteenth. Default: Off." },

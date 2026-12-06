@@ -60,7 +60,9 @@ using APVTS = juce::AudioProcessorValueTreeState;
 
 #include "Dsp/StepClock.h" // antes del VL-1, que también lo usa
 
+#include "Engines/VL1Demo.h"       // demo de la tecla MUSIC
 #include "Engines/VL1.h"
+#include "Engines/VL1Calculator.h" // modo CAL
 
 #include "Engines/Stylophone.h"
 
@@ -822,6 +824,12 @@ public:
         perfMacros.apply(); // macros de interpretación: tras el MIDI learn, antes de leer los parámetros del bloque
         if (midiLearn.takeAction (MidiLearn::actionPanic)) // botón PANIC asignado a un CC: en este mismo bloque
             panicRequested = true;
+        // Botonera del VL-1 por MIDI learn en PLAY: en este mismo bloque (un ritmo elegido con RHYTHM arranca sin los 20 ms
+        // del sondeo). En CAL quedan para pollActions: la calculadora es del hilo de mensajes
+        if (! vl1.calMode.load())
+            for (int k = MidiLearn::actionVl1Reset; k <= MidiLearn::actionVl1OneKey; ++k)
+                if (midiLearn.takeAction (k))
+                    vl1PlayKey (VL1Calculator::keyReset + (k - MidiLearn::actionVl1Reset));
 
         if (panicRequested.exchange (false))
             panic();
@@ -2307,6 +2315,108 @@ public:
     // Panic: lo pide la UI (botón) o el CC 120; se ejecuta al principio del siguiente bloque de audio
     void requestPanic() { panicRequested = true; }
 
+    // Botonera del VL-1 (VL1Calculator::Key; hilo de mensajes): la pulsan la pantalla del motor, el teclado del ordenador
+    // y las acciones con MIDI learn. En CAL todo va a la calculadora; en PLAY, lo que hace cada botón según el manual
+    // (caps. VI y X). DEL, ML-C, AUTO PLAY y ONE KEY PLAY no hacen nada en PLAY: son del modo REC, que no existe aquí
+    void vl1Key (int key)
+    {
+        if (vl1.calMode.load())
+            vl1Calc.input (key);
+        else
+            vl1PlayKey (key);
+    }
+    // PLAY: solo atómicos y parámetros (setValueNotifyingHost, como MIDI learn): vale desde el hilo de mensajes y el de audio
+    void vl1PlayKey (int key)
+    {
+        const auto setPlain = [this] (const char* id, float v)
+        {
+            if (auto* prm = apvts.getParameter (id))
+                prm->setValueNotifyingHost (prm->convertTo0to1 (v));
+        };
+        const auto demoOn = vl1.demoPlaying.load() || vl1.demoRequest.load() > 0;
+        switch (key)
+        {
+            case VL1Calculator::keyReset: // para ritmo, notas y demo
+                setPlain ("vl1Rhythm", 0.0f);
+                vl1.resetRequest = true;
+                break;
+            case VL1Calculator::keyMusic: // demo; otra vez, la para (manual, cap. X)
+                if (demoOn)
+                    vl1.demoRequest = -1;
+                else
+                {
+                    setPlain ("vl1Rhythm", 0.0f);
+                    setPlain ("vl1Tempo", 4.0f);   // "A Standard tempo is set at (4)"
+                    vl1.demoRequest = 1;
+                }
+                break;
+            case VL1Calculator::keyTempoUp:
+            case VL1Calculator::keyTempoDown:
+            {
+                const auto t = juce::roundToInt (params.vl1Tempo->load()) + (key == VL1Calculator::keyTempoUp ? 1 : -1);
+                setPlain ("vl1Tempo", (float) juce::jlimit (-9, 9, t));
+                break;
+            }
+            case VL1Calculator::keyRhythm:
+                if (! demoOn) vl1.rhythmArmed = true;
+                break;
+            default:
+                break;
+        }
+    }
+    // Modo del selector del VL-1 (de la instancia, no se guarda: arranca en PLAY). Cambiarlo para el ritmo (manual, cap. VI)
+    void setVl1CalMode (bool cal)
+    {
+        if (cal == vl1.calMode.load()) return;
+        if (auto* prm = apvts.getParameter ("vl1Rhythm"))
+            prm->setValueNotifyingHost (0.0f);
+        vl1.rhythmArmed = false;
+        vl1.calMode = cal;
+        vl1.resetRequest = true;
+        if (! cal && vl1Adsr)
+            applyVl1AdsrMemory();
+    }
+    bool isVl1CalMode() const { return vl1.calMode.load(); }
+    // Selector de sonido en ADSR (manual, cap. IX): en PLAY el sonido es el código de 8 cifras de la memoria de la
+    // calculadora. Se lee al pasar a PLAY y al encender el selector en PLAY. De la instancia, no se guarda: arranca apagado
+    void setVl1Adsr (bool on)
+    {
+        vl1Adsr = on;
+        if (on && ! vl1.calMode.load())
+            applyVl1AdsrMemory();
+    }
+    bool isVl1Adsr() const { return vl1Adsr; }
+    // Memoria -> Sound, A, D, SL, ST, R, V, T. El número se lee alineado a la derecha: un 0 inicial no se teclea
+    // ("02357806" = "2357806", manual cap. IX). Supuesto: una memoria negativa, con decimales o en error no cambia el sonido
+    // (el manual no dice qué hace el aparato). Un paso de deshacer
+    bool applyVl1AdsrMemory()
+    {
+        const auto v = vl1Calc.memoryValue();
+        if (vl1Calc.error() || v < 0.0 || v > 99999999.0 || v != std::floor (v))
+            return false;
+        auto code = (juce::int64) v;
+        static constexpr const char* ids[8] = { "vl1Sound", "vl1Attack", "vl1Decay", "vl1SustainLevel", "vl1SustainTime",
+                                                "vl1Release", "vl1Vibrato", "vl1Tremolo" };
+        int digit[8] {};
+        for (int i = 7; i >= 0; --i, code /= 10)
+            digit[i] = (int) (code % 10);
+        undoHistory.beginGroup();
+        for (int i = 0; i < 8; ++i)
+            if (auto* prm = apvts.getParameter (ids[i]))
+            {
+                prm->beginChangeGesture();
+                prm->setValueNotifyingHost (prm->convertTo0to1 ((float) digit[i]));
+                prm->endChangeGesture();
+            }
+        undoHistory.endGroup();
+        return true;
+    }
+    bool isVl1DemoPlaying() const { return vl1.demoPlaying.load() || vl1.demoRequest.load() > 0; }
+    bool isVl1RhythmArmed() const { return vl1.rhythmArmed.load(); }
+    int getVl1TempoShown() const { return vl1.tempoShown.load(); }
+    void setVl1TempoHeld (bool held) { vl1.tempoHeld = held; }
+    const VL1Calculator& getVl1Calc() const { return vl1Calc; }
+
     // Calidad del ladder del Synth: 0 Classic (1x), 1 Balanced (2x + ADAA), 2 High Quality (4x). Es de la instancia, como la
     // afinación: va en el estado del proyecto y los presets no la llevan (no está en su lista de propiedades). Hilo de mensajes
     void setFilterQuality (int q)
@@ -2362,6 +2472,18 @@ public:
             agentSession.revoke ("Control taken back (MIDI), agent session closed.");
         if (midiLearn.takeAction (MidiLearn::actionFm1Panic))
             fm1Panic();
+        // VL-1: botonera por MIDI learn (mismo orden que VL1Calculator::keyReset..keyOneKey), teclas de la calculadora
+        // tocadas en CAL y el ritmo elegido con RHYTHM + tecla (al parámetro, que el motor ya está tocando)
+        for (int k = MidiLearn::actionVl1Reset; k <= MidiLearn::actionVl1OneKey; ++k)
+            if (midiLearn.takeAction (k))
+                vl1Key (VL1Calculator::keyReset + (k - MidiLearn::actionVl1Reset));
+        if (midiLearn.takeAction (MidiLearn::actionVl1Adsr))
+            setVl1Adsr (! vl1Adsr);
+        for (int key; (key = vl1.popCalcKey()) >= 0;)
+            vl1Calc.input (key);
+        if (const auto r = vl1.rhythmPicked.exchange (-1); r >= 0)
+            if (auto* prm = apvts.getParameter ("vl1Rhythm"))
+                prm->setValueNotifyingHost (prm->convertTo0to1 ((float) (r + 1)));
         // mandos del panel del FM-1 asignados a un CC (MidiLearn::handleFm1): al aparato
         for (int k = 0; k < 14; ++k)
             if (const auto down = midiLearn.fm1KeyState[(size_t) k].exchange (-1); down >= 0)
@@ -2687,6 +2809,8 @@ private:
     Theremin theremin;
     bool thereminWasOn = false;
     VL1 vl1;
+    VL1Calculator vl1Calc; // modo CAL del VL-1 (hilo de mensajes)
+    bool vl1Adsr = false;  // selector de sonido del VL-1 en ADSR (hilo de mensajes)
     bool vl1WasOn = false;
     Stylophone stylophone;
     bool styloWasOn = false;

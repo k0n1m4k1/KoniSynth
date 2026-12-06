@@ -668,34 +668,139 @@ private:
 //    como número 1-7 (Do-Si) con un ♯ pequeño encima si es tecla negra (figuras: "-_5 3 ‾6", p. 9; "- 1♯ ‾5 _6", p. 18)
 //  - Tempo: "[-2]" a la izquierda, de -9 a +9 (p. 14). El "-" de la primera posición es el indicador de tempo, que parpadea
 //    (los rayos de la figura de la p. 14); aquí, al pulso del ritmo que da el motor (VL1::rhythmPulse)
-// Elecciones de interfaz: el tempo se ve 2 s al cambiarlo; el teclado del VL-1 va de Sol a Si (17 teclas blancas, p. 18) y
-// aquí las notas MIDI 60-71 son la octava central, las de debajo la baja y desde la 72 la alta. Estimado: el tempo positivo
-// sin signo ("[ 2]"). Sin los puntos de más de 100 notas grabadas (p. 18): KoniSynth no graba notas. Colores fijos: no
-// siguen el skin
+//  - CAL: el número de la calculadora alineado a la derecha con su signo y punto decimal, y los indicadores E (error), M
+//    (memoria), K (constante) y el operador (Lcd.cpp ShowString del emulador de PolyValens). Su sitio encima de las cifras
+//    es una elección de interfaz (no medido en el aparato)
+// Debajo, la botonera del panel con sus dos serigrafías (función en PLAY / en CAL); la que vale en el modo actual va
+// encendida. En la cabecera de la sección, el selector PLAY/CAL (modeSwitch, lo coloca el editor). En CAL, con el foco en
+// la pantalla, el teclado del ordenador también teclea en la calculadora.
+// Elecciones de interfaz: el tempo se ve 2 s al cambiarlo, con RESET y al arrancar la demo; el teclado del VL-1 va de Sol a
+// Si (17 teclas blancas, p. 18) y aquí las notas MIDI 60-71 son la octava central, las de debajo la baja y desde la 72 la
+// alta. Estimado: el tempo positivo sin signo ("[ 2]"). Sin los puntos de más de 100 notas grabadas (p. 18): KoniSynth no
+// graba notas. Colores fijos: no siguen el skin
 class Vl1Display : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
 {
 public:
+    // Selector PLAY/CAL de la cabecera (no es un parámetro: el modo es de la instancia y arranca en PLAY)
+    struct ModeSwitch : juce::ToggleButton
+    {
+        void paintButton (juce::Graphics& g, bool over, bool) override
+        {
+            SlideSwitch::drawSlide (g, getLocalBounds().toFloat(), { "PLAY", "CAL" }, getToggleState() ? 1 : 0, -1, over);
+        }
+    };
+    ModeSwitch modeSwitch;
+    static constexpr int modeSwitchWidth = 130;
+
     explicit Vl1Display (KoniSynthProcessor& p) : processor (p), tempoParam (p.apvts.getRawParameterValue ("vl1Tempo"))
     {
-        setTooltip ("The VL-1 display: the last three notes played, the last one on the right (1-7 = C to B; a bar below = "
-                    "low octave, above = high octave; a small # = sharp). Changing the rhythm tempo shows it for 2 s. The "
-                    "mark on the left blinks with the rhythm.");
+        setTooltip ("The VL-1 display. PLAY: the last three notes played, the last one on the right (1-7 = C to B; a bar "
+                    "below = low octave, above = high octave; a small # = sharp); a tempo change shows the tempo for 2 s; the "
+                    "mark on the left blinks with the rhythm. CAL: the calculator (E = error, M = memory, K = constant). "
+                    "Click it in CAL to type with the computer keyboard: digits . + - * / = (Enter), % , R = square root, "
+                    "N = +/-, Backspace = C, Esc = AC; with ADSR lit, + = M+ and - = MC.");
+        setWantsKeyboardFocus (true);
+        modeSwitch.setTooltip ("VL-1 mode selector. PLAY: the keyboard plays notes. CAL: the keyboard (white keys G3-B5) and the "
+                               "buttons work as the VL-1 calculator and nothing sounds. Switching stops the rhythm. Default: PLAY.");
+        modeSwitch.setClickingTogglesState (true);
+        modeSwitch.onClick = [this] { processor.setVl1CalMode (modeSwitch.getToggleState()); refresh(); };
+
+        // Botonera en el orden del panel: serigrafía de PLAY y de CAL (VL1defs.h kKeyReset..kKeyOneKeyPlayDotDot)
+        const juce::String up = juce::CharPointer_UTF8 ("\xe2\x96\xb2"), down = juce::CharPointer_UTF8 ("\xe2\x96\xbc");
+        const juce::String root = juce::CharPointer_UTF8 ("\xe2\x88\x9a"), minus = juce::CharPointer_UTF8 ("M\xe2\x88\x92");
+        const std::array<std::array<juce::String, 3>, 10> spec { {
+            { "RESET", "AC", "RESET (PLAY): stops the rhythm, the notes and the demo. AC (CAL): clears everything except the memory." },
+            { "DEL", "C", "DEL: only used for recording on the VL-1 (not available here). C (CAL): clears the number being entered or the error." },
+            { up + "TEMPO", root, "TEMPO up (PLAY): tempo +1, up to +9. Holding it makes the vibrato a notch faster, like the "
+                                  "VL-1 (its program loop runs 19 % faster). Square root (CAL)." },
+            { down + "TEMPO", "%", "TEMPO down (PLAY): tempo -1, down to -9. Holding it makes the vibrato a notch faster, like the "
+                                   "VL-1. Percent (CAL)." },
+            { "RHYTHM", {}, "RHYTHM (PLAY): then press a key 0-9 on the keyboard to start a rhythm (0 = March ... 9 = Beguine); "
+                            "that key does not sound." },
+            { "ML-C", "MC", "ML-C: only used for recording on the VL-1 (not available here). MC (CAL): clears the memory." },
+            { "MUSIC", "MR", "MUSIC (PLAY): plays the VL-1 demo (German Folk Song, 4 times, tempo set to 4); press again or "
+                             "RESET to stop it. MR (CAL): recalls the memory." },
+            { "AUTO PLAY", minus, "AUTO PLAY: plays recorded notes on the VL-1 (not available here). M- (CAL): subtracts the "
+                                  "result from the memory." },
+            { "ONE KEY", "M+", "ONE KEY PLAY: steps through recorded notes on the VL-1 (not available here). M+ (CAL): adds the "
+                               "result to the memory." },
+            // El selector de sonido del aparato en ADSR (manual, cap. IX); aquí, una tecla que se queda encendida
+            { "ADSR", "ADSR", "ADSR (the VL-1 sound selector set to ADSR): when lit, the sound is the 8-digit code stored in the "
+                              "calculator memory (waveform, A, D, SL, ST, R, V, T), loaded on switching back to PLAY or on "
+                              "turning ADSR on. To program it: CAL, MC, type the 8 digits, M+, PLAY. While lit, + and - on "
+                              "the computer keyboard are M+ and MC. Default: off." },
+        } };
+        for (int k = 0; k < 10; ++k)
+        {
+            auto& b = buttons[(size_t) k];
+            b.texts = { spec[(size_t) k][0], spec[(size_t) k][1] };
+            b.setTooltip (spec[(size_t) k][2] + " Right-click: MIDI Learn.");
+            b.learn = &processor.midiLearn;
+            b.action = MidiLearn::actionVl1Reset + k;
+            b.setTriggeredOnMouseDown (true); // los botones del VL-1 actúan al pulsar
+            b.setWantsKeyboardFocus (false);
+            if (k == 9)
+                b.onClick = [this] { processor.setVl1Adsr (! processor.isVl1Adsr()); refresh(); };
+            else
+                b.onClick = [this, k] { processor.vl1Key (VL1Calculator::keyReset + k); refresh(); };
+            if (k == 2 || k == 3)
+                b.onHold = [this] (bool held) { processor.setVl1TempoHeld (held && ! processor.isVl1CalMode()); };
+            addAndMakeVisible (b);
+        }
         lastTempo = tempo();
+        lastTempoShown = processor.getVl1TempoShown();
         tempoUntil = juce::Time::getMillisecondCounter(); // vencido: sin tempo al abrir
         startTimerHz (30);
     }
 
+    ~Vl1Display() override { processor.setVl1TempoHeld (false); }
+
+    void resized() override
+    {
+        auto r = getLocalBounds();
+        auto row = r.removeFromBottom (juce::jlimit (26, 40, r.getHeight() / 3)).reduced (4, 2);
+        lcdArea = r;
+        const auto n = (int) buttons.size(), gap = 4, w = (row.getWidth() - gap * (n - 1)) / n;
+        for (auto& b : buttons)
+        {
+            b.setBounds (row.removeFromLeft (w));
+            row.removeFromLeft (gap);
+        }
+    }
+
     void paint (juce::Graphics& g) override
     {
-        // 9 posiciones de h de alto, 0,52·h de ancho y 0,8·h de paso; encima, h·0,3 para el ♯. Panel centrado del mayor
+        // 9 posiciones de h de alto, 0,52·h de ancho y 0,8·h de paso; encima, h·0,3 para el ♯ y los indicadores. Alrededor,
+        // el bisel oscuro del aparato (fotos del VL-1: "CASIO VL-TONE" encima de la ventana y "ELECTRONIC MUSICAL
+        // INSTRUMENT VL-1" debajo; aquí con texto, no el logotipo): bandas de 0,5·h y 0,35·h. Panel centrado del mayor
         // tamaño que cabe
-        auto r = getLocalBounds().toFloat();
-        const auto h = juce::jmin ((r.getHeight() - 10.0f) / 1.5f, (r.getWidth() - 10.0f) / 7.8f);
+        auto r = lcdArea.toFloat();
+        const auto h = juce::jmin ((r.getHeight() - 16.0f) / 2.35f, (r.getWidth() - 16.0f) / 7.8f);
         if (h < 6.0f)
             return;
         const auto step = 0.8f * h, w = 0.52f * h;
-        r = r.withSizeKeepingCentre (7.8f * h + 10.0f, 1.5f * h + 10.0f);
-        g.setColour (juce::Colour (0xff15170f)); // marco
+        auto bezel = r.withSizeKeepingCentre (7.8f * h + 16.0f, 2.35f * h + 16.0f);
+        g.setColour (juce::Colour (0xff242528)); // plástico del bisel
+        g.fillRoundedRectangle (bezel, 0.06f * h);
+        bezel.reduce (3.0f, 3.0f);
+        const auto top = bezel.removeFromTop (0.5f * h), bottom = bezel.removeFromBottom (0.35f * h);
+        {
+            const auto brand = juce::Font (juce::FontOptions (0.36f * h, juce::Font::bold)).withExtraKerningFactor (0.06f);
+            const auto model = juce::Font (juce::FontOptions (0.27f * h)).withExtraKerningFactor (0.08f);
+            const juce::String brandText ("CASIO"), modelText ("  VL-TONE");
+            const auto wb = juce::GlyphArrangement::getStringWidth (brand, brandText), wm = juce::GlyphArrangement::getStringWidth (model, modelText);
+            auto x = top.getCentreX() - 0.5f * (wb + wm);
+            g.setColour (juce::Colour (0xffd8d8d0));
+            g.setFont (brand);
+            g.drawText (brandText, juce::Rectangle<float> (x, top.getY(), wb + 2.0f, top.getHeight()), juce::Justification::centredLeft);
+            g.setFont (model);
+            g.drawText (modelText, juce::Rectangle<float> (x + wb, top.getY(), wm + 2.0f, top.getHeight()), juce::Justification::centredLeft);
+            g.setColour (juce::Colour (0xffb4b4ac));
+            g.setFont (juce::Font (juce::FontOptions (0.19f * h)).withExtraKerningFactor (0.06f));
+            g.drawText ("ELECTRONIC MUSICAL INSTRUMENT VL-1", bottom, juce::Justification::centred);
+        }
+        r = bezel;
+        g.setColour (juce::Colour (0xff15170f)); // marco de la ventana
         g.fillRoundedRectangle (r, 0.0f);
 
         // LCD reflectante: gris, segmentos casi negros y los apagados apenas visibles
@@ -707,13 +812,100 @@ public:
         for (int k = 0; k < 9; ++k)
         {
             const auto cell = juce::Rectangle<float> (x0 + step * (float) k, y0, w, h);
-            SevenSegment::draw (g, cell, cells[(size_t) k], on, off);
+            SevenSegment::draw (g, cell, cells[(size_t) k], on, off, calView && k > 0 ? (dotCell == k ? 1 : 0) : -1);
             if (sharps[(size_t) k])
                 drawSharp (g, { cell.getCentreX() + 0.12f * w, y0 - 0.15f * h }, 0.2f * h, on);
         }
+        if (calView) // indicadores: E, M, K y el operador, sobre las primeras posiciones
+        {
+            static const juce::String opText[5] = { {}, "+", juce::CharPointer_UTF8 ("\xe2\x88\x92"), juce::CharPointer_UTF8 ("\xc3\x97"),
+                                                    juce::CharPointer_UTF8 ("\xc3\xb7") };
+            const std::array<std::pair<juce::String, bool>, 4> marks { { { "E", flags[0] }, { "M", flags[1] }, { "K", flags[2] },
+                                                                         { opText[juce::jmax (1, opIndex)], opIndex > 0 } } };
+            g.setFont (juce::FontOptions (0.3f * h, juce::Font::bold));
+            for (int k = 0; k < 4; ++k)
+            {
+                g.setColour (marks[(size_t) k].second ? on : off);
+                g.drawText (marks[(size_t) k].first, juce::Rectangle<float> (x0 + step * (float) k, glass.getY(), w, 0.3f * h),
+                            juce::Justification::centred);
+            }
+        }
+    }
+
+    void mouseDown (const juce::MouseEvent&) override
+    {
+        if (processor.isVl1CalMode())
+            grabKeyboardFocus();
+    }
+
+    // Teclado del ordenador en CAL (con el foco en la pantalla)
+    bool keyPressed (const juce::KeyPress& k) override
+    {
+        if (! processor.isVl1CalMode())
+            return false;
+        using C = VL1Calculator;
+        const auto ch = k.getTextCharacter();
+        int key = -1;
+        if (k == juce::KeyPress::returnKey) key = C::equals;
+        else if (k == juce::KeyPress::escapeKey) key = C::keyReset;
+        else if (k == juce::KeyPress::backspaceKey || k == juce::KeyPress::deleteKey) key = C::keyDel;
+        else if (ch >= '0' && ch <= '9') key = C::digit0 + (int) (ch - '0');
+        else switch (ch)
+        {
+            case '.': case ',': key = C::dot; break;
+            // Con ADSR encendido, + y - del teclado son M+ y MC: para teclear el código con el bloque numérico
+            case '+': key = processor.isVl1Adsr() ? C::keyOneKey : C::add; break;
+            case '-': key = processor.isVl1Adsr() ? C::keyMlc : C::subtract; break;
+            case '*': case 'x': case 'X': key = C::multiply; break;
+            case '/': key = C::divide; break;
+            case '=': key = C::equals; break;
+            case '%': key = C::keyTempoDown; break;
+            case 'r': case 'R': key = C::keyTempoUp; break;
+            case 'n': case 'N': key = C::plusMinus; break;
+            default: break;
+        }
+        if (key < 0)
+            return false;
+        processor.vl1Key (key);
+        refresh();
+        return true;
     }
 
 private:
+    // Botón del panel: serigrafía de PLAY arriba y de CAL abajo, la del modo actual encendida; lit = en marcha (MUSIC con la
+    // demo, RHYTHM esperando tecla); inert = sin función en el modo actual (35 %, como updateInert)
+    struct PanelButton : MidiActionButton<juce::Button>
+    {
+        PanelButton() : MidiActionButton<juce::Button> (juce::String()) {}
+        std::array<juce::String, 2> texts;
+        bool cal = false, lit = false;
+        std::function<void (bool)> onHold; // TEMPO: pulsado / soltado
+
+        void buttonStateChanged() override
+        {
+            if (onHold) onHold (isDown());
+        }
+
+        void paintButton (juce::Graphics& g, bool over, bool down) override
+        {
+            auto r = getLocalBounds().toFloat().reduced (0.5f);
+            g.setColour (juce::Colour (down ? 0xff23262a : over ? 0xff3d4247 : 0xff32363b)); // tecla de plástico oscuro
+            g.fillRoundedRectangle (r, 2.0f);
+            g.setColour (lit ? juce::Colour (0xffffb000) : juce::Colour (0xff15170f));
+            g.drawRoundedRectangle (r, 2.0f, lit ? 2.0f : 1.0f);
+            const auto lineH = r.getHeight() * 0.5f;
+            const auto font = juce::FontOptions (juce::jlimit (8.0f, 13.0f, lineH * 0.8f), juce::Font::bold);
+            for (int k = 0; k < 2; ++k)
+            {
+                const auto active = (k == 1) == cal;
+                g.setColour (juce::Colours::white.withAlpha (active ? 0.95f : 0.35f));
+                g.setFont (font);
+                g.drawFittedText (texts[(size_t) k], r.withHeight (lineH).translated (0.0f, lineH * (float) k).toNearestInt(),
+                                  juce::Justification::centred, 1, 0.7f);
+            }
+        }
+    };
+
     // ♯ pequeño: dos verticales inclinadas y dos horizontales subiendo a la derecha, de lado 'size' centrado en c
     static void drawSharp (juce::Graphics& g, juce::Point<float> c, float size, juce::Colour colour)
     {
@@ -727,56 +919,119 @@ private:
 
     int tempo() const { return juce::roundToInt (tempoParam->load()); }
 
-    void timerCallback() override
+    void timerCallback() override { refresh(); }
+
+    void refresh()
     {
         const auto now = juce::Time::getMillisecondCounter();
         const auto t = tempo();
-        if (t != lastTempo)
+        const auto shownNonce = processor.getVl1TempoShown();
+        if (t != lastTempo || shownNonce != lastTempoShown)
         {
             lastTempo = t;
+            lastTempoShown = shownNonce;
             tempoUntil = now + 2000;
         }
 
+        const auto cal = processor.isVl1CalMode();
         std::array<int, 9> c {};
         std::array<bool, 9> s {};
-        c[0] = processor.getVl1Pulse() == 0 ? 0 : 0x40; // indicador: fijo sin ritmo, intermitente con él
-        if ((int) (tempoUntil - now) > 0) // resta sin signo: válida aunque el contador dé la vuelta
+        std::array<bool, 3> f {};
+        int dc = -1, op = 0;
+        if (cal)
         {
-            c[1] = 0x39; // '['
-            c[2] = t < 0 ? 0x40 : 0;
-            c[3] = SevenSegment::digitMask[std::abs (t) % 10];
-            c[4] = 0x0f; // ']'
+            // Número alineado a la derecha: signo en la posición anterior a la primera cifra; punto tras la cifra que lo
+            // lleva (sin punto: tras la última, como "0." de la calculadora)
+            const auto& calc = processor.getVl1Calc();
+            const auto& n = calc.display();
+            juce::String digitsText;
+            int dotAfter = -1;
+            for (auto ch : n.body)
+            {
+                if (ch == '.') dotAfter = digitsText.length() - 1;
+                else digitsText += juce::String::charToString ((juce::juce_wchar) ch);
+            }
+            const auto len = juce::jmin (8, digitsText.length());
+            const auto first = 9 - len;
+            for (int k = 0; k < len; ++k)
+                c[(size_t) (first + k)] = SevenSegment::digitMask[digitsText[k] - '0'];
+            if (n.sign == '-' && first > 0)
+                c[(size_t) first - 1] = 0x40;
+            dc = first + (dotAfter >= 0 ? dotAfter : len - 1);
+            f = { calc.error(), calc.memory(), calc.constant() };
+            const auto o = calc.op();
+            op = o == '+' ? 1 : o == '-' ? 2 : o == '*' ? 3 : o == '/' ? 4 : 0;
         }
         else
         {
-            static constexpr int degree[12] = { 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6, 7 };
-            static constexpr bool black[12] = { false, true, false, true, false, false, true, false, true, false, true, false };
-            const auto notes = processor.getVl1Notes();
-            for (int n = 0; n < 3; ++n) // n = 0: la última, a la derecha
+            c[0] = processor.getVl1Pulse() == 0 ? 0 : 0x40; // indicador: fijo sin ritmo, intermitente con él
+            if ((int) (tempoUntil - now) > 0) // resta sin signo: válida aunque el contador dé la vuelta
             {
-                const auto code = (int) ((notes >> (8 * n)) & 0xffu);
-                if (code == 0)
-                    continue;
-                const auto midi = code - 1, pos = 8 - 3 * n;
-                c[(size_t) pos] = SevenSegment::digitMask[degree[midi % 12]];
-                s[(size_t) pos] = black[midi % 12];
-                c[(size_t) pos - 1] = midi < 60 ? 0x08 : (midi >= 72 ? 0x01 : 0); // barra de octava: d abajo, a arriba
+                c[1] = 0x39; // '['
+                c[2] = t < 0 ? 0x40 : 0;
+                c[3] = SevenSegment::digitMask[std::abs (t) % 10];
+                c[4] = 0x0f; // ']'
+            }
+            else
+            {
+                static constexpr int degree[12] = { 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6, 7 };
+                static constexpr bool black[12] = { false, true, false, true, false, false, true, false, true, false, true, false };
+                const auto notes = processor.getVl1Notes();
+                for (int n = 0; n < 3; ++n) // n = 0: la última, a la derecha
+                {
+                    const auto code = (int) ((notes >> (8 * n)) & 0xffu);
+                    if (code == 0)
+                        continue;
+                    const auto midi = code - 1, pos = 8 - 3 * n;
+                    c[(size_t) pos] = SevenSegment::digitMask[degree[midi % 12]];
+                    s[(size_t) pos] = black[midi % 12];
+                    c[(size_t) pos - 1] = midi < 60 ? 0x08 : (midi >= 72 ? 0x01 : 0); // barra de octava: d abajo, a arriba
+                }
             }
         }
-        if (c != cells || s != sharps)
+        if (c != cells || s != sharps || cal != calView || dc != dotCell || f != flags || op != opIndex)
         {
             cells = c;
             sharps = s;
+            calView = cal;
+            dotCell = dc;
+            flags = f;
+            opIndex = op;
             repaint();
+        }
+
+        // Botonera y selector
+        if (modeSwitch.getToggleState() != cal)
+            modeSwitch.setToggleState (cal, juce::dontSendNotification);
+        const auto demo = processor.isVl1DemoPlaying(), armed = processor.isVl1RhythmArmed();
+        const auto adsr = processor.isVl1Adsr();
+        for (int k = 0; k < 10; ++k)
+        {
+            auto& b = buttons[(size_t) k];
+            const auto inert = cal ? k == 4 : (k == 1 || k == 5 || k == 7 || k == 8 || (k == 4 && demo));
+            const auto lit = (k == 9 && adsr) || (! cal && ((k == 6 && demo) || (k == 4 && armed)));
+            const auto alpha = inert ? 0.35f : 1.0f;
+            if (b.cal != cal || b.lit != lit || b.getAlpha() != alpha)
+            {
+                b.cal = cal;
+                b.lit = lit;
+                b.setAlpha (alpha);
+                b.repaint();
+            }
         }
     }
 
     KoniSynthProcessor& processor;
     std::atomic<float>* tempoParam;
-    int lastTempo = 0;
+    std::array<PanelButton, 10> buttons; // los 9 del panel y ADSR (el selector de sonido)
+    juce::Rectangle<int> lcdArea;
+    int lastTempo = 0, lastTempoShown = 0;
     juce::uint32 tempoUntil = 0;
     std::array<int, 9> cells {};
     std::array<bool, 9> sharps {};
+    bool calView = false;
+    int dotCell = -1, opIndex = 0;
+    std::array<bool, 3> flags {};
 };
 
 //==============================================================================

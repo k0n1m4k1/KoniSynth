@@ -24,6 +24,7 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "../Source/Agent/AgentScheduler.h" // schedtest: notas del agente con el reloj de audio (sin el plugin)
 #include <array>
 #include "../Source/Midi/MonoNoteFilter.h" // monotest: filtro Mono / Legato (sin el plugin)
+#include "../Source/Engines/VL1Calculator.h" // calctest: calculadora del VL-1 (sin el plugin)
 #include <thread>
 #include "../Source/Agent/AudioTap.h" // taptest: reloj de la captura del agente con lectores concurrentes (sin el plugin)
 
@@ -1502,6 +1503,69 @@ int schedTest()
     return fails;
 }
 
+// calctest: calculadora del VL-1 (Source/Engines/VL1Calculator.h). Los tres casos de CCalculator::Test() del emulador de
+// PolyValens, constante K, %, raíz, memoria, error por desbordamiento y por división entre 0, y el 0 a la izquierda
+int calcTest()
+{
+    int fails = 0;
+    using C = VL1Calculator;
+    // Teclas como texto: cifras, . + - * / = ; r raíz, % porcentaje, p M+, m M-, R MR, c C, a AC, n +/-
+    const auto run = [] (const char* keys)
+    {
+        C calc;
+        for (const char* k = keys; *k != 0; ++k)
+        {
+            const auto ch = *k;
+            int key = -1;
+            if (ch >= '0' && ch <= '9') key = C::digit0 + (ch - '0');
+            else switch (ch)
+            {
+                case '.': key = C::dot; break;          case '+': key = C::add; break;
+                case '-': key = C::subtract; break;     case '*': key = C::multiply; break;
+                case '/': key = C::divide; break;       case '=': key = C::equals; break;
+                case 'r': key = C::keyTempoUp; break;   case '%': key = C::keyTempoDown; break;
+                case 'p': key = C::keyOneKey; break;    case 'm': key = C::keyAutoPlay; break;
+                case 'R': key = C::keyMusic; break;     case 'c': key = C::keyDel; break;
+                case 'a': key = C::keyReset; break;     case 'n': key = C::plusMinus; break;
+                default: break;
+            }
+            calc.input (key);
+        }
+        const auto& d = calc.display();
+        return juce::String (calc.error() ? "E" : "") + (calc.memory() ? "M" : "") + (calc.constant() ? "K" : "")
+             + (d.sign == '-' ? "-" : "") + juce::String (d.body);
+    };
+    const auto check = [&fails, &run] (const char* keys, const char* expected)
+    {
+        const auto got = run (keys);
+        const auto ok = got == expected;
+        std::printf ("%s %-22s -> %-12s (esperado %s)\n", ok ? "OK   " : "FALLO", keys, got.toRawUTF8(), expected);
+        if (! ok) ++fails;
+    };
+    check ("53+123-63=", "113");                 // CCalculator::Test()
+    check ("23-56*963=", "-31779");              // ídem
+    check ("56*3-89/5.2+63=", "78.192307");      // ídem (8 cifras, truncado)
+    check ("05", "5");                           // 0 a la izquierda sustituido
+    check ("1.2.3", "1.23");                     // segundo punto ignorado
+    check ("123456789", "12345678");             // 8 cifras como máximo
+    check ("3++5=", "K8");                       // constante: 5 + 3
+    check ("3++5==", "K11");                     // otra vez + 3
+    check ("2**4=", "K8");                       // constante ×2: 2 · 4
+    check ("200*5%", "10");                      // porcentaje
+    check ("9r", "3");                           // raíz
+    check ("2r", "1.4142135");                   // raíz truncada a 8 cifras
+    check ("5p3pR", "M8");                       // M+ M+ MR
+    check ("5p2m", "M2");                        // M+ M- (muestra el último número)
+    check ("5p2mR", "M3");                       // memoria 5 - 2
+    check ("5/0=", "E0.0000000");                // división entre 0 (con error no se quitan los ceros, como la referencia)
+    check ("99999999+1=", "E1.0000000");         // desbordamiento: 10^8 / 10^8, sin quitar ceros (8 cifras en pantalla)
+    check ("99999999+1=c+", "1");                // C borra el error; un operador quita los ceros
+    check ("4n", "-4");                          // +/-
+    check ("12+34a", "0");                       // AC
+    check ("12+34c", "0");                       // C borra el segundo número
+    return fails == 0 ? 0 : 1;
+}
+
 // monotest: filtro Mono / Legato (Source/Midi/MonoNoteFilter.h). Pila de prioridad a la última nota; All Notes Off (CC 123)
 // y All Sound Off (CC 120) la vacían: soltar después la tecla que sonaba no debe volver a disparar la anterior
 int monoTest()
@@ -1703,6 +1767,8 @@ int main (int argc, char** argv)
         return compTest();
     if (argc >= 2 && juce::String (argv[1]) == "schedtest")
         return schedTest();
+    if (argc >= 2 && juce::String (argv[1]) == "calctest")
+        return calcTest();
     if (argc >= 2 && juce::String (argv[1]) == "monotest")
         return monoTest();
     if (argc >= 2 && juce::String (argv[1]) == "tuningtest")

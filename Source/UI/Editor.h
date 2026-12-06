@@ -457,10 +457,17 @@ public:
                        .withKnob (s, "thereminTone", "Tone").withKnob (s, "thereminField", "Field")
                        .withKnob (s, "thereminLock", "Lock").withKnob (s, "thereminZero", "Zero")
                        .withKnob (s, "drift", "Drift"); // mismo parámetro que el Drift de Oscillator
+        // Los 8 dígitos del modo ADSR del aparato, en su orden y con su número: 1 forma de onda, 2 ataque, 3 caída,
+        // 4 nivel de sostenido, 5 tiempo de sostenido, 6 relajación, 7 vibrato, 8 trémolo. La forma de onda va en el
+        // desplegable de la cabecera, cada opción con la cifra que lleva en el código (manual, cap. IX: 0 = Piano ... 9 =
+        // Electro-Sound 3)
         vl1Section.withCombo (s, "vl1Sound")
-                  .withKnob (s, "vl1Octave", "Octave").withSlider (s, "vl1Attack", "A").withSlider (s, "vl1Decay", "D")
-                  .withSlider (s, "vl1SustainLevel", "SL").withSlider (s, "vl1SustainTime", "ST").withSlider (s, "vl1Release", "R")
-                  .withKnob (s, "vl1Vibrato", "V").withKnob (s, "vl1Tremolo", "T")
+                  .withItemLabels ({ "0 - Piano", "1 - Fantasy", "2 - Violin", "3 - Flute", "4 - Guitar 1", "5 - Guitar 2",
+                                     "6 - English Horn", "7 - Electro 1", "8 - Electro 2", "9 - Electro 3" })
+                  .withKnob (s, "vl1Octave", "Octave")
+                  .withSlider (s, "vl1Attack", "2 Attack").withSlider (s, "vl1Decay", "3 Decay")
+                  .withSlider (s, "vl1SustainLevel", "4 Sustain Level").withSlider (s, "vl1SustainTime", "5 Sustain Time")
+                  .withSlider (s, "vl1Release", "6 Release").withKnob (s, "vl1Vibrato", "7 Vibrato").withKnob (s, "vl1Tremolo", "8 Tremolo")
                   .withSideBody (vl1EnvView, 150, true);
         styloSection.withCombo (s, "styloModel").withExtraToggle (s, "styloVibrato", "Vibrato")
                    .withKnob (s, "styloRange", "Range").withKnob (s, "styloRegister", "Register")
@@ -703,7 +710,8 @@ public:
                                            [this] { openPanel ("VL-1 Rhythm Editor", std::make_unique<RhythmEditor> (koni, UserRhythms::Target::vl1), 1300, 400); })
                         .withCombo (s, "vl1Rhythm").withExtraToggle (s, "rhythmSync", "Sync")
                         .withKnob (s, "vl1Tempo", "Tempo").withKnob (s, "vl1Balance", "Balance");
-        vl1DisplaySection.withBody (vl1Display, 0, 420); // 9 posiciones de 7 segmentos a ~52 px de alto
+        vl1DisplaySection.withBody (vl1Display, 0, 420) // 9 posiciones de 7 segmentos y la botonera del panel debajo
+                         .withHeaderControl ({}, vl1Display.modeSwitch, Vl1Display::modeSwitchWidth); // PLAY <-> CAL
         vl1DisplaySection.stretchToFill = true; // en el rack, la pantalla toma el ancho que deja la caja de ritmos
         // 3. Entrada, vocoder y modulación
         inputSection.withKnob (s, "inputGain", "Gain").withKnob (s, "inputMonitor", "Monitor");

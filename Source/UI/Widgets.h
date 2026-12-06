@@ -1259,8 +1259,12 @@ struct SlideSwitch : juce::ToggleButton
 
     void paintButton (juce::Graphics& g, bool over, bool) override
     {
-        const auto pos = lock >= 0 ? lock : (getToggleState() != invert ? 1 : 0);
-        auto r = getLocalBounds().toFloat();
+        drawSlide (g, getLocalBounds().toFloat(), texts, lock >= 0 ? lock : (getToggleState() != invert ? 1 : 0), lock, over);
+    }
+
+    // Dibujo del conmutador (también lo usan conmutadores que no son de un parámetro: modo PLAY/CAL del VL-1)
+    static void drawSlide (juce::Graphics& g, juce::Rectangle<float> r, const std::array<juce::String, 2>& texts, int pos, int lock, bool over)
+    {
         const auto font = juce::Font (juce::FontOptions (14.0f));
         const auto lockW = lock >= 0 ? 16.0f : 0.0f;
         const auto trackW = 34.0f, trackH = 14.0f;
@@ -2291,6 +2295,10 @@ struct Section : juce::Component
     {
         for (int i = 0; i < labels.size(); ++i)
             combo.changeItemText (i + 1, labels[i]);
+        // changeItemText no actualiza el texto visible: la opción ya elegida seguía con su nombre de parámetro. El id se lee
+        // del Value: getSelectedId() da 0 justo cuando el texto visible ya no coincide con el de la opción
+        if (const int id = combo.getSelectedIdAsValue().getValue(); id != 0)
+            combo.setSelectedId (id, juce::dontSendNotification);
         return *this;
     }
 

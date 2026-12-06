@@ -27,15 +27,32 @@ The digits A to T follow the VL-1 sound code (sound, A, D, SL, ST, R, V, T). The
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Sound menu (header) | VL-1 sound. Electro 1-3 alternate octaves in time with the tempo. | Piano, Fantasy, Violin, Flute, Guitar 1, Guitar 2, Horn, Electro 1, Electro 2, Electro 3 / Piano |
+| Sound menu (header) | VL-1 waveform, digit 1 of the code; each entry shows its digit. Electro 1-3 alternate octaves in time with the tempo. | 0 - Piano, 1 - Fantasy, 2 - Violin, 3 - Flute, 4 - Guitar 1, 5 - Guitar 2, 6 - English Horn, 7 - Electro 1, 8 - Electro 2, 9 - Electro 3 / 0 - Piano |
 | Octave | VL-1 octave. | -1, 0, +1 / 0 |
 | A | Attack, like the digit in the VL-1 code. | 0-9 / 0 |
 | D | Decay to the sustain level. | 0-9 / 4 |
-| SL | Sustain level. | 0-9 / 5 |
+| SL | Sustain level, on the VL-1's 11-step scale: SL 0-2 = 0 (the note dies at the end of the decay), 3 = 2, 4 = 4, 5 = 6, 6 = 8, 7 = 9, 8 = 10 (estimated), 9 = 11 (full). | 0-9 / 5 |
 | ST | How long the sustain lasts; 9 = forever. | 0-9 / 3 |
 | R | Release after you let go. | 0-9 / 2 |
 | V | Vibrato: 0 = off; 1 fast and subtle ... 9 slow and deep. | 0-9 / 0 |
-| T | Tremolo: 0 = off; 1 fast ... 9 slow. | 0-9 / 0 |
+| T | Tremolo: 0 = off; 1 fast and shallow ... 9 slow and deep (a triangle of T steps down and T up on the VL-1's internal level register). It starts when the note reaches its sustain; with SL 0-2 and ST 9 it pulses up from silence, as on the VL-1. | 0-9 / 0 |
+
+Suggested codes, one per waveform, each with its source; Guitar 2 and Electro 2 have no published code and are
+KoniSynth's suggestions. Each one is also a factory preset: the five sounds of the VL-1 sound selector are named after
+the sound (`VL-1 Piano`), the ones programmed with an ADSR code start with `VL-1 ADSR`.
+
+| Waveform | Code (sound A D SL ST R V T) | Source | Preset |
+|---|---|---|---|
+| 0 - Piano | 0 0 4 5 3 2 0 0 | VL-1 manual | VL-1 Piano |
+| 1 - Fantasy | 1 0 0 9 9 6 3 0 | PolyValens emulator (factory sound) | VL-1 Fantasy |
+| 2 - Violin | 2 3 0 9 9 1 3 0 | VL-1 manual | VL-1 Violin Bossa |
+| 3 - Flute | 3 3 0 9 9 1 3 0 | VL-1 manual | VL-1 Flute |
+| 4 - Guitar 1 | 4 1 0 7 1 2 0 0 | PolyValens emulator (factory sound) | VL-1 Guitar 1 |
+| 5 - Guitar 2 | 5 0 3 4 3 2 0 0 | KoniSynth: short pluck onto a low sustain | VL-1 ADSR Guitar 2 |
+| 6 - English Horn | 6 1 0 7 9 1 3 0 | VL-1 manual | VL-1 ADSR English Horn |
+| 7 - Electro 1 | 7 0 0 9 9 9 2 4 | VL-1 manual ("Synthe-sounds") | VL-1 ADSR Electro 1 |
+| 8 - Electro 2 | 8 0 0 9 9 3 0 0 | KoniSynth: organ that jumps octaves with the tempo | VL-1 ADSR Electro 2 |
+| 9 - Electro 3 | 9 0 0 9 9 9 1 4 | Example code quoted on Wikipedia "Casio VL-1" | VL-1 ADSR Electro 3 |
 
 ### VL-1 Rhythm
 
@@ -48,7 +65,43 @@ The digits A to T follow the VL-1 sound code (sound, A, D, SL, ST, R, V, T). The
 
 ### Display
 
-The VL-1's 7-segment LCD, drawn after the figures of its manual (8 digits plus one position on the left):
+The VL-1's 7-segment LCD in its dark bezel (CASIO VL-TONE above, ELECTRONIC MUSICAL INSTRUMENT VL-1 below), drawn after
+the figures of its manual (8 digits plus one position on the left), with the row of panel buttons under it. The header
+switch selects the mode:
+
+- **PLAY** (default): the keyboard plays notes.
+- **CAL**: the VL-1 calculator. The white keys G3-B5 (MIDI 55-83, also on the on-screen keyboard) are its keys, as printed
+  on the VL-1 keyboard: +/-, ., 0-9, ÷, ×, −, +, =. Nothing sounds. Click the display to type with the computer keyboard
+  too: digits, `. + - * / =` (or Enter), `%`, `R` (square root), `N` (+/-), Backspace (C), Esc (AC). 8 digits; `E` marks
+  an error (the number shown is the result divided by 10^8), `M` a memory other than 0, `K` a constant (press an operator
+  twice). Switching the mode stops the rhythm.
+
+Each button carries both labels, the one for the current mode lit; right-click for MIDI Learn:
+
+| Button | PLAY | CAL |
+|---|---|---|
+| RESET / AC | Stops the rhythm, the notes and the demo | Clears everything but the memory |
+| DEL / C | - (recording, not available) | Clears the number being entered or the error |
+| ▲TEMPO / √ | Tempo +1. Held: vibrato and tremolo a notch faster, as on the VL-1 | Square root |
+| ▼TEMPO / % | Tempo -1. Held: as above | Percent |
+| RHYTHM | Then a key 0-9 starts that rhythm (0 March ... 9 Beguine); that key does not sound | - |
+| ML-C / MC | - (recording, not available) | Clears the memory |
+| MUSIC / MR | Plays the demo; press again or RESET to stop | Recalls the memory |
+| AUTO PLAY / M− | - (recording, not available) | Subtracts the result from the memory |
+| ONE KEY / M+ | - (recording, not available) | Adds the result to the memory |
+| ADSR | The VL-1 sound selector set to ADSR (lit when on): the sound comes from the memory code | Same; while lit, the computer keyboard's `+` and `-` are M+ and MC |
+
+**Programming a sound (ADSR, manual chapter IX).** Turn ADSR on, switch to CAL, press MC, type the 8 digits (waveform, A,
+D, SL, ST, R, V, T; the numeric keypad works with the display focused), press M+ and switch back to PLAY: the eight
+controls of the Sound section take the code (one undo step). A leading 0 cannot be typed, as on the VL-1: `00453200` is
+entered as `453200` and still reads as Piano. A negative or decimal memory leaves the sound as it was (the manual does not
+say what the VL-1 does). ADSR belongs to the instance and starts off; it is not saved in presets.
+
+**Demo (MUSIC).** The VL-1's "German Folk Song" with its own sounds and rhythms: four rounds of 56 beats (Swing, Rock 1,
+Rock 2, Beguine), tempo set to 4. It plays on the VL-1's own clock even with Sync on, and the keyboard does nothing while
+it plays. Transcribed from the PolyValens emulator and checked note by note against two VL-1 recordings.
+
+In PLAY the display shows:
 
 - The **last three notes** you played, the last one on the right (manual p. 18). Each note is a number 1-7 (C to B),
   with a small sharp sign above it for a black key and an octave bar: below the number for the low octave (MIDI notes
@@ -56,7 +109,7 @@ The VL-1's 7-segment LCD, drawn after the figures of its manual (8 digits plus o
 - The **tempo**, as `[-2]`, for 2 s whenever you change it (manual p. 14).
 - The mark on the far left is lit, and **blinks with the rhythm** while one is running.
 
-The display only shows; it does not change the sound. Its colours do not follow the skin. Estimated, not shown in the
+Its colours do not follow the skin. Estimated, not shown in the
 manual: a positive tempo is drawn without a sign (`[ 2]`).
 
 ### User rhythms
@@ -117,8 +170,12 @@ Optional "nicer" settings: none.
 | VL-1 Violin Bossa | Machines | Violin, A3 D0 SL9 ST9 R1 V3 T0, Bossanova, Tempo +2 |
 | VL-1 Piano | Machines | Piano 00453200, no rhythm (loaded by the Engine menu) |
 | VL-1 Flute | Machines | Flute, A3 D0 SL9 ST9 R1 V3 T0 |
-| VL-1 Guitar | Machines | Guitar 1, A1 D0 SL7 ST1 R2 V0 T0 |
-| VL-1 Manual ADSR | Machines | Electro 3, A0 D0 SL9 ST9 R9 V1 T4 (code 90099914, the example from the VL-1 manual per the code comment) |
+| VL-1 Guitar 1 | Machines | Guitar 1, A1 D0 SL7 ST1 R2 V0 T0 |
+| VL-1 ADSR English Horn | Machines | English Horn 61079130 (VL-1 manual) |
+| VL-1 ADSR Electro 1 | Machines | Electro 1 70099924 (VL-1 manual, "Synthe-sounds") |
+| VL-1 ADSR Guitar 2 | Machines | Guitar 2 50343200 (KoniSynth suggestion) |
+| VL-1 ADSR Electro 2 | Machines | Electro 2 80099300 (KoniSynth suggestion) |
+| VL-1 ADSR Electro 3 | Machines | Electro 3, A0 D0 SL9 ST9 R9 V1 T4 (code 90099914, the example quoted on Wikipedia "Casio VL-1") |
 
 ## Limitations
 
