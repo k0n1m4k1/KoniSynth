@@ -70,6 +70,7 @@ https://github.com/user-attachments/assets/bc25f214-fb35-41e4-b6d6-8f8946c0178c
 
 **Performance**
 - Arpeggiator, step sequencer (up to 32 steps), chord memory (one-finger chords, learned from your keyboard), 8 macros, MIDI Learn on every knob and on the transport buttons, undo/redo.
+  The first three live next to the on-screen keyboard (see [Arpeggiator, sequencer and chord memory](#arpeggiator-sequencer-and-chord-memory)).
 - Transpose and a scale quantizer (14 scales) under the on-screen keyboard; the computer keyboard plays too.
 - Fine tune, Scala `.scl`/`.kbm` microtuning and MTS-ESP.
 - Audio input through the effects, or as the modulator of a vocoder (VP-330 with 10 bands, 16 or 32 bands).
@@ -156,6 +157,29 @@ issues.
 The preset browser: search by the start of words (`bass nes`), filter by source, category and engine, click to listen.
 `(s)` marks a preset that plays your own sample, `(π)` one that uses Math Models. Each engine manual in
 [docs/engines](docs/engines) explains its controls.
+
+### Arpeggiator, sequencer and chord memory
+
+Three tiles sit at the left of the on-screen keyboard: **ARP**, **SEQ** and **CHORD** (for every engine). Each one has
+its On LED, a small screen with a summary (arpeggio mode, rate and octaves; the steps of the sequence with the one that
+plays; the chord type and inversion) and a quick button: **Latch** on ARP and SEQ, **Learn** on CHORD (hold a chord and
+click it). Right-click the LED or Latch for MIDI Learn and Reset.
+
+Click a tile to open its panel. Panels float over the rack, just above the keyboard; the rack does not move. A click
+outside, Esc, the panel's X or the tile closes it; the pin keeps it open while you play. ARP and CHORD share one row when
+both are open.
+
+- **ARP:** mode, Latch, 1-Shot, Rate, Octaves and Gate. The screen shows the tempo (the Tempo knob of Master, or the
+  host's), and the pattern of the keys you hold. With the sequencer on, the arpeggiator does nothing and its controls dim.
+- **SEQ:** On, Latch, Rate, Gate, Length and a small piano roll. Rows are semitones, two octaves around the key you hold
+  (with no key held, around Root); each step is a lit cell with its note name, a tied step reaches the next one, a step
+  off has no cell. Click a cell to set the step to that note; drag up or down (Shift: octaves) or use the wheel; double-click
+  resets to the key. Steps beyond ±12 semitones show an arrow at the edge. Under each step: its On LED and TIE.
+  **Edit Steps...** opens the full step editor (keyboard entry, copy and paste, slider view).
+- **CHORD:** chord type, Learn, Inversion and Octave, and the chord drawn on small keys (from the key you hold, or C4).
+
+With the keyboard in its own window, the tiles and panels go with it (the window grows while a panel is open). With the
+keyboard folded, the tiles fold too.
 
 ## Agent control (MCP)
 

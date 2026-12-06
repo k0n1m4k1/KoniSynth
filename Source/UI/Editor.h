@@ -123,7 +123,8 @@ public:
                                      "Performance (voice, arpeggiator, sequencer), modulation (LFOs) and audio input "
                                      "(input and vocoder). Click to fold or unfold.",
                                      "Effects chain and master. Click to fold or unfold.",
-                                     "On-screen keyboard. Click to fold or unfold; right-click: docked, folded or floating window.",
+                                     "On-screen keyboard, with the ARP, SEQ and CHORD tiles at its left (their panels open above the "
+                                     "keyboard). Click to fold or unfold; right-click: docked, folded or floating window.",
                                      "Performance macros: 8 knobs, each moving several parameters at once. Click to fold or unfold." };
         displayTab = std::make_unique<GroupTab> ("DISPLAY", [] {});
         attachDockTab (*displayTab, displayFoldId);
@@ -258,7 +259,8 @@ public:
             { "Wavetable", &osc3WtSection, "osc3WtLevel", "osc3WtMute", Params::srcOsc3Wt, noTable (KoniSynthProcessor::wtOsc3) },
             { "Sample", &osc3SmpSection, "osc3SampleLevel", "osc3SampleMute", Params::srcOsc3Sample, noSample (KoniSynthProcessor::osc3Sample) } },
             Params::srcOsc3, koni.getParams().soloSource);
-        // Sample, Wavetable y Sequencer: sección compacta + panel de edición propio (Edit Sample..., Edit Table..., Edit Steps...)
+        // Sample y Wavetable: sección compacta + panel de edición propio (Edit Sample..., Edit Table...). El secuenciador, el
+        // arpegiador y Chord Memory van en la zona PLAY del teclado (UI/PlayDock.h)
         sampleSection.withHeaderButton ("Edit Sample...", "Open the sample editor: load a file, see its waveform, set Start, Length and Loop.",
                                         [this] { openSamplePanel (KoniSynthProcessor::sourceSample); }).withResetSource (panelParams ([this] { return std::make_unique<SamplePanel> (koni, SampleIds::of (KoniSynthProcessor::sourceSample), [] {}); }))
                      .withExtraToggle (s, "sampleLoop", "Loop") // LED en la cabecera, como en Edit Sample...
@@ -269,9 +271,6 @@ public:
                         .withHeaderButton ("Edit Table...", "Open the wavetable editor: see the frames, load your own table.", [this] { openWavetablePanel(); }).withResetSource (panelParams ([this] { return std::make_unique<WavetablePanel> (koni, KoniSynthProcessor::wtMain, [] {}); }))
                         .withRightBody (wtView, 160) // los fotogramas, en el sitio que dejan las perillas
                         .withKnob (s, "wtLevel", "Level").withKnob (s, "wtPosition", "Position");
-        seqSection.withToggle (s, "seqOn")
-                  .withHeaderButton ("Edit Steps...", "Open the step sequencer: pitch, on/off and tie for each of the 16 steps.", [this] { openSequencerPanel(); }).withResetSource (panelParams ([this] { return std::make_unique<SequencerPanel> (koni); }))
-                  .withKnob (s, "seqRate", "Rate"); // Steps, Gate y BPM: en el diálogo
         // Math Models: cada modelo con el primer autor y el año del modelo publicado en que se basa (adaptado: Formula... y
         // docs/engines/synth.md)
         stringSection.withCombo (s, "stringExcite")
@@ -751,20 +750,8 @@ public:
                          .withKnob (s, "keyPriority", "Priority").withKnob (s, "unisonStack", "Stack").withKnob (s, "voiceDetune", "Detune")
                          .withKnob (s, "voiceCount", "Voices").withKnob (s, "glideMode", "Glide From")
                          .withControlRows (5); // módulo vertical: 5 filas de 3
-        // Chord Memory (Midi/ChordMemory.h): el acorde en la cabecera; Learn toma las teclas pulsadas (y pasa el tipo a Learned)
-        chordSection.withToggle (s, "chordOn").withCombo (s, "chordType")
-                    .withHeaderButton ("Learn", "Hold a chord on your keyboard and click Learn: every key will play that chord (Chord Type "
-                                       "becomes Learned; saved with the preset).", [this]
-                                       {
-                                           if (koni.learnChord() > 0)
-                                               if (auto* p = koni.apvts.getParameter ("chordType"))
-                                                   p->setValueNotifyingHost (p->convertTo0to1 (0.0f));
-                                       })
-                    .withKnob (s, "chordInversion", "Inversion").withKnob (s, "chordOctave", "Octave");
-        // Arpegiador: todos sus mandos en el panel; su tempo (arpBpm) es la perilla Tempo de Master
-        arpSection.withToggle (s, "arpOn").withCombo (s, "arpMode").withExtraToggle (s, "arpLatch", "Latch")
-                  .withKnob (s, "arpRate", "Rate").withKnob (s, "arpOctaves", "Octaves").withKnob (s, "arpGate", "Gate")
-                  .withKnob (s, "arpOneShot", "1-Shot");
+        // Arpegiador, secuenciador y Chord Memory: baldosas a la izquierda del teclado y capas por delante del rack (UI/PlayDock.h)
+        playDock.setHome (content);
 
         // Macros de interpretación (Params/PerfMacros.h): 8 perillas con el nombre de cada macro
         macroSection.withHeaderButton ("Assign...", "Performance macros: names, assigned parameters and their From / To ranges. "
@@ -853,7 +840,7 @@ public:
         ringTimer.startTimerHz (30);
 
         for (auto* c : { &master, &lfo, &lfoPatchSection, &echo, &ambient, &tube, &eqSection, &crushSection, &phaserSection, &lfo2Section, &formantSection, &chorusSection, &mediaSection, &vocoderSection, &inputSection,
-                         &controllerSection, &arpSection, &seqSection, &chordSection, &macroSection, &flangerSection, &fshiftSection, &leslieSection, &springSection,
+                         &controllerSection, &macroSection, &flangerSection, &fshiftSection, &leslieSection, &springSection,
                          &transSection, &sidechainSection, &compSection, &limiterSection, &ampSection })
             rows.addAndMakeVisible (*c);
         rows.addChildComponent (*sourceTabs);
@@ -867,7 +854,7 @@ public:
                                                                  &ampEnvSection })
             rows.addChildComponent (*c);
         rows.addChildComponent (drumKitSection); // panel de los kits de la Drum Machine (DrumKitPanel)
-        for (auto* c : std::initializer_list<juce::Component*> { &keyboard, &pad, &styloPad })
+        for (auto* c : std::initializer_list<juce::Component*> { &keyboard, &pad, &styloPad, &playDock.tiles })
             content.addChildComponent (*c);
         rowsView.setViewedComponent (&rows, false);
         rowsView.horizontal = true;                // rack: módulos de izquierda a derecha (layoutRack)
@@ -891,6 +878,10 @@ public:
             return false;
         });
         content.addAndMakeVisible (rowsView);
+        // Capas de PLAY justo por encima del rack en el orden de dibujo: por delante de él y por detrás de lo que se añade
+        // después (diálogos, avisos). No se traen al frente: un diálogo abierto (PanelDialog) queda encima
+        content.addChildComponent (playDock.layer);
+        playDock.onLayerChanged = [this] { if (floatingKeyboard != nullptr) fitFloatingKeyboard(); };
         content.addAndMakeVisible (scaleBar);
         content.addAndMakeVisible (scope);
         // Modo y estilo del display: propiedades del estado del plugin
@@ -1593,10 +1584,55 @@ private:
             floatingKeyboard->keys.onFavorite = [this] (int n) { loadFavorite (n); };
             floatingKeyboard->keys.onPcKeysChanged = [this] (const juce::String& line) { scope.showCaption ("PC keyboard", line); };
             floatingKeyboard->keys.onOctave = [this] (int octaves) { koni.fm1Octave (octaves); };
+            // Zona PLAY con el teclado: baldosas a su izquierda y capas encima, dentro de su ventana (fitFloatingKeyboard)
+            auto& body = floatingKeyboard->body;
+            body.addAndMakeVisible (playDock.tiles);
+            body.addChildComponent (playDock.layer);
+            body.onResize = [this] { layoutFloatingKeyboard(); };
+            floatingKeyboard->setResizeLimits (400 + PlayDock::tilesWidth, 110, 3000, 1000); // alto: capas SEQ + ARP (394 px) + teclado
+            body.setSize (body.getWidth() + PlayDock::tilesWidth, body.getHeight());
+            fitFloatingKeyboard();
         }
-        else if (mode != 2)
+        else if (mode != 2 && floatingKeyboard != nullptr)
+        {
+            // Vuelven al editor; la capa, justo encima del rack en el orden de dibujo (como en el constructor)
+            content.addChildComponent (playDock.tiles);
+            content.addChildComponent (playDock.layer, content.getIndexOfChildComponent (&rowsView) + 1);
             floatingKeyboard.reset();
+        }
+        playDock.setAvailable (mode != 1); // plegado: baldosas plegadas con el teclado y capas cerradas
         updateMode();
+    }
+
+    // Ventana del teclado flotante: capas arriba (su alto, 0 cerradas), y debajo las baldosas a la izquierda del teclado, con
+    // el pie (Transpose y escala, 30 px) abajo
+    void layoutFloatingKeyboard()
+    {
+        if (floatingKeyboard == nullptr)
+            return;
+        auto& w = *floatingKeyboard;
+        auto r = w.body.getLocalBounds();
+        playDock.setAnchor (r.removeFromTop (juce::jmin (playDock.wantedLayerHeight(), juce::jmax (0, r.getHeight() - 110))));
+        w.bar.setBounds (r.removeFromBottom (30));
+        playDock.tiles.setBounds (r.removeFromLeft (PlayDock::tilesWidth).withSizeKeepingCentre (PlayDock::tilesWidth, juce::jmin (100, r.getHeight())));
+        r.removeFromLeft (6);
+        w.keys.setBounds (r);
+        w.keys.setKeyWidth ((float) r.getWidth() / 52.0f); // ~4 octavas y media visibles
+    }
+
+    // Al abrir o cerrar una capa con el teclado flotante: la ventana crece o encoge en lo que cambia la capa (el teclado
+    // conserva su alto)
+    void fitFloatingKeyboard()
+    {
+        if (floatingKeyboard == nullptr)
+            return;
+        auto& body = floatingKeyboard->body;
+        const auto keysH = body.getHeight() - playDock.anchorHeight();
+        const auto wanted = keysH + playDock.wantedLayerHeight();
+        if (wanted != body.getHeight())
+            floatingKeyboard->setContentComponentSize (body.getWidth(), wanted);
+        else
+            layoutFloatingKeyboard();
     }
 
     // Modo de la superficie del motor (propiedad del estado del plugin): 0 Docked, 1 Hidden, 2 Floating
@@ -2483,16 +2519,17 @@ private:
             { "ENSEMBLE", "foldEnsemble", "Effects - ensemble: chorus and Leslie.", { &chorusSection, &leslieSection }, true, nullptr, true },
             { "SPACE", "foldSpace", "Effects - space: echo (tape or BBD), plate reverb and spring reverb.", { &echo, &ambient, &springSection }, true, nullptr, true },
             { "OUTPUT", "foldOutput", "Effects - output: media (tape, vinyl...), master and limiter.", { &mediaSection, &master, &limiterSection }, true, nullptr, true },
-            // Interpretación, entrada y macros: bajo la cadena de efectos, en línea propia (blockLines)
-            { "PLAY", "foldPlay", "Performance: arpeggiator, step sequencer and chord memory (for every engine).", { &arpSection, &seqSection, &chordSection } },
+            // Entrada y macros: bajo la cadena de efectos, en línea propia (blockLines). El arpegiador, el secuenciador y Chord
+            // Memory (antes, bloque PLAY) van en la zona PLAY del teclado (UI/PlayDock.h)
             { "IN", "foldInput", "Audio input and vocoder. The input is the vocoder's modulator (\"mod\"); Monitor sends it dry "
                                  "into the effects chain.", { &inputSection, &vocoderSection }, true, "mod" },
             { "MACROS", "foldMacros", "Performance macros: 8 knobs, each moving several parameters at once.", { &macroSection } } };
 
-        // Plegados de la versión anterior (un grupo PLAY/MOD/IN y otro FX): se reparten entre sus bloques
+        // Plegados de la versión anterior (un grupo PLAY/MOD/IN y otro FX): se reparten entre sus bloques (el bloque PLAY ya no
+        // existe: foldPlay y foldPlayFloat de estados anteriores se ignoran)
         auto& st = koni.apvts.state;
         const std::pair<const char*, std::vector<const char*>> legacy[] = {
-            { "foldMod", { "foldPlay", "foldLfo", "foldInput" } },
+            { "foldMod", { "foldLfo", "foldInput" } },
             { "foldFx", { "foldColor", "foldAmp", "foldDynamics", "foldModFx", "foldEnsemble", "foldSpace", "foldOutput" } } };
         for (const auto& [old, ids] : legacy)
             if (st.hasProperty (old))
@@ -2643,7 +2680,7 @@ private:
         setFxOrder (order);
     }
     // Orden en pantalla de los bloques: los grupos de efectos en el de la cadena (bloque g = grupo g), después OUTPUT,
-    // PLAY, IN y MACROS
+    // IN y MACROS
     std::vector<size_t> blockOrder() const
     {
         std::vector<size_t> out;
@@ -2986,7 +3023,7 @@ private:
     }
 
     // Reparto en líneas de los bloques abiertos, en su orden: pestaña + 6 + 60 px por unidad de peso; baja de línea si no cabe
-    // y también al pasar de la cadena de efectos a los demás bloques (PLAY, IN, MACROS: siempre en línea aparte, debajo)
+    // y también al pasar de la cadena de efectos a los demás bloques (IN, MACROS: siempre en línea aparte, debajo)
     std::vector<std::vector<size_t>> blockLines (int width) const
     {
         std::vector<std::vector<size_t>> lines;
@@ -3176,18 +3213,25 @@ private:
             bpmDisplay.setVisible (false);
 
         // Keys: teclado acoplado (100 px) con su pie (Transpose y escala, 30 px) debajo; el pie va siempre con el teclado:
-        // plegado, se pliega con él; flotante, va en su ventana (KeyboardWindow). Su pestaña, en la barra
+        // plegado, se pliega con él; flotante, va en su ventana (KeyboardWindow). Su pestaña, en la barra. A la izquierda del
+        // teclado, las baldosas de PLAY (366 px, UI/PlayDock.h), que siguen al teclado en los tres modos
         const auto mode = keyboardMode();
         groupTabs[3]->setVisible (true);
         scaleBar.setVisible (mode == 0);
+        playDock.setAvailable (mode != 1);
+        juce::Rectangle<int> keysBand; // banda del teclado acoplado (vacía si no): la capa de PLAY se ancla encima
         if (mode == 0)
         {
             scaleBar.setBounds (r.removeFromBottom (30));
             r.removeFromBottom (6);
             auto band = r.removeFromBottom (100);
+            keysBand = band;
             groupTabs[3]->setFolded (false);
             groupTabs[3]->setFloating (false);
             groupTabs[3]->setBounds (tabColumn.withY (band.getY()).withHeight (band.getHeight()));
+            playDock.tiles.setVisible (true);
+            playDock.tiles.setBounds (band.removeFromLeft (PlayDock::tilesWidth));
+            band.removeFromLeft (6);
             keyboard.setBounds (band);
             keyboard.setKeyWidth ((float) band.getWidth() / 75.0f); // 128 notas MIDI = 75 teclas blancas: llena el ancho
             r.removeFromBottom (8);
@@ -3247,6 +3291,14 @@ private:
         else if (waveSection.getParentComponent() == &content)
             rows.addChildComponent (waveSection);
         rowsView.setBounds (viewArea);
+        // Capa de PLAY: por delante del rack, del ancho del teclado con sus baldosas y anclada al borde de abajo del rack (no
+        // tapa el teclado ni el pad del motor); con Wave fijado, empieza a la derecha de Wave (que se dibuja encima). Plegado:
+        // baldosas ocultas; flotante: las coloca layoutFloatingKeyboard
+        if (mode == 0)
+            playDock.setAnchor (juce::Rectangle<int>::leftTopRightBottom (juce::jmax (keysBand.getX(), rowsView.getX()), rowsView.getY(),
+                                                                          keysBand.getRight(), rowsView.getBottom()));
+        else if (mode == 1)
+            playDock.tiles.setVisible (false);
         layoutRack (rackH);
         wavePin.setBounds (waveSection.getWidth() - 44, 3, 20, 18); // en la línea del título, antes del punto de plegar (3 px
                                                                      // abajo: a 0 se salía del marco en algunos skins)
@@ -3307,7 +3359,7 @@ private:
     // Módulos en el orden de la señal. Synth: OSCILLATORS (Wave + Osc 1 arriba, el Complex debajo; Osc 2 / Osc 3 arriba y
     // Noise debajo), FILTER (el filtro con su display / Filter Env), VCA (Amp Env / Voice), MODULATION (LFO 1 / LFO 2 y el
     // patch, 2U). Los demás motores: con dos filas, las dos tal cual; con una, pairColumns. Después, los bloques en el
-    // orden de la cadena (pairColumns) y PLAY, IN y MACROS
+    // orden de la cadena (pairColumns) e IN y MACROS
     std::vector<RackModule> rackModules()
     {
         std::vector<RackModule> m;
@@ -3693,6 +3745,9 @@ private:
             koni.undoHistory.redo();
             return true;
         }
+        // Esc: cierra las capas de PLAY abiertas sin chincheta (UI/PlayDock.h)
+        if (k == juce::KeyPress::escapeKey && playDock.closeLayers())
+            return true;
         // 1-9 sin modificadores: favoritos, también sin el foco en el teclado en pantalla (los campos de texto se las quedan)
         if (! k.getModifiers().isAnyModifierKeyDown() && k.getTextCharacter() >= '1' && k.getTextCharacter() <= '9')
         {
@@ -4236,8 +4291,8 @@ private:
             sampleSection { "Sample" }, vocoderSection { "Vocoder" }, inputSection { "Input" },
             filterEnvSection { "Filter Envelope" }, ampEnvSection { "Amp Envelope / VCA" }, controllerSection { "Voice MIDI Control" },
             satSection { "Saturation" },
-            stringSection { "Math Model" }, arpSection { "Arpeggiator" }, wavetableSection { "Wavetable" },
-            seqSection { "Sequencer" }, chordSection { "Chord Memory" }, macroSection { "Macros" }, styloSection { "Stylophone" }, genxOscSection { "Gen X-2 Osc / Envelope (experimental)" }, genxFxSection { "Gen X-2 LFO / Filter / Delay" }, omniSection { "Omnichord" },
+            stringSection { "Math Model" }, wavetableSection { "Wavetable" },
+            macroSection { "Macros" }, styloSection { "Stylophone" }, genxOscSection { "Gen X-2 Osc / Envelope (experimental)" }, genxFxSection { "Gen X-2 LFO / Filter / Delay" }, omniSection { "Omnichord" },
             omniRhythmSection { "Omnichord Rhythm" }, drumSection { "Drum Kit" }, drumPatternSection { "Pattern" },
             fmSection { "FM 6-Op (DX7)" }, chipSection { "8-Bit/DPCM" }, chipDriverSection { "8-Bit/DPCM Driver" }, chipStereoSection { "GB Stereo" }, chipVrc6Section { "Famicom Expansion" },
             pvSection { "Polivoks" }, ansSection { "ANS" },
@@ -4255,6 +4310,7 @@ private:
     AgentCard agentCard { koni.agentSession, koni.midiLearn };      // tarjeta central de la sesión (UI/AgentCard.h)
     NoteKeyboard keyboard;
     ScaleBar scaleBar { koni.apvts }; // pie del teclado: Transpose y escala (UI/ScaleBar.h)
+    PlayDock playDock { koni, [this] { openSequencerPanel(); } }; // baldosas ARP / SEQ / CHORD y sus capas (UI/PlayDock.h)
     ThereminPad pad;
     StylophonePad styloPad;
     int shownStyloModel = -1, shownOplModel = -1;

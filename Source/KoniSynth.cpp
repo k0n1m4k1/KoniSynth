@@ -3675,6 +3675,7 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 
 #include "UI/AgentCard.h"
 #include "UI/SignalStrip.h" // tras AlgorithmDiagram (portadoras de FM 6-Op y Mega Drive)
+#include "UI/PlayDock.h"    // zona PLAY del teclado (arpegiador, secuenciador, Chord Memory): tras SequencerPanel, antes del editor
 #include "UI/Editor.h"
 
 juce::AudioProcessorEditor* KoniSynthProcessor::createEditor() { return new KoniSynthEditor (*this); }
