@@ -477,7 +477,7 @@ static juce::String paramHelp (const juce::String& id)
         { "vl1Rhythm", "VL-1 rhythm box (Rock 1 is the one from \"Da Da Da\"). Off stops it. User 1-8: your own rhythms (Edit Rhythms...), one MIDI "
                        "file each in the KoniSynth settings folder, rhythms/Casio VL-1/User 1.mid ... User 8.mid: channel 10, notes 36 "
                        "(Pock), 37 (Peek) and 42 (Noise), one sound per sixteenth. Default: Off." },
-        { "vl1Tempo", "VL-1 tempo, from -9 to +9 (0 = about 131 BPM, -9 = 81, +9 = 341). With Sync on, the host tempo "
+        { "vl1Tempo", "VL-1 tempo, from -9 to +9 (0 = about 130 BPM, -9 = 81, +9 = 326). With Sync on, the host tempo "
                       "takes over while the host plays." },
         { "vl1Balance", "Balance between melody and rhythm." },
         { "rhythmSync", "Sync (on by default): the rhythm follows the host tempo and position while the host plays, and stops "

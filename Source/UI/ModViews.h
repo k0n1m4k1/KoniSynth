@@ -685,70 +685,66 @@ namespace EngineEnv
         return e;
     }
 
-    // Casio VL-1 (Engines/VL1.h: tablas de las líneas 27-33, startLine y clockEnvelope): 15 niveles, unidad de 12 ms; rectas
-    // cuyo nivel entero se actualiza cada 12 ms (subiendo: techo; bajando: suelo). Ataque desde attackBegin hasta 15, decay a
-    // 15 niveles por decayUnits hasta SL, sostenido hacia 0 a 15 niveles por sustainUnits (ST 9: plano), release a 14 niveles
-    // por releaseUnits desde el nivel al final del sostenido
+    // Casio VL-1 (Engines/VL1.h: levelAmp, sustainIndex, attackStep..releaseStep, decayZeroHold): 11 escalones de nivel con
+    // la amplitud medida; un escalón cada attackStep/decayStep/sustainStep/releaseStep según el dígito; con D 0, el máximo
+    // se mantiene decayZeroHold y cae al sostenido; ST 0 corta al llegar al sostenido; release desde el nivel final
     static EnvSpec vl1()
     {
         EnvSpec e;
         e.ids = { "vl1Attack", "vl1Decay", "vl1SustainLevel", "vl1SustainTime", "vl1Release" };
         e.stages = [] (const EnvRead& v)
         {
-            constexpr float unit = 0.012f;
             const auto digit = [&v] (const char* id) { return juce::jlimit (0, 9, juce::roundToInt (v (id))); };
-            const auto a = digit ("vl1Attack"), d = digit ("vl1Decay"), sl = VL1::sustainLevel[digit ("vl1SustainLevel")];
-            const auto stU = VL1::sustainUnits[digit ("vl1SustainTime")], rU = VL1::releaseUnits[digit ("vl1Release")];
-            const auto begin = VL1::attackBegin[a], aU = VL1::attackUnits[a], dU = VL1::decayUnits[d];
-            // Recta de 'from' con pendiente span / (units · 12 ms), nivel entero cada 12 ms, hasta 'to'
-            const auto line = [=] (int from, int to, int span, int units, float seconds)
+            const auto a = digit ("vl1Attack"), d = digit ("vl1Decay"), stD = digit ("vl1SustainTime"), r = digit ("vl1Release");
+            const auto sl = VL1::sustainIndex (digit ("vl1SustainLevel"));
+            constexpr int top = VL1::topLevel;
+            const auto amp = [] (int lv) { return VL1::levelAmp[(size_t) juce::jlimit (0, top, lv)]; };
+            // Escalones de 'from' a 'to' (uno por cada 1/|to - from| del tramo), en amplitud medida
+            const auto steps = [=] (int from, int to)
             {
                 return [=] (float f)
                 {
-                    if (units <= 0) return (float) to / 15.0f;
-                    const auto tq = std::floor (f * seconds / unit + 1.0e-4f) * unit;
-                    const auto y = (float) from + (to > from ? 1.0f : -1.0f) * (float) span * tq / ((float) units * unit);
-                    const auto lv = to > from ? juce::jmin (to, (int) std::ceil (y - 1.0e-4f)) : juce::jmax (to, (int) std::floor (y + 1.0e-4f));
-                    return (float) (f >= 1.0f ? to : lv) / 15.0f;
+                    const auto n = std::abs (to - from);
+                    if (n == 0 || f >= 1.0f) return amp (to);
+                    const auto k = juce::jmin (n, (int) std::floor (f * (float) n + 1.0e-4f));
+                    return amp (from + (to > from ? k : -k));
                 };
             };
-            // Duración hasta recorrer 'levels' niveles, redondeada a ticks de 12 ms
-            const auto timeOf = [] (int levels, int span, int units) { return units <= 0 ? 0.0f : std::ceil ((float) levels * (float) units / (float) span - 1.0e-4f) * unit; };
             std::vector<EnvStage> st;
-            const auto tA = (float) aU * unit;
-            st.push_back ({ tA, 0.14f, 25.0f * unit, line (begin, 15, 15 - begin, aU, tA) });
-            const auto tD = d > 0 ? timeOf (15 - sl, 15, dU) : 0.0f;
-            st.push_back ({ tD, 0.22f, 87.0f * unit, line (15, sl, 15, d > 0 ? dU : 0, tD) });
-            auto end = sl;
-            if (stU < 0)
-                st.push_back ({ 0.0f, 0.30f, 0.0f, [=] (float) { return (float) sl / 15.0f; }, true });
+            const auto tA = a > 0 ? (float) (VL1::attackStep (a) * top) : 0.0f;
+            st.push_back ({ tA, 0.14f, (float) (VL1::attackStep (9) * top), [=] (float f) { return a > 0 ? steps (0, top) (f) : amp (top); } });
+            const auto tD = d > 0 ? (float) (VL1::decayStep (d) * (top - sl)) : (float) VL1::decayZeroHold;
+            st.push_back ({ tD, 0.22f, (float) (VL1::decayStep (9) * top), d > 0 ? steps (top, sl)
+                                                                                 : std::function<float (float)> ([=] (float f) { return f >= 1.0f ? amp (sl) : amp (top); }) });
+            auto end = stD == 0 ? 0 : sl;
+            if (stD >= 9)
+                st.push_back ({ 0.0f, 0.30f, 0.0f, [=] (float) { return amp (sl); }, true });
             else
             {
-                const auto tS = timeOf (sl, 15, stU);
-                st.push_back ({ tS, 0.30f, 615.0f * unit, line (sl, 0, 15, stU, tS) });
+                const auto tS = stD > 0 ? (float) (VL1::sustainStep (stD) * sl) : 0.0f;
+                st.push_back ({ tS, 0.30f, (float) (VL1::sustainStep (8) * top), stD > 0 ? steps (sl, 0) : std::function<float (float)> ([] (float) { return 0.0f; }) });
                 end = 0;
             }
-            // Sostenido que ya llegó a 0: el release no tiene recorrido; su tramo toma el tiempo de 14 niveles (la tabla) para
-            // que el asa de R quede en su sitio y no encima de la de ST
-            const auto tR = end > 0 ? timeOf (end, 14, rU) : (float) rU * unit;
-            st.push_back ({ tR, 0.30f, 217.0f * unit * 15.0f / 14.0f, end > 0 ? line (end, 0, 14, rU, tR) : std::function<float (float)> ([] (float) { return 0.0f; }) });
+            // Sostenido que ya llegó a 0: el release no tiene recorrido; su tramo toma el tiempo de 11 escalones para que el
+            // asa de R quede en su sitio y no encima de la de ST
+            const auto tR = (float) (VL1::releaseStep (r) * (end > 0 ? end : top));
+            st.push_back ({ tR, 0.30f, (float) (VL1::releaseStep (9) * top), end > 0 ? steps (end, 0) : std::function<float (float)> ([] (float) { return 0.0f; }) });
             return st;
         };
         e.readout = [] (const EnvRead& v)
         {
             const auto dg = [&v] (const char* id) { return juce::String (juce::roundToInt (v (id))); };
-            const auto st = VL1::sustainUnits[juce::jlimit (0, 9, juce::roundToInt (v ("vl1SustainTime")))];
-            const auto sl = VL1::sustainLevel[juce::jlimit (0, 9, juce::roundToInt (v ("vl1SustainLevel")))];
-            // Tiempo real del sostenido: de SL a 0 a 15 niveles por sustainUnits (en ticks de 12 ms)
-            const auto tS = st <= 0 ? 0.0f : std::ceil ((float) sl * (float) st / 15.0f - 1.0e-4f) * 0.012f;
+            const auto stD = juce::jlimit (0, 9, juce::roundToInt (v ("vl1SustainTime")));
+            const auto sl = VL1::sustainIndex (juce::jlimit (0, 9, juce::roundToInt (v ("vl1SustainLevel"))));
+            const auto tS = (float) (VL1::sustainStep (stD) * sl);
             return "A" + dg ("vl1Attack") + " D" + dg ("vl1Decay") + " SL" + dg ("vl1SustainLevel") + " ST" + dg ("vl1SustainTime") + " R" + dg ("vl1Release")
-                 + "\nSustain " + (st < 0 ? juce::String ("held") : "fades in " + envTimeText (tS));
+                 + "\nSustain " + (stD >= 9 ? juce::String ("held") : stD == 0 ? juce::String ("cut") : "fades in " + envTimeText (tS));
         };
         e.handles = { { "vl1Attack", {}, 0, "Drag left/right." }, { "vl1Decay", "vl1SustainLevel", 1, "Drag: left/right = Decay, up/down = Sustain Level." },
                       { "vl1SustainTime", {}, 2, "Drag left/right (all the way right: held)." }, { "vl1Release", {}, -1, "Drag left/right." } };
-        e.tag = "12 ms STEPS";
-        e.tip = "The VL-1 envelope: 15 levels on a 12 ms clock, from the ROM tables. With Sustain Time below 9 the note fades "
-                "while held; the release starts from where the sustain is. Drag the points.";
+        e.tag = "11 STEPS";
+        e.tip = "The VL-1 envelope: 11 level steps, measured on the hardware. Each digit sets the time per step. With Sustain Time "
+                "below 9 the note fades while held (0 cuts it); the release starts from where the sustain is. Drag the points.";
         return e;
     }
 

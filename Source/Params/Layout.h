@@ -340,7 +340,7 @@ static APVTS::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "thereminVolume", 1 }, "Theremin Volume", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
 
     // Casio VL-1: sustituye a las voces (monofónico). Dígitos 0..9 como el código ADSR de 8 cifras del VL-1
-    // (sonido, A, D, SL, ST, R, V, T). Tempo -9..9 del VL-1: tick = 5,5 ms + (9 - T)·0,98 ms
+    // (sonido, A, D, SL, ST, R, V, T). Tempo -9..9 del VL-1: tick = 192·(15 - T) ciclos de 200 kHz (Engines/VL1.h)
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "vl1Sound", 1 },  "VL-1 Sound",
         StringArray { "Piano", "Fantasy", "Violin", "Flute", "Guitar 1", "Guitar 2", "Horn", "Electro 1", "Electro 2", "Electro 3" }, 0));
     l.add (std::make_unique<AudioParameterInt>    (ParameterID { "vl1Octave", 1 }, "VL-1 Octave", -1, 1, 0));
