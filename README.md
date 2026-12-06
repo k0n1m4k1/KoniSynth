@@ -5,8 +5,9 @@
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/k0n1m4k1-konisynth-knlbk4?v=1c9d31871080c40a85dd776478b0d476)](https://m8ven.ai/mcp/k0n1m4k1-konisynth-knlbk4?s=readme)
 
-**Open-source synth lab with firmware-accurate emulations of the Yamaha DX7, Gravis UltraSound, Roland MT-32 & others.** Sixteen engines for the sounds of the 60s to the 90s in one free plugin: **VST3**, **CLAP** and **standalone**, on
-**Windows** and **Linux**.
+**Open-source synth lab with firmware-accurate emulations of the Yamaha DX7, Gravis UltraSound, Roland MT-32 & others.** Seventeen engines for the sounds of the 60s to the 90s in one free plugin: **VST3**, **CLAP** and **standalone**, on
+**Windows** and **Linux**. macOS (Apple Silicon) with **Audio Unit** for Logic Pro is prepared but not tested yet: see
+[macOS](#macos).
 
 https://github.com/user-attachments/assets/bc25f214-fb35-41e4-b6d6-8f8946c0178c
 
@@ -33,7 +34,7 @@ https://github.com/user-attachments/assets/bc25f214-fb35-41e4-b6d6-8f8946c0178c
 | Casio VL-1 | The 1979 VL-Tone: its sounds, ADSR digits, rhythms and LCD | [casio-vl1.md](docs/engines/casio-vl1.md) |
 | Stylophone | The 1968 stylus organ (20 keys) and the experimental Gen X-2, with a gold-plate pad | [stylophone.md](docs/engines/stylophone.md) |
 | Omnichord | Suzuki Omnichord: chord buttons, strum plate and rhythms | [omnichord.md](docs/engines/omnichord.md) |
-| Drum Machine | Mini Pops 7, CR-78 and TR-808 voices with patterns and step lights | [drum-machine.md](docs/engines/drum-machine.md) |
+| Drum Machine | Mini Pops 7, CR-78 and TR-808 voices with patterns and step lights; TR-606, TR-909 and TR-727 in progress (selectable, silent for now) | [drum-machine.md](docs/engines/drum-machine.md) |
 | FM 6-Op (DX7) | Yamaha DX7 (OPS chip arithmetic): 32 algorithms, pitch envelope, firmware pitch bend, display; loads DX7 SysEx banks | [fm-6op.md](docs/engines/fm-6op.md) |
 | 8-Bit/DPCM | 2A03 (NTSC/PAL), Famicom with VRC6, Game Boy / Color, with frame macros | [chip-8bit.md](docs/engines/chip-8bit.md) |
 | Polivoks | The Soviet Polivoks synthesizer | [polivoks.md](docs/engines/polivoks.md) |
@@ -44,6 +45,7 @@ https://github.com/user-attachments/assets/bc25f214-fb35-41e4-b6d6-8f8946c0178c
 | OPL | YM3526 (OPL), YM3812 (OPL2), YMF262 (OPL3, with the AdLib Gold surround and tone stage), YM2413 (OPLL) and Konami VRC7; rhythm mode and General MIDI | [opl.md](docs/engines/opl.md) |
 | Roland MT-32 | MT-32 / CM-32L through Munt, with **your own ROMs**; its LCD and named patch list | [mt32.md](docs/engines/mt32.md) |
 | Gravis UltraSound | GF1 wavetable chip (Classic, MAX, Extreme) with **your own patches**: output rate set by the active voices, logarithmic volume ramps, card memory | [gravis-ultrasound.md](docs/engines/gravis-ultrasound.md) |
+| M-VAVE FM-1 | Runs the FM-1's own `.fwsc` firmware on an emulated CPU, with its 240 x 240 screen; **bring your own firmware** (stock or community), none is included | (manual pending) |
 
 ## Features
 
@@ -130,7 +132,16 @@ Built on Ubuntu 24.04; needs glibc 2.38 or newer. Runtime libraries: `libasound2
 
 ### macOS
 
-Not available yet: building requires a Mac with Xcode. See [docs/BUILDING.md](docs/BUILDING.md).
+No binaries yet, and not tested on a Mac. The source is prepared to build **AU** (Logic Pro, GarageBand), **VST3**,
+**CLAP** and the standalone app on Apple Silicon or Intel, macOS 11 or newer:
+
+- **Without AI:** run `tools/build-macos.sh --check` to see what is missing, then `tools/build-macos.sh`. It asks before
+  installing or copying anything, signs the plugins for local use, runs `auval` and writes a report you can attach to an
+  issue.
+- **With an AI coding agent:** point it to [AGENTS.md](AGENTS.md).
+
+Full guide, and what to test in Logic Pro: [docs/BUILDING-macos.md](docs/BUILDING-macos.md). Reports are welcome in the
+issues.
 
 ## Getting started
 
@@ -160,8 +171,10 @@ KoniSynth listens only on `127.0.0.1` while Agent control is on, and never conne
 
 ## Building from source
 
-CMake 3.22+ and a C++20 compiler (MSVC 2022+ or GCC 13+); CMake fetches JUCE 9.0.4 and clap-juce-extensions.
-Steps for Windows, Linux and macOS: [docs/BUILDING.md](docs/BUILDING.md).
+CMake 3.22+ and a C++20 compiler (MSVC 2022+, GCC 13+ or Xcode's Apple clang); CMake fetches JUCE 9.0.4 and
+clap-juce-extensions. Steps for Windows and Linux: [docs/BUILDING.md](docs/BUILDING.md); macOS:
+[docs/BUILDING-macos.md](docs/BUILDING-macos.md). [AGENTS.md](AGENTS.md) guides an AI coding agent through the setup on
+any of the three.
 
 ## Tests
 

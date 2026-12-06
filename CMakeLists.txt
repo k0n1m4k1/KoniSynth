@@ -95,7 +95,7 @@ target_sources(KoniSynth PRIVATE ${KONI_HEADERS})
 
 # CLAP (experimental): JUCE 9.0.4 no lo trae de serie (tampoco la rama develop, 2026-10-20); clap-juce-extensions
 # (MIT, free-audio) lo añade como formato extra. Fijado a un commit (main de 2026-10-06) para builds reproducibles.
-# clap-validator 0.4.1: 30 de 44 pruebas pasan; fallan las 3 de state-reproducibility (causa no verificada).
+# clap-validator 0.4.1 (2026-12-06): 33 de 44 pruebas pasan, 0 fallos, 1 aviso (state-invalid-random) y 10 omitidas.
 option(KONISYNTH_CLAP "Build the CLAP format with clap-juce-extensions" ON)
 if(KONISYNTH_CLAP)
     FetchContent_Declare(clap_juce_extensions
