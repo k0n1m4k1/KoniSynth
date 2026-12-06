@@ -493,7 +493,8 @@ public:
                                             "you can also edit elsewhere (drums on channel 10, bass on channel 2).",
                                             [this] { openPanel ("Omnichord Rhythm Editor", std::make_unique<RhythmEditor> (koni, UserRhythms::Target::omnichord), 1300, 560); })
                          .withSortedCombo (s, "omniRhythm").withExtraToggle (s, "rhythmSync", "Sync").withKnob (s, "omniTempo", "Tempo").withKnob (s, "omniRhythmLevel", "Level");
-        drumSection.withCombo (s, "drumKit").withExtraToggle (s, "drumVelocity", "Velocity")
+        // Selector de kit: drumModel (6 kits). drumKit, el de antes, no tiene control: su función la cubre este (Layout.h)
+        drumSection.withCombo (s, "drumModel").withExtraToggle (s, "drumVelocity", "Velocity")
                    .withKnob (s, "drumTune", "Tune").withKnob (s, "drumDecay", "Decay").withKnob (s, "drumTone", "Tone")
                    .withKnob (s, "drumSnappy", "Snappy").withKnob (s, "drumAccent", "Accent")
                    .withHeaderControl ({}, drumCh10Toggle, 80); // LED Ch 10 (solo el canal de percusión GM)

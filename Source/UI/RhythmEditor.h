@@ -17,17 +17,13 @@ public:
         using S = DrumSlot;
         switch (target)
         {
-            case UserRhythms::Target::drums:
+            case UserRhythms::Target::drums: // carriles: rebuildLanes (dependen del kit y del ritmo cargado)
                 paramId = "drumPattern";
                 factoryCount = (int) drumPatterns().size();
-                for (int s = 0; s < (int) S::Bass; ++s) lanes.push_back ({ (S) s, drumLaneName (s) });
                 break;
             case UserRhythms::Target::omnichord:
                 paramId = "omniRhythm";
                 factoryCount = (int) omnichordPatterns().size();
-                for (int s = 0; s < (int) S::Bass; ++s) // solo los sonidos de su caja de ritmos (la del CR-78, Omnichord.h)
-                    if (slotVoice (1, (S) s) >= 0) lanes.push_back ({ (S) s, drumLaneName (s) });
-                lanes.push_back ({ S::Bass, "Bass" });
                 break;
             default:
                 paramId = "vl1Rhythm";
@@ -180,8 +176,49 @@ private:
     static juce::String drumLaneName (int s)
     {
         static const char* names[] = { "Bass Drum", "Snare", "Rim Shot", "Hand Clap", "Closed Hat", "Open Hat", "Cymbal", "Cowbell",
-                                       "Low Tom", "High Tom", "Low Conga", "Maracas", "Claves", "Tambourine", "Guiro" };
+                                       "Low Tom", "High Tom", "Low Conga", "Maracas", "Claves", "Tambourine", "Guiro",
+                                       "Mid Tom", "Ride", "High Bongo", "Low Bongo", "Mute Hi Conga", "Open Hi Conga", "High Timbale",
+                                       "Low Timbale", "High Agogo", "Low Agogo", "Cabasa", "Short Whistle", "Long Whistle", "Quijada",
+                                       "Star Chime" };
+        static_assert (std::size (names) == (size_t) DrumSlot::Bass, "un nombre por carril de percusión");
         return names[s];
+    }
+
+    // Filas de la rejilla. Caja de ritmos: los carriles del kit elegido (con TR-808, CR-78 y Mini Pops 7, sus 15 de siempre,
+    // como en la 1.1.0); Omnichord: los de la caja del CR-78 que tienen voz y su bajo. En los dos, además, todo carril que el
+    // ritmo cargado ya usa (que no quede nada invisible). Se rehace al cargar o copiar un ritmo y al cambiar de kit; no al
+    // vaciar celdas (las filas no saltan mientras se edita). VL-1: fijas
+    void rebuildLanes()
+    {
+        using S = DrumSlot;
+        if (target == UserRhythms::Target::vl1)
+        {
+            lanes = { { S::BD, "Pock" }, { S::RS, "Peek" }, { S::CH, "Noise" } };
+            return;
+        }
+        LaneMask shown = 0;
+        if (target == UserRhythms::Target::drums)
+        {
+            kitShown = koni.getDrumKit();
+            const auto& info = drumKitInfo (kitShown);
+            shown = info.legacy ? legacyDrumLanes : info.lanes;
+        }
+        else
+        {
+            for (int s = 0; s < (int) S::MT; ++s) // sonidos de su caja de ritmos (la del CR-78, Omnichord.h)
+                if (slotVoice (kitCR78, (S) s) >= 0)
+                    shown |= laneBit ((S) s);
+        }
+        for (int s = 0; s < (int) S::Bass; ++s)
+            if (rhythm.lanes[(size_t) s].find_first_not_of ('.') != std::string::npos)
+                shown |= laneBit ((S) s);
+        lanes.clear();
+        for (int s = 0; s < (int) S::Bass; ++s)
+            if ((shown & laneBit ((S) s)) != 0)
+                lanes.push_back ({ (S) s, drumLaneName (s) });
+        if (target == UserRhythms::Target::omnichord)
+            lanes.push_back ({ S::Bass, "Bass" });
+        repaint();
     }
 
     // Valor siguiente de una celda al hacer clic
@@ -196,7 +233,7 @@ private:
     bool inKit (DrumSlot laneSlot) const
     {
         if (target != UserRhythms::Target::drums) return true;
-        return slotVoice (kitFromParam (koni.apvts.getRawParameterValue ("drumKit")->load()), laneSlot) >= 0;
+        return slotVoice (koni.getDrumKit(), laneSlot) >= 0; // el kit que suena (drumModel)
     }
 
     int barSteps() const { return rhythm.isWaltz() || rhythm.stepsPerBeat == 3 ? 12 : 16; }
@@ -282,6 +319,7 @@ private:
             if (nameBox.getText().startsWith ("User ") || nameBox.getText().isEmpty())
                 nameBox.setText (name + " (copy)", juce::sendNotification);
             syncLength();
+            rebuildLanes();
             touch();
         });
     }
@@ -334,6 +372,7 @@ private:
         nameBox.setText (rhythm.name, juce::dontSendNotification);
         syncLength();
         dirty = false;
+        rebuildLanes();
         repaint();
     }
 
@@ -369,6 +408,9 @@ private:
         const auto file = UserRhythms::slotFile (target, slot);
         if (! dirty && file.existsAsFile() && file.getLastModificationTime() != fileTime && ++externalCheck % 15 == 0)
             loadSlot (slot);
+        // Otro kit (selector o automatización de drumModel): sus carriles
+        if (target == UserRhythms::Target::drums && koni.getDrumKit() != kitShown)
+            rebuildLanes();
         // Paso que suena: solo si este ritmo es el elegido (en la caja de ritmos, además, sin segundo patrón)
         updatePlayButton();
         const auto mine = isPlayingThis() && (target != UserRhythms::Target::drums
@@ -390,7 +432,7 @@ private:
     juce::Label status;
     juce::Rectangle<int> grid;
     UserRhythms::Rhythm rhythm;
-    int slot = 0, playing = -1, externalCheck = 0;
+    int slot = 0, playing = -1, externalCheck = 0, kitShown = -1;
     bool dirty = false;
     char paintValue = 'x';
     juce::uint32 lastEdit = 0;

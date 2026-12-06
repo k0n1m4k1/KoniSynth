@@ -28,22 +28,27 @@ enum class Target { drums, omnichord, vl1, count };
 struct Spec
 {
     const char* folder;   // subcarpeta de rhythms/
-    juce::uint32 lanes;   // bit por DrumSlot admitido
+    LaneMask lanes;       // bit por DrumSlot admitido (RhythmPatterns.h laneBit)
     bool levels;          // suave / normal / acento; sin niveles, todo golpe es 'x'
     bool bass;            // carril de bajo automático (DrumSlot::Bass)
     bool triplets;        // rejilla de 12 pasos a 3 por tiempo (shuffle)
     bool onePerStep;      // un solo sonido por paso (VL-1: un único generador de ritmo)
 };
 
-constexpr juce::uint32 laneBit (DrumSlot s) { return 1u << (int) s; }
-constexpr juce::uint32 allDrumLanes = laneBit (DrumSlot::Bass) - 1u; // BD..GU
+// Carriles nuevos (MT, RD, conga alta apagada / abierta, quijada) cuyas notas GM caían antes en otro carril (47 en HT; 51 y
+// 59 en CY; 62 y 63 en LC; 58 en MA): los kits anteriores y el Omnichord los tocan con la voz de aquel carril
+// (DrumMachine.h slotVoice), así un fichero de antes suena igual
+constexpr LaneMask splitLanes = laneBit (DrumSlot::MT) | laneBit (DrumSlot::RD) | laneBit (DrumSlot::CGM) | laneBit (DrumSlot::CGO)
+                              | laneBit (DrumSlot::QJ);
 
 inline const Spec& spec (Target t)
 {
-    // VL-1: Pock, Peek y Noise van en los carriles BD, RS y CH (notas GM 36, 37 y 42)
+    // VL-1: Pock, Peek y Noise van en los carriles BD, RS y CH (notas GM 36, 37 y 42).
+    // Omnichord (su caja de ritmos es la del CR-78): los carriles de siempre y los que se separaron de ellos; los del set
+    // latino del 727 se ignoran, como antes sus notas
     static const Spec specs[] = {
-        { "Drum Machine", allDrumLanes,                             true,  false, true,  false },
-        { "Omnichord",    allDrumLanes | laneBit (DrumSlot::Bass),  true,  true,  true,  false },
+        { "Drum Machine", allDrumLanes,                                                 true,  false, true,  false },
+        { "Omnichord",    legacyDrumLanes | splitLanes | laneBit (DrumSlot::Bass),      true,  true,  true,  false },
         { "Casio VL-1",   laneBit (DrumSlot::BD) | laneBit (DrumSlot::RS) | laneBit (DrumSlot::CH), false, false, false, true },
     };
     return specs[(size_t) t];
@@ -98,15 +103,25 @@ struct Rhythm
     }
 };
 
-// Carril -> nota GM al escribir (las del teclado del motor, Engines/DrumMachine.h gmVoice)
+// Carril -> nota GM al escribir (las del teclado del motor, Engines/DrumMachine.h gmVoice). Un fichero guarda notas, no
+// índices de carril: añadir o reordenar carriles no cambia los ficheros escritos
 inline int gmNote (DrumSlot s)
 {
-    static constexpr int notes[] = { 36, 38, 37, 39, 42, 46, 49, 56, 45, 50, 64, 70, 75, 54, 73 };
+    static constexpr int notes[] = { 36, 38, 37, 39, 42, 46, 49, 56, 45, 50, 64, 70, 75, 54, 73,
+                                     // MT 47 (GM Low-Mid Tom; TR-909 MT 45/47, service notes p.14), RD 51 (GM Ride 1; 909 ride 51),
+                                     // set latino del 727: notas GM (User/Drum Machine/TR-727/HARDWARE.md §6, propuesta [E]: el mapa
+                                     // del aparato no se ha leído); quijada 58 (Vibraslap, como la del Mini Pops 7) y Star Chime 84
+                                     // (GM no tiene campanillas: 84 es Belltree en GS)
+                                     47, 51, 60, 61, 62, 63, 65, 66, 67, 68, 69, 71, 72, 58, 84 };
+    static_assert (std::size (notes) == (size_t) DrumSlot::Bass, "una nota por carril de percusión");
     const auto i = (size_t) s;
     return i < std::size (notes) ? notes[i] : -1;
 }
 
-// Nota GM -> carril al leer (con los alias del mapa GM que el teclado ya acepta); -1 = sin carril
+// Nota GM -> carril al leer (con los alias del mapa GM que el teclado ya acepta); -1 = sin carril. Las notas que en la 1.1.0
+// caían en otro carril (47 en HT; 51 y 59 en CY; 58 en MA; 62 y 63 en LC) van ahora a su carril propio (splitLanes), que en los
+// kits anteriores suena con la misma voz que antes. 45 sigue en LT: es la nota con la que se han escrito siempre los ficheros
+// del carril LT (aunque en el TR-909 la 45 sea el tom medio)
 inline int slotForNote (int note)
 {
     using S = DrumSlot;
@@ -118,12 +133,27 @@ inline int slotForNote (int note)
         case 39:          return (int) S::CP;
         case 42: case 44: return (int) S::CH;
         case 46:          return (int) S::OH;
-        case 49: case 51: case 52: case 55: case 57: case 59: return (int) S::CY;
+        case 49: case 52: case 55: case 57: return (int) S::CY;
+        case 51: case 59: return (int) S::RD;
         case 56:          return (int) S::CB;
         case 41: case 43: case 45: return (int) S::LT;
-        case 47: case 48: case 50: return (int) S::HT;
-        case 62: case 63: case 64: return (int) S::LC;
-        case 58: case 70: return (int) S::MA; // 58: la quijada del Mini Pops 7 ocupa el carril de maracas
+        case 47:          return (int) S::MT;
+        case 48: case 50: return (int) S::HT;
+        case 60:          return (int) S::BGH;
+        case 61:          return (int) S::BGL;
+        case 62:          return (int) S::CGM;
+        case 63:          return (int) S::CGO;
+        case 64:          return (int) S::LC;
+        case 65:          return (int) S::TBH;
+        case 66:          return (int) S::TBL;
+        case 67:          return (int) S::AGH;
+        case 68:          return (int) S::AGL;
+        case 69:          return (int) S::CA;
+        case 70:          return (int) S::MA;
+        case 71:          return (int) S::WHS;
+        case 72:          return (int) S::WHL;
+        case 58:          return (int) S::QJ; // quijada (Vibraslap); en el Mini Pops 7 suena su quijada, como antes en el carril MA
+        case 84:          return (int) S::CHM;
         case 75:          return (int) S::CL;
         case 54:          return (int) S::TB;
         case 73: case 74: return (int) S::GU;
@@ -228,7 +258,7 @@ inline bool restrict (Rhythm& r, const Spec& s, juce::String& error)
     {
         auto& l = r.lanes[(size_t) k];
         if (l.empty()) continue;
-        if ((s.lanes & (1u << k)) == 0)
+        if ((s.lanes & laneBit ((DrumSlot) k)) == 0)
         {
             for (const auto c : l) r.ignored += c != '.';
             l.clear();

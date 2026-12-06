@@ -52,7 +52,7 @@ Lanes per engine:
 
 | Engine | Lanes |
 |---|---|
-| Drum Machine | Bass Drum, Snare, Rim Shot, Hand Clap, Closed Hat, Open Hat, Cymbal, Cowbell, Low Tom, High Tom, Low Conga, Maracas, Claves, Tambourine, Guiro. Lanes the selected kit does not have are dimmed (they stay in the file and play with another kit). |
+| Drum Machine | The lanes of the selected kit, plus any lane the rhythm already uses. TR-808, CR-78 and Mini Pops 7: Bass Drum, Snare, Rim Shot, Hand Clap, Closed Hat, Open Hat, Cymbal, Cowbell, Low Tom, High Tom, Low Conga, Maracas, Claves, Tambourine, Guiro. TR-606: its 7 instruments. TR-909: its 11 instruments, with Mid Tom and Ride. TR-727: its Latin set (bongos, congas, timbales, agogo, cabasa, maracas, whistles, quijada, Star Chime). Lanes the selected kit cannot play are dimmed (they stay in the file and play with another kit). |
 | Omnichord | The drum lanes of its rhythm section (the CR-78 voices: all of the above except Hand Clap) and **Bass**. |
 | Casio VL-1 | Pock, Peek and Noise. One sound per step: setting one clears the others on that step. |
 
@@ -73,15 +73,30 @@ nearest step.
 | Hand Clap | 39 (D#2) | - |
 | Closed Hat | 42 (F#2) | 44 |
 | Open Hat | 46 (A#2) | - |
-| Cymbal | 49 (C#3) | 51, 52, 55, 57, 59 |
+| Cymbal | 49 (C#3) | 52, 55, 57 |
 | Cowbell | 56 (G#3) | - |
 | Low Tom | 45 (A2) | 41, 43 |
-| High Tom | 50 (D3) | 47, 48 |
-| Low Conga | 64 (E4) | 62, 63 |
-| Maracas | 70 (A#4) | 58 (the Mini Pops 7 plays this lane on its quijada) |
+| High Tom | 50 (D3) | 48 |
+| Low Conga | 64 (E4) | - |
+| Maracas | 70 (A#4) | - (the Mini Pops 7 plays this lane on its quijada) |
 | Claves | 75 (D#5) | - |
 | Tambourine | 54 (F#3) | - |
 | Guiro | 73 (C#5) | 74 |
+| Mid Tom | 47 (B2) | - |
+| Ride | 51 (D#3) | 59 |
+| High Bongo, Low Bongo | 60, 61 (C4, C#4) | - |
+| Mute High Conga, Open High Conga | 62, 63 (D4, D#4) | - |
+| High Timbale, Low Timbale | 65, 66 (F4, F#4) | - |
+| High Agogo, Low Agogo | 67, 68 (G4, G#4) | - |
+| Cabasa | 69 (A4) | - |
+| Short Whistle, Long Whistle | 71, 72 (B4, C5) | - |
+| Quijada | 58 (A#3) | - |
+| Star Chime | 84 (C6) | - |
+
+Files written by KoniSynth 1.1.0 and earlier sound the same: notes 47, 51, 59, 58, 62 and 63 now have lanes of their own
+(Mid Tom, Ride, Quijada, the two high congas), and the TR-808, CR-78, Mini Pops 7 and Omnichord play those lanes with the
+voice of the lane where those notes used to go (High Tom, Cymbal, Maracas, Low Conga). Note 45 stays on Low Tom (it is the
+note KoniSynth has always written for that lane), although on a TR-909 it is the mid tom.
 
 **Levels** come from the velocity: 1-75 soft, 76-110 normal, 111-127 accent (KoniSynth writes 57, 95 and 127). If two
 notes fall on the same step of a lane, the louder one is kept. The VL-1 has no levels: every hit plays the same.

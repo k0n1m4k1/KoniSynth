@@ -105,7 +105,7 @@ struct Params
         omniSustain = get ("omniSustain"); omniHarpLevel = get ("omniHarpLevel"); omniChordLevel = get ("omniChordLevel");
         omniBassLevel = get ("omniBassLevel"); omniHarpOctave = get ("omniHarpOctave"); omniSplit = get ("omniSplit");
         omniRhythm = get ("omniRhythm"); omniTempo = get ("omniTempo"); omniRhythmLevel = get ("omniRhythmLevel");
-        drumKit = get ("drumKit"); drumPattern = get ("drumPattern"); drumPattern2 = get ("drumPattern2"); drumTempo = get ("drumTempo"); drumSwing = get ("drumSwing");
+        drumKit = get ("drumKit"); drumModel = get ("drumModel"); drumPattern = get ("drumPattern"); drumPattern2 = get ("drumPattern2"); drumTempo = get ("drumTempo"); drumSwing = get ("drumSwing");
         drumTune = get ("drumTune"); drumDecay = get ("drumDecay"); drumTone = get ("drumTone"); drumSnappy = get ("drumSnappy");
         drumAccent = get ("drumAccent"); drumVelocity = get ("drumVelocity"); drumCh10 = get ("drumCh10");
         chipModel = get ("chipModel"); chipVoice = get ("chipVoice"); chipDuty = get ("chipDuty"); chipVolume = get ("chipVolume");
@@ -372,7 +372,7 @@ struct Params
                        *styloModel {}, *styloVibrato {}, *styloVibDepth {}, *styloTuning {}, *styloOutput {}, *styloClick {},
                        *omniSustain {}, *omniHarpLevel {}, *omniChordLevel {}, *omniBassLevel {}, *omniHarpOctave {}, *omniSplit {},
                        *omniRhythm {}, *omniTempo {}, *omniRhythmLevel {},
-                       *drumKit {}, *drumPattern {}, *drumPattern2 {}, *drumTempo {}, *drumSwing {}, *drumTune {}, *drumDecay {}, *drumTone {},
+                       *drumKit {}, *drumModel {}, *drumPattern {}, *drumPattern2 {}, *drumTempo {}, *drumSwing {}, *drumTune {}, *drumDecay {}, *drumTone {},
                        *drumSnappy {}, *drumAccent {}, *drumVelocity {}, *drumCh10 {},
                        *chipModel {}, *chipVoice {}, *chipDuty {}, *chipVolume {}, *chipEnvelope {}, *chipEnvRate {}, *chipRelease {},
                        *chipSweep {}, *chipSweepRate {}, *chipArp {}, *chipArpSpeed {}, *chipVibDepth {}, *chipVibRate {}, *chipVibDelay {},
