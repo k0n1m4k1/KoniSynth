@@ -1615,8 +1615,8 @@ private:
     // 520 px dan 12 filas. El KeyLab 88 mk3 tiene 18: 184 + 28 · 18 = 688 px (12 px de holgura)
     void openControllerPanel (const ControllerProfile& profile)
     {
-        const auto rows = (int) profile.learnable().size();
-        openPanel ("Controller Setup", std::make_unique<ControllerSetupPanel> (koni, profile), 720, juce::jmax (520, 184 + 28 * rows));
+        const auto numRows = (int) profile.learnable().size();
+        openPanel ("Controller Setup", std::make_unique<ControllerSetupPanel> (koni, profile), 720, juce::jmax (520, 184 + 28 * numRows));
     }
 
     // MIDI global (todos los motores): perfiles del controlador y canal, afinación fina y rango del bend. En el menú del
