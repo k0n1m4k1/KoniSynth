@@ -76,6 +76,11 @@ static juce::String paramHelp (const juce::String& id)
         { "pvLfoRate", "Polivoks LFO rate." },
         { "pvLfoVco1", "LFO to VCO1 pitch." }, { "pvLfoVco2", "LFO to VCO2 pitch." },
         { "pvLfoVcf", "LFO to filter cutoff." }, { "pvLfoVca", "LFO to volume (tremolo)." },
+        { "pvTune", "TUNE: tuning of the whole instrument, about +/-2 semitones (the original: at least +/-12 %). Default 0." },
+        { "pvKeyOn", "KEY ON: as if a key were held. The last note keeps sounding and both envelopes run (with repeat mode, a "
+                     "pulsing drone; with AUX IN, the filter as an effect). Off by default." },
+        { "pvExt", "AUX IN: level of the audio input (Input Gain) in the mixer, through the filter and the amplifier, as the "
+                   "original's external input for guitar or organ. Hold a key, or use KEY ON. Default 0." },
         { "ansScore", "ANS score (the glass plate): factory scores or User (draw your own with Plate...)." },
         { "ansSpeed", "Plate speed in mm per second (up to 24, as on the ANS). 1 mm is one column of the score." },
         { "ansHold", "Hold: the plate keeps playing without a key. Off: it plays while a key is held. In both modes the last key "

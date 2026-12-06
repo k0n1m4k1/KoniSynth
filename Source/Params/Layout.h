@@ -738,6 +738,14 @@ static APVTS::ParameterLayout createLayout()
     for (const auto* t : { "Vco1", "Vco2", "Vcf", "Vca" })
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { String ("pvLfo") + t, 1 }, String ("Polivoks LFO to ") + String (t).toUpperCase(),
                                                       NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
+    // НАСТРОЙКА (afinación del aparato): manual soviético p. 6, "не менее ±12 %" = al menos +196 / -221 cents. ±221 cents
+    // cumple las dos cotas con el 0 en el centro de la escala bipolar impresa (User/Polivoks/PANEL.md, escala SBI)
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "pvTune", 1 }, "Polivoks Tune", NormalisableRange<float> (-221.0f, 221.0f), 0.0f,
+        parsing (AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (juce::roundToInt (v)) + " ct"; }))));
+    // ВКЛ. (manual p. 14): simula una tecla pulsada; suena la última nota y las dos envolventes funcionan
+    l.add (std::make_unique<AudioParameterBool>   (ParameterID { "pvKeyOn", 1 }, "Polivoks Key On", false));
+    // ВНЕШ. (manual p. 11): nivel de la entrada externa (ВХОД) en el mezclador, antes del filtro
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "pvExt", 1 },   "Polivoks Mix Aux In", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
 
     // ANS: partitura (de fábrica o pintada), velocidad de la placa 0-24 mm/s, 20 registros de media octava
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ansScore", 1 }, "ANS Score",

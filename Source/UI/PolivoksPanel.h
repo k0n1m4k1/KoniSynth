@@ -1,0 +1,757 @@
+// Se incluye desde KoniSynth.cpp, dentro de la misma unidad de compilación (JUCE, Params, Widgets ya incluidos). No es una
+// cabecera independiente.
+#pragma once
+
+// Panel del motor Polivoks con la disposición del aparato de 1982 (User/Polivoks/PANEL.md: rótulos de la serigrafía rusa,
+// escalas impresas, posiciones medidas sobre la foto de 1565 x 882 px y colores). Cada mando está en su centro medido; el
+// rótulo principal va en inglés y el original ruso, pequeño, debajo. Del aparato se conservan el orden, los bloques, las
+// escalas y los colores; el tipo de control es el más usable en pantalla: los conmutadores giratorios (DIAPAZON, FORMA,
+// REZHIM del modulador) abren un menú con sus glifos, como el selector de onda del VL-1; las perillas muestran el valor en su
+// unidad mientras se mueven. El diagrama ФНЧ / ПФ serigrafiado se dibuja con el corte y la resonancia actuales y el LED del
+// modulador sigue al LFO.
+// Colores (PANEL.md sección 4, valores propuestos: estimación a partir de fotos); no siguen el skin
+namespace PvLook
+{
+    inline const juce::Colour panel { 0xff1f2722 }, panelDark { 0xff1b221e }, logoBox { 0xff18201b }, silk { 0xffdcdbce },
+                              logoInk { 0xffe0e0d6 }, divider { 0xff939991 }, cheek { 0xff1a1a1a }, cap { 0xffddd5b8 },
+                              capDown { 0xffb8ae92 }, power { 0xffb03038 }, led { 0xffff3020 }, trace { 0xfff2e6a0 };
+
+    // Tipografía geométrica de rótulos técnicos (Bahnschrift en Windows; en otro sistema, la que JUCE sustituya)
+    inline juce::FontOptions font (float px, bool bold = false)
+    {
+        return juce::FontOptions ("Bahnschrift", px, bold ? juce::Font::bold : juce::Font::plain);
+    }
+
+    inline int steps (const juce::RangedAudioParameter& p) { return juce::jmax (2, p.getNumSteps()); }
+    inline int index (const juce::RangedAudioParameter& p) { return juce::roundToInt (p.getValue() * (float) (steps (p) - 1)); }
+    inline void setNormalised (juce::RangedAudioParameter& p, float v)
+    {
+        p.beginChangeGesture();
+        p.setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, v));
+        p.endChangeGesture();
+    }
+    inline void setIndex (juce::RangedAudioParameter& p, int i)
+    {
+        setNormalised (p, (float) juce::jlimit (0, steps (p) - 1, i) / (float) (steps (p) - 1));
+    }
+
+    // Glifos de forma de onda en una caja de 16 x 10 unidades (PANEL.md: ФОРМА y РЕЖИМ del modulador)
+    enum class Glyph { none, triangle, saw, square, pulse, narrowPulse, noise, steps };
+    inline juce::Path glyphPath (Glyph g)
+    {
+        juce::Path p;
+        const auto line = [&p] (std::initializer_list<float> xy)
+        {
+            auto it = xy.begin();
+            p.startNewSubPath (it[0], it[1]);
+            for (it += 2; it != xy.end(); it += 2)
+                p.lineTo (it[0], it[1]);
+        };
+        switch (g)
+        {
+            case Glyph::triangle:    line ({ 0, 10, 8, 0, 16, 10 }); break;
+            case Glyph::saw:         line ({ 0, 10, 12, 0, 12, 10, 16, 6 }); break;
+            case Glyph::square:      line ({ 0, 10, 0, 1, 8, 1, 8, 10, 16, 10 }); break;
+            case Glyph::pulse:       line ({ 0, 10, 0, 1, 5, 1, 5, 10, 16, 10 }); break;
+            case Glyph::narrowPulse: line ({ 0, 10, 0, 1, 2.5f, 1, 2.5f, 10, 16, 10 }); break;
+            case Glyph::noise:       line ({ 0, 6, 2, 1, 4, 8, 6, 3, 8, 10, 10, 2, 12, 7, 14, 0, 16, 6 }); break;
+            case Glyph::steps:       line ({ 0, 10, 0, 7, 4, 7, 4, 2, 8, 2, 8, 8, 12, 8, 12, 4, 16, 4 }); break;
+            case Glyph::none:        break;
+        }
+        return p;
+    }
+    inline void drawGlyph (juce::Graphics& g, Glyph glyph, juce::Rectangle<float> area, float stroke)
+    {
+        auto p = glyphPath (glyph);
+        p.applyTransform (p.getTransformToScaleToFit (area, true));
+        g.strokePath (p, juce::PathStrokeType (stroke));
+    }
+}
+
+// Un mando del panel: perilla (con su escala impresa), conmutador giratorio (con glifos o rótulos alrededor) o tecla de
+// enclavamiento (tapa marfil). Dibuja también sus rótulos. Arrastre vertical; rueda tras 300 ms quieto (WheelGate); doble
+// clic en una perilla = teclear el valor; clic derecho = menú del parámetro (Reset, Set value, MIDI Learn). Sin parámetro
+// (PHONES, OUTPUT): solo se dibuja, atenuado, con su tooltip
+struct PvControl : juce::Component, public juce::SettableTooltipClient
+{
+    enum class Kind { pot, rotary, key };
+    enum class Scale { zeroToSix, minMax, bipolar };   // S06, SMM, SBI de PANEL.md sección 2
+    struct Position { float angle; juce::String text; PvLook::Glyph glyph = PvLook::Glyph::none; };
+
+    PvControl (KoniSynthProcessor& p, const juce::String& paramId, Kind k, juce::String english, juce::String russian, juce::String tip)
+        : koni (p), kind (k), en (std::move (english)), ru (std::move (russian))
+    {
+        param = paramId.isEmpty() ? nullptr : koni.apvts.getParameter (paramId);
+        if (param != nullptr)
+        {
+            menu = std::make_unique<ParamMenu> (koni.apvts, paramId, *this);
+            WheelGate::enable (*this);
+            setTooltip (tip.isEmpty() ? en + " (" + ru + "): " + paramTooltip (koni.apvts, paramId) : tip);
+        }
+        else
+        {
+            inert = true;
+            setTooltip (tip);
+        }
+    }
+
+    // Escala de diseño (px de diseño -> px del componente) y centro del dial en coordenadas locales; los pone el panel
+    float s = 1.0f;
+    juce::Point<float> centre;
+    static constexpr float potR = 17.0f, rotaryR = 26.0f, capW = 22.0f, capH = 30.0f;
+
+    void paint (juce::Graphics& g) override
+    {
+        const auto op = inert ? 0.35f : 1.0f;
+        if (kind == Kind::pot) paintPot (g, op);
+        else if (kind == Kind::rotary) paintRotary (g);
+        else paintKey (g, op);
+
+        // Valor distinto del preset cargado: punto del acento a la izquierda del nombre, parpadeando (como Knob)
+        if (dotShown)
+        {
+            juce::Point<float> at;
+            if (en.isNotEmpty())
+            {
+                const auto tw = juce::GlyphArrangement::getStringWidth (juce::Font (PvLook::font (13.0f * s, true)), en);
+                at = { centre.x - tw * 0.5f - 7.0f * s, legendY };
+            }
+            else
+                at = centre.translated (-(capW * 0.5f + 8.0f) * s, 0.0f);
+            const auto r = juce::Rectangle<float> (5.0f * s, 5.0f * s).withCentre (at);
+            g.setColour (juce::Colours::black.withAlpha (0.6f));
+            g.fillEllipse (r.expanded (1.0f));
+            g.setColour (Skin::accent());
+            g.fillEllipse (r);
+        }
+    }
+
+    // Repinta solo si cambió el valor, el estado de la rueda o la fase del punto de preset (el panel lo llama a 30 Hz)
+    void refresh()
+    {
+        const auto v = param != nullptr ? param->getValue() : 0.0f;
+        const auto armed = WheelGate::armed (*this);
+        auto modified = false;
+        if (param != nullptr)
+            if (const auto ref = koni.presetManager.presetValue (param->getParameterID()); ref.has_value())
+                modified = std::abs (v - *ref) > 1.0e-4f; // tolerancia de isDirty, en escala 0..1
+        const auto dot = modified && Knob::blinkOn();
+        if (std::abs (v - shownValue) > 1.0e-5f || armed != shownArmed || dot != dotShown)
+        {
+            shownValue = v;
+            shownArmed = armed;
+            dotShown = dot;
+            repaint();
+            if (bubble.isShowing())
+                showBubble (true);
+        }
+    }
+
+    void mouseEnter (const juce::MouseEvent&) override { hovered = true; repaint(); }
+    void mouseExit (const juce::MouseEvent&) override { hovered = false; repaint(); }
+
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        if (e.mods.isPopupMenu() || inert || param == nullptr)
+            return; // el menú contextual lo abre ParamMenu
+        dragged = false;
+        dragStartValue = param->getValue();
+        dragStartIndex = PvLook::index (*param);
+        if (kind == Kind::key)
+        {
+            PvLook::setIndex (*param, 1 - PvLook::index (*param));
+            return;
+        }
+        param->beginChangeGesture();
+        gesture = true;
+        if (kind == Kind::pot)
+            showBubble (true);
+    }
+
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        if (! gesture || param == nullptr)
+            return;
+        const auto dy = (float) -e.getDistanceFromDragStartY();
+        if (std::abs (dy) > 3.0f)
+            dragged = true;
+        if (kind == Kind::rotary) // 28 px por posición, como los conmutadores del resto de la interfaz
+        {
+            const auto i = juce::jlimit (0, PvLook::steps (*param) - 1, dragStartIndex + (int) std::floor (dy / 28.0f + 0.5f));
+            param->setValueNotifyingHost ((float) i / (float) (PvLook::steps (*param) - 1));
+        }
+        else // recorrido entero en 250 px; con Mayúsculas, 5 veces más fino
+        {
+            const auto span = e.mods.isShiftDown() ? 1250.0f : 250.0f;
+            param->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, dragStartValue + dy / span));
+            showBubble (true);
+        }
+    }
+
+    void mouseUp (const juce::MouseEvent&) override
+    {
+        if (gesture && param != nullptr)
+            param->endChangeGesture();
+        gesture = false;
+        showBubble (false);
+        if (kind == Kind::rotary && ! dragged && param != nullptr)
+            showChoiceMenu(); // clic sin arrastrar: lista con los glifos y los nombres
+    }
+
+    void mouseDoubleClick (const juce::MouseEvent&) override
+    {
+        if (kind == Kind::pot && param != nullptr && menu != nullptr && ! inert)
+            menu->askValue (*param, *this);
+    }
+
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
+    {
+        if (! WheelGate::armed (*this) || param == nullptr || inert || w.deltaY == 0.0f || kind == Kind::key)
+        {
+            juce::Component::mouseWheelMove (e, w); // sin armar: la rueda desplaza el rack
+            return;
+        }
+        if (kind == Kind::rotary)
+            PvLook::setIndex (*param, PvLook::index (*param) + (w.deltaY > 0.0f ? 1 : -1));
+        else
+            PvLook::setNormalised (*param, param->getValue() + (w.deltaY > 0.0f ? 0.01f : -0.01f));
+    }
+
+    KoniSynthProcessor& koni;
+    juce::RangedAudioParameter* param = nullptr;
+    Kind kind;
+    Scale scale = Scale::zeroToSix;
+    juce::String en, ru;
+    std::vector<Position> positions;            // conmutador giratorio: ángulo (grados, 0 = 12 en punto) y rótulo o glifo
+    juce::String topText, bottomText;           // tecla: rótulos encima y debajo de la tapa
+    int pressedIndex = 1;                        // tecla: índice del parámetro con la tapa hundida
+    bool inert = false;
+    bool ticksOnly = false;                      // escala sin cifras (DRIFT, en la franja estrecha de СЕТЬ)
+
+private:
+    static juce::Point<float> polar (juce::Point<float> c, float r, float degrees)
+    {
+        const auto a = juce::degreesToRadians (degrees);
+        return { c.x + r * std::sin (a), c.y - r * std::cos (a) };
+    }
+
+    void text (juce::Graphics& g, juce::Point<float> at, const juce::String& t, float px, bool bold, float alpha) const
+    {
+        g.setColour (PvLook::silk.withMultipliedAlpha (alpha));
+        g.setFont (PvLook::font (px * s, bold));
+        const auto w = 140.0f * s, h = px * s * 1.4f;
+        g.drawText (t, juce::Rectangle<float> (w, h).withCentre (at), juce::Justification::centred, false);
+    }
+
+    // Rótulos: el principal en inglés y debajo el original en ruso, más pequeño y atenuado
+    void legends (juce::Graphics& g, float y, float alpha) const
+    {
+        legendY = y;
+        text (g, { centre.x, y }, en, 13.0f, true, alpha);
+        text (g, { centre.x, y + 13.5f * s }, ru, 9.5f, false, alpha * 0.7f);
+    }
+
+    // Cuerpo de perilla negro con faldón estriado, tapa y punto blanco en el ángulo dado
+    void drawKnobBody (juce::Graphics& g, float r, float angleDeg, bool pointer, float alpha) const
+    {
+        const auto c = centre;
+        const auto rr = r * s;
+        if (! inert && (hovered || WheelGate::armed (*this))) // hover / rueda armada: halo claro alrededor del faldón
+        {
+            g.setColour (PvLook::silk.withAlpha (WheelGate::armed (*this) ? 0.28f : 0.14f));
+            g.fillEllipse (juce::Rectangle<float> (2.0f * rr + 6.0f * s, 2.0f * rr + 6.0f * s).withCentre (c));
+        }
+        g.setColour (juce::Colour (0xff050705).withMultipliedAlpha (alpha));
+        g.fillEllipse (juce::Rectangle<float> (2.0f * rr, 2.0f * rr).withCentre (c));
+        g.setColour (juce::Colour (0xff2c322c).withMultipliedAlpha (alpha));
+        g.drawEllipse (juce::Rectangle<float> (2.0f * rr, 2.0f * rr).withCentre (c), 1.0f);
+        g.setColour (juce::Colour (0xff262b26).withMultipliedAlpha (alpha));
+        const auto ribs = r > 20.0f ? 30 : 24;
+        for (int i = 0; i < ribs; ++i)
+        {
+            const auto a = (float) i * 360.0f / (float) ribs + angleDeg;
+            g.drawLine (juce::Line<float> (polar (c, rr - 1.0f * s, a), polar (c, rr - 4.5f * s, a)), 1.0f);
+        }
+        const auto capR = rr - 5.0f * s;
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff3a403a).withMultipliedAlpha (alpha), c.x - capR * 0.4f, c.y - capR * 0.5f,
+                                                 juce::Colour (0xff0e110e).withMultipliedAlpha (alpha), c.x + capR, c.y + capR, true));
+        g.fillEllipse (juce::Rectangle<float> (2.0f * capR, 2.0f * capR).withCentre (c));
+        // Punto blanco que señala la posición (perillas y conmutadores; en los conmutadores, algo mayor y más al borde)
+        const auto dot = pointer ? 3.6f : 5.0f;
+        g.setColour (juce::Colour (0xfff0f0e8).withMultipliedAlpha (alpha));
+        g.fillEllipse (juce::Rectangle<float> (dot * s, dot * s).withCentre (polar (c, rr - (pointer ? 7.0f : 8.5f) * s, angleDeg)));
+    }
+
+    void paintPot (juce::Graphics& g, float op) const
+    {
+        // Escala impresa: 7 trazos de -135 a +135 grados con sus cifras; МИН. / МАКС. al final de las diagonales
+        static const char* labels[3][7] = { { "0", "1", "2", "3", "4", "5", "6" },
+                                            { "", "1", "2", "3", "4", "5", "" },
+                                            { "-", "2", "1", "0", "1", "2", "+" } };
+        const auto row = scale == Scale::zeroToSix ? 0 : scale == Scale::minMax ? 1 : 2;
+        g.setColour (PvLook::silk.withMultipliedAlpha (op));
+        for (int i = 0; i < 7; ++i)
+        {
+            const auto a = -135.0f + 45.0f * (float) i;
+            g.drawLine (juce::Line<float> (polar (centre, (potR + 4.0f) * s, a), polar (centre, (potR + 9.0f) * s, a)), 1.0f);
+            if (*labels[row][i] != 0 && ! ticksOnly)
+                text (g, polar (centre, (potR + 16.5f) * s, a).translated (0.0f, 0.5f * s), labels[row][i], 10.0f, false, op);
+        }
+        if (scale == Scale::minMax)
+        {
+            g.setColour (PvLook::silk.withMultipliedAlpha (op));
+            const auto l = polar (centre, (potR + 9.0f) * s, -135.0f), r = polar (centre, (potR + 9.0f) * s, 135.0f);
+            g.drawLine (juce::Line<float> (l, l.translated (-6.0f * s, 9.0f * s)), 1.0f);
+            g.drawLine (juce::Line<float> (r, r.translated (6.0f * s, 9.0f * s)), 1.0f);
+            text (g, l.translated (-8.0f * s, 15.0f * s), juce::CharPointer_UTF8 ("\xd0\x9c\xd0\x98\xd0\x9d."), 7.5f, false, op * 0.85f);
+            text (g, r.translated (8.0f * s, 15.0f * s), juce::CharPointer_UTF8 ("\xd0\x9c\xd0\x90\xd0\x9a\xd0\xa1."), 7.5f, false, op * 0.85f);
+        }
+        const auto v = param != nullptr ? param->getValue() : 0.0f;
+        drawKnobBody (g, potR, -135.0f + 270.0f * v, true, op);
+        legends (g, centre.y + (potR + (scale == Scale::minMax ? 34.0f : 26.0f)) * s, op);
+    }
+
+    void paintRotary (juce::Graphics& g) const
+    {
+        const auto sel = param != nullptr ? juce::jlimit (0, (int) positions.size() - 1, PvLook::index (*param)) : 0;
+        for (int i = 0; i < (int) positions.size(); ++i)
+        {
+            const auto& p = positions[(size_t) i];
+            const auto alpha = i == sel ? 1.0f : 0.8f;
+            g.setColour (PvLook::silk.withMultipliedAlpha (alpha));
+            g.drawLine (juce::Line<float> (polar (centre, (rotaryR + 3.0f) * s, p.angle), polar (centre, (rotaryR + 7.0f) * s, p.angle)), 1.0f);
+            const auto at = polar (centre, (rotaryR + 15.0f) * s, p.angle);
+            if (p.glyph != PvLook::Glyph::none)
+                PvLook::drawGlyph (g, p.glyph, juce::Rectangle<float> (16.0f * s, 10.0f * s).withCentre (at), juce::jmax (1.0f, 1.2f * s));
+            else
+                text (g, at.translated (0.0f, 0.5f * s), p.text, 11.5f, true, alpha);
+        }
+        drawKnobBody (g, rotaryR, positions.empty() ? 0.0f : positions[(size_t) sel].angle, false, 1.0f);
+        legends (g, centre.y + (rotaryR + 27.0f) * s, 1.0f);
+    }
+
+    void paintKey (juce::Graphics& g, float op) const
+    {
+        const auto down = param != nullptr && PvLook::index (*param) == pressedIndex;
+        const auto w = capW * s, h = capH * s, travel = down ? 3.0f * s : 0.0f;
+        const auto well = juce::Rectangle<float> (w + 4.0f * s, h + 4.0f * s).withCentre (centre);
+        // Rótulos de las dos posiciones: el activo, entero; el otro, atenuado (arriba = tapa suelta, abajo = hundida)
+        if (topText.isNotEmpty())
+            text (g, { centre.x, well.getY() - 6.0f * s }, topText, 10.5f, true, op * (down ? 0.45f : 1.0f));
+        if (bottomText.isNotEmpty())
+            text (g, { centre.x, well.getBottom() + 8.0f * s }, bottomText, 10.5f, true, op * (down ? 1.0f : 0.45f));
+        g.setColour (juce::Colour (0xff0a0d0a).withMultipliedAlpha (op));
+        g.fillRoundedRectangle (well, 2.0f * s);
+        auto capArea = juce::Rectangle<float> (w, h).withCentre (centre).withTrimmedTop (travel);
+        g.setColour ((down ? PvLook::capDown : PvLook::cap).withMultipliedAlpha (op).brighter (hovered && ! inert ? 0.08f : 0.0f));
+        g.fillRoundedRectangle (capArea, 2.0f * s);
+        g.setColour (juce::Colour (0xff7c745e).withMultipliedAlpha (op));
+        g.drawRoundedRectangle (capArea, 2.0f * s, 1.0f);
+        g.setColour (juce::Colours::white.withAlpha ((down ? 0.08f : 0.35f) * op));
+        g.fillRoundedRectangle (capArea.reduced (2.0f * s).withHeight (5.0f * s), 1.0f);
+        if (en.isNotEmpty())
+            legends (g, well.getBottom() + (bottomText.isNotEmpty() ? 22.0f : 13.0f) * s, op);
+    }
+
+    void showChoiceMenu()
+    {
+        auto* choice = dynamic_cast<juce::AudioParameterChoice*> (param);
+        if (choice == nullptr)
+            return;
+        juce::PopupMenu m;
+        const auto now = PvLook::index (*param);
+        for (int i = 0; i < choice->choices.size(); ++i)
+        {
+            juce::PopupMenu::Item item (choice->choices[i]);
+            item.setID (i + 1).setTicked (i == now);
+            if (i < (int) positions.size() && positions[(size_t) i].glyph != PvLook::Glyph::none)
+            {
+                auto d = std::make_unique<juce::DrawablePath>();
+                d->setPath (PvLook::glyphPath (positions[(size_t) i].glyph));
+                d->setFill (juce::Colours::transparentBlack);
+                d->setStrokeFill (juce::Colours::white.withAlpha (0.85f));
+                d->setStrokeType (juce::PathStrokeType (1.3f));
+                item.setImage (std::move (d));
+            }
+            m.addItem (std::move (item));
+        }
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this),
+                         [safe = juce::Component::SafePointer<PvControl> (this)] (int result)
+                         {
+                             if (safe != nullptr && result > 0 && safe->param != nullptr)
+                                 PvLook::setIndex (*safe->param, result - 1);
+                         });
+    }
+
+    // Burbuja "Nombre: valor" sobre la perilla mientras se mueve (la de Knob, en la ventana de nivel superior)
+    void showBubble (bool on)
+    {
+        auto* top = getTopLevelComponent();
+        if (! on || top == nullptr || param == nullptr)
+        {
+            bubble.setVisible (false);
+            if (auto* p = bubble.getParentComponent()) p->removeChildComponent (&bubble);
+            return;
+        }
+        if (bubble.getParentComponent() != top) top->addChildComponent (bubble);
+        bubble.setInterceptsMouseClicks (false, false);
+        bubble.text = en + ":  " + param->getCurrentValueAsText();
+        const auto w = juce::roundToInt (juce::GlyphArrangement::getStringWidth (juce::Font (juce::FontOptions (15.0f, juce::Font::bold)), bubble.text)) + 24;
+        const auto area = top->getLocalArea (this, juce::Rectangle<float> (2.0f * potR * s, 2.0f * potR * s).withCentre (centre).toNearestInt());
+        bubble.setBounds (juce::Rectangle<int> (w, 28).withCentre ({ area.getCentreX(), area.getY() - 22 }).constrainedWithin (top->getLocalBounds()));
+        bubble.setVisible (true);
+        bubble.toFront (false);
+        bubble.repaint();
+    }
+
+    std::unique_ptr<ParamMenu> menu;
+    Knob::Bubble bubble;
+    bool hovered = false, gesture = false, dragged = false, shownArmed = false, dotShown = false;
+    mutable float legendY = 0.0f; // altura del rótulo inglés, para el punto de preset
+    float dragStartValue = 0.0f, shownValue = -1.0f;
+    int dragStartIndex = 0;
+};
+
+class PolivoksPanel : public juce::Component, private juce::Timer
+{
+public:
+    explicit PolivoksPanel (KoniSynthProcessor& p) : koni (p)
+    {
+        using K = PvControl::Kind;
+        using S = PvControl::Scale;
+        using G = PvLook::Glyph;
+        const auto u = [] (const char* t) { return juce::String (juce::CharPointer_UTF8 (t)); };
+        const std::vector<PvControl::Position> band { { -120.0f, "32'" }, { -60.0f, "16'" }, { 0.0f, "8'" }, { 60.0f, "4'" }, { 110.0f, "2'" } };
+        const std::vector<PvControl::Position> wave { { -120.0f, {}, G::triangle }, { -55.0f, {}, G::saw }, { 0.0f, {}, G::square },
+                                                      { 55.0f, {}, G::pulse }, { 120.0f, {}, G::narrowPulse } };
+        const std::vector<PvControl::Position> lfo { { -120.0f, {}, G::triangle }, { -45.0f, {}, G::square }, { 45.0f, {}, G::noise },
+                                                     { 120.0f, {}, G::steps } };
+
+        // Centros medidos en la foto de 1565 x 882 px (PANEL.md sección 1, "Control positions"), en px de esa foto
+        const auto pot = [&] (const char* id, float x, float y, S sc, const char* e, const char* r, const juce::String& tip = {})
+        {
+            auto& c = add (std::make_unique<PvControl> (koni, id, K::pot, e, u (r), tip), x, y);
+            c.scale = sc;
+            return &c;
+        };
+        const auto rotary = [&] (const char* id, float x, float y, const std::vector<PvControl::Position>& pos, const char* e, const char* r)
+        {
+            add (std::make_unique<PvControl> (koni, id, K::rotary, e, u (r), juce::String()), x, y).positions = pos;
+        };
+        const auto key = [&] (const char* id, float x, float y, int pressed, const juce::String& top, const juce::String& bottom,
+                              const char* e, const char* r, const juce::String& tip = {})
+        {
+            auto& c = add (std::make_unique<PvControl> (koni, id, K::key, e, u (r), tip), x, y);
+            c.pressedIndex = pressed;
+            c.topText = top;
+            c.bottomText = bottom;
+        };
+
+        // МОДУЛЯТОР
+        pot ("pvLfoRate", 150, 112, S::minMax, "SPEED", "\xd0\xa7\xd0\x90\xd0\xa1\xd0\xa2\xd0\x9e\xd0\xa2\xd0\x90");
+        rotary ("pvLfoWave", 272, 108, lfo, "MODE", "\xd0\xa0\xd0\x95\xd0\x96\xd0\x98\xd0\x9c");
+        // Bloque maestro (sin título)
+        pot ("", 150, 228, S::zeroToSix, "PHONES", "\xd0\xa2\xd0\x9b\xd0\xa4.",
+             u ("PHONES (\xd0\xa2\xd0\x9b\xd0\xa4.): headphone level of the original. Not used in software: set the level in your "
+                "audio device or host."));
+        pot ("pvTune", 272, 228, S::bipolar, "TUNE", "\xd0\x9d\xd0\x90\xd0\xa1\xd0\xa2\xd0\xa0\xd0\x9e\xd0\x99\xd0\x9a\xd0\x90");
+        pot ("pvGlide", 160, 350, S::minMax, "GLIDE", "\xd0\x93\xd0\x9b\xd0\x98\xd0\xa1\xd0\xa1\xd0\x90\xd0\x9d\xd0\x94\xd0\x9e");
+        key ("pvVoice", 292, 345, 1, "1 VOICE", "2 VOICES", "VOICE", "1-\xd0\x93\xd0\x9e\xd0\x9b. / 2-\xd0\x93\xd0\x9e\xd0\x9b.");
+        pot ("outputGain", 160, 450, S::zeroToSix, "VOLUME", "\xd0\x93\xd0\xa0\xd0\x9e\xd0\x9c\xd0\x9a\xd0\x9e\xd0\xa1\xd0\xa2\xd0\xac",
+             u ("VOLUME (\xd0\x93\xd0\xa0\xd0\x9e\xd0\x9c\xd0\x9a\xd0\x9e\xd0\xa1\xd0\xa2\xd0\xac): ") + paramTooltip (koni.apvts, "outputGain"));
+        key ("", 292, 444, 1, {}, {}, "OUTPUT", "\xd0\x92\xd0\xab\xd0\xa5\xd0\x9e\xd0\x94",
+             u ("OUTPUT (\xd0\x92\xd0\xab\xd0\xa5\xd0\x9e\xd0\x94): output mute of the original. Not used in software: mute the "
+                "track in your host, or use PANIC."));
+        // ГЕНЕРАТОР I y II
+        rotary ("pvRange1", 410, 206, band, "BAND", "\xd0\x94\xd0\x98\xd0\x90\xd0\x9f\xd0\x90\xd0\x97\xd0\x9e\xd0\x9d");
+        rotary ("pvWave1", 545, 206, wave, "WAVEFORM", "\xd0\xa4\xd0\x9e\xd0\xa0\xd0\x9c\xd0\x90");
+        pot ("pvLfoVco1", 410, 312, S::zeroToSix, "LFO MOD", "\xd0\x9c\xd0\x9e\xd0\x94\xd0\xa3\xd0\x9b\xd0\xaf\xd0\xa6\xd0\x98\xd0\xaf");
+        pot ("pvFm", 545, 312, S::zeroToSix, "FM FROM II", "\xd0\x93\xd0\x95\xd0\x9d\xd0\x95\xd0\xa0\xd0\x90\xd0\xa2\xd0\x9e\xd0\xa0 II");
+        rotary ("pvRange2", 668, 206, band, "BAND", "\xd0\x94\xd0\x98\xd0\x90\xd0\x9f\xd0\x90\xd0\x97\xd0\x9e\xd0\x9d");
+        rotary ("pvWave2", 800, 206, wave, "WAVEFORM", "\xd0\xa4\xd0\x9e\xd0\xa0\xd0\x9c\xd0\x90");
+        pot ("pvLfoVco2", 668, 312, S::zeroToSix, "LFO MOD", "\xd0\x9c\xd0\x9e\xd0\x94\xd0\xa3\xd0\x9b\xd0\xaf\xd0\xa6\xd0\x98\xd0\xaf");
+        pot ("pvDetune", 800, 312, S::bipolar, "DETUNE", "\xd0\xa0\xd0\x90\xd0\xa1\xd0\xa1\xd0\xa2\xd0\xa0\xd0\x9e\xd0\x99\xd0\x9a\xd0\x90");
+        // МИКШЕР
+        pot ("pvMix1", 415, 450, S::zeroToSix, "GEN I", "\xd0\x93\xd0\x95\xd0\x9d\xd0\x95\xd0\xa0\xd0\x90\xd0\xa2\xd0\x9e\xd0\xa0 I");
+        pot ("pvMix2", 545, 450, S::zeroToSix, "GEN II", "\xd0\x93\xd0\x95\xd0\x9d\xd0\x95\xd0\xa0\xd0\x90\xd0\xa2\xd0\x9e\xd0\xa0 II");
+        pot ("pvNoise", 670, 450, S::zeroToSix, "NOISE", "\xd0\xa8\xd0\xa3\xd0\x9c");
+        pot ("pvExt", 800, 450, S::zeroToSix, "AUX IN", "\xd0\x92\xd0\x9d\xd0\x95\xd0\xa8.");
+        // ФИЛЬТР
+        pot ("pvFAttack", 920, 105, S::minMax, "ATTACK", "\xd0\x90\xd0\xa2\xd0\x90\xd0\x9a\xd0\x90");
+        key ("pvFLoop", 1132, 100, 1, juce::CharPointer_UTF8 ("\xce\x9b"), juce::CharPointer_UTF8 ("\xce\x9b\xce\x9b"), "", "");
+        pot ("pvFDecay", 915, 225, S::minMax, "DECAY", "\xd0\x97\xd0\x90\xd0\xa2\xd0\xa3\xd0\xa5\xd0\x90\xd0\x9d\xd0\x98\xd0\x95");
+        pot ("pvFSustain", 1020, 225, S::zeroToSix, "SUSTAIN", "\xd0\x9f\xd0\xac\xd0\x95\xd0\x94\xd0\x95\xd0\xa1\xd0\xa2\xd0\x90\xd0\x9b");
+        pot ("pvFRelease", 1135, 225, S::minMax, "RELEASE", "\xd0\x9f\xd0\x9e\xd0\xa1\xd0\x9b\xd0\x95\xd0\x97\xd0\x92\xd0\xa3\xd0\xa7.");
+        pot ("pvCutoff", 915, 342, S::minMax, "CUTOFF", "\xd0\xa7\xd0\x90\xd0\xa1\xd0\xa2\xd0\x9e\xd0\xa2\xd0\x90 \xd0\xa1\xd0\xa0\xd0\x95\xd0\x97\xd0\x90");
+        pot ("pvReso", 1020, 342, S::minMax, "RES", "\xd0\xa0\xd0\x95\xd0\x97\xd0\x9e\xd0\x9d\xd0\x90\xd0\x9d\xd0\xa1");
+        // ПФ / ФНЧ: suelta = ПФ (manual p. 13); pvFilterMode 0 = LP, así que la tapa está hundida en el índice 0
+        key ("pvFilterMode", 1132, 335, 0, "BPF", "LPF", "", "");
+        pot ("pvLfoVcf", 915, 450, S::zeroToSix, "LFO MOD", "\xd0\x9c\xd0\x9e\xd0\x94\xd0\xa3\xd0\x9b\xd0\xaf\xd0\xa6\xd0\x98\xd0\xaf");
+        pot ("pvEnvAmount", 1020, 450, S::zeroToSix, "ENV AMOUNT", "\xd0\x9e\xd0\x93\xd0\x98\xd0\x91\xd0\x90\xd0\xae\xd0\xa9\xd0\x90\xd0\xaf");
+        // УСИЛИТЕЛЬ
+        pot ("pvAAttack", 1240, 105, S::minMax, "ATTACK", "\xd0\x90\xd0\xa2\xd0\x90\xd0\x9a\xd0\x90");
+        pot ("pvADecay", 1345, 105, S::minMax, "DECAY", "\xd0\x97\xd0\x90\xd0\xa2\xd0\xa3\xd0\xa5\xd0\x90\xd0\x9d\xd0\x98\xd0\x95");
+        pot ("pvASustain", 1240, 225, S::zeroToSix, "SUSTAIN", "\xd0\x9f\xd0\xac\xd0\x95\xd0\x94\xd0\x95\xd0\xa1\xd0\xa2\xd0\x90\xd0\x9b");
+        pot ("pvARelease", 1345, 225, S::minMax, "RELEASE", "\xd0\x9f\xd0\x9e\xd0\xa1\xd0\x9b\xd0\x95\xd0\x97\xd0\x92\xd0\xa3\xd0\xa7.");
+        key ("pvALoop", 1330, 335, 1, juce::CharPointer_UTF8 ("\xce\x9b"), juce::CharPointer_UTF8 ("\xce\x9b\xce\x9b"), "", "");
+        pot ("pvLfoVca", 1225, 450, S::zeroToSix, "LFO MOD", "\xd0\x9c\xd0\x9e\xd0\x94\xd0\xa3\xd0\x9b\xd0\xaf\xd0\xa6\xd0\x98\xd0\xaf");
+        key ("pvKeyOn", 1330, 440, 1, {}, {}, "KEY ON", "\xd0\x92\xd0\x9a\xd0\x9b.");
+        // Columna de СЕТЬ: Drift (no es un mando del aparato: la deriva de los generadores, hasta la especificación de fábrica)
+        pot ("pvDrift", 1422, 200, S::zeroToSix, "DRIFT", "\xd0\x94\xd0\xa0\xd0\x95\xd0\x99\xd0\xa4",
+             "DRIFT: " + paramTooltip (koni.apvts, "pvDrift") + " Not a control of the original panel.")->ticksOnly = true;
+
+        startTimerHz (30);
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        // Caja: mejillas de plástico estriado a los lados, panel con marco y divisores metálicos (PANEL.md sección 1)
+        g.setColour (PvLook::cheek);
+        g.fillRoundedRectangle (box.toFloat(), 5.0f * s);
+        g.setColour (juce::Colour (0xff2a2a2a));
+        for (int i = 0; i < 22; ++i)
+        {
+            const auto y = d (0.0f, 6.0f + 23.0f * (float) i).y;
+            g.drawLine (juce::Line<float> (d (2.0f, 0.0f).x, y, d (11.0f, 0.0f).x, y), 3.0f * s);
+            g.drawLine (juce::Line<float> (d (1417.0f, 0.0f).x, y, d (1426.0f, 0.0f).x, y), 3.0f * s);
+        }
+        const auto panelArea = juce::Rectangle<float>::leftTopRightBottom (photo (105, 24).x, photo (105, 24).y, photo (1456, 512).x, photo (1456, 512).y);
+        g.setGradientFill (juce::ColourGradient (PvLook::panel, 0.0f, panelArea.getY(), PvLook::panelDark, 0.0f, panelArea.getBottom(), false));
+        g.fillRect (panelArea);
+        g.setColour (PvLook::divider);
+        g.drawRect (panelArea, 3.0f * s);
+        const auto vline = [&] (float x, float y1, float y2) { g.drawLine (juce::Line<float> (photo (x, y1), photo (x, y2)), 3.0f * s); };
+        const auto hline = [&] (float x1, float x2, float y) { g.drawLine (juce::Line<float> (photo (x1, y), photo (x2, y)), 3.0f * s); };
+        vline (355, 24, 512); vline (862, 24, 512); vline (1182, 24, 512); vline (1388, 24, 512); vline (609, 112, 375);
+        hline (105, 355, 182); hline (355, 862, 112); hline (355, 862, 375);
+
+        // Logo ПОЛИВОКС con el emblema de la fábrica en su caja
+        const auto logo = juce::Rectangle<float>::leftTopRightBottom (photo (358, 27).x, photo (358, 27).y, photo (859, 109).x, photo (859, 109).y);
+        g.setColour (PvLook::logoBox);
+        g.fillRect (logo);
+        g.setColour (PvLook::logoInk);
+        g.setFont (PvLook::font (54.0f * s, true).withKerningFactor (0.06f));
+        g.drawText (juce::String (juce::CharPointer_UTF8 ("\xd0\x9f\xd0\x9e\xd0\x9b\xd0\x98\xd0\x92\xd0\x9e\xd0\x9a\xd0\xa1")),
+                    logo.withTrimmedRight (logo.getWidth() * 0.22f), juce::Justification::centred, false);
+        {
+            const auto c = photo (800, 68);
+            const auto r = 22.0f * s;
+            g.drawEllipse (juce::Rectangle<float> (2.0f * r, 2.0f * r).withCentre (c), 4.0f * s);
+            juce::Path sPath; // dos lazos entrelazados (emblema: supuesto, PANEL.md sección 4)
+            sPath.startNewSubPath (c.x - 9.0f * s, c.y - 10.0f * s);
+            sPath.cubicTo (c.x + 6.0f * s, c.y - 16.0f * s, c.x + 10.0f * s, c.y - 2.0f * s, c.x, c.y);
+            sPath.cubicTo (c.x - 10.0f * s, c.y + 2.0f * s, c.x - 6.0f * s, c.y + 16.0f * s, c.x + 9.0f * s, c.y + 10.0f * s);
+            g.strokePath (sPath, juce::PathStrokeType (4.0f * s));
+        }
+
+        // Títulos de bloque: inglés y, debajo, el original
+        const auto title = [&] (float x, float y, const char* en, const char* ru)
+        {
+            const auto at = photo (x, y);
+            g.setColour (PvLook::silk);
+            g.setFont (PvLook::font (14.0f * s, true).withKerningFactor (0.12f));
+            g.drawText (en, juce::Rectangle<float> (220.0f * s, 16.0f * s).withCentre (at), juce::Justification::centred, false);
+            g.setColour (PvLook::silk.withAlpha (0.7f));
+            g.setFont (PvLook::font (9.5f * s).withKerningFactor (0.1f));
+            g.drawText (juce::String (juce::CharPointer_UTF8 (ru)), juce::Rectangle<float> (220.0f * s, 12.0f * s).withCentre (at.translated (0.0f, 13.0f * s)),
+                        juce::Justification::centred, false);
+        };
+        title (230, 40, "MODULATOR", "\xd0\x9c\xd0\x9e\xd0\x94\xd0\xa3\xd0\x9b\xd0\xaf\xd0\xa2\xd0\x9e\xd0\xa0");
+        title (482, 130, "GENERATOR I", "\xd0\x93\xd0\x95\xd0\x9d\xd0\x95\xd0\xa0\xd0\x90\xd0\xa2\xd0\x9e\xd0\xa0 I");
+        title (735, 130, "GENERATOR II", "\xd0\x93\xd0\x95\xd0\x9d\xd0\x95\xd0\xa0\xd0\x90\xd0\xa2\xd0\x9e\xd0\xa0 II");
+        title (608, 390, "MIXER", "\xd0\x9c\xd0\x98\xd0\x9a\xd0\xa8\xd0\x95\xd0\xa0");
+        title (1022, 40, "FILTER", "\xd0\xa4\xd0\x98\xd0\x9b\xd0\xac\xd0\xa2\xd0\xa0");
+        title (1285, 40, "AMPLIFIER", "\xd0\xa3\xd0\xa1\xd0\x98\xd0\x9b\xd0\x98\xd0\xa2\xd0\x95\xd0\x9b\xd0\xac");
+        // Rótulo de las dos teclas РЕЖИМ ГЕНЕРАТОРА ОГИБАЮЩЕЙ (Λ suelta = una vez, ΛΛ hundida = repetición)
+        const auto modeLabel = [&] (float x, float y)
+        {
+            const auto at = photo (x, y);
+            g.setColour (PvLook::silk);
+            g.setFont (PvLook::font (11.5f * s, true));
+            g.drawText ("ENV MODE", juce::Rectangle<float> (130.0f * s, 14.0f * s).withCentre (at), juce::Justification::centred, false);
+            g.setColour (PvLook::silk.withAlpha (0.7f));
+            g.setFont (PvLook::font (9.0f * s));
+            g.drawText (juce::String (juce::CharPointer_UTF8 ("\xd0\xa0\xd0\x95\xd0\x96\xd0\x98\xd0\x9c \xd0\x93\xd0\x95\xd0\x9d. \xd0\x9e\xd0\x93\xd0\x98\xd0\x91.")),
+                        juce::Rectangle<float> (130.0f * s, 11.0f * s).withCentre (at.translated (0.0f, 11.5f * s)), juce::Justification::centred, false);
+        };
+        modeLabel (1040, 96);
+        modeLabel (1250, 331);
+
+        paintResponse (g);
+
+        // LED del modulador junto a la cifra 3 de ЧАСТОТА (PANEL.md: en la foto de 2009 y en el dibujo de la traducción)
+        {
+            const auto c = photo (150, 112).translated (0.0f, -27.0f * s);
+            const auto glow = juce::jlimit (0.0f, 1.0f, 0.5f + 0.5f * lfoShown);
+            g.setColour (PvLook::led.withAlpha (0.35f * glow));
+            g.fillEllipse (juce::Rectangle<float> (12.0f * s, 12.0f * s).withCentre (c));
+            g.setColour (juce::Colour (0xff3a0c08).interpolatedWith (PvLook::led, glow));
+            g.fillEllipse (juce::Rectangle<float> (6.4f * s, 6.4f * s).withCentre (c));
+        }
+        paintPriceSticker (g);
+
+        // СЕТЬ: piloto encendido (el motor está en marcha) y botón rojo, solo dibujado
+        {
+            const auto c = photo (1422, 398);
+            g.setColour (PvLook::led.withAlpha (0.35f));
+            g.fillEllipse (juce::Rectangle<float> (14.0f * s, 14.0f * s).withCentre (c));
+            g.setColour (PvLook::led);
+            g.fillEllipse (juce::Rectangle<float> (8.0f * s, 8.0f * s).withCentre (c));
+            g.setColour (PvLook::power.withAlpha (0.6f));
+            g.fillRoundedRectangle (juce::Rectangle<float> (24.0f * s, 30.0f * s).withCentre (photo (1422, 460)), 2.0f * s);
+            g.setColour (PvLook::silk.withAlpha (0.35f));
+            g.setFont (PvLook::font (10.0f * s, true));
+            g.drawText ("POWER", juce::Rectangle<float> (60.0f * s, 12.0f * s).withCentre (photo (1422, 500)), juce::Justification::centred, false);
+        }
+    }
+
+    void resized() override
+    {
+        // El panel ocupa todo el módulo: las posiciones se escalan por separado a lo ancho (sx) y a lo alto (sy); el tamaño
+        // de perillas y letras, con la menor de las dos (s), para que no se deformen
+        sx = (float) getWidth() / designW;
+        sy = (float) getHeight() / designH;
+        s = juce::jmin (sx, sy);
+        origin = {};
+        box = getLocalBounds();
+        for (auto& [c, at] : controls)
+        {
+            const auto pot = c->kind == PvControl::Kind::pot, rot = c->kind == PvControl::Kind::rotary;
+            const auto w = (rot ? 132.0f : pot ? 116.0f : 92.0f) * s;
+            const auto above = (rot ? 56.0f : pot ? 44.0f : 40.0f) * s;
+            const auto below = (rot ? 80.0f : pot ? 88.0f : 70.0f) * s;
+            const auto centre = photo (at.x, at.y);
+            c->s = s;
+            c->setBounds (juce::Rectangle<float> (centre.x - w * 0.5f, centre.y - above, w, above + below).toNearestInt());
+            c->centre = centre - c->getPosition().toFloat();
+        }
+        responseArea = juce::Rectangle<float>::leftTopRightBottom (photo (1078, 418).x, photo (1078, 418).y, photo (1172, 495).x, photo (1172, 495).y);
+    }
+
+    // Diseño: 1428 x 512 px (panel de 1400 x 506 px de la foto escalada + mejillas de 14 px y bordes de 3 px)
+    static constexpr float designW = 1428.0f, designH = 512.0f;
+
+private:
+    // Punto de diseño (0..1456, 0..520) a coordenadas del componente
+    juce::Point<float> d (float x, float y) const { return origin + juce::Point<float> (x * sx, y * sy); }
+    // Punto de la foto de 1565 x 882 px (PANEL.md) a coordenadas del componente: panel x 105-1456, y 24-512
+    juce::Point<float> photo (float x, float y) const
+    {
+        static constexpr float k = 1400.0f / 1351.0f;
+        return d (14.0f + (x - 105.0f) * k, 3.0f + (y - 24.0f) * k);
+    }
+
+    PvControl& add (std::unique_ptr<PvControl> c, float x, float y)
+    {
+        auto& ref = *c;
+        addAndMakeVisible (ref);
+        controls.emplace_back (std::move (c), juce::Point<float> (x, y));
+        return ref;
+    }
+
+    // Pegatina de precio de tienda, un poco torcida, con el sello morado de control de calidad (ОТК) encima. Los datos son
+    // los de la placa trasera de la unidad de las fotos de 2009 (User/Polivoks/Panel/matrixsynth_2009_russian_5.jpg:
+    // "АРТИКУЛ Н-111Р", "ЦЕНА 920 Р."). Decoración: en la franja de СЕТЬ, entre DRIFT y el piloto
+    void paintPriceSticker (juce::Graphics& g) const
+    {
+        const auto u = [] (const char* t) { return juce::String (juce::CharPointer_UTF8 (t)); };
+        const auto c = photo (1422, 318);
+        const juce::Graphics::ScopedSaveState state (g);
+        g.addTransform (juce::AffineTransform::rotation (juce::degreesToRadians (-7.0f), c.x, c.y));
+        const auto paper = juce::Rectangle<float> (58.0f * s, 44.0f * s).withCentre (c);
+        g.setColour (juce::Colours::black.withAlpha (0.35f)); // sombra
+        g.fillRect (paper.translated (1.5f * s, 2.0f * s));
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xffeadfb4), paper.getX(), paper.getY(),
+                                                 juce::Colour (0xffd3c48f), paper.getRight(), paper.getBottom(), false));
+        g.fillRect (paper);
+        g.setColour (juce::Colour (0xff8a7a4a));
+        g.drawRect (paper, 0.8f);
+        const auto ink = juce::Colour (0xff2a2a2a);
+        g.setColour (ink);
+        g.setFont (PvLook::font (6.5f * s));
+        g.drawText (u ("\xd0\x90\xd0\xa0\xd0\xa2. \xd0\x9d-111\xd0\xa0"), paper.withHeight (12.0f * s).translated (0.0f, 2.0f * s), juce::Justification::centred, false);
+        g.setFont (PvLook::font (7.5f * s, true));
+        g.drawText (u ("\xd0\xa6\xd0\x95\xd0\x9d\xd0\x90"), paper.withTrimmedTop (12.0f * s).withHeight (10.0f * s), juce::Justification::centred, false);
+        g.setFont (PvLook::font (12.0f * s, true));
+        g.drawText (u ("920 \xd1\x80."), paper.withTrimmedTop (21.0f * s).withHeight (18.0f * s), juce::Justification::centred, false);
+        // Sello ОТК: aro con el número del inspector, en tinta morada a medio secar
+        const auto st = c.translated (16.0f * s, 14.0f * s);
+        const auto r = 11.0f * s;
+        const auto stamp = juce::Colour (0xff5a3c9a).withAlpha (0.62f);
+        g.setColour (stamp);
+        g.drawEllipse (juce::Rectangle<float> (2.0f * r, 2.0f * r).withCentre (st), 1.4f * s);
+        g.drawEllipse (juce::Rectangle<float> (2.0f * r - 5.0f * s, 2.0f * r - 5.0f * s).withCentre (st), 0.7f * s);
+        g.setFont (PvLook::font (7.5f * s, true));
+        g.drawText (u ("\xd0\x9e\xd0\xa2\xd0\x9a"), juce::Rectangle<float> (2.0f * r, 9.0f * s).withCentre (st.translated (0.0f, -2.5f * s)), juce::Justification::centred, false);
+        g.setFont (PvLook::font (6.5f * s, true));
+        g.drawText ("3", juce::Rectangle<float> (2.0f * r, 8.0f * s).withCentre (st.translated (0.0f, 4.5f * s)), juce::Justification::centred, false);
+    }
+
+    // Diagrama serigrafiado ФНЧ / ПФ con la respuesta actual: SVF de 2 polos (Engines/Polivoks.h: k = 2 - 2,05 · resonancia),
+    // eje de frecuencia logarítmico de 50 Hz a 20 kHz; el modo elegido en trazo claro, el otro punteado
+    void paintResponse (juce::Graphics& g) const
+    {
+        const auto& a = responseArea;
+        g.setColour (PvLook::silk);
+        g.drawLine (juce::Line<float> (a.getBottomLeft(), a.getTopLeft()), 1.0f);
+        g.drawLine (juce::Line<float> (a.getBottomLeft(), a.getBottomRight()), 1.0f);
+        const auto cutoff = juce::jlimit (20.0f, 18000.0f, koni.apvts.getRawParameterValue ("pvCutoff")->load());
+        const auto k = juce::jmax (0.08f, 2.0f - 2.05f * koni.apvts.getRawParameterValue ("pvReso")->load());
+        const auto bp = koni.apvts.getRawParameterValue ("pvFilterMode")->load() > 0.5f;
+        const auto curve = [&] (bool band)
+        {
+            juce::Path p;
+            for (int i = 0; i <= 80; ++i)
+            {
+                const auto f = 50.0f * std::pow (400.0f, (float) i / 80.0f); // 50 Hz .. 20 kHz
+                const auto w = f / cutoff;
+                const auto den = std::sqrt ((1.0f - w * w) * (1.0f - w * w) + (k * w) * (k * w));
+                const auto mag = band ? k * w / den : 1.0f / den;
+                const auto y = a.getBottom() - 3.0f * s - juce::jmin (1.8f, mag) * a.getHeight() * 0.5f;
+                const auto x = a.getX() + a.getWidth() * (float) i / 80.0f;
+                if (i == 0) p.startNewSubPath (x, y); else p.lineTo (x, y);
+            }
+            return p;
+        };
+        const auto other = curve (! bp);
+        juce::Path dashed;
+        const float dash[] = { 2.0f * s, 2.0f * s };
+        juce::PathStrokeType (1.0f).createDashedStroke (dashed, other, dash, 2);
+        g.setColour (PvLook::silk.withAlpha (0.3f));
+        g.fillPath (dashed);
+        g.setColour (PvLook::trace);
+        g.strokePath (curve (bp), juce::PathStrokeType (1.6f * s));
+        g.setFont (PvLook::font (8.0f * s));
+        g.setColour (bp ? PvLook::silk.withAlpha (0.4f) : PvLook::trace);
+        g.drawText (juce::String (juce::CharPointer_UTF8 ("\xd0\xa4\xd0\x9d\xd0\xa7")), juce::Rectangle<float> (24.0f * s, 9.0f * s).withPosition (a.getX() + 6.0f * s, a.getY()), juce::Justification::left, false);
+        g.setColour (bp ? PvLook::trace : PvLook::silk.withAlpha (0.4f));
+        g.drawText (juce::String (juce::CharPointer_UTF8 ("\xd0\x9f\xd0\xa4")), juce::Rectangle<float> (20.0f * s, 9.0f * s).withPosition (a.getRight() - 20.0f * s, a.getY() + a.getHeight() * 0.45f), juce::Justification::right, false);
+    }
+
+    void timerCallback() override
+    {
+        for (auto& c : controls)
+            c.first->refresh();
+        // LED del modulador (sigue al LFO) y diagrama (corte, resonancia y modo)
+        const auto lfo = koni.getPolivoksLfo();
+        if (std::abs (lfo - lfoShown) > 0.02f)
+        {
+            lfoShown = lfo;
+            repaint (juce::Rectangle<float> (16.0f * s, 16.0f * s).withCentre (photo (150, 112).translated (0.0f, -27.0f * s)).toNearestInt());
+        }
+        const auto key = koni.apvts.getRawParameterValue ("pvCutoff")->load() * 7.0f + koni.apvts.getRawParameterValue ("pvReso")->load()
+                       + koni.apvts.getRawParameterValue ("pvFilterMode")->load() * 3.0f;
+        if (key != responseShown)
+        {
+            responseShown = key;
+            repaint (responseArea.expanded (4.0f * s).toNearestInt());
+        }
+    }
+
+    KoniSynthProcessor& koni;
+    std::vector<std::pair<std::unique_ptr<PvControl>, juce::Point<float>>> controls;
+    float s = 1.0f, sx = 1.0f, sy = 1.0f, lfoShown = 0.0f, responseShown = -1.0f;
+    juce::Point<float> origin;
+    juce::Rectangle<int> box;
+    juce::Rectangle<float> responseArea;
+};

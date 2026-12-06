@@ -122,7 +122,7 @@ struct Params
         pvFAttack = get ("pvFAttack"); pvFDecay = get ("pvFDecay"); pvFSustain = get ("pvFSustain"); pvFRelease = get ("pvFRelease"); pvFLoop = get ("pvFLoop");
         pvAAttack = get ("pvAAttack"); pvADecay = get ("pvADecay"); pvASustain = get ("pvASustain"); pvARelease = get ("pvARelease"); pvALoop = get ("pvALoop");
         pvLfoWave = get ("pvLfoWave"); pvLfoRate = get ("pvLfoRate"); pvLfoVco1 = get ("pvLfoVco1"); pvLfoVco2 = get ("pvLfoVco2");
-        pvLfoVcf = get ("pvLfoVcf"); pvLfoVca = get ("pvLfoVca");
+        pvLfoVcf = get ("pvLfoVcf"); pvLfoVca = get ("pvLfoVca"); pvTune = get ("pvTune"); pvKeyOn = get ("pvKeyOn"); pvExt = get ("pvExt");
         ansScore = get ("ansScore"); ansSpeed = get ("ansSpeed"); ansHold = get ("ansHold"); ansEmulsion = get ("ansEmulsion");
         for (int b = 0; b < 20; ++b) ansReg[(size_t) b] = get ("ansReg" + juce::String (b + 1));
         flangerOn = get ("flangerOn"); flangerRate = get ("flangerRate"); flangerRange = get ("flangerRange"); flangerColor = get ("flangerColor");
@@ -382,7 +382,7 @@ struct Params
                        *pvMix1 {}, *pvMix2 {}, *pvNoise {}, *pvFilterMode {}, *pvCutoff {}, *pvReso {}, *pvEnvAmount {},
                        *pvFAttack {}, *pvFDecay {}, *pvFSustain {}, *pvFRelease {}, *pvFLoop {},
                        *pvAAttack {}, *pvADecay {}, *pvASustain {}, *pvARelease {}, *pvALoop {},
-                       *pvLfoWave {}, *pvLfoRate {}, *pvLfoVco1 {}, *pvLfoVco2 {}, *pvLfoVcf {}, *pvLfoVca {},
+                       *pvLfoWave {}, *pvLfoRate {}, *pvLfoVco1 {}, *pvLfoVco2 {}, *pvLfoVcf {}, *pvLfoVca {}, *pvTune {}, *pvKeyOn {}, *pvExt {},
                        *ansScore {}, *ansSpeed {}, *ansHold {}, *ansEmulsion {},
                        *flangerOn {}, *flangerRate {}, *flangerRange {}, *flangerColor {}, *flangerMatrix {}, *flangerMix {},
                        *fshiftOn {}, *fshiftHz {}, *fshiftBalance {}, *fshiftMix {},

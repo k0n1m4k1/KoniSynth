@@ -44,7 +44,8 @@ struct PolivoksEngine
         if (oversampling) oversampling->reset();
     }
 
-    void render (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi, const Params& p)
+    // input: la entrada de audio en mono (Input Gain ya aplicado), una muestra por muestra de out; nullptr = silencio
+    void render (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi, const Params& p, const float* input)
     {
         const auto numSamples = out.getNumSamples();
         auto midiIt = midi.cbegin();
@@ -56,8 +57,9 @@ struct PolivoksEngine
             {
                 for (; midiIt != midi.cend() && (*midiIt).samplePosition <= start + i; ++midiIt)
                     handleMidi ((*midiIt).getMessage());
-                m[i] = voiceSample (p, cutoffHz[(size_t) i], amp[(size_t) i]);
+                m[i] = voiceSample (p, cutoffHz[(size_t) i], amp[(size_t) i], input != nullptr ? input[start + i] : 0.0f);
             }
+            lfoOut.store ((float) lfoValue, std::memory_order_relaxed);
             // Filtro a 4×: el corte de cada muestra base se interpola linealmente entre muestras sobremuestreadas
             juce::dsp::AudioBlock<float> block (mix.getArrayOfWritePointers(), 1, (size_t) n);
             auto up = oversampling->processSamplesUp (block);
@@ -90,6 +92,9 @@ struct PolivoksEngine
     }
 
     int latency() const { return oversampling ? (int) std::lround (oversampling->getLatencyInSamples()) : 0; }
+
+    // Valor del LFO al final del último trozo (-1..1), para el LED del МОДУЛЯТОР en el panel (UI/PolivoksPanel.h)
+    std::atomic<float> lfoOut { 0.0f };
 
 private:
     static constexpr int kChunk = 256;
@@ -164,9 +169,14 @@ private:
         }
     }
 
-    float voiceSample (const Params& p, double& cutoffOut, float& ampOut)
+    float voiceSample (const Params& p, double& cutoffOut, float& ampOut, float ext)
     {
-        const auto gate = numHeld > 0;
+        // ВКЛ. (KEY ON, manual p. 14): como una tecla pulsada; al encenderlo arrancan las envolventes sobre la última nota
+        const auto keyOn = p.pvKeyOn->load() > 0.5f;
+        if (keyOn && ! keyOnBefore && numHeld == 0)
+            fEnv.stage = aEnv.stage = 1;
+        keyOnBefore = keyOn;
+        const auto gate = numHeld > 0 || keyOn;
         // Duo: la nota más aguda al VCO1 y la más grave al VCO2 (SOS); Mono: las dos la última
         int hi = -1, lo = 128, last = numHeld > 0 ? held[(size_t) numHeld - 1] : lastNote;
         for (int k = 0; k < numHeld; ++k) { hi = std::max (hi, held[(size_t) k]); lo = std::min (lo, held[(size_t) k]); }
@@ -196,7 +206,8 @@ private:
         const auto d2 = 1.0 + drift * std::sin (juce::MathConstants<double>::twoPi * driftPhase2);
 
         static constexpr double footage[5] = { 0.25, 0.5, 1.0, 2.0, 4.0 }; // 32' 16' 8' 4' 2' (8' = nota escrita)
-        const auto bend = std::exp2 (p.pitchBend.load() / 12.0) * std::exp2 (p.fineTune->load() / 1200.0);
+        // НАСТРОЙКА (pvTune) se suma a la afinación fina global
+        const auto bend = std::exp2 (p.pitchBend.load() / 12.0) * std::exp2 ((p.fineTune->load() + p.pvTune->load()) / 1200.0);
         const auto f1Target = 440.0 * std::exp2 ((note1 - 69) / 12.0) * KoniTuning::ratio (note1) * footage[juce::jlimit (0, 4, (int) p.pvRange1->load())] * bend;
         const auto f2 = 440.0 * std::exp2 ((note2 - 69) / 12.0 + p.pvDetune->load() / 12.0) * KoniTuning::ratio (note2) * footage[juce::jlimit (0, 4, (int) p.pvRange2->load())] * bend
                         * d2 * std::exp2 (0.5 * p.pvLfoVco2->load() * lfoValue);
@@ -223,13 +234,15 @@ private:
 
         // Mezclador sin limitación: los niveles altos saturan el filtro (entrada ≈1:48 de 10 Vpp -> ±2 en unidades de 2VT)
         const auto noise = rng.nextFloat() * 2.0f - 1.0f;
-        return 2.0f * (p.pvMix1->load() * s1 + p.pvMix2->load() * s2 + p.pvNoise->load() * noise);
+        // ВНЕШ.: la entrada externa entra al mezclador con la misma escala que los VCO (±1 a fondo de escala)
+        return 2.0f * (p.pvMix1->load() * s1 + p.pvMix2->load() * s2 + p.pvNoise->load() * noise + p.pvExt->load() * ext);
     }
 
     double sampleRate = 44100.0, phase1 = 0.0, phase2 = 0.0, glideHz = 0.0, lp = 0.0, bp = 0.0;
     double lfoPhase = 0.0, lfoValue = 0.0, driftPhase1 = 0.17, driftPhase2 = 0.61;
     std::array<int, 16> held {};
     int numHeld = 0, lastNote = 60, lastNote1 = 60, lastNote2 = 60;
+    bool keyOnBefore = false;
     Env fEnv, aEnv;
     std::array<double, kChunk> cutoffHz {};
     std::array<float, kChunk> amp {};

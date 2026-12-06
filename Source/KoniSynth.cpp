@@ -464,6 +464,7 @@ public:
     void setFmOperatorStatus (int status) { fmEngine.operatorStatus = status & 0x3F; }
     bool isFmOperatorOn (int op) const { return ((getFmOperatorStatus() >> (6 - op)) & 1) != 0; }
     void toggleFmOperator (int op) { if (op >= 1 && op <= 6) setFmOperatorStatus (getFmOperatorStatus() ^ (1 << (6 - op))); }
+    float getPolivoksLfo() const { return polivoks.lfoOut.load (std::memory_order_relaxed); } // LED del МОДУЛЯТОР (-1..1)
     juce::String getGusStatus() const { const juce::ScopedLock sl (sampleInfoLock); return gusStatus; }
     // FM-1: estado (el error al arrancar, o el del emulador en marcha) y pantalla para la interfaz
     Fm1Engine::View getFm1View() const
@@ -1025,7 +1026,7 @@ public:
                 allVoicesOff();
                 polivoks.reset();
             }
-            polivoks.render (buffer, midi, params);
+            polivoks.render (buffer, midi, params, inputMono.data()); // la entrada de audio va al canal ВНЕШ. del mezclador
         }
         else if (oplOn)
         {
@@ -3611,6 +3612,7 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/AlgorithmDiagram.h" // diagrama de algoritmo de FmPanel y OplPanel
 #include "UI/FmPanel.h"
 #include "UI/Dx7Panel.h" // panel del motor FM 6-Op con la disposición del DX7
+#include "UI/PolivoksPanel.h" // panel del motor Polivoks con la disposición del aparato
 
 #include "UI/MdPanel.h"
 #include "UI/OplPanel.h"

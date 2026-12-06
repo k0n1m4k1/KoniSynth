@@ -574,52 +574,6 @@ namespace EngineEnv
         return e;
     }
 
-    // Polivoks (Engines/Polivoks.h, envStep): ataque RC hacia 1,25 con τ = A (llega a 1 en A·ln (1,25 - nivel inicial) / 0,25),
-    // decay RC con τ = D hacia S, release RC con τ = R; decay y release se dibujan hasta -40 dB de su recorrido (τ·ln 100).
-    // Repeat: AD que se repite mientras la tecla está pulsada (decay hacia 0 hasta 0,01 y vuelta a atacar): dos ciclos
-    static EnvSpec polivoks (const juce::String& pre)
-    {
-        EnvSpec e;
-        const auto A = pre + "Attack", D = pre + "Decay", S = pre + "Sustain", R = pre + "Release", L = pre + "Loop";
-        e.ids = { A, D, S, R, L };
-        e.stages = [=] (const EnvRead& v)
-        {
-            const auto a = juce::jmax (0.0005f, v (A)), d = juce::jmax (0.0005f, v (D)), su = v (S), r = juce::jmax (0.0005f, v (R));
-            const auto loop = v (L) > 0.5f;
-            const auto ln100 = std::log (100.0f), tmaxA = 3.0f * std::log (5.0f), tmaxDR = 12.0f * ln100;
-            const auto attack = [=] (float from, float frac)
-            {
-                const auto t1 = a * std::log ((1.25f - from) / 0.25f);
-                return EnvStage { t1, frac, tmaxA, [=] (float f) { return juce::jmin (1.0f, 1.25f - (1.25f - from) * std::exp (-f * t1 / a)); } };
-            };
-            std::vector<EnvStage> st;
-            if (loop)
-            {
-                const auto decay = EnvStage { d * ln100, 0.18f, tmaxDR, [] (float f) { return std::exp (-std::log (100.0f) * f); } };
-                st = { attack (0.0f, 0.12f), decay, attack (0.01f, 0.12f), decay };
-                st.push_back ({ r * ln100, 0.30f, tmaxDR, [] (float f) { return 0.01f * std::exp (-std::log (100.0f) * f); } });
-            }
-            else
-            {
-                st = { attack (0.0f, 0.22f),
-                       { d * ln100, 0.28f, tmaxDR, [=] (float f) { return su + (1.0f - su) * std::exp (-std::log (100.0f) * f); } },
-                       { 0.0f, 0.16f, 0.0f, [=] (float) { return su; }, true },
-                       { r * ln100, 0.32f, tmaxDR, [=] (float f) { return su * std::exp (-std::log (100.0f) * f); } } };
-            }
-            return st;
-        };
-        e.readout = [=] (const EnvRead& v)
-        {
-            return "A " + envTimeText (v (A)) + "  D " + envTimeText (v (D)) + "\n"
-                 + (v (L) > 0.5f ? juce::String ("REPEAT") : "S " + juce::String (juce::roundToInt (v (S) * 100.0f)) + "%") + "  R " + envTimeText (v (R));
-        };
-        e.handles = { { A, {}, 0, "Drag left/right." }, { D, S, 1, "Drag: left/right = Decay, up/down = Sustain." }, { R, {}, -1, "Drag left/right." } };
-        e.tag = "RC";
-        e.tip = "The envelope with the engine's RC curves (time constants A, D, R; decay and release drawn to -40 dB). With Repeat, "
-                "two attack-decay cycles. Drag the points.";
-        return e;
-    }
-
     // Mega Drive PSG (Engines/MegaDrive.h, psgKeyOn / psgEnvFrame): atenuación 0..15 en pasos de 2 dB (15 = apagado), un paso
     // cada 'rate' frames de 59,922743 Hz (0 = inmediato). Ataque 15 -> 0, decay 0 -> S, release S -> 15
     static EnvSpec mdPsg()

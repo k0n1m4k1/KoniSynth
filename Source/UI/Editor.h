@@ -640,22 +640,9 @@ public:
                        .withKnob (s, "chipVrc6Duty", "Duty");
         chipStereoSection.withKnob (s, "chipPan1", "P1").withKnob (s, "chipPan2", "P2").withKnob (s, "chipPan3", "Wave")
                          .withKnob (s, "chipPan4", "Noise").withKnob (s, "chipOutput", "Output");
-        pvOscSection.withCombo (s, "pvVoice")
-                    .withKnob (s, "pvWave1", "Wave 1").withKnob (s, "pvRange1", "Range 1").withKnob (s, "pvWave2", "Wave 2")
-                    .withKnob (s, "pvRange2", "Range 2").withKnob (s, "pvDetune", "Detune").withKnob (s, "pvFm", "FM")
-                    .withKnob (s, "pvGlide", "Glide").withKnob (s, "pvDrift", "Drift");
-        pvFilterSection.withCombo (s, "pvFilterMode")
-                       .withKnob (s, "pvMix1", "VCO 1").withKnob (s, "pvMix2", "VCO 2").withKnob (s, "pvNoise", "Noise")
-                       .withKnob (s, "pvCutoff", "Cutoff").withKnob (s, "pvReso", "Reso").withKnob (s, "pvEnvAmount", "Env");
-        pvFEnvSection.withExtraToggle (s, "pvFLoop", "Repeat")
-                     .withSlider (s, "pvFAttack", "A").withSlider (s, "pvFDecay", "D").withSlider (s, "pvFSustain", "S").withSlider (s, "pvFRelease", "R")
-                     .withSideBody (pvFEnvView, 150, true);
-        pvAEnvSection.withExtraToggle (s, "pvALoop", "Repeat")
-                     .withSlider (s, "pvAAttack", "A").withSlider (s, "pvADecay", "D").withSlider (s, "pvASustain", "S").withSlider (s, "pvARelease", "R")
-                     .withSideBody (pvAEnvView, 150, true);
-        pvLfoSection.withCombo (s, "pvLfoWave")
-                    .withKnob (s, "pvLfoRate", "Rate").withKnob (s, "pvLfoVco1", "VCO 1").withKnob (s, "pvLfoVco2", "VCO 2")
-                    .withKnob (s, "pvLfoVcf", "VCF").withKnob (s, "pvLfoVca", "VCA");
+        // Polivoks: un solo módulo con el panel del aparato (UI/PolivoksPanel.h: cada mando en su sitio medido, rótulo en inglés
+        // y el original ruso debajo; Drift, que no está en el aparato, en la columna de СЕТЬ)
+        pvSection.withBody (polivoksPanel, 0, 1300);
         mt32Section.withCombo (s, "mt32Model").withExtraToggle (s, "mt32Multi", "Multitimbral")
                    .withHeaderButton ("ROMs...", "The Roland ROMs (control + PCM) are not included: put yours in a folder and choose it "
                                       "here. They are recognised by size and SHA-1 (MT-32 v1.04-2.07, CM-32L, LAPC-I; halves are merged).",
@@ -862,8 +849,8 @@ public:
         content.addChildComponent (modBar);
         for (auto* c : std::initializer_list<juce::Component*> { &signalStrip, &waveSection, &filter, &complexSection, &noiseSection, &thereminSection,
                                                                  &vl1Section, &vl1RhythmSection, &vl1DisplaySection, &styloSection, &genxOscSection, &genxFxSection, &omniSection, &omniRhythmSection,
-                                                                 &drumSection, &drumPatternSection, &fmSection, &chipSection, &chipDriverSection, &chipStereoSection, &chipVrc6Section, &mdSection, &mdLfoSection, &mdVoiceSection, &mdPsgSection, &snesSection, &snesEnvSection, &snesEchoSection, &n64Section, &n64EnvSection, &n64FxSection, &oplSection, &oplRhythmSection, &oplLfoSection, &opllSection, &mt32Section, &mt32DisplaySection, &gusSection, &fm1Section, &pvOscSection, &pvFilterSection,
-                                                                 &pvFEnvSection, &pvAEnvSection, &pvLfoSection, &ansSection, &filterEnvSection, &satSection,
+                                                                 &drumSection, &drumPatternSection, &fmSection, &chipSection, &chipDriverSection, &chipStereoSection, &chipVrc6Section, &mdSection, &mdLfoSection, &mdVoiceSection, &mdPsgSection, &snesSection, &snesEnvSection, &snesEchoSection, &n64Section, &n64EnvSection, &n64FxSection, &oplSection, &oplRhythmSection, &oplLfoSection, &opllSection, &mt32Section, &mt32DisplaySection, &gusSection, &fm1Section, &pvSection,
+                                                                 &ansSection, &filterEnvSection, &satSection,
                                                                  &ampEnvSection })
             rows.addChildComponent (*c);
         for (auto* c : std::initializer_list<juce::Component*> { &keyboard, &pad, &styloPad })
@@ -1351,8 +1338,7 @@ private:
         chipDriverSection.setVisible (engine == 7);
         chipStereoSection.setVisible (engine == 7);
         chipVrc6Section.setVisible (engine == 7);
-        for (auto* c : { &pvOscSection, &pvFilterSection, &pvFEnvSection, &pvAEnvSection, &pvLfoSection })
-            c->setVisible (engine == 8);
+        pvSection.setVisible (engine == 8);
         ansSection.setVisible (engine == 9);
         mdSection.setVisible (engine == 10);
         mdLfoSection.setVisible (engine == 10);
@@ -2404,7 +2390,7 @@ private:
             case 5:  return { { 1.0f, { &drumSection, &drumPatternSection }, 1 } };
             case 6:  return { { 1.0f, { &fmSection }, 1 } }; // LFO y pantalla van dentro del panel del DX7
             case 7:  return { { 1.0f, { &chipSection, &chipDriverSection, &chipVrc6Section, &chipStereoSection }, 1 } };
-            case 8:  return { { 1.0f, { &pvOscSection, &pvFilterSection }, 2 }, { 1.0f, { &pvFEnvSection, &pvAEnvSection, &pvLfoSection }, 0 } };
+            case 8:  return { { 1.0f, { &pvSection }, 0 } };
             case 10: return { { 1.0f, { &mdSection, &mdLfoSection }, 1 }, { 1.0f, { &mdVoiceSection, &mdPsgSection }, 0 } };
             case 11: return { { 1.0f, { &snesSection, &snesEnvSection, &snesEchoSection }, 3 } }; // fuente -> envolvente -> eco/salida
             case 12: return { { 1.0f, { &n64Section, &n64EnvSection, &n64FxSection }, 3 } };       // fuente -> envolvente -> efecto
@@ -3309,6 +3295,11 @@ private:
                 // FM 6-Op: un solo módulo de 2U con el panel del DX7 (Dx7Panel: LFO, pantalla y las 32 teclas en su sitio)
                 m.push_back ({ { { { &fmSection }, {}, true } } });
             }
+            else if (engine == 8)
+            {
+                // Polivoks: un solo módulo de 2U con el panel del aparato (PolivoksPanel)
+                m.push_back ({ { { { &pvSection }, {}, true } } });
+            }
             else if (engine == 14)
             {
                 // MT-32: el LCD está limitado por el ancho (121 puntos en línea), así que su fila va al 40 % del alto y los
@@ -4138,8 +4129,7 @@ private:
     StageEnvView pitchEnvView { koni.apvts, EngineEnv::synthPitch() };
     // Envolventes de los motores emulados (ModViews.h, EngineEnv)
     StageEnvView vl1EnvView { koni.apvts, EngineEnv::vl1() }, genxEnvView { koni.apvts, EngineEnv::genx() },
-                 n64EnvView { koni.apvts, EngineEnv::n64() }, mdPsgEnvView { koni.apvts, EngineEnv::mdPsg() },
-                 pvFEnvView { koni.apvts, EngineEnv::polivoks ("pvF") }, pvAEnvView { koni.apvts, EngineEnv::polivoks ("pvA") };
+                 n64EnvView { koni.apvts, EngineEnv::n64() }, mdPsgEnvView { koni.apvts, EngineEnv::mdPsg() };
     // Curvas de transferencia: saturación por voz (módulo Saturation), Crush y Tube
     ShaperView voiceSatView { koni.apvts, Shapers::voiceSat() }, crushView { koni.apvts, Shapers::crush() }, tubeView { koni.apvts, Shapers::tube() };
     EqCurve eqMiniCurve { koni.apvts, true }; // curva del EQ en su bloque (UI/EqPanel.h)
@@ -4167,6 +4157,7 @@ private:
     int fm1BoxTicks = 0;
     int shownDx7Bank = -1;
     Dx7Panel dx7Panel { koni }; // ídem con fmSection (cuerpo de la sección)
+    PolivoksPanel polivoksPanel { koni }; // ídem con pvSection
     Vl1Display vl1Display { koni }; // ídem con vl1DisplaySection
     DrumStepLeds drumLeds { koni }; // ídem con drumPatternSection
     juce::uint32 shownMt32Names = ~0u; // versión de los nombres de programa mostrados en la lista
@@ -4189,8 +4180,7 @@ private:
             seqSection { "Sequencer" }, chordSection { "Chord Memory" }, macroSection { "Macros" }, styloSection { "Stylophone" }, genxOscSection { "Gen X-2 Osc / Envelope (experimental)" }, genxFxSection { "Gen X-2 LFO / Filter / Delay" }, omniSection { "Omnichord" },
             omniRhythmSection { "Omnichord Rhythm" }, drumSection { "Drum Kit" }, drumPatternSection { "Pattern" },
             fmSection { "FM 6-Op (DX7)" }, chipSection { "8-Bit/DPCM" }, chipDriverSection { "8-Bit/DPCM Driver" }, chipStereoSection { "GB Stereo" }, chipVrc6Section { "Famicom Expansion" },
-            pvOscSection { "Polivoks VCO" }, pvFilterSection { "Polivoks Mixer / VCF" }, pvFEnvSection { "Polivoks Filter EG" },
-            pvAEnvSection { "Polivoks Amp EG" }, pvLfoSection { "Polivoks LFO" }, ansSection { "ANS" },
+            pvSection { "Polivoks" }, ansSection { "ANS" },
             mdSection { "Mega Drive" }, mdLfoSection { "MD LFO" }, mdVoiceSection { "MD Voice" }, mdPsgSection { "MD PSG (SN76489)" }, snesSection { "SNES" }, snesEnvSection { "SNES Envelope" },
             snesEchoSection { "SNES Echo / Output" }, n64Section { "N64" }, n64EnvSection { "N64 Envelope" }, n64FxSection { "N64 Effect" }, oplSection { "OPL" }, oplRhythmSection { "OPL Rhythm / GM" }, oplLfoSection { "OPL LFO / Output" }, opllSection { "OPLL / VRC7" }, mt32Section { "Roland MT-32" }, mt32DisplaySection { "Display" }, gusSection { "Gravis UltraSound" }, fm1Section { "M-VAVE FM-1" }, vl1DisplaySection { "Display" },
             flangerSection { "Flanger" }, fshiftSection { "Freq Shifter" }, leslieSection { "Leslie" }, springSection { "Spring Reverb" }, eqSection { "Equalizer" },
