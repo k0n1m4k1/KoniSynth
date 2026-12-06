@@ -1023,9 +1023,21 @@ static APVTS::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "voiceSatBias", 1 },   "Voice Sat Bias", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
     // Focus (ID voiceSatTone): qué banda satura. En la UI "Focus" con Lows / Even / Highs y no "Tone": el resultado tonal es
     // el inverso del de un mando de tono (Highs suena más oscuro), así que el nombre dice dónde actúa, no cómo suena
+    // Texto a valor propio: parsing() toma solo el número y perdía el signo de "Lows" ("Lows 100 %" -> +1, clap-validator
+    // param-conversions). "Even" = 0, "Lows N %" = -N/100, "Highs N %" = +N/100; un número suelto se lee como antes
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "voiceSatTone", 1 },   "Voice Sat Focus", NormalisableRange<float> (-1.0f, 1.0f), 0.0f,
-        parsing (AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int)
-            { return std::abs (v) < 0.005f ? String ("Even") : (v < 0.0f ? "Lows " : "Highs ") + String (juce::roundToInt (std::abs (v) * 100.0f)) + " %"; }))));
+        AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int)
+            { return std::abs (v) < 0.005f ? String ("Even") : (v < 0.0f ? "Lows " : "Highs ") + String (juce::roundToInt (std::abs (v) * 100.0f)) + " %"; })
+                                       .withValueFromStringFunction ([] (const String& text)
+            {
+                const auto t = text.trim();
+                if (t.equalsIgnoreCase ("Even")) return 0.0f;
+                const auto lows = t.startsWithIgnoreCase ("Lows"), highs = t.startsWithIgnoreCase ("Highs");
+                const auto rest = lows || highs ? t.fromFirstOccurrenceOf (" ", false, false).trim() : t;
+                auto v = rest.getFloatValue();
+                if (rest.contains ("%")) v /= 100.0f;
+                return lows ? -std::abs (v) : highs ? std::abs (v) : v;
+            })));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "voiceSatMix", 1 },    "Voice Sat Mix", NormalisableRange<float> (0.0f, 1.0f), 1.0f, percent));
     // Tensión de placa (B+) del modo Triode: 150-400 V; 350 V por defecto (Koren, figura 1: 12AX7 con 350 V y 150 kΩ)
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "voiceSatPlate", 1 },  "Voice Sat Plate", NormalisableRange<float> (150.0f, 400.0f, 1.0f), 350.0f,
