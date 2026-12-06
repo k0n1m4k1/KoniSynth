@@ -588,11 +588,10 @@ public:
             for (int c = 0; c < 16; ++c)
             {
                 const auto i = row * 16 + c;
-                g.setFont (Dx7Look::font (8.0f, true));
                 g.setColour (Dx7Look::editPrint.withMultipliedAlpha (functionMode ? 0.35f : 1.0f));
-                g.drawFittedText (editNames[(size_t) i], nameRects[(size_t) i][0], juce::Justification::centredBottom, 2, 0.7f);
+                drawKeyLegend (g, editNames[(size_t) i], nameRects[(size_t) i][0], juce::Justification::centredBottom);
                 g.setColour (Dx7Look::funcPrint.withMultipliedAlpha (functionMode ? 1.0f : 0.35f));
-                g.drawFittedText (functionNames[(size_t) i], nameRects[(size_t) i][1], juce::Justification::centredTop, 2, 0.7f);
+                drawKeyLegend (g, functionNames[(size_t) i], nameRects[(size_t) i][1], juce::Justification::centredTop);
             }
         }
     }
@@ -719,6 +718,27 @@ public:
 private:
     static constexpr int tabH = 24, gap = 8, groupH = 12, nameH = 22, labelH = 22;
     int rowHeight (int gridH) const { return (gridH - tabH - gap * 2) / 2; }
+
+    // Rótulo de una tecla en 2 líneas como mucho: si una línea no cabe a 8 px, la letra baja de 0,5 en 0,5 hasta 6,5 px. Con
+    // saltos de línea, drawFittedText partía por palabras la línea que no cabía en vez de comprimirla (visto en la captura
+    // del 2026-12-06): "KEY VELOCITY" (tecla 28) y "RATE SCALING" (26) salían en 3 líneas, la tercera sobre el grupo
+    static void drawKeyLegend (juce::Graphics& g, const juce::String& text, juce::Rectangle<int> area, juce::Justification just)
+    {
+        juce::StringArray lines;
+        lines.addLines (text);
+        auto px = 8.0f;
+        const auto widest = [&] (float size)
+        {
+            float w = 0.0f;
+            for (const auto& l : lines)
+                w = juce::jmax (w, juce::GlyphArrangement::getStringWidth (juce::Font (Dx7Look::font (size, true)), l));
+            return w;
+        };
+        while (px > 6.5f && widest (px) > (float) area.getWidth())
+            px -= 0.5f;
+        g.setFont (Dx7Look::font (px, true));
+        g.drawFittedText (text, area, just, 2, 0.7f);
+    }
 
     // Grupo serigrafiado: texto sobre un filete que abarca sus teclas (edit: filete debajo del texto; function: encima)
     struct Group { int first, count; const char* text; };
