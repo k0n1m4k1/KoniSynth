@@ -609,8 +609,8 @@ public:
             auto row2 = b.removeFromTop (34);
             for (auto& t : tools) t.setBounds (row1.removeFromLeft (100).reduced (3, 0));
             clear.setBounds (row1.removeFromRight (130).reduced (3, 0));
-            size.setBounds (row2.removeFromLeft (150).reduced (3, 2));
-            depth.setBounds (row2.removeFromLeft (150).reduced (3, 2));
+            size.setBounds (row2.removeFromLeft (180).reduced (3, 2)); // deslizador + valor (58 px)
+            depth.setBounds (row2.removeFromLeft (180).reduced (3, 2));
             row2.removeFromLeft (10);
             for (auto& e : edges) e.setBounds (row2.removeFromLeft (70).reduced (3, 0));
             row2.removeFromLeft (10);
@@ -621,8 +621,8 @@ public:
         auto row = getLocalBounds();
         for (auto& t : tools) t.setBounds (row.removeFromLeft (84).reduced (3, 0));
         row.removeFromLeft (8);
-        size.setBounds (row.removeFromLeft (130).reduced (3, 2));
-        depth.setBounds (row.removeFromLeft (130).reduced (3, 2));
+        size.setBounds (row.removeFromLeft (150).reduced (3, 2)); // deslizador + valor (58 px)
+        depth.setBounds (row.removeFromLeft (150).reduced (3, 2));
         row.removeFromLeft (8);
         snap.setBounds (row.removeFromLeft (juce::jmin (220, row.getWidth())).reduced (3, 2));
     }
@@ -632,7 +632,9 @@ private:
 
     void setupBar (juce::Slider& s, double lo, double hi, const juce::String& suffix, const juce::String& tip, std::function<void()> changed)
     {
-        s.setSliderStyle (juce::Slider::LinearBar);
+        // Deslizador con su valor a la derecha (LinearBar parecía un campo de texto)
+        s.setSliderStyle (juce::Slider::LinearHorizontal);
+        s.setTextBoxStyle (juce::Slider::TextBoxRight, false, 58, 20);
         s.setRange (lo, hi, 1.0);
         s.setTextValueSuffix (suffix);
         s.setNumDecimalPlacesToDisplay (0);
