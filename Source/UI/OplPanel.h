@@ -58,7 +58,8 @@ public:
         for (int i = 0; i < 4; ++i)
         {
             const auto used = i < (fourOp ? 4 : 2);
-            g.setColour (! used ? Skin::black().withAlpha (0.12f)
+            g.setColour (i >= 2 && shownModel != 2 ? Skin::black().withAlpha (0.04f) // no existe en este chip (solo OPL3)
+                         : ! used ? Skin::black().withAlpha (0.12f)
                                 : carrier[(size_t) i] ? Skin::c (0xff42a2c8).withAlpha (0.22f) : Skin::black().withAlpha (0.3f));
             g.fillRoundedRectangle (columnArea (i).toFloat(), 0.0f);
         }
@@ -117,12 +118,26 @@ private:
         const auto opll = model >= 3; // oplModel: 0 OPL, 1 OPL2, 2 OPL3, 3 OPLL, 4 VRC7
         connection.setTexts (opll ? "FM" : "FM/AM", "4-Op");
         connection.setLock (model == 2 && s.getRawParameterValue ("oplGm")->load() < 0.5f ? -1 : 0);
-        for (auto& c : columns) // WAVE: el OPL (YM3526) solo tiene seno
-            c.knobs[7]->setAlpha (model == 0 ? 0.35f : 1.0f);
-        if (alg == shownAlgorithm && four == fourOp)
+        // OP3 y OP4 solo existen en el OPL3. En los demás chips se ven casi borrados (12 %), para distinguirlos del OPL3 en
+        // 2 operadores, donde se pueden activar con 4-Op y quedan deshabilitados sin más
+        const auto hasFourOps = model == 2;
+        for (int k = 0; k < 4; ++k) // WAVE: el OPL (YM3526) solo tiene seno
+            if (k < 2 || hasFourOps)
+                columns[(size_t) k].knobs[7]->setAlpha (model == 0 ? 0.35f : 1.0f);
+        if (alg == shownAlgorithm && four == fourOp && model == shownModel)
             return;
         shownAlgorithm = alg;
         fourOp = four;
+        shownModel = model;
+        for (int k = 2; k < 4; ++k)
+        {
+            auto& c = columns[(size_t) k];
+            const auto a = hasFourOps ? 1.0f : 0.12f;
+            c.title.setText ("OP" + juce::String (k + 1) + (hasFourOps ? "" : " (OPL3 only)"), juce::dontSendNotification);
+            c.title.setAlpha (hasFourOps ? 1.0f : 0.35f);
+            for (auto& kn : c.knobs) kn->setAlpha (a);
+            for (auto& f : c.flags) f.setAlpha (a);
+        }
         diagram.setText ((four ? "4-operator algorithm " : "2-operator connection ") + juce::String (alg) + ":   "
                          + OplEngine::describe (four, alg) + "   (feedback on OP1)", juce::dontSendNotification);
         algorithm.setGraph (AlgorithmGraph::opl (four, alg));
@@ -135,7 +150,7 @@ private:
             for (auto& kn : c.knobs) kn->setEnabled (used);
             for (auto& f : c.flags) f.setEnabled (used);
             c.env->setEnabled (used);
-            c.env->setAlpha (used ? 1.0f : 0.35f);
+            c.env->setAlpha (used ? 1.0f : k >= 2 && ! hasFourOps ? 0.12f : 0.35f);
         }
         repaint();
     }
@@ -158,6 +173,6 @@ private:
     std::array<Column, 4> columns;
     std::array<bool, 4> carrier {};
     juce::Rectangle<int> grid;
-    int shownAlgorithm = -1;
+    int shownAlgorithm = -1, shownModel = -1;
     bool fourOp = false;
 };
