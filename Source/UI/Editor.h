@@ -55,19 +55,41 @@ public:
         version.setJustificationType (juce::Justification::bottomLeft);
         version.setInterceptsMouseClicks (false, false);
         content.addAndMakeVisible (version);
-        // Motores agrupados (los ids son el índice del parámetro + 1: los presets y estados no cambian)
+        // Motores agrupados (los ids son el índice del parámetro + 1: los presets y estados no cambian). El texto visible es
+        // propio del selector (el nombre del parámetro, el que ve el DAW, no cambia): fabricante y modelo, el nombre original
+        // en ruso de los aparatos soviéticos y el año de salida donde el motor es un aparato concreto. Años: los de los
+        // manuales (docs/engines: VL-1 1979, Polivoks 1982, DX7 1983, ANS 1958, Stylophone 1968, OM-84 1984, MT-32 1987,
+        // UltraSound 1992) y, las consolas, su salida en Japón (Mega Drive 29-10-1988, Super Famicom 21-11-1990, N64 1996:
+        // Wikipedia); el Theremin, el año de su invención (1920); OPL, el de su primer chip (YM3526, 1984; cada chip lleva el
+        // suyo en oplModel). Sin año: KoniSynth y Drum Machine (varios aparatos)
         if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (s.getParameter ("engine")))
         {
-            const std::pair<const char*, std::vector<int>> groups[] = { { "Synthesizers", { 0, 6, 8, 9, 16 } },
-                                                                        { "Instruments", { 1, 3, 4, 2, 5 } },
+            const std::pair<const char*, std::vector<int>> groups[] = { { "Synthesizers", { 0, 2, 8, 6, 16 } },
+                                                                        { "Instruments", { 1, 9, 3, 4, 5 } },
                                                                         { "Consoles", { 7, 10, 11, 12 } },
-                                                                        { "Computers", { 14, 15, 13 } } };
+                                                                        { "Computers", { 13, 14, 15 } } }; // por año: OPL 1984, MT-32 1987, GUS 1992
+            const std::map<int, juce::String> shown {
+                { 1, "Theremin (1920)" }, // Lev Termen, Instituto Fisicotécnico de Petrogrado, octubre de 1920 (Wikipedia)
+                { 2, "Casio VL-1 (1979)" },
+                { 8, juce::String::fromUTF8 ("Polivoks (\xd0\x9f\xd0\xbe\xd0\xbb\xd0\xb8\xd0\xb2\xd0\xbe\xd0\xba\xd1\x81, 1982)") }, // Поливокс
+                { 6, "Yamaha DX7 (1983)" },
+                { 9, juce::String::fromUTF8 ("ANS (\xd0\x90\xd0\x9d\xd0\xa1, 1958)") }, // АНС
+                { 3, "Stylophone (1968)" },
+                { 4, "Omnichord OM-84 (1984)" },
+                { 7, "8-Bit/DPCM (1983)" }, // el primero de sus chips: el 2A03 de la Famicom (Japón, 15-07-1983; Wikipedia); Game Boy 1989
+                { 10, "Mega Drive (1988)" },
+                { 11, "SNES (1990)" },
+                { 12, "N64 (1996)" },
+                { 14, "Roland MT-32 (1987)" },
+                { 15, "Gravis UltraSound (1992)" },
+                { 13, "Yamaha OPL (1984)" }, // el primero de la familia, el YM3526 (Layout.h, oplModel)
+                { 16, "M-VAVE FM-1 (2026)" } }; // presentado a mediados de junio de 2026 (Synth Anatomy, MATRIXSYNTH 27-06-2026)
             for (const auto& [heading, items] : groups)
             {
                 engineCombo.addSectionHeading (heading);
                 for (const auto k : items)
                     if (k < choice->choices.size())
-                        engineCombo.addItem (choice->choices[k], k + 1);
+                        engineCombo.addItem (shown.count (k) > 0 ? shown.at (k) : choice->choices[k], k + 1);
             }
         }
         engineCombo.setTooltip (paramTooltip (s, "engine"));
@@ -166,6 +188,7 @@ public:
             if (floatingKeyboard != nullptr) floatingKeyboard->keys.repaint();
         };
         keyboard.onPcKeysChanged = [this] (const juce::String& line) { scope.showCaption ("PC keyboard", line); };
+        bpmDisplay.statusText = [this] { return keyboard.pcStatus(); }; // octava y velocidad del teclado del PC, siempre visibles
         keyboard.onOctave = [this] (int octaves) { koni.fm1Octave (octaves); };
         // Al cambiar de preset, el display muestra cómo tocarlo si el preset lo indica (y quita el rótulo anterior si no)
         presetBar.onPresetChanged = [this] (int index)
@@ -451,13 +474,9 @@ public:
                      .withSideBody (ampEnvView, 160, true);
 
         // Motores alternativos
-        // El pad (acoplado) va en su propia sección, a todo el ancho de la fila de abajo del módulo ENGINE; arriba, los
-        // mandos con diales grandes (hay alto de sobra). Float pad lo lleva a su ventana; al cerrarla vuelve aquí
-        thereminPadSection.withHeaderButton ("Float pad", "Open the pad in its own window. Close the window to bring it back here.",
-                                             [this] { setPadMode (2); })
-                          .withBody (pad, 0, 600);
         // Mandos en el panel del aparato (UI/ThereminPanel.h), con el LFO 1 dentro (vibrato / trémolo); Drift es el mismo
-        // parámetro que el Drift de Oscillator
+        // parámetro que el Drift de Oscillator. El pad va dentro, abajo y a todo el ancho: una sola pieza, sin ventana flotante
+        thereminPanel.setPad (pad);
         thereminSection.withCombo (s, "thereminModel").withBody (thereminPanel, 0, ThereminPanel::minWidth);
         // Los 8 dígitos del modo ADSR del aparato, en su orden y con su número: 1 forma de onda, 2 ataque, 3 caída,
         // 4 nivel de sostenido, 5 tiempo de sostenido, 6 relajación, 7 vibrato, 8 trémolo. La forma de onda va en el
@@ -547,7 +566,11 @@ public:
                        "Ricoh RP2A07 playing a Japanese/US game that was not adapted for Europe: the game writes pitch values made "
                        "for the 1.789773 MHz NTSC clock, so on the 1.662607 MHz PAL chip everything sounds 127.6 cents (~1.3 "
                        "semitones) lower, and its 50.01 Hz driver makes vibrato and arpeggios ~17 % slower. The classic sound of "
-                       "many early PAL releases." }).withExtraToggle (s, "chipFilter", "Filter")
+                       "many early PAL releases." })
+                   // Desplegable por año (Layout.h): Famicom 1983, NES NTSC 1985, NES PAL 1986, PAL Unadapted 1986 (junto a la
+                   // NES PAL), Game Boy 1989, GB Color 1998. El índice del parámetro (presets, automatización) no cambia
+                   .withItemOrder ({ 2, 0, 1, 5, 3, 4 })
+                   .withExtraToggle (s, "chipFilter", "Filter")
                    .withKnob (s, "chipVoice", "Voice").withKnob (s, "chipDuty", "Duty").withKnob (s, "chipVolume", "Volume")
                    .withKnob (s, "chipEnvelope", "Env").withKnob (s, "chipEnvRate", "Rate").withKnob (s, "chipRelease", "Release")
                    .withKnob (s, "chipSweep", "Sweep").withKnob (s, "chipSweepRate", "S.Rate").withKnob (s, "chipNoiseMode", "Noise")
@@ -596,6 +619,9 @@ public:
                      .withSideBody (n64EnvView, 150, true);
         n64FxSection.withCombo (s, "n64Fx").withKnob (s, "n64FxMix", "Mix").withKnob (s, "n64Dac", "DAC");
         oplSection.withCombo (s, "oplModel") // 4-Op, en Operators...
+                  // Desplegable por año del chip (Layout.h): OPL 1984, OPL2 1985, OPLL 1986, OPL3 1990, VRC7 1991. El índice del
+                  // parámetro (presets, automatización) no cambia
+                  .withItemOrder ({ 0, 1, 3, 2, 4 })
                   .withHeaderButton ("Operators...", "Open the OPL editor: the operators with the chip's own registers.", [this] { openOplPanel(); }).withResetSource (panelParams ([this] { return std::make_unique<OplPanel> (koni); }))
                   .withHeaderButton ("Gold...", "AdLib Gold 1000 (OPL3 only): the card's TDA8425 output stage (bass, treble, stereo "
                                      "mode) and the SP2 surround module (YM7128B). Off by default.", paramDialog ("AdLib Gold", [] (ParamPanel& p, APVTS& st)
@@ -841,7 +867,7 @@ public:
         rows.addChildComponent (*osc2Tabs);
         rows.addChildComponent (*osc3Tabs);
         content.addChildComponent (modBar);
-        for (auto* c : std::initializer_list<juce::Component*> { &signalStrip, &waveSection, &filter, &complexSection, &noiseSection, &thereminSection, &thereminPadSection,
+        for (auto* c : std::initializer_list<juce::Component*> { &signalStrip, &waveSection, &filter, &complexSection, &noiseSection, &thereminSection,
                                                                  &vl1Section, &vl1RhythmSection, &vl1DisplaySection, &styloSection, &omniSection, &omniRhythmSection,
                                                                  &drumSection, &drumPatternSection, &fmSection, &chipSection, &chipDriverSection, &chipStereoSection, &chipVrc6Section, &mdSection, &mdLfoSection, &mdVoiceSection, &mdPsgSection, &snesSection, &snesEnvSection, &snesEchoSection, &n64Section, &n64EnvSection, &n64FxSection, &oplSection, &oplRhythmSection, &oplLfoSection, &opllSection, &mt32Section, &mt32DisplaySection, &gusSection, &fm1Section, &pvSection,
                                                                  &ansSection, &filterEnvSection, &satSection,
@@ -1318,8 +1344,6 @@ private:
     void updateMode()
     {
         const auto thereminMode = engine == 1, vl1Mode = engine == 2, synthMode = engine == 0;
-        pad.setVisible (thereminMode && padMode() == 0);
-        thereminPadSection.setVisible (thereminMode && padMode() == 0);
         thereminSection.setVisible (thereminMode);
         vl1Section.setVisible (vl1Mode);
         vl1RhythmSection.setVisible (vl1Mode);
@@ -1362,7 +1386,7 @@ private:
             for (auto* c : { &drumSection, &drumPatternSection })
                 c->setVisible (false);
         keyboard.setVisible (keyboardMode() == 0); // el piano en todos los motores (el Theremin y el Stylophone lo doblan a su rango)
-        padTab->setVisible (engine == 1 && padMode() != 0); // acoplado: el pad está en su sección, sin pestaña (las placas del Stylophone, siempre en su panel)
+        padTab->setVisible (false); // el pad del Theremin y las placas del Stylophone van siempre en su panel
         syncFloatingPad();
         signalStrip.setVisible (true); // la tira SIGNAL, en todos los motores (layoutContent la oculta si ENGINE está plegado)
         for (auto* c : std::initializer_list<juce::Component*> { &waveSection, sourceTabs.get(), &filter, &complexSection, osc2Tabs.get(), osc3Tabs.get(), &noiseSection, &filterEnvSection, &satSection, &ampEnvSection,
@@ -1638,22 +1662,9 @@ private:
     // Ventana flotante del pad: se crea con la superficie del motor actual y se cierra si el motor no tiene, o al cambiar
     void syncFloatingPad()
     {
-        const auto wanted = padMode() == 2 && engine == 1 ? engine : -1; // las placas del Stylophone van siempre en su panel
-        if (wanted == floatingPadEngine)
-            return;
+        // El pad del Theremin y las placas del Stylophone van siempre en su panel: ninguna ventana flotante del pad
         floatingPad.reset();
-        floatingPadEngine = wanted;
-        if (wanted < 0)
-            return;
-        std::unique_ptr<juce::Component> body;
-        if (wanted == 1) body = std::make_unique<ThereminPad> (koni.apvts);
-        else             body = std::make_unique<StylophonePad> (koni);
-        floatingPad = std::make_unique<SurfaceWindow> (wanted == 1 ? "KoniSynth Theremin" : "KoniSynth Stylophone", std::move (body),
-                                                       wanted == 1 ? 900 : 1000, wanted == 1 ? 300 : 160,
-                                                       [safe = juce::Component::SafePointer<KoniSynthEditor> (this)]
-                                                       {
-                                                           if (safe != nullptr) juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->setPadMode (0); });
-                                                       });
+        floatingPadEngine = -1;
     }
 
     // Alto según las filas (ControllerSetupPanel::resized): márgenes, título, notas y botones ocupan 172 px y cada fila 28;
@@ -2461,11 +2472,8 @@ private:
                 r.push_back ({ 1.0f, { &lfo, &lfo2Section, &lfoPatchSection, &controllerSection }, 0 }); // modulación y voz: solo en el Synth
                 return r;
             }
-            // Theremin y Stylophone: con el pad acoplado, segunda fila con su sección (en el rack, a todo el ancho del módulo)
-            // El Theremin usa LFO 1 (vibrato / trémolo), ahora dentro de su panel (ThereminPanel)
-            case 1:  if (padMode() == 0)
-                         return { { 1.0f, { &thereminSection }, 1 }, { 0.8f, { &thereminPadSection }, 0 } };
-                     return { { 1.0f, { &thereminSection }, 1 } };
+            // Theremin: su panel con el pad y el LFO 1 (vibrato / trémolo) dentro (ThereminPanel)
+            case 1:  return { { 1.0f, { &thereminSection }, 1 } };
             case 2:  return { { 1.0f, { &vl1Section, &vl1RhythmSection, &vl1DisplaySection }, 1 } };
             case 3:
             {
@@ -3063,7 +3071,6 @@ private:
         if (engineCollapsed()) chips.push_back ({ groupTabs[0].get(), dockMode (engineFoldId) == 2 });
         for (const auto b : blockOrder())
             if (blockCollapsed (b)) chips.push_back ({ blockTabs[b].get(), blockFloating (b) });
-        if (engine == 1 && padMode() != 0) chips.push_back ({ padTab.get(), padMode() == 2 });
         if (keyboardMode() != 0) chips.push_back ({ groupTabs[3].get(), keyboardMode() == 2 });
 
         const auto rightPx = displayFolded ? transportCompactW + 8 + 70 + 8 + (bpmMode == 0 ? tabStrip + 4 + 110 + 8 : 0) : 0;
@@ -3393,10 +3400,11 @@ private:
                 // Polivoks: un solo módulo de 2U con el panel del aparato (PolivoksPanel)
                 m.push_back ({ { { { &pvSection }, {}, true } } });
             }
-            else if (engine == 3)
+            else if (engine == 1 || engine == 3)
             {
-                // Stylophone: un solo módulo de 2U con el panel del aparato y sus placas dentro (StylophonePanel)
-                m.push_back ({ { { { &styloSection }, {}, true } } });
+                // Theremin y Stylophone: un solo módulo de 2U con el panel del aparato y su pad o sus placas dentro
+                // (ThereminPanel, StylophonePanel)
+                m.push_back ({ { { { engine == 1 ? &thereminSection : &styloSection }, {}, true } } });
             }
             else if (drumKitPanelShown())
             {
@@ -3750,7 +3758,7 @@ private:
             loadFavorite ((int) (k.getTextCharacter() - '1'));
             return true;
         }
-        // Z / X / C / V sin el foco en el teclado: se lo da y las aplica
+        // Z / X / N / M sin el foco en el teclado: se lo da y las aplica
         if (auto* kb = pcKeyboardTarget(); kb != nullptr && NoteKeyboard::isControlKey (k))
         {
             kb->grabKeyboardFocus();
@@ -3921,10 +3929,10 @@ private:
         }
 
         // Teclado del PC (solo el de escribir; el MIDI no cambia). Fila A = blancas desde pcKeyBase (propiedad del estado;
-        // C4 por defecto), fila Q = las negras que hay entre ellas, como en un piano. Z / X: octava abajo / arriba; C / V:
+        // C4 por defecto), fila Q = las negras que hay entre ellas, como en un piano. Z / X: octava abajo / arriba; N / M:
         // velocidad -/+ 10 (pcKeyVelocity, 1-127); 1-9: favoritos (onFavorite). Clic derecho: "PC keyboard starts at"
         std::function<void (int index)> onFavorite;
-        std::function<void (const juce::String& line)> onPcKeysChanged; // rótulo en el display tras Z / X / C / V
+        std::function<void (const juce::String& line)> onPcKeysChanged; // rótulo en el display tras Z / X / N / M
         std::function<void (int octaves)> onOctave;                     // Z / X movió la octava (-1 / +1; no en los topes)
         static inline const juce::Identifier pcBaseProp { "pcKeyBase" }, pcVelocityProp { "pcKeyVelocity" };
 
@@ -3937,10 +3945,15 @@ private:
         static bool isControlKey (const juce::KeyPress& k)
         {
             const auto c = juce::CharacterFunctions::toLowerCase (k.getTextCharacter());
-            return ! k.getModifiers().isAnyModifierKeyDown() && (c == 'z' || c == 'x' || c == 'c' || c == 'v');
+            return ! k.getModifiers().isAnyModifierKeyDown() && (c == 'z' || c == 'x' || c == 'n' || c == 'm');
         }
         // 127 por defecto: JUCE usa la misma velocidad como tope de la del ratón, que así queda como antes
         int pcVelocity() const { return juce::jlimit (1, 127, (int) state.getProperty (pcVelocityProp, 127)); }
+        // Forma corta para la fila de abajo del LED del BPM: nota de la tecla A y velocidad
+        juce::String pcStatus() const
+        {
+            return "PC " + juce::MidiMessage::getMidiNoteName (firstWhite (pcBase()), true, true, 4) + "  VEL " + juce::String (pcVelocity());
+        }
         juce::String pcSummary() const
         {
             return "A = " + juce::MidiMessage::getMidiNoteName (firstWhite (pcBase()), true, true, 4) + ", velocity " + juce::String (pcVelocity());
@@ -3960,9 +3973,9 @@ private:
                     if (onOctave && after != before) onOctave (after > before ? 1 : -1);
                     return true;
                 }
-                if (c == 'c' || c == 'v')
+                if (c == 'n' || c == 'm') // velocidad: N / M, lejos de Z / X para no bajarla sin querer
                 {
-                    state.setProperty (pcVelocityProp, juce::jlimit (1, 127, pcVelocity() + (c == 'c' ? -10 : 10)), nullptr);
+                    state.setProperty (pcVelocityProp, juce::jlimit (1, 127, pcVelocity() + (c == 'n' ? -10 : 10)), nullptr);
                     if (onPcKeysChanged) onPcKeysChanged (pcSummary());
                     return true;
                 }
@@ -4000,7 +4013,7 @@ private:
             m.addSeparator();
             m.addSectionHeader ("PC keyboard: " + pcSummary());
             m.addItem (6, "PC keyboard starts at " + juce::MidiMessage::getMidiNoteName (firstWhite (note), true, true, 4) + " (key A)");
-            m.addItem (7, "Keys: A row = white, Q row = black, Z/X octave, C/V velocity, 1-9 favorites", false, false);
+            m.addItem (7, "Keys: A row = white, Q row = black, Z/X octave, N/M velocity, 1-9 favorites", false, false);
             m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(),
                              [safe = juce::Component::SafePointer<NoteKeyboard> (this), note, low, high] (int id)
                              {
@@ -4280,7 +4293,7 @@ private:
     juce::Point<int> engineWindowPos;
     Section osc { "Oscillator" }, filter { "Filter" }, master { "Master" }, lfo { "LFO 1" },
             echo { "Echo" }, crushSection { "Crush" }, phaserSection { "Phaser" }, lfo2Section { "LFO 2" },
-            formantSection { "Formant" }, ambient { "Plate Reverb" }, tube { "Tube" }, thereminSection { "Theremin" }, thereminPadSection { "Pad" },
+            formantSection { "Formant" }, ambient { "Plate Reverb" }, tube { "Tube" }, thereminSection { "Theremin" },
             chorusSection { "Chorus" }, mediaSection { "Media" }, complexSection { "Complex Oscillator" },
             osc2Section { "Osc 2" }, osc3Section { "Osc 3" }, osc2WtSection { "Osc 2 Wavetable" }, osc3WtSection { "Osc 3 Wavetable" },
             osc2SmpSection { "Osc 2 Sample" }, osc3SmpSection { "Osc 3 Sample" }, noiseSection { "Noise" }, vl1Section { "Casio VL-1" }, vl1RhythmSection { "VL-1 Rhythm" },

@@ -18,7 +18,7 @@ Nothing extra.
 
 Select **Theremin** in the Engine menu. Choosing it from that menu loads the preset **Etheric Theremin**. The engine
 shows the **Theremin** panel across the window: the sound controls on the left, then LFO 1 (used for vibrato or
-tremolo), and the **Pad** underneath, across the full width.
+tremolo), and the **Pad** at the bottom of the same panel, across the full width.
 
 ### Theremin
 
@@ -50,8 +50,7 @@ The display shows the LFO wave. Shape and Sync are not shown: the theremin's LFO
 
 ## Playing it
 
-**Pad.** Docked, it sits under the panel across the full width; **Float pad** (or the **PAD** tab, right-click: Docked,
-Hidden or Floating window) moves it to its own window. Click and drag to play; release
+**Pad.** It sits at the bottom of the panel, across the full width. Click and drag to play; release
 the mouse and the volume goes to 0, as when the hand leaves the volume antenna. X runs from 60 cm from the pitch
 antenna (left edge) to 2 cm (right edge). The grid marks where each semitone sounds with the active model, including the
 pitch drop caused by locking; the shaded zone is the locking zone (silence).

@@ -8,7 +8,8 @@
 // altavoz, como en los paneles del Stylophone). Los mandos del sonido a la izquierda; a su derecha, el LFO 1 en un bloque
 // (antes LFO 1 y Mod Patch aparte): pantalla cuadrada de todo el alto; a su lado, arriba los interruptores LFO y
 // VIBRATO / TREMOLO (lfoTarget; Filter no actúa en el Theremin) y abajo RATE y DEPTH, una al lado de la otra. Shape y Sync no se muestran: el Theremin no los lee (Engines/Theremin.h). La rejilla
-// rellena el ancho que sobra
+// rellena el ancho que sobra. El pad (ThereminPad, del editor) va dentro del frontal, abajo y a todo el ancho entre las
+// tapas: el aparato es una sola pieza
 class ThereminPanel : public juce::Component
 {
 public:
@@ -32,6 +33,14 @@ public:
 
     // Ancho mínimo: tapas (2 × 56), 7 perillas de 92 px, el bloque LFO (pantalla y columna de 224 px) y la rejilla mínima
     static constexpr int minWidth = 1240;
+
+    // Pad del editor (ThereminPad): dentro del frontal, bajo los mandos
+    void setPad (ThereminPad& p)
+    {
+        pad = &p;
+        addAndMakeVisible (p);
+        resized();
+    }
 
     void paint (juce::Graphics& g) override
     {
@@ -90,7 +99,15 @@ public:
     {
         const auto r = getLocalBounds().toFloat();
         const auto front = r.withTrimmedTop (railH).withTrimmedBottom (railH);
-        inner = front.reduced (capW + 14.0f, 10.0f);
+        // Pad: 45 % del frontal (antes, su sección aparte era 0,8 / 1,8 = 44 % del módulo), entre 150 y 340 px
+        auto controls = front;
+        if (pad != nullptr)
+        {
+            const auto padH = juce::jlimit (150.0f, 340.0f, front.getHeight() * 0.45f);
+            pad->setBounds (front.withTrimmedTop (front.getHeight() - padH).reduced (capW + 3.0f, 0.0f).withTrimmedBottom (8.0f).toNearestInt());
+            controls = front.withTrimmedBottom (padH);
+        }
+        inner = controls.reduced (capW + 14.0f, 10.0f);
         auto area = inner.toNearestInt();
         // Perillas del sonido: celdas de 92 px, dial según el alto (40-64 px), centradas en vertical
         const auto dial = juce::jlimit (40, 64, area.getHeight() - 18 - 22 - 20);
@@ -130,6 +147,7 @@ private:
     LfoView lfoView;
     PanelSwitch lfoOn, target;
     std::unique_ptr<Knob> rate, depth;
+    ThereminPad* pad = nullptr;
     juce::Rectangle<float> inner, grille;
     float separatorX = 0.0f;
 };

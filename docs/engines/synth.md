@@ -583,10 +583,10 @@ with the preset.
 
 The computer keyboard plays the on-screen keyboard (it never changes MIDI): the A row plays white keys (A to L and the
 two keys after L, by position: Ñ and ´ on a Spanish keyboard, ; and ' on an English one), the Q row the black keys
-between them, Z / X shift an octave down / up, C / V lower / raise the velocity by 10, and 1-9 load your favorite
+between them, Z / X shift an octave down / up, N / M lower / raise the velocity by 10, and 1-9 load your favorite
 presets 1-9 (mark them with the star in the browser and put them in your own order: see
 [Getting started](../../README.md#getting-started)). No click is needed: pressing one of these keys gives the on-screen
-keyboard the focus, unless you are typing in a text field. Loading a preset puts the A key on the
+keyboard the focus, unless you are typing in a text field. The bottom row of the red BPM display always shows the note on the A key and the velocity (e.g. "PC C4  VEL 127"). Loading a preset puts the A key on the
 first key of its recommended range (C4 without a range); right-click a key, then "PC keyboard starts at" to choose
 another white key. By category:
 

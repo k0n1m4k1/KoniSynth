@@ -147,7 +147,7 @@ issues.
 ## Getting started
 
 1. **Engine** (top bar): pick one; it loads its most representative preset.
-2. **Play:** the on-screen keyboard (KEYS), the PAD tab (Theremin, Stylophone) or any MIDI keyboard. In the standalone,
+2. **Play:** the on-screen keyboard (KEYS), the pad or plates of the Theremin and Stylophone panels or any MIDI keyboard. In the standalone,
    *Options → Audio/MIDI config...* selects the devices. Computer keyboard: A row = white keys, Q row = black keys.
 3. **Presets:** ◀ ▶ to step, the list to choose, the magnifier for the browser, the disk icons to save.
 4. **Tweak:** hover any control for its help; right-click it for MIDI Learn, Set value and Reset.

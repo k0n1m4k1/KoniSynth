@@ -101,8 +101,15 @@ public:
         // Compacto (banda del display plegado, ~24 px): márgenes y etiquetas menores para que los dígitos se lean
         const auto compact = getHeight() < 40;
         r = compact ? r.reduced (6.0f, 3.0f) : r.reduced (10.0f, 8.0f);
-        auto labels = r.removeFromRight (compact ? 30.0f : 34.0f);
         const auto lit = juce::Colour (0xffff2a1a), off = juce::Colour (0xff3a0d0a);
+        // Fila de abajo (solo sin compactar): estado del teclado del PC en matriz de puntos, del ancho de todo el LED;
+        // los dígitos quedan encima, más bajos (con el LED de 100 px: 84 -> 58 px)
+        if (! compact && status.isNotEmpty())
+        {
+            paintStatus (g, r.removeFromBottom (juce::jmin (18.0f, r.getHeight() * 0.25f)), lit, off);
+            r.removeFromBottom (8.0f);
+        }
+        auto labels = r.removeFromRight (compact ? 30.0f : 34.0f);
 
         // 4 dígitos con un decimal: "128.0"; ceros a la izquierda apagados como en un LED real
         const auto tenths = juce::jlimit (0, 9999, juce::roundToInt (bpm * 10.0f));
@@ -128,7 +135,13 @@ public:
         g.drawText ("HOST", labels, juce::Justification::centred);
     }
 
+    // Texto de la fila de abajo (p. ej. "PC C4  VEL 127"); lo da el editor y se lee con el timer de 10 Hz. Vacío = sin fila
+    std::function<juce::String()> statusText;
+
 private:
+    juce::String status;
+    void paintStatus (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour lit, juce::Colour off) const; // tras DotMatrix
+
     // -1 = dígito apagado
     static void drawDigit (juce::Graphics& g, juce::Rectangle<float> r, int d, juce::Colour lit, juce::Colour off)
     {
@@ -155,10 +168,12 @@ private:
     {
         const auto b = processor.getDisplayBpm();
         const auto h = processor.isDisplayBpmFromHost();
-        if (juce::roundToInt (b * 10.0f) != juce::roundToInt (bpm * 10.0f) || h != fromHost)
+        const auto s = statusText ? statusText() : juce::String();
+        if (juce::roundToInt (b * 10.0f) != juce::roundToInt (bpm * 10.0f) || h != fromHost || s != status)
         {
             bpm = b;
             fromHost = h;
+            status = s;
             repaint();
         }
     }
@@ -283,6 +298,31 @@ struct DotMatrix
         return font[(code - 0x20) * 7 + row];
     }
 };
+
+// Fila de estado del LED del BPM: matriz de puntos roja, 5 x 7 por carácter y una columna de separación; puntos apagados
+// tenues, como un LED de matriz real. Paso del punto: el menor que cabe en ancho y en alto, centrado
+inline void BpmDisplay::paintStatus (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour lit, juce::Colour off) const
+{
+    const auto cols = status.length() * 6 - 1;
+    if (cols <= 0)
+        return;
+    const auto pitch = juce::jmin (r.getWidth() / (float) cols, r.getHeight() / 7.0f), dotD = pitch * 0.78f;
+    const auto x0 = r.getCentreX() - pitch * (float) cols * 0.5f, y0 = r.getCentreY() - pitch * 3.5f;
+    for (int k = 0; k < status.length(); ++k)
+    {
+        const auto ch = status[k];
+        const auto code = (unsigned char) (ch >= 0x20 && ch <= 0x7e ? ch : ' ');
+        for (int row = 0; row < 7; ++row)
+        {
+            const auto bits = DotMatrix::glyphRow (code, row);
+            for (int col = 0; col < 5; ++col)
+            {
+                g.setColour ((bits & (1 << (4 - col))) != 0 ? lit : off);
+                g.fillEllipse (x0 + pitch * (float) (k * 6 + col), y0 + pitch * (float) row, dotD, dotD);
+            }
+        }
+    }
+}
 
 //==============================================================================
 // LCD del Roland MT-32: 20 caracteres de matriz de puntos sobre fondo verde retroiluminado ("a 20-character, green backlit
