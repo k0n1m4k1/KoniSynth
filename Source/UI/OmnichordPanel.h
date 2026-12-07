@@ -63,9 +63,10 @@ public:
         rhythmComboMenu = std::make_unique<ParamMenu> (apvts, "omniRhythm", rhythmCombo);
         rhythmsMenu = std::make_unique<ParamMenu> (apvts, "omniRhythm", rhythms);
         rhythms.setTooltip (paramTooltip (apvts, "omniRhythm"));
-        grid.setTooltip ("Chord buttons: click one to hold its chord (click it again to release). On the OM-84, Shift- or "
-                         "Ctrl-click buttons of the same column to combine them: MAJOR + 7TH = maj7, MINOR + 7TH = m7, "
-                         "MAJOR + MINOR = dim, all three = aug. They play the keys below Split, as your keyboard does.");
+        grid.setTooltip ("Chord buttons: click one to hold its chord; click a button of another column to change chord. On the "
+                         "OM-84, click more buttons of the same column to combine them (click again to release one): MAJOR + 7TH "
+                         "= maj7, MINOR + 7TH = m7, MAJOR + MINOR = dim, all three = aug. They play the keys below Split, as "
+                         "your keyboard does.");
         plate.setTooltip ("SonicStrings plate: click or drag across the 13 zones to strum the held chord (low end at the "
                           "bottom). It plays the keys from Split up, as your keyboard does.");
         for (auto* c : std::initializer_list<juce::Component*> { &grid, &plate, &rhythms, &rhythmCombo })
@@ -87,40 +88,40 @@ public:
         g.fillRoundedRectangle (r, 26.0f);
         g.setColour (juce::Colour (0xff9b9584));
         g.drawRoundedRectangle (r.reduced (0.5f), 26.0f, 1.2f);
-        const auto titleFont = juce::Font (juce::FontOptions ("Bahnschrift", 11.5f, juce::Font::bold)).withExtraKerningFactor (0.08f);
+        const auto titleFont = juce::Font (juce::FontOptions ("Bahnschrift", 11.5f * ui, juce::Font::bold)).withExtraKerningFactor (0.08f);
         for (const auto& b : blocks)
         {
             g.setColour (ink.withAlpha (b.dimmed ? 0.35f : 1.0f));
             g.drawRoundedRectangle (b.area, 7.0f, 1.5f);
             g.setFont (titleFont);
-            g.drawText (b.title, b.area.reduced (10.0f, 4.0f).withHeight (16.0f), juce::Justification::centredLeft, false);
+            g.drawText (b.title, b.area.reduced (10.0f, 4.0f).withHeight (16.0f * ui), juce::Justification::centredLeft, false);
         }
         if (memoryBlock.getHeight() > 0.0f) // CHORD MEMORY del OM-84: dibujado, no emulado (atenuado)
         {
             static const char* names[] = { "ON / OFF", "PLAYBACK / RECORD", "REPEAT / DELETE", "ENTER" };
-            auto row = memoryBlock.reduced (10.0f, 0.0f).withTrimmedTop (22.0f);
+            auto row = memoryBlock.reduced (10.0f, 0.0f).withTrimmedTop (22.0f * ui);
             const auto w = row.getWidth() / 4.0f;
-            g.setFont (juce::FontOptions ("Bahnschrift", 9.0f, juce::Font::plain));
+            g.setFont (juce::FontOptions ("Bahnschrift", 9.0f * ui, juce::Font::plain));
             for (auto* n : names)
             {
                 auto cell = row.removeFromLeft (w);
-                const auto b = juce::Rectangle<float> (24.0f, 16.0f).withCentre ({ cell.getCentreX(), cell.getY() + 10.0f });
+                const auto b = juce::Rectangle<float> (24.0f * ui, 16.0f * ui).withCentre ({ cell.getCentreX(), cell.getY() + 10.0f * ui });
                 g.setColour (juce::Colour (0xffefe9d6).withAlpha (0.45f));
                 g.fillRoundedRectangle (b, 2.5f);
                 g.setColour (ink.withAlpha (0.35f));
                 g.drawRoundedRectangle (b, 2.5f, 1.0f);
-                g.drawFittedText (n, cell.withTrimmedTop (22.0f).toNearestInt(), juce::Justification::centredTop, 2);
+                g.drawFittedText (n, cell.withTrimmedTop (22.0f * ui).toNearestInt(), juce::Justification::centredTop, 2);
             }
         }
         // Nombre y modelo, letra genérica
         g.setColour (ink);
-        g.setFont (juce::Font (juce::FontOptions ("Bahnschrift", 30.0f, juce::Font::bold | juce::Font::italic)).withExtraKerningFactor (0.02f));
-        g.drawText ("OMNICHORD", logo.withTrimmedBottom (14.0f), juce::Justification::bottomLeft, false);
-        g.setFont (juce::Font (juce::FontOptions ("Bahnschrift", 10.5f, juce::Font::bold)).withExtraKerningFactor (0.3f));
-        g.drawText (model == 0 ? "OM-27" : "OM-84  SYSTEM TWO", logo.withTrimmedTop (logo.getHeight() - 14.0f), juce::Justification::centredLeft, false);
-        g.setFont (juce::FontOptions ("Bahnschrift", 11.0f, juce::Font::plain));
+        g.setFont (juce::Font (juce::FontOptions ("Bahnschrift", 30.0f * ui, juce::Font::bold | juce::Font::italic)).withExtraKerningFactor (0.02f));
+        g.drawText ("OMNICHORD", logo.withTrimmedBottom (14.0f * ui), model == 0 ? juce::Justification::centredBottom : juce::Justification::bottomLeft, false);
+        g.setFont (juce::Font (juce::FontOptions ("Bahnschrift", 10.5f * ui, juce::Font::bold)).withExtraKerningFactor (0.3f));
+        g.drawText (model == 0 ? "OM-27" : "OM-84  SYSTEM TWO", logo.withTrimmedTop (logo.getHeight() - 14.0f * ui), model == 0 ? juce::Justification::centred : juce::Justification::centredLeft, false);
+        g.setFont (juce::FontOptions ("Bahnschrift", 11.0f * ui, juce::Font::plain));
         g.setColour (ink.withAlpha (0.7f));
-        g.drawText ("Not on the original:", extrasCaption, juce::Justification::centredLeft, false);
+        g.drawText ("Not on the original:", extrasCaption, model == 0 ? juce::Justification::centred : juce::Justification::centredLeft, false);
         paintGrille (g);
     }
 
@@ -128,59 +129,70 @@ public:
     {
         blocks.clear();
         memoryBlock = {};
+        // Escala de letras, botones y diales con el alto del panel (380 px = 1; hasta 1,8)
+        ui = juce::jlimit (1.0f, 1.8f, (float) getHeight() / 380.0f);
+        for (auto* sw : { &autoBass84, &autoBass27, &memory, &synchro })
+            sw->fontPx = 10.5f * ui;
         for (auto& k : levels84) k->setVisible (model == 1);
         for (auto& k : levels27) k->setVisible (model == 0);
         autoBass84.setVisible (model == 1);
         for (auto* sw : { &autoBass27, &memory, &synchro })
             sw->setVisible (model == 0);
         auto area = getLocalBounds().reduced (pad);
-        // Izquierda: bloques de mandos
-        auto left = area.removeFromLeft (leftW);
-        area.removeFromLeft (20);
-        // Derecha: altavoz y, a su izquierda, la placa vertical
-        const auto centreW = juce::jlimit (560, 660, area.getWidth() - stripW - 40 - 90);
-        auto centre = area.removeFromLeft (centreW);
-        area.removeFromLeft (20);
-        plate.setBounds (area.removeFromLeft (stripW).reduced (0, 6));
-        area.removeFromLeft (20);
-        grille = area.reduced (0, 14).toFloat();
+        // Derecha, a todo el alto: altavoz y, a su izquierda, la placa vertical
+        grille = area.removeFromRight (juce::jlimit (60, 200, area.getWidth() * 8 / 100)).reduced (0, 14).toFloat();
+        area.removeFromRight (20);
+        plate.setBounds (area.removeFromRight (juce::roundToInt ((float) stripW * std::min (ui, 1.4f))).reduced (0, 6));
+        area.removeFromRight (20);
+
+        // Arriba, solo los botones de acorde (la mitad del alto); abajo, en una fila, los bloques de mandos y, al final, el
+        // nombre con lo que no tiene el aparato
+        grid.setBounds (area.removeFromTop (area.getHeight() / 2));
+        area.removeFromTop (12);
+        constexpr int gap = 12;
+        const auto nLevels = model == 0 ? 3 : 4;
+        const auto totalWeight = (float) nLevels + 5.0f + (model == 1 ? 3.0f : 0.0f) + 4.5f;
+        const auto unit = (float) (area.getWidth() - gap * (model == 1 ? 3 : 2)) / totalWeight;
+        const auto take = [&] (float weight) { auto r = area.removeFromLeft (juce::roundToInt (unit * weight)); area.removeFromLeft (gap); return r; };
 
         auto& levels = model == 0 ? levels27 : levels84;
-        const auto levelH = left.getHeight() * (model == 0 ? 40 : 36) / 100;
-        auto levelBlock = left.removeFromTop (levelH);
-        left.removeFromTop (8);
+        auto levelBlock = take ((float) nLevels);
         blocks.push_back ({ levelBlock.toFloat(), model == 0 ? "" : "LEVEL / MODE SELECTION", false });
-        placeKnobs (levelBlock.withTrimmedTop (16).reduced (6, 4), levels, (int) levels.size());
-        auto rhythmBlock = model == 1 ? left.removeFromTop (left.getHeight() * 72 / 100) : left;
+        placeKnobs (levelBlock.withTrimmedTop (juce::roundToInt (16 * ui)).reduced (6, 4), levels, nLevels, ui);
+
+        auto rhythmBlock = take (5.0f);
         blocks.push_back ({ rhythmBlock.toFloat(), "RHYTHM", false });
-        auto inner = rhythmBlock.withTrimmedTop (18).reduced (8, 4);
-        rhythms.setBounds (inner.removeFromTop (juce::jmin (52, inner.getHeight() / 2)));
+        auto inner = rhythmBlock.withTrimmedTop (juce::roundToInt (18 * ui)).reduced (8, 4);
+        rhythms.setBounds (inner.removeFromTop (juce::jmin (juce::roundToInt (54 * ui), inner.getHeight() / 2)));
         inner.removeFromTop (4);
         // Pulsadores (OM-84: AUTO BASS; OM-27: MEMORY, SYNCHRO START, AUTO-BASS CHORD) en columna y, a su derecha, TEMPO y VOLUME
-        auto switches = inner.removeFromLeft (inner.getWidth() - 2 * 86);
+        auto switches = inner.removeFromLeft (inner.getWidth() - juce::jmin (inner.getWidth() * 55 / 100, 2 * juce::roundToInt (86 * std::min (ui, 1.5f))));
         const std::vector<PanelSwitch*> column = model == 1 ? std::vector<PanelSwitch*> { &autoBass84 }
                                                             : std::vector<PanelSwitch*> { &memory, &synchro, &autoBass27 };
-        auto stack = switches.withSizeKeepingCentre (switches.getWidth(), juce::jmin (switches.getHeight(), 26 * (int) column.size()));
+        const auto switchH = juce::roundToInt (26 * ui);
+        auto stack = switches.withSizeKeepingCentre (switches.getWidth(), juce::jmin (switches.getHeight(), switchH * (int) column.size()));
         for (auto* sw : column)
-            sw->setBounds (stack.removeFromTop (26).withWidth (juce::jmin (switches.getWidth(), sw->preferredWidth())));
-        placeKnobs (inner, rhythmKnobs, 2);
-        if (model == 1 && left.getHeight() >= 56) // CHORD MEMORY: solo si queda sitio
+            sw->setBounds (stack.removeFromTop (switchH).withWidth (juce::jmin (switches.getWidth(), sw->preferredWidth())));
+        placeKnobs (inner, rhythmKnobs, 2, ui);
+
+        if (model == 1) // CHORD MEMORY del OM-84: dibujado, no emulado
         {
-            left.removeFromTop (8);
-            memoryBlock = left.toFloat();
+            memoryBlock = take (3.0f).toFloat();
             blocks.push_back ({ memoryBlock, "CHORD MEMORY", true });
         }
 
-        // Centro: nombre arriba, botones de acorde y, abajo, lo que no tiene el aparato
-        logo = centre.removeFromTop (54).toFloat();
-        const auto extrasH = juce::jlimit (84, 112, centre.getHeight() * 32 / 100);
-        auto extrasArea = centre.removeFromBottom (extrasH);
-        centre.removeFromBottom (6);
-        grid.setBounds (centre);
-        extrasCaption = extrasArea.removeFromTop (16).toFloat();
-        rhythmCombo.setBounds (extrasArea.removeFromLeft (190).withSizeKeepingCentre (180, 26));
-        extrasArea.removeFromLeft (10);
-        placeKnobs (extrasArea.withWidth (3 * 86), extras, 3);
+        // Nombre y, debajo, lo que no tiene el aparato: el ritmo en lista, y BASS, OCT y SPLIT
+        // OM-27: nombre, rótulo y lista centrados sobre las tres perillas, y el grupo centrado en su hueco
+        const auto knobsW = juce::jmin (area.getWidth(), 3 * juce::roundToInt (96 * std::min (ui, 1.5f)));
+        auto extrasArea = model == 0 ? area.withSizeKeepingCentre (knobsW, area.getHeight()) : area;
+        logo = extrasArea.removeFromTop (juce::roundToInt (54 * ui)).toFloat();
+        extrasArea.removeFromTop (6);
+        extrasCaption = extrasArea.removeFromTop (juce::roundToInt (16 * ui)).toFloat();
+        auto comboRow = extrasArea.removeFromTop (juce::roundToInt (30 * std::min (ui, 1.3f))).reduced (0, 2);
+        const auto comboW = juce::jmin (comboRow.getWidth(), 220);
+        rhythmCombo.setBounds (model == 0 ? comboRow.withSizeKeepingCentre (comboW, comboRow.getHeight()) : comboRow.withWidth (comboW));
+        extrasArea.removeFromTop (4);
+        placeKnobs (extrasArea.withWidth (knobsW), extras, 3, std::min (ui, 1.5f));
         repaint();
     }
 
@@ -195,10 +207,10 @@ private:
         juce::Rectangle<float> button (int column, int row) const
         {
             const auto cols = (int) owner.columns().size();
-            auto r = getLocalBounds().toFloat().withTrimmedLeft (rowLabelW).withTrimmedTop (20.0f);
+            auto r = getLocalBounds().toFloat().withTrimmedLeft (rowLabelW * owner.ui).withTrimmedTop (22.0f * owner.ui);
             const auto cw = r.getWidth() / (float) cols, rh = r.getHeight() / 3.0f;
-            const auto w = juce::jmin (cw - 10.0f, 40.0f), h = juce::jmin (rh - 12.0f, w * 0.72f);
-            return juce::Rectangle<float> (w, h).withCentre ({ r.getX() + cw * ((float) column + 0.5f), r.getY() + rh * ((float) row + 0.5f) });
+            const auto s = juce::jmin (cw - 8.0f, rh - 12.0f, 56.0f * owner.ui); // cuadrados, como en el aparato
+            return juce::Rectangle<float> (s, s).withCentre ({ r.getX() + cw * ((float) column + 0.5f), r.getY() + rh * ((float) row + 0.5f) });
         }
 
         void paint (juce::Graphics& g) override
@@ -206,18 +218,18 @@ private:
             static const char* rowNames[] = { "MAJOR", "MINOR", "7TH" };
             static const char* pcNames[] = { "C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" }; // ASCII: Bahnschrift no trae los signos musicales
             const auto& cols = owner.columns();
-            g.setFont (juce::Font (juce::FontOptions ("Bahnschrift", 11.5f, juce::Font::bold)).withExtraKerningFactor (0.06f));
+            g.setFont (juce::Font (juce::FontOptions ("Bahnschrift", 12.5f * owner.ui, juce::Font::bold)).withExtraKerningFactor (0.06f));
             g.setColour (owner.ink);
             for (int row = 0; row < 3; ++row)
             {
                 const auto b = button (0, row);
-                g.drawText (rowNames[row], juce::Rectangle<float> (0.0f, b.getY(), rowLabelW - 8.0f, b.getHeight()), juce::Justification::centredRight, false);
+                g.drawText (rowNames[row], juce::Rectangle<float> (0.0f, b.getY(), rowLabelW * owner.ui - 8.0f, b.getHeight()), juce::Justification::centredRight, false);
             }
             for (int c = 0; c < (int) cols.size(); ++c)
             {
                 const auto top = button (c, 0);
                 g.setColour (owner.ink);
-                g.drawText (pcNames[cols[(size_t) c]], top.withY (0.0f).withHeight (18.0f).expanded (6.0f, 0.0f),
+                g.drawText (pcNames[cols[(size_t) c]], top.withY (0.0f).withHeight (20.0f * owner.ui).expanded (6.0f, 0.0f),
                             juce::Justification::centred, false);
                 for (int row = 0; row < 3; ++row)
                 {
@@ -246,7 +258,7 @@ private:
                     if (button (c, row).expanded (4.0f).contains (e.position))
                     {
                         if (! e.mods.isPopupMenu())
-                            owner.click (cols[(size_t) c], row, e.mods.isShiftDown() || e.mods.isCtrlDown() || e.mods.isCommandDown());
+                            owner.click (cols[(size_t) c], row);
                         return;
                     }
         }
@@ -338,11 +350,11 @@ private:
         void paint (juce::Graphics& g) override
         {
             const auto current = owner.currentRhythm();
-            g.setFont (juce::FontOptions ("Bahnschrift", 9.5f, juce::Font::bold));
+            g.setFont (juce::FontOptions ("Bahnschrift", 10.0f * owner.ui, juce::Font::bold));
             for (int i = 0; i < count; ++i)
             {
                 const auto c = cell (i);
-                auto b = juce::Rectangle<float> (26.0f, 18.0f).withCentre ({ c.getCentreX(), c.getY() + 12.0f });
+                auto b = juce::Rectangle<float> (28.0f * owner.ui, 19.0f * owner.ui).withCentre ({ c.getCentreX(), c.getY() + 12.0f * owner.ui });
                 juce::Colour face (0xffefe9d6);
                 juce::String text;
                 bool on = false;
@@ -367,7 +379,7 @@ private:
                 g.setColour (juce::Colour (0xff8a8576));
                 g.drawRoundedRectangle (b, 2.5f, 1.0f);
                 g.setColour (owner.ink);
-                g.drawFittedText (text, c.withTrimmedTop (25.0f).reduced (1.0f, 0.0f).toNearestInt(), juce::Justification::centredTop, 2, 0.8f);
+                g.drawFittedText (text, c.withTrimmedTop (26.0f * owner.ui).reduced (1.0f, 0.0f).toNearestInt(), juce::Justification::centredTop, 2, 0.8f);
             }
         }
 
@@ -457,14 +469,16 @@ private:
         return base + ((pc - base % 12) % 12 + 12) % 12;
     }
 
-    // Clic en un botón. Normal: ese acorde solo (si ya era el único, lo suelta). Con Shift/Ctrl en el OM-84: suma o quita esa
-    // fila en la columna (combinaciones). Los botones se quedan pulsados hasta otro clic: con el ratón no se pueden mantener
+    // Clic en un botón. OM-84: en la columna que suena, cada clic suma o quita esa fila (hasta las tres: combinaciones, como
+    // pulsar varios botones de una columna en el aparato); en otra columna, ese acorde solo. OM-27: ese acorde solo. Clic en
+    // el único botón pulsado: lo suelta. Los botones se quedan pulsados hasta otro clic: con el ratón no se pueden mantener
     // varios a la vez mientras se rasguea
-    void click (int pc, int row, bool combine)
+    void click (int pc, int row)
     {
         const auto idx = (size_t) (pc * 3 + row);
         const auto wasHeld = held[idx] >= 0;
-        if (combine && model == 1)
+        const auto sameColumn = held[(size_t) (pc * 3)] >= 0 || held[(size_t) (pc * 3 + 1)] >= 0 || held[(size_t) (pc * 3 + 2)] >= 0;
+        if (sameColumn && model == 1)
         {
             for (size_t i = 0; i < held.size(); ++i)
                 if ((int) i / 3 != pc)
@@ -556,10 +570,10 @@ private:
         }
     }
 
-    // Perillas en celdas iguales, el dial según el alto disponible
-    static void placeKnobs (juce::Rectangle<int> area, std::vector<std::unique_ptr<Knob>>& list, int n)
+    // Perillas en celdas iguales, el dial según el alto disponible (hasta 64 px por la escala: 115 px con ui = 1,8)
+    static void placeKnobs (juce::Rectangle<int> area, std::vector<std::unique_ptr<Knob>>& list, int n, float scale)
     {
-        const auto dial = juce::jlimit (28, 56, area.getHeight() - 18 - 22 - 4);
+        const auto dial = juce::jlimit (28, juce::roundToInt (64.0f * scale), area.getHeight() - 18 - 22 - 4);
         const auto w = area.getWidth() / n;
         for (auto& k : list)
         {
@@ -598,6 +612,7 @@ private:
     struct Block { juce::Rectangle<float> area; juce::String title; bool dimmed; };
 
     static constexpr int pad = 14, leftW = 300, stripW = 74;
+    float ui = 1.0f; // escala con el alto (resized)
     static constexpr float velocity = 100.0f / 127.0f; // velocidad 100, como las medidas de los presets
     const juce::Colour ink { 0xff1d2350 };              // serigrafía azul marino
     KoniSynthProcessor& koni;

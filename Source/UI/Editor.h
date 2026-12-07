@@ -58,7 +58,7 @@ public:
         // Motores agrupados (los ids son el índice del parámetro + 1: los presets y estados no cambian). El texto visible es
         // propio del selector (el nombre del parámetro, el que ve el DAW, no cambia): fabricante y modelo, el nombre original
         // en ruso de los aparatos soviéticos y el año de salida donde el motor es un aparato concreto. Años: los de los
-        // manuales (docs/engines: VL-1 1979, Polivoks 1982, DX7 1983, ANS 1958, Stylophone 1968, OM-84 1984, MT-32 1987,
+        // manuales (docs/engines: VL-1 1979, Polivoks 1982, DX7 1983, ANS 1958, Stylophone 1968, Omnichord OM-27 1981, MT-32 1987,
         // UltraSound 1992) y, las consolas, su salida en Japón (Mega Drive 29-10-1988, Super Famicom 21-11-1990, N64 1996:
         // Wikipedia); el Theremin, el año de su invención (1920); OPL, el de su primer chip (YM3526, 1984; cada chip lleva el
         // suyo en oplModel). Sin año: KoniSynth y Drum Machine (varios aparatos)
@@ -75,7 +75,7 @@ public:
                 { 6, "Yamaha DX7 (1983)" },
                 { 9, juce::String::fromUTF8 ("ANS (\xd0\x90\xd0\x9d\xd0\xa1, 1958)") }, // АНС
                 { 3, "Stylophone (1968)" },
-                { 4, "Omnichord OM-84 (1984)" },
+                { 4, "Omnichord (1981)" }, // el primer modelo, OM-27 (Layout.h, omniModel; cada modelo lleva el suyo)
                 { 7, "8-Bit/DPCM (1983)" }, // el primero de sus chips: el 2A03 de la Famicom (Japón, 15-07-1983; Wikipedia); Game Boy 1989
                 { 10, "Mega Drive (1988)" },
                 { 11, "SNES (1990)" },
@@ -2478,7 +2478,8 @@ private:
                 r.push_back ({ 1.0f, { &styloSection }, 1 }); // los tres modelos, en su panel (StylophonePanel), placas incluidas
                 return r;
             }
-            case 4:  return { { 1.0f, { &omniSection }, 1 } }; // los dos modelos, en su panel (OmnichordPanel), ritmos incluidos
+            // Los dos modelos, en su panel (OmnichordPanel), ritmos incluidos; peso 2 (dos líneas): perillas, botones y letra grandes
+            case 4:  return { { 2.0f, { &omniSection }, 1 } };
             case 5:  return { { 1.0f, { &drumSection, &drumPatternSection }, 1 } };
             case 6:  return { { 1.0f, { &fmSection }, 1 } }; // LFO y pantalla van dentro del panel del DX7
             case 7:  return { { 1.0f, { &chipSection, &chipDriverSection, &chipVrc6Section, &chipStereoSection }, 1 } };
@@ -3397,11 +3398,11 @@ private:
                 // Polivoks: un solo módulo de 2U con el panel del aparato (PolivoksPanel)
                 m.push_back ({ { { { &pvSection }, {}, true } } });
             }
-            else if (engine == 1 || engine == 3)
+            else if (engine == 1 || engine == 3 || engine == 4)
             {
-                // Theremin y Stylophone: un solo módulo de 2U con el panel del aparato y su pad o sus placas dentro
-                // (ThereminPanel, StylophonePanel)
-                m.push_back ({ { { { engine == 1 ? &thereminSection : &styloSection }, {}, true } } });
+                // Theremin, Stylophone y Omnichord: un solo módulo de 2U con el panel del aparato y su pad o sus placas
+                // dentro (ThereminPanel, StylophonePanel, OmnichordPanel)
+                m.push_back ({ { { { engine == 1 ? &thereminSection : engine == 3 ? &styloSection : &omniSection }, {}, true } } });
             }
             else if (drumKitPanelShown())
             {
