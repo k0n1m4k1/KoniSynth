@@ -674,6 +674,10 @@ public:
                                          [this] { openPanel ("Rhythm Editor", std::make_unique<RhythmEditor> (koni, UserRhythms::Target::drums), 1300, 560); })
                       .withHeaderControl ({}, drumKitCh10Toggle, 80)
                       .withBody (drumKitPanel, 0, (int) DrumKitPanel::designW);
+        // Kits pendientes de incorporar (sin voces todavía: suenan en silencio, DrumMachine.h slotVoice): marcados en los dos
+        // selectores. Al construir sus voces, quitar su línea
+        for (auto* sec : { &drumSection, &drumKitSection })
+            sec->withComboItemText (4, "TR-909 (1983) - coming soon").withComboItemText (5, "TR-727 (1985) - coming soon");
         mt32Section.withCombo (s, "mt32Model").withExtraToggle (s, "mt32Multi", "Multitimbral")
                    .withHeaderButton ("ROMs...", "The Roland ROMs (control + PCM) are not included: put yours in a folder and choose it "
                                       "here. They are recognised by size and SHA-1 (MT-32 v1.04-2.07, CM-32L, LAPC-I; halves are merged).",

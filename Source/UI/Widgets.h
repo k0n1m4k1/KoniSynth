@@ -2862,6 +2862,18 @@ public:
     // Título del marco (SourceTabs lo vacía: sus pestañas ocupan la línea del título)
     void setTitle (const juce::String& text) { group.setText (text); }
 
+    // Texto de la opción index (desde 0) del desplegable de cabecera, solo en la UI (el parámetro y sus textos no cambian);
+    // p. ej. marcar un kit pendiente. Si es la elegida, se pone también el texto visible: changeItemText no lo cambia, y
+    // getSelectedId da 0 en cuanto el texto visible deja de coincidir con el del elemento (se lee antes)
+    Section& withComboItemText (int index, const juce::String& text)
+    {
+        const auto selected = combo.getSelectedId() == index + 1;
+        combo.changeItemText (index + 1, text);
+        if (selected)
+            combo.setText (text, juce::dontSendNotification);
+        return *this;
+    }
+
 private:
     void decorate (APVTS& s, const juce::String& id, juce::Component& c)
     {
