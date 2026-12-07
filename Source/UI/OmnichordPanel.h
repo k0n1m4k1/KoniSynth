@@ -63,10 +63,9 @@ public:
         rhythmComboMenu = std::make_unique<ParamMenu> (apvts, "omniRhythm", rhythmCombo);
         rhythmsMenu = std::make_unique<ParamMenu> (apvts, "omniRhythm", rhythms);
         rhythms.setTooltip (paramTooltip (apvts, "omniRhythm"));
-        grid.setTooltip ("Chord buttons: click one to hold its chord; click a button of another column to change chord. On the "
-                         "OM-84, click more buttons of the same column to combine them (click again to release one): MAJOR + 7TH "
-                         "= maj7, MINOR + 7TH = m7, MAJOR + MINOR = dim, all three = aug. They play the keys below Split, as "
-                         "your keyboard does.");
+        grid.setTooltip ("Chord buttons: click one to hold its chord (click it again to release). On the OM-84, Ctrl-click "
+                         "(Cmd on macOS) buttons of the same column to combine them: MAJOR + 7TH = maj7, MINOR + 7TH = m7, "
+                         "MAJOR + MINOR = dim, all three = aug. They play the keys below Split, as your keyboard does.");
         plate.setTooltip ("SonicStrings plate: click or drag across the 13 zones to strum the held chord (low end at the "
                           "bottom). It plays the keys from Split up, as your keyboard does.");
         for (auto* c : std::initializer_list<juce::Component*> { &grid, &plate, &rhythms, &rhythmCombo })
@@ -166,9 +165,14 @@ public:
         rhythms.setBounds (inner.removeFromTop (juce::jmin (juce::roundToInt (54 * ui), inner.getHeight() / 2)));
         inner.removeFromTop (4);
         // Pulsadores (OM-84: AUTO BASS; OM-27: MEMORY, SYNCHRO START, AUTO-BASS CHORD) en columna y, a su derecha, TEMPO y VOLUME
-        auto switches = inner.removeFromLeft (inner.getWidth() - juce::jmin (inner.getWidth() * 55 / 100, 2 * juce::roundToInt (86 * std::min (ui, 1.5f))));
         const std::vector<PanelSwitch*> column = model == 1 ? std::vector<PanelSwitch*> { &autoBass84 }
                                                             : std::vector<PanelSwitch*> { &memory, &synchro, &autoBass27 };
+        // Columna de pulsadores con el ancho del texto más largo (AUTO-BASS CHORD entero), hasta el 60 % del bloque; el resto,
+        // las dos perillas
+        int switchW = 0;
+        for (auto* sw : column)
+            switchW = std::max (switchW, sw->preferredWidth());
+        auto switches = inner.removeFromLeft (std::min (switchW + 6, inner.getWidth() * 60 / 100));
         const auto switchH = juce::roundToInt (26 * ui);
         auto stack = switches.withSizeKeepingCentre (switches.getWidth(), juce::jmin (switches.getHeight(), switchH * (int) column.size()));
         for (auto* sw : column)
@@ -258,7 +262,7 @@ private:
                     if (button (c, row).expanded (4.0f).contains (e.position))
                     {
                         if (! e.mods.isPopupMenu())
-                            owner.click (cols[(size_t) c], row);
+                            owner.click (cols[(size_t) c], row, e.mods.isCtrlDown() || e.mods.isCommandDown());
                         return;
                     }
         }
@@ -469,16 +473,15 @@ private:
         return base + ((pc - base % 12) % 12 + 12) % 12;
     }
 
-    // Clic en un botón. OM-84: en la columna que suena, cada clic suma o quita esa fila (hasta las tres: combinaciones, como
-    // pulsar varios botones de una columna en el aparato); en otra columna, ese acorde solo. OM-27: ese acorde solo. Clic en
-    // el único botón pulsado: lo suelta. Los botones se quedan pulsados hasta otro clic: con el ratón no se pueden mantener
-    // varios a la vez mientras se rasguea
-    void click (int pc, int row)
+    // Clic en un botón: ese acorde solo (si ya era el único, lo suelta). Ctrl+clic (Cmd en macOS) en el OM-84: suma o quita
+    // esa fila en su columna (hasta las tres: combinaciones, como pulsar varios botones de una columna en el aparato); en
+    // otra columna, ese acorde solo. Con el modificador, cambiar de fila sin él no acumula botones por error. Los botones se
+    // quedan pulsados hasta otro clic: con el ratón no se pueden mantener varios a la vez mientras se rasguea
+    void click (int pc, int row, bool combine)
     {
         const auto idx = (size_t) (pc * 3 + row);
         const auto wasHeld = held[idx] >= 0;
-        const auto sameColumn = held[(size_t) (pc * 3)] >= 0 || held[(size_t) (pc * 3 + 1)] >= 0 || held[(size_t) (pc * 3 + 2)] >= 0;
-        if (sameColumn && model == 1)
+        if (combine && model == 1)
         {
             for (size_t i = 0; i < held.size(); ++i)
                 if ((int) i / 3 != pc)
