@@ -1768,6 +1768,7 @@ public:
             xml->setAttribute (oscModSourcesAttribute, 1); // fuentes de la matriz con Osc 2 / Osc 3; sin la marca, Noise = 12
             xml->setAttribute (osc1PitchDestAttribute, 1); // destinos de la matriz en su orden lógico; sin la marca, los del formato 15
             xml->setAttribute (layerMakeupAttribute, 1); // Level de Math Model y tablas con LayerMakeup; sin la marca, sin ella
+            xml->setAttribute (styloS1Attribute, 1); // styloModel con el S-1 en el índice 1; sin la marca, Gen X-2 = 1
             copyXmlToBinary (*xml, dest);
         }
     }
@@ -1781,6 +1782,7 @@ public:
     static constexpr const char* oscModSourcesAttribute = "oscModSources";
     static constexpr const char* osc1PitchDestAttribute = "osc1PitchDest";
     static constexpr const char* layerMakeupAttribute = "layerMakeup";
+    static constexpr const char* styloS1Attribute = "styloS1";
 
     // Grupos de la cadena de efectos (bloques COLOR..SPACE del editor), en su orden de siempre
     enum FxGroup { fxColor = 0, fxAmp, fxDynamics, fxModFx, fxEnsemble, fxSpace, numFxGroups };
@@ -2013,6 +2015,10 @@ public:
                         [&xml] (const char* id) { auto* m = xml->getChildByAttribute ("id", id); return m != nullptr ? (float) m->getDoubleAttribute ("value") : 0.0f; },
                         [&xml] (const char* id, float v) { if (auto* m = xml->getChildByAttribute ("id", id)) m->setAttribute ("value", v); });
                 xml->removeAttribute (layerMakeupAttribute);
+                if (xml->getIntAttribute (styloS1Attribute, 0) != 1) // anteriores al S-1 en styloModel: Gen X-2 pasa de 1 a 2
+                    if (auto* m = xml->getChildByAttribute ("id", "styloModel"))
+                        m->setAttribute ("value", PresetManager::styloModelFromFormat19 (juce::roundToInt (m->getDoubleAttribute ("value"))));
+                xml->removeAttribute (styloS1Attribute);
                 // Estados anteriores a pvRangeMode (sin ese PARAM): con DETUNE o ENV AMOUNT fuera del rango original, Extended
                 if (xml->getChildByAttribute ("id", "pvRangeMode") == nullptr)
                     PresetManager::polivoksRangeFromFormat17 (

@@ -70,6 +70,22 @@ private:
     {
         std::vector<Key> list;
         auto area = getLocalBounds().toFloat().reduced (6.0f);
+        if (shownModel == 1)
+        {
+            // S-1 (foto del panel, User/Stylophone/Panel): 12 naturales La-Mi abajo y las 8 alteraciones arriba, cada una a
+            // caballo entre sus dos naturales (placas 1.5, 3.5, 4.5, 6.5, 7.5, 8.5, 10.5, 11.5)
+            const auto top = area.removeFromTop (area.getHeight() * 0.45f);
+            const auto bottom = area.withTrimmedTop (4.0f);
+            static const int naturals[12] = { 0, 2, 3, 5, 7, 8, 10, 12, 14, 15, 17, 19 }; // semitonos desde La
+            const auto w = bottom.getWidth() / 12.0f;
+            for (int i = 0; i < 12; ++i)
+            {
+                list.push_back ({ lowNote + naturals[i], juce::Rectangle<float> (bottom.getX() + i * w + 1.5f, bottom.getY(), w - 3.0f, bottom.getHeight()) });
+                if (i < 11 && naturals[i + 1] - naturals[i] == 2) // alteración entre esta natural y la siguiente
+                    list.push_back ({ lowNote + naturals[i] + 1, juce::Rectangle<float> (bottom.getX() + (i + 0.5f) * w + 3.0f, top.getY(), w - 6.0f, top.getHeight()) });
+            }
+            return list;
+        }
         if (! genx)
         {
             // 1968: 20 placas en fila (naturales y alteraciones iguales, como la placa de circuito impreso del original)
@@ -129,21 +145,23 @@ private:
     void timerCallback() override
     {
         auto& s = koni.apvts;
-        const auto g = (int) s.getRawParameterValue ("styloModel")->load() == 1;
+        const auto model = juce::jlimit (0, 2, (int) s.getRawParameterValue ("styloModel")->load()); // 0 1968, 1 S-1, 2 Gen X-2
+        const auto g = model == 2;
         const auto reg = juce::jlimit (0, 2, (int) s.getRawParameterValue ("styloRegister")->load());
         const auto low = g ? 48 + 12 * juce::jlimit (-1, 1, (int) s.getRawParameterValue ("genxOctave")->load())
                            : 45 + 12 * (reg == 2) - 12 * (reg == 1);
         const auto mode = (int) s.getRawParameterValue ("genxStrip")->load();
-        if (g != genx || low != lowNote || mode != stripMode)
+        if (g != genx || model != shownModel || low != lowNote || mode != stripMode)
         {
             if (low != lowNote) release();
-            genx = g; lowNote = low; stripMode = mode;
+            genx = g; shownModel = model; lowNote = low; stripMode = mode;
             repaint();
         }
     }
 
     KoniSynthProcessor& koni;
     bool genx = false, stripActive = false;
+    int shownModel = 0; // 0 1968, 1 S-1, 2 Gen X-2
     int lowNote = 45, stripMode = 1, touchedNote = -1;
     float stripX = 0.0f;
 };

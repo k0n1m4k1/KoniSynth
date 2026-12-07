@@ -190,13 +190,15 @@ static const std::vector<FactoryPreset>& factoryPresets()
         // Stylophone 1968 (rango completo: un preset por sonido, no por registro; el vibrato de ≈7 Hz es un interruptor): altavoz y salida de línea
         { "Stylophone", "Machines", { { "outputGain", 0 }, { "engine", 3 }, { "styloModel", 0 } }, {}, "Drag on the PAD, or play A2-E4 (its 20 keys)", 45, 64 },
         { "Stylophone Line Out", "Machines", { { "outputGain", -5.5f }, { "engine", 3 }, { "styloModel", 0 }, { "styloOutput", 1 }, { "styloClick", 0.15f } }, {}, "Drag on the PAD, or play A2-E4 (its 20 keys)", 45, 64 },
+        // S-1 (reedición analógica, medida en una unidad real): pulso del 40 %, vibrato de 5,9 Hz; salida de línea plana
+        { "Stylophone S-1", "Machines", { { "outputGain", -3.1f }, { "engine", 3 }, { "styloModel", 1 }, { "styloOutput", 1 } }, {}, "Drag on the PAD, or play A2-E4 (its 20 keys)", 45, 64 },
         // Gen X-2 (experimental): sonidos que el manual oficial describe ("punchy bass", "screaming leads", "bleeps and bloops")
-        { "Gen X-2 Sub Bass", "Machines", { { "outputGain", 2.4f }, { "engine", 3 }, { "styloModel", 1 }, { "styloOutput", 1 }, { "genxSub1", 1 }, { "genxSub2", 1 },
+        { "Gen X-2 Sub Bass", "Machines", { { "outputGain", 2.4f }, { "engine", 3 }, { "styloModel", 2 }, { "styloOutput", 1 }, { "genxSub1", 1 }, { "genxSub2", 1 },
                           { "genxCutoff", 600.0f }, { "genxRes", 0.3f }, { "genxDecay", 0.6f } }, {}, "Bass line on the PAD or keys C3-C5 (sub-octaves below)", 48, 72 },
-        { "Gen X-2 PWM Lead", "Machines", { { "outputGain", 1.1f }, { "engine", 3 }, { "styloModel", 1 }, { "styloOutput", 1 }, { "genxPwm", 1 }, { "genxLfoRate", 3.0f },
+        { "Gen X-2 PWM Lead", "Machines", { { "outputGain", 1.1f }, { "engine", 3 }, { "styloModel", 2 }, { "styloOutput", 1 }, { "genxPwm", 1 }, { "genxLfoRate", 3.0f },
                           { "genxCutoff", 4000.0f }, { "genxRes", 0.45f }, { "genxDelay", 1 }, { "genxTime", 280.0f }, { "genxRepeats", 0.45f },
                           { "genxLevel", 0.35f } }, {}, "Melody on the PAD or keys, C3-C5", 48, 72 },
-        { "Gen X-2 Bleeps", "Machines", { { "outputGain", 8.3f }, { "engine", 3 }, { "styloModel", 1 }, { "styloOutput", 1 }, { "genxPitch", 12.0f },
+        { "Gen X-2 Bleeps", "Machines", { { "outputGain", 8.3f }, { "engine", 3 }, { "styloModel", 2 }, { "styloOutput", 1 }, { "genxPitch", 12.0f },
                           { "genxDecay", 0.15f }, { "genxCutoff", 6000.0f }, { "genxRes", 0.6f }, { "genxLfoWave", 1 }, { "genxLfoRate", 8.0f },
                           { "genxDelay", 1 }, { "genxTime", 120.0f }, { "genxRepeats", 0.5f } }, {}, "Short taps on the PAD or keys, C3-C5", 48, 72 },
         // Omnichord: ritmo Rock 1 con bajo (el que suena en "Clint Eastwood" según MusicTech), y arpa sola con mucho sustain

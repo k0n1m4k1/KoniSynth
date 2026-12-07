@@ -227,8 +227,8 @@ static juce::String paramHelp (const juce::String& id)
         { "d606CyLevel", "TR-606 CY level knob: cymbal volume in the mix. Default: 50 % (the centre position)." },
         { "d606HatLevel", "TR-606 O/C HIHAT level knob: one knob for the open and the closed hi-hat, as on the original. A closed "
                           "hi-hat cuts a ringing open one. Default: 50 % (the centre position)." },
-        { "styloModel", "1968: the original Stylophone (relaxation oscillator, vintage tuning, vibrato switch). Gen X-2: Dubreq's 2025 analogue synth (pulse, sub-octaves, resonant filter, envelope, LFO, delay), EXPERIMENTAL: controls from the official manual, ranges estimated." },
-        { "styloRegister", "1968 model: which of the three originals (each with 20 keys): Standard A2-E4, Bass A1-E3, Treble A3-E5. With Range = Original it sets the playable range; it always sets the attack (Treble fastest, from its smaller capacitor)." },
+        { "styloModel", "1968: the original Stylophone (relaxation oscillator, vintage tuning, vibrato switch). S-1: the analogue reissue (40 % pulse, equal tuning, 5.9 Hz vibrato), measured on a real unit. Gen X-2: Dubreq's 2025 analogue synth (pulse, sub-octaves, resonant filter, envelope, LFO, delay), EXPERIMENTAL: controls from the official manual, ranges estimated." },
+        { "styloRegister", "1968: which of the three originals (each with 20 keys); S-1: its three-octave switch (assumed to be the same ranges). Standard A2-E4, Bass A1-E3, Treble A3-E5. With Range = Original it sets the playable range; it always sets the attack (Treble fastest, from its smaller capacitor)." },
         { "genxPwm", "Gen X-2 'X' button: the LFO sweeps the pulse width (official manual). EXPERIMENTAL: amounts estimated." },
         { "genxSub1", "Gen X-2 '-1' button: adds a square one octave below." },
         { "genxSub2", "Gen X-2 '-2' button: adds a square two octaves below." },
@@ -251,10 +251,10 @@ static juce::String paramHelp (const juce::String& id)
         { "drumCh10", "Off (default): notes on any MIDI channel play the drums. On: only channel 10, the General MIDI drum "
                       "channel, so a multitrack GM song plays just its drum part (the other channels are ignored)." },
         { "styloRange", "Full keyboard: every key plays its own note (each keeps the vintage tuning of the matching original key). Original (20 keys): as on the real Stylophone, notes outside the model's 20 keys are moved by octaves into its range." },
-        { "styloVibrato", "Stylophone vibrato switch: about 7 Hz, as measured on the original." },
-        { "styloVibDepth", "Vibrato depth in cents (not documented for the original; 30 ct is an estimate)." },
-        { "styloTuning", "Vintage: the original resistor chain, about 33 cents stretched over the 20 keys (low keys flat). Equal: in tune." },
-        { "styloOutput", "Speaker: the small built-in speaker (bright, no bass). Line: the line output, darkened by its 154 Hz low-pass." },
+        { "styloVibrato", "Stylophone vibrato switch: about 7 Hz on the 1968 (measured), 5.9 Hz on the S-1 (measured)." },
+        { "styloVibDepth", "Vibrato depth in cents. 1968: not documented, 30 ct is an estimate. S-1: 30 = the measured 16.5 ct (scaled in proportion)." },
+        { "styloTuning", "1968 only. Vintage: the original resistor chain, about 33 cents stretched over the 20 keys (low keys flat). Equal: in tune." },
+        { "styloOutput", "Speaker: the small built-in speaker (bright, no bass). Line: the line output; on the 1968 darkened by its 154 Hz low-pass, flat on the S-1 (measured)." },
         { "styloClick", "Stylus click when it touches a key." },
         { "wave", "Oscillator 1 waveform. Sine: pure; triangle: soft; Saw Up / Saw Down: bright (rising or falling ramp: they sound the same alone, but not mixed with another oscillator, synced or in the Complex); square: hollow; Tri-Saw (Minimoog): the Minimoog triangle-sawtooth (mostly triangle with a little saw): softer than saw, with a bit more edge than triangle. "
                   "Saw+Pulse, Saw+Tri, Tri+Pulse, Saw+Tri+Pulse: waveforms switched on together in one Prophet-5 oscillator, mixed in its "

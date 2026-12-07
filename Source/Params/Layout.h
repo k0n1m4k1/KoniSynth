@@ -384,7 +384,7 @@ static APVTS::ParameterLayout createLayout()
 
     // Stylophone: sustituye a las voces (monofónico). Modelos: el de 1968 (registro = rango de 20 teclas de cada versión:
     // Standard, Bass, Treble) y el Gen X-2 (experimental)
-    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "styloModel", 1 },   "Stylophone Model", StringArray { "1968", "Gen X-2 (experimental)" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "styloModel", 1 },   "Stylophone Model", StringArray { "1968", "S-1", "Gen X-2 (experimental)" }, 0));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "styloRegister", 1 }, "Stylophone Register", StringArray { "Standard (A2-E4)", "Bass (A1-E3)", "Treble (A3-E5)" }, 0));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "styloRange", 1 },   "Stylophone Range", StringArray { "Original (20 keys)", "Full keyboard" }, 0));
     l.add (std::make_unique<AudioParameterBool>   (ParameterID { "styloVibrato", 1 }, "Stylophone Vibrato", false));

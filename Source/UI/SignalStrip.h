@@ -336,7 +336,7 @@ private:
                 chip ("Output filter", -1, {}, "The VL-1's fixed output filter (RC and 800 Hz low-pass).");
                 break;
             case 3:
-                if ((int) value ("styloModel") == 1) // Gen X-2: OSC, -1, -2 -> FILTER -> DELAY; ENV y LFO modulan
+                if ((int) value ("styloModel") == 2) // Gen X-2: OSC, -1, -2 -> FILTER -> DELAY; ENV y LFO modulan
                 {
                     begin();
                     chip (on ("genxPwm") ? "OSC X" : "OSC", -1, "genxPwm", "Main oscillator (X = pulse-width modulation on).");
@@ -352,7 +352,8 @@ private:
                 }
                 else
                 {
-                    chip ("Oscillator", 1, "styloModel", "Stylus oscillator of the 1968 Stylophone.");
+                    chip ("Oscillator", 1, "styloModel", (int) value ("styloModel") == 1 ? "Pulse oscillator of the S-1 (40 % pulse, measured)."
+                                                                                       : "Stylus oscillator of the 1968 Stylophone.");
                     glyph (arrow);
                     chip ("Output: " + text ("styloOutput"), -1, "styloOutput", "The built-in speaker or the line output.");
                     modBadge ("Vibrato", "styloVibrato", "styloModel", "Vibrato switch.");

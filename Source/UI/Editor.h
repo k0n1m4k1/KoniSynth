@@ -1340,7 +1340,7 @@ private:
         vl1RhythmSection.setVisible (vl1Mode);
         vl1DisplaySection.setVisible (vl1Mode);
         styloSection.setVisible (engine == 3);
-        const auto genx = engine == 3 && (int) koni.apvts.getRawParameterValue ("styloModel")->load() == 1;
+        const auto genx = engine == 3 && (int) koni.apvts.getRawParameterValue ("styloModel")->load() == 2;
         genxOscSection.setVisible (genx);
         genxFxSection.setVisible (genx);
         shownStyloModel = (int) koni.apvts.getRawParameterValue ("styloModel")->load();
@@ -2482,7 +2482,7 @@ private:
             }
             case 1:  return { { 1.0f, { &thereminSection, &lfo, &lfoPatchSection }, 1 } };    // el Theremin usa LFO 1 (vibrato / trémolo)
             case 2:  return { { 1.0f, { &vl1Section, &vl1RhythmSection, &vl1DisplaySection }, 1 } };
-            case 3:  if ((int) koni.apvts.getRawParameterValue ("styloModel")->load() == 1) // Gen X-2: cadena oscilador -> filtro/delay
+            case 3:  if ((int) koni.apvts.getRawParameterValue ("styloModel")->load() == 2) // Gen X-2: cadena oscilador -> filtro/delay
                          return { { 1.0f, { &styloSection, &genxOscSection, &genxFxSection }, 3 } }; // una fila: cabe con PAD y KEYS
                      return { { 1.0f, { &styloSection }, 1 } };
             case 4:  return { { 1.0f, { &omniSection, &omniRhythmSection }, 1 } };

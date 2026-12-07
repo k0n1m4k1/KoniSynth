@@ -32,7 +32,7 @@ https://github.com/user-attachments/assets/bc25f214-fb35-41e4-b6d6-8f8946c0178c
 | Synth | KoniSynth's own analog-style synth: oscillator, wavetable, sample and Math Models (12 physical and stochastic models), Osc 2 and Osc 3, noise, complex oscillator, 14 filters, matrix | [synth.md](docs/engines/synth.md), [maths.md](docs/engines/maths.md) |
 | Theremin | Physical model of the theremin (pitch and volume antennas) with its own pad; also playable from MIDI | [theremin.md](docs/engines/theremin.md) |
 | Casio VL-1 | The 1979 VL-Tone: its sounds, ADSR digits, rhythms and LCD | [casio-vl1.md](docs/engines/casio-vl1.md) |
-| Stylophone | The 1968 stylus organ (20 keys) and the experimental Gen X-2, with a gold-plate pad | [stylophone.md](docs/engines/stylophone.md) |
+| Stylophone | The 1968 stylus organ (20 keys), the S-1 reissue and the experimental Gen X-2, with a gold-plate pad | [stylophone.md](docs/engines/stylophone.md) |
 | Omnichord | Suzuki Omnichord: chord buttons, strum plate and rhythms | [omnichord.md](docs/engines/omnichord.md) |
 | Drum Machine | Mini Pops 7, CR-78 and TR-808 voices with patterns and step lights; TR-606, TR-909 and TR-727 in progress (selectable, silent for now) | [drum-machine.md](docs/engines/drum-machine.md) |
 | FM 6-Op (DX7) | Yamaha DX7 (OPS chip arithmetic): 32 algorithms, pitch envelope, firmware pitch bend, display; loads DX7 SysEx banks | [fm-6op.md](docs/engines/fm-6op.md) |

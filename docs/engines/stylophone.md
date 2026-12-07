@@ -3,7 +3,8 @@
 The Stylophone engine emulates the Dubreq Stylophone (1968, white-module version): a monophonic instrument with 20
 metal keys played with a stylus, built around a PUT relaxation oscillator. It reproduces the three original models
 (Standard, Bass, Treble), the vintage tuning of the resistor chain, the vibrato switch, the built-in speaker and the
-line output. Sources: Simon Inns (waitingforfriday.com/?p=334 and github.com/simoninns/stylophone-1968/wiki). A second,
+line output. Sources: Simon Inns (waitingforfriday.com/?p=334 and github.com/simoninns/stylophone-1968/wiki). The **S-1**
+model is the current analogue reissue, measured from a line-in recording of a real unit. A third,
 **experimental** model emulates the Dubreq Gen X-2 (2025), with its controls taken from the official manual and ranges
 estimated. Use it for the buzzy stylus sound of the original, or for the Gen X-2's bass, lead and bleep sounds.
 
@@ -24,8 +25,8 @@ and **Gen X-2 LFO / Filter / Delay**.
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Model menu (header) | 1968: the original (relaxation oscillator, vintage tuning, vibrato switch). Gen X-2: Dubreq's 2025 analogue synth, EXPERIMENTAL. | 1968, Gen X-2 (experimental) / **1968** |
-| Vibrato (switch) | Vibrato switch, about 7 Hz as measured on the original (1968 model). | Off / On / Off |
+| Model menu (header) | 1968: the original (relaxation oscillator, vintage tuning, vibrato switch). S-1: the current reissue (40 % pulse, measured). Gen X-2: Dubreq's 2025 analogue synth, EXPERIMENTAL. | 1968, S-1, Gen X-2 (experimental) / **1968** |
+| Vibrato (switch) | Vibrato switch: about 7 Hz as measured on the original (1968), 5.9 Hz measured on the S-1. | Off / On / Off |
 | Range | Original (20 keys): notes outside the model's 20 keys are moved by octaves into its range. Full keyboard: every key plays its own note, keeping the vintage tuning of the matching original key. | Original (20 keys), Full keyboard / **Original** |
 | Register | 1968 model: which of the three originals. With Range = Original it sets the playable range; it always sets the attack (Treble fastest). | Standard (A2-E4), Bass (A1-E3), Treble (A3-E5) / Standard |
 | Depth | Vibrato depth in cents (not documented for the original; 30 ct is an estimate). | 0-100 ct / 30 ct |
@@ -66,13 +67,14 @@ The display shows the attack-decay envelope that moves the pitch and the filter,
 
 **Pad.** Open it with the **PAD** tab (right-click: Docked, Hidden or Floating window). Play it with the mouse like the
 stylus: press to touch a plate, drag to slide from plate to plate (with the click of each contact), release to lift the
-stylus. 1968: one row of 20 plates from the lowest note of the register. Gen X-2: two piano-like rows (25 notes from C3
+stylus. 1968: one row of 20 plates from the lowest note of the register. S-1: 12 natural plates below and the 8
+sharps above, between their naturals, like the reissue. Gen X-2: two piano-like rows (25 notes from C3
 + OCTAVE) with the expression strip above it.
 
 **MIDI and keyboard.** Monophonic. If several keys are held, the highest sounds (the stylus shorts the chain up to the
 touched tap; inferred, not documented). With Range = Original, notes outside the 20 keys of the register are folded by
 octaves into it; with Full keyboard the MIDI plays the whole keyboard and the pad shows the register window. Lifting the
-stylus releases with the last pitch. The **pitch-bend wheel** bends the 1968 model and acts as the Gen X-2 strip.
+stylus releases with the last pitch. The **pitch-bend wheel** bends the 1968 and S-1 models and acts as the Gen X-2 strip.
 
 Ranges of the 1968 registers: Standard A2-E4, Bass A1-E3, Treble A3-E5. The Gen X-2 plays C3-C5 (25 keys, estimated),
 shifted by OCTAVE.
@@ -102,6 +104,16 @@ Estimated (no published data): vibrato depth, attack and release (base attack 5 
 response (modelled as a soft-saturating one-transistor amp, 2-pole high-pass at 250 Hz and 1-pole low-pass at 5 kHz),
 note priority, and the shape and level of the stylus click.
 
+S-1 (measured on a line-in recording of a real unit, 48 kHz, notes C#4-B4):
+- **Pulse wave of 40 % duty**: spectrum fit up to the 20th harmonic, 39.5-41.0 % over 5 notes, error 0.1-0.4 dB.
+- **Flat line output**: extra slope -0.05 to -0.49 dB/octave, so no low-pass is applied with Output = Line.
+- **Vibrato**: sine at 5.90-5.97 Hz, 16.2-17.2 cents with the unit's fixed depth (Depth 30 ct = 16.5 ct).
+- **Tuning**: A4 at 440.4 Hz, notes within -8..+12 ct, so equal temperament (no vintage chain).
+- **Attack** under 1 ms (limit of the measurement window).
+
+Estimated for the S-1: the three-octave switch mapped to Register (the recording does not say which position was
+used), the 20-key range A-E and the speaker response (shared with the 1968 model).
+
 Gen X-2 (experimental), from the official manual ("STYLOPHONE-GENX-2-A3-Instructions.pdf"): two-octave piano keyboard,
 OCTAVE -1/0/+1, X = PWM moved by the LFO, -1/-2 sub-octaves, ATTACK/DECAY on the filter and, with PITCH > 0, on the
 pitch ("no attack or decay = sustained with the filter open"), square or triangle LFO on pitch and cutoff at once,
@@ -119,6 +131,7 @@ Optional "nicer" settings (all off by default): **Tuning = Equal**, **Range = Fu
 |---|---|---|
 | Stylophone | Machines | 1968, defaults (speaker) |
 | Stylophone Line Out | Machines | 1968, Line output, Click 15 % |
+| Stylophone S-1 | Machines | S-1, Line output |
 | Gen X-2 Sub Bass | Machines | Gen X-2, -1 and -2, Cutoff 600 Hz, Res 30 %, Decay 0.6 s |
 | Gen X-2 PWM Lead | Machines | Gen X-2, PWM, LFO 3 Hz, Cutoff 4 kHz, delay 280 ms |
 | Gen X-2 Bleeps | Machines | Gen X-2, Pitch 12 st, Decay 0.15 s, square LFO 8 Hz, delay 120 ms |
@@ -128,5 +141,6 @@ Optional "nicer" settings (all off by default): **Tuning = Equal**, **Range = Fu
 - Monophonic.
 - The Gen X-2 model is experimental: its controls follow the official manual, but the manual gives no figures, so all
   ranges are estimated.
-- Vibrato, Depth, Tuning and Register apply to the 1968 model only (the Gen X-2 uses its own oscillator and OCTAVE).
+- Vibrato, Depth and Register apply to the 1968 and S-1 models; Tuning to the 1968 only (the Gen X-2 uses its own
+  oscillator and OCTAVE).
 - The speaker response and several timings of the 1968 model are estimates (listed above).

@@ -11,6 +11,14 @@
 // Estimado (sin dato publicado): profundidad del vibrato, ataque/release, respuesta del altavoz de 75 Ω y prioridad de nota.
 // Réplica: scratchpad/stylo_check.py (media 0, salto 2; peor alias a E5 / 48 kHz: -39,9 dB con PolyBLEP, -31,2 sin él).
 //
+// S-1 (reedición analógica con 555), medido en una unidad real por su salida de línea (User/Stylophone/HARDWARE.md,
+// stylophone_linein.wav, 48 kHz): pulso del 40 % (ajuste del espectro hasta H20 en 5 notas: 39,5-41,0 %, error 0,1-0,4 dB),
+// salida de línea plana (pendiente residual -0,05..-0,49 dB/oct), vibrato senoidal de 16,2-17,2 ct de amplitud a 5,90-5,97 Hz
+// (rms/A 0,66-0,71; seno 0,707), ataque < 1 ms (10-90 % en 0,8 ms, el límite de la ventana), afinación igual (La4 440,4 Hz;
+// notas sin vibrato a -8..+12 ct, dentro de la tolerancia de la unidad). 20 placas La-Mi como el de 1968 (foto del panel).
+// Supuesto: el selector de 3 octavas del S-1 son los rangos Standard / Bass / Treble (styloRegister). Estimados: release y
+// altavoz (los del 1968).
+//
 // Gen X-2 (Dubreq, 2025), EXPERIMENTAL. Del manual oficial (stylophone.com, "STYLOPHONE-GENX-2-A3-Instructions.pdf"):
 // teclado de dos octavas tipo piano; OCTAVE -1/0/+1; botón X = PWM movida por el LFO; -1/-2 = suboctavas; envolvente ATTACK /
 // DECAY sobre el filtro y, con PITCH > 0, también sobre la afinación ("sin attack ni decay = sostenido con el filtro
@@ -55,7 +63,8 @@ struct Stylophone
 
     void render (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi, const Params& p)
     {
-        const auto genx = (int) p.styloModel->load() == 1;
+        const auto model = (int) p.styloModel->load(); // 0 1968, 1 S-1, 2 Gen X-2
+        const auto genx = model == 2, s1 = model == 1;
         const auto reg = juce::jlimit (0, 2, (int) p.styloRegister->load());
         const auto octave = genx ? juce::jlimit (-1, 1, (int) p.genxOctave->load()) : 0;
         // 1968: A2 (Standard), A1 (Bass), A3 (Treble), 20 teclas. Gen X-2: C3-C5, 25 teclas (estimado), más OCTAVE
@@ -64,7 +73,7 @@ struct Stylophone
         fullRange = (int) p.styloRange->load() == 1;
         // Ataque: D1 + condensador, más rápido en el Treble (C6 = 47 nF frente a 100 nF / 200 nF). τ base 5 ms (estimado)
         const auto attackTau = 0.005 * (reg == 2 ? 0.47 : reg == 1 ? 2.0 : 1.0);
-        const auto attackCoef = genx ? genAmpAttack : (float) std::exp (-1.0 / (attackTau * sampleRate));
+        const auto attackCoef = genx || s1 ? genAmpAttack : (float) std::exp (-1.0 / (attackTau * sampleRate));
         GenX g {};
         if (genx)
         {
@@ -94,7 +103,7 @@ struct Stylophone
 
             bendSmoothed += bendCoef * (p.pitchBend.load() - bendSmoothed);
             stripSmoothed += bendCoef * (p.stripTouch.load() - stripSmoothed);
-            vibPhase += 7.0 / sampleRate; // 7 Hz medido (W4F)
+            vibPhase += (s1 ? 5.93 : 7.0) / sampleRate; // 7 Hz medido (W4F); S-1: 5,90-5,97 Hz medido
             if (vibPhase >= 1.0) vibPhase -= 1.0;
 
             const auto gate = note >= 0;
@@ -104,6 +113,20 @@ struct Stylophone
             if (genx)
             {
                 y = lastNote >= 0 ? genxSample (g, tune) : 0.0f;
+            }
+            else if (s1 && amp > 1.0e-5f && lastNote >= 0)
+            {
+                // S-1: pulso del 40 % (sin media), afinación igual. Depth escala el vibrato medido: 30 ct (su defecto) = 16,5 ct
+                auto cents = tune + 100.0 * bendSmoothed;
+                if (vibOn)
+                    cents += 16.5 * (vibCents / 30.0) * std::sin (juce::MathConstants<double>::twoPi * vibPhase);
+                const auto dt = 440.0 * std::exp2 ((lastNote - 69) / 12.0 + cents / 1200.0) * KoniTuning::ratio (lastNote) / sampleRate;
+                constexpr double duty = 0.40;
+                const auto s = (phase < duty ? 1.0 : -1.0) - (2.0 * duty - 1.0) + polyBlep (phase, dt)
+                             - polyBlep (std::fmod (phase - duty + 1.0, 1.0), dt);
+                y = amp * 0.5f * (float) s;
+                phase += dt;
+                if (phase >= 1.0) phase -= 1.0;
             }
             else if (amp > 1.0e-5f && lastNote >= 0)
             {
@@ -127,7 +150,11 @@ struct Stylophone
             click *= clickDecay;
 
             float o;
-            if (line)
+            if (line && s1)
+            {
+                o = y; // S-1: salida de línea plana (medido)
+            }
+            else if (line)
             {
                 lp154 += lp154Coef * (y - lp154);
                 o = 2.2f * lp154; // compensa la atenuación del paso bajo sobre fundamentales de 110–330 Hz
