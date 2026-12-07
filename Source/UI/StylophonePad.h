@@ -164,7 +164,7 @@ public:
     void mouseUp (const juce::MouseEvent&) override { release(); }
 
 private:
-    // filler: bloque oscuro en la fila de arriba donde no hay alteración (B-C, E-F), como en el aparato; no suena (note -1)
+    // filler: bloque oscuro en la fila de arriba donde no hay alteración (B-C, E-F), solo en el 1968; no suena (note -1)
     struct Key { int note; juce::Rectangle<float> area; juce::String label; bool sharp = false; bool filler = false; };
 
     // Alteración: punta abajo (cantos achaflanados), como las placas del S-1 y del Gen X-2; natural: rectángulo
@@ -228,7 +228,7 @@ private:
                 if (i < 11 && naturals[i + 1] - naturals[i] == 2) // alteración entre esta natural y la siguiente
                     list.push_back ({ note + 1, sharpRect (area.getX() + (i + 0.5f) * w, w),
                                       numbered ? juce::String (i + 1) + ".5" : name (note + 1), true });
-                else if (i < 11) // sin alteración (B-C, E-F): bloque oscuro que no suena
+                else if (i < 11 && ! numbered) // 1968, sin alteración (B-C, E-F): bloque oscuro que no suena (el S-1 no lo tiene: foto)
                     list.push_back ({ -1, sharpRect (area.getX() + (i + 0.5f) * w, w), {}, true, true });
             }
             return list;
