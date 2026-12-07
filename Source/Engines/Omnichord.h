@@ -633,10 +633,14 @@ private:
         bassEnv = 1.0f;
     }
 
-    // Ganancias de cada bloque: igualan la sonoridad de la versión anterior con los mandos por defecto (OM-84; stems de
-    // arpa, acorde, bajo y batería medidos con ponderación K, 2026-12-07: -6,5 / -15,1 / +1,0 / -8,6 dB respecto a ganancia
-    // 1). VOICE 1: igual sonoridad que VOICE 2 con el mismo mando (medido +6,1 dB con ganancia 1: 0,473 × 10^(-6,1/20))
-    static constexpr float harpGain = 0.473f, voice1Gain = 0.234f, chordGain = 0.176f, bassGain = 1.122f, drumGain = 0.372f;
+    // Ganancias de cada bloque (OM-84, mandos por defecto; stems medidos con ponderación K, 2026-12-07). Referencia: la
+    // grabación del OM-84 de User/Omnichord/rec (om84_jorb) da arpa -26,8, acorde solo -28,2, bajo -26,9 y ritmo con acorde y
+    // bajo -26,8 LUFS: los bloques a ±1,4 dB entre sí (posición de los mandos del aparato desconocida: orienta, no fija).
+    // El arpa conserva el nivel de la versión anterior (-18,1 LUFS, al que están ajustados los presets); acorde, bajo y
+    // batería suben a -19,5 / -20,5 / -20,0 LUFS (antes -34,1 / -26,2 / -27,8: demasiado bajos frente a la placa). El bajo, 2 dB por
+    // debajo: casi toda su energía está bajo 100 Hz, la ponderación K la cuenta poco y a -18,5 LUFS ya picaba a -1,9 dBFS.
+    // VOICE 1: igual sonoridad que VOICE 2 con el mismo mando (medido +6,1 dB con ganancia 1: 0,473 × 10^(-6,1/20))
+    static constexpr float harpGain = 0.473f, voice1Gain = 0.234f, chordGain = 0.946f, bassGain = 2.24f, drumGain = 0.912f;
     static constexpr int bassVoice = 100, chordVoice = 101; // pseudo-voces de los golpes de patrón
 
     double sampleRate = 44100.0;

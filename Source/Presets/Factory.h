@@ -202,13 +202,13 @@ static const std::vector<FactoryPreset>& factoryPresets()
                           { "genxDecay", 0.15f }, { "genxCutoff", 6000.0f }, { "genxRes", 0.6f }, { "genxLfoWave", 1 }, { "genxLfoRate", 8.0f },
                           { "genxDelay", 1 }, { "genxTime", 120.0f }, { "genxRepeats", 0.5f } }, {}, "Short taps on the PAD or keys, C3-C5", 48, 72 },
         // Omnichord: ritmo Rock 1 con bajo (el que suena en "Clint Eastwood" según MusicTech), y arpa sola con mucho sustain
-        { "Omnichord Rock 1", "Machines", { { "outputGain", 0 }, { "engine", 4 }, { "omniRhythm", 1 }, { "omniTempo", 84.0f }, { "omniSustain", 0.6f } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
+        { "Omnichord Rock 1", "Machines", { { "outputGain", -4.5f }, { "engine", 4 }, { "omniRhythm", 1 }, { "omniTempo", 84.0f }, { "omniSustain", 0.6f } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
         { "Omnichord Strum", "Machines", { { "outputGain", 2.3f }, { "engine", 4 }, { "omniSustain", 0.9f }, { "omniChordLevel", 0.2f },
                           { "ambientOn", 1 }, { "ambientMix", 0.3f } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
-        { "Omnichord Latin", "Machines", { { "outputGain", 0 }, { "engine", 4 }, { "omniRhythm", 6 }, { "omniTempo", 112.0f } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
+        { "Omnichord Latin", "Machines", { { "outputGain", -5.1f }, { "engine", 4 }, { "omniRhythm", 6 }, { "omniTempo", 112.0f } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
         // Ritmos de fábrica del OM-84 (Perfect Circuit, matrixsynth): Disco y Country
-        { "Omnichord Disco", "Machines", { { "outputGain", -1.8f }, { "engine", 4 }, { "omniRhythm", 9 } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
-        { "Omnichord Country", "Machines", { { "outputGain", 0 }, { "engine", 4 }, { "omniRhythm", 8 } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
+        { "Omnichord Disco", "Machines", { { "outputGain", -5.6f }, { "engine", 4 }, { "omniRhythm", 9 } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
+        { "Omnichord Country", "Machines", { { "outputGain", -2.6f }, { "engine", 4 }, { "omniRhythm", 8 } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
         // Omnichord grabado y ralentizado, "deep jukebox sound" (Eno/Lanois, "Deep Blue Day": Wikipedia "Omnichord"; una fuente)
         { "Omnichord Deep Jukebox", "Machines", { { "outputGain", 2.1f }, { "engine", 4 }, { "omniHarpOctave", -1 }, { "omniSustain", 1.0f },
                           { "ambientOn", 1 }, { "ambientSize", 0.8f }, { "ambientMix", 0.4f } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
