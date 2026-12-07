@@ -35,7 +35,7 @@ rhythm, Bass, Oct, Split) sits under the chord buttons, marked "Not on the origi
 | Synchro Start (OM-27) | The rhythm waits for a chord and starts on the downbeat; releasing the chord stops it. | On / Off, Off |
 | Tempo | Rhythm tempo; follows the host tempo when the host is playing and Sync is on. | 60-240 BPM / 100 BPM |
 | Volume (Rhythm) | Volume of the drums. | 0-100 % / 70 % |
-| Chord buttons | Click one to hold its chord; click a button of another column to change chord; click the only held button to release it. On the OM-84, click more buttons of the same column to combine them, up to three (click one again to release it; see below). | - |
+| Chord buttons | Click one to hold its chord, click it again to release. On the OM-84, Ctrl-click (Cmd on macOS) buttons of one column to combine them, up to three (see below). | - |
 | Strum plate | 13 zones, low end at the bottom: click or drag across it to strum the held chord. On the OM-27 the top zone is MEMORY STOP. | - |
 | Rhythm menu (extra) | Every rhythm, also those the chosen model lacks, and User 1-8 (your own; an empty slot plays nothing). Patterns are KoniSynth's own, in each style. | Off, Rock 1, Rock 2, Slow Rock, Swing, Waltz, Latin, Foxtrot, Country, Disco, March, Blues, Tango, User 1-8 / Off |
 | Bass (extra) | Volume of the auto bass. On the hardware it shares the chord volume. | 0-100 % / 60 % |
@@ -152,6 +152,9 @@ Optional "nicer" settings: none.
 | Omnichord Disco | Machines | Disco |
 | Omnichord Country | Machines | Country |
 | Omnichord Deep Jukebox | Machines | Oct -1, Sustain 100 %, large plate reverb |
+| Omnichord 1981 Strum | Machines | OM-27, no rhythm, Sustain 80 %, Chord 30 % |
+| Omnichord 1981 Rock | Machines | OM-27, Rock, 100 BPM |
+| Omnichord 1981 Slow Rock | Machines | OM-27, Slow Rock, 76 BPM |
 
 ## Limitations
 

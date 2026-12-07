@@ -296,7 +296,7 @@ struct Omnichord
             const auto drums = renderDrums();
 
             auto y = harpLevel * harpGain * harp + voice1Level * voice1 + chordLevel * chordGain * chord
-                   + bassLevel * bassGain * bass + rhythmLevel * drumGain * drums;
+                   + bassLevel * bassGain * cfg.bassWeight * bass + rhythmLevel * drumGain * cfg.drumWeight * drums;
             y = outLp.lp (y);
             if (model == 0)
                 y = outHp.hp (y);
@@ -345,6 +345,7 @@ private:
         float chordThreshold = 0.30f;         // fracción de la carga a la que corta el transistor de puerta [calc]
         float chordAttack = 1.0f;             // coeficiente por muestra (1 = instantáneo)
         double chordReleaseTau = 0.20, bassTau = 0.18;
+        float bassWeight = 1.0f, drumWeight = 1.0f; // nivel del bajo y de la batería respecto al OM-84
     };
 
     void configure (int m)
@@ -360,6 +361,13 @@ private:
                 cfg.weight[(size_t) z] = 33.0f / (z < 3 ? 33.0f : z < 6 ? 24.0f : z < 9 ? 18.0f : 10.0f);
             cfg.chordThreshold = 6.6f / 11.4f; // 0,6 V × 2420 / 220 = 6,6 V sobre 11,4 V: corta a los 0,11 s
             cfg.bassTau = 0.33;               // 0,47 µF × (1 MΩ ‖ 2,42 MΩ): corta a los 0,18 s
+            // Bajo y acorde entran al mismo nodo de CHORD VOLUME: su relación la fija el aparato. En la grabación del OM-27
+            // (User/Omnichord/rec, om27_yatr, 190-196 s, Si mayor) la fundamental del bajo (B2) está +11,3 / +11,7 / +12,6 dB
+            // sobre el D#4 del acorde (ventanas de 1 s); la emulación con ganancia 1 daba +0,6 dB: +11,1 dB [meas]
+            cfg.bassWeight = 3.59f;
+            // Batería: sin pasaje medible en la grabación; al mismo nivel relativo al acorde que en el OM-84 (-0,5 dB): de -25,1
+            // a -21,3 LUFS con el acorde a -20,8, +3,8 dB [est]
+            cfg.drumWeight = 1.55f;
             // Arpa: banda centrada hacia 330 Hz (paso alto 200, paso bajo 600 y 2000 Hz; ajuste a la tabla simulada)
             harpHp.set (200.0, sr); harpLp1.set (600.0, sr); harpLp2.set (2000.0, sr);
             outLp.set (2100.0, sr);   // etapa mezcladora: 470 pF de Miller [sim]
@@ -619,8 +627,9 @@ private:
     void startBass (char c)
     {
         // OM-27: MUX OUT del AY-5-1317A, raíz en la ventana 54..65 y su octava baja, los otros elementos subiendo desde la
-        // raíz (datasheet); medido en 8 raíces (CIRCUIT.md 8.1). OM-84: una cuadrada del MCU, raíz en C2..B2 (medido C2, E2,
-        // G2; F#..B supuesto) y la quinta por encima. 'R' (raíz una octava abajo) no existe en los aparatos: extra de los
+        // raíz (datasheet); medido en 8 raíces (CIRCUIT.md 8.1). OM-84: una cuadrada del MCU, raíz en C2..B2 (medido C2, C#2,
+        // D2, D#2, E2, F2, G2 con su quinta en om84_jorb 460-520 s; F#..B sin pasaje propio, pero en los 28 min de la
+        // grabación no hay graves por debajo de C2: A#1 y B1 en 4 ventanas de 0,25 s, C2 en 266) y la quinta por encima. 'R' (raíz una octava abajo) no existe en los aparatos: extra de los
         // patrones propios
         const auto r = model == 0 ? 54 + ((chordRoot - 6 + 12) % 12) - 12 : 36 + chordRoot;
         switch (c)

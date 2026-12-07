@@ -212,6 +212,13 @@ static const std::vector<FactoryPreset>& factoryPresets()
         // Omnichord grabado y ralentizado, "deep jukebox sound" (Eno/Lanois, "Deep Blue Day": Wikipedia "Omnichord"; una fuente)
         { "Omnichord Deep Jukebox", "Machines", { { "outputGain", 2.1f }, { "engine", 4 }, { "omniHarpOctave", -1 }, { "omniSustain", 1.0f },
                           { "ambientOn", 1 }, { "ambientSize", 0.8f }, { "ambientMix", 0.4f } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
+        // OM-27 (1981): placa con la cola larga del primer modelo (cursor hasta 3,58 V), y dos de sus seis ritmos con el bajo
+        { "Omnichord 1981 Strum", "Machines", { { "outputGain", 0.2f }, { "engine", 4 }, { "omniModel", 0 }, { "omniSustain", 0.8f },
+                          { "omniChordLevel", 0.3f } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
+        { "Omnichord 1981 Rock", "Machines", { { "outputGain", -2.9f }, { "engine", 4 }, { "omniModel", 0 }, { "omniRhythm", 1 }, { "omniTempo", 100.0f } },
+                          {}, "Hold a chord key below C4; strum the keys from C4 up" },
+        { "Omnichord 1981 Slow Rock", "Machines", { { "outputGain", -2.2f }, { "engine", 4 }, { "omniModel", 0 }, { "omniRhythm", 3 }, { "omniTempo", 76.0f } },
+                          {}, "Hold a chord key below C4; strum the keys from C4 up" },
         // Cajas de ritmos (kits de los service notes de Roland)
         { "808 Electro", "Drums", { { "outputGain", 0 }, { "engine", 5 }, { "drumKit", 2 }, { "drumPattern", 5 }, { "drumTempo", 112.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
         { "808 Long Boom", "Drums", { { "outputGain", -2 }, { "engine", 5 }, { "drumKit", 2 }, { "drumDecay", 0.6f }, { "drumTone", 0.3f },
