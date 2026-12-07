@@ -3662,6 +3662,7 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/PanelSwitch.h"    // interruptor deslizante de los paneles de Theremin y Stylophone
 #include "UI/ThereminPanel.h"  // panel del motor Theremin con la estética del aparato (tras ModViews: LfoView)
 #include "UI/StylophonePanel.h" // paneles 1968 / S-1 / Gen X-2 del motor Stylophone (tras ModViews: StageEnvView)
+#include "UI/OmnichordPanel.h"  // paneles OM-27 / OM-84 del motor Omnichord: botones de acorde, placa y ritmos
 #include "UI/DrumKitPanel.h"  // paneles de los kits TR-808, CR-78 y Mini Pops 7 de la Drum Machine
 
 #include "UI/MdPanel.h"

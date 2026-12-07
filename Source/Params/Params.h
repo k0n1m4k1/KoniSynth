@@ -103,7 +103,8 @@ struct Params
         styloModel = get ("styloModel"); styloVibrato = get ("styloVibrato"); styloVibDepth = get ("styloVibDepth");
         styloTuning = get ("styloTuning"); styloOutput = get ("styloOutput"); styloClick = get ("styloClick");
         omniSustain = get ("omniSustain"); omniHarpLevel = get ("omniHarpLevel"); omniChordLevel = get ("omniChordLevel");
-        omniBassLevel = get ("omniBassLevel"); omniHarpOctave = get ("omniHarpOctave"); omniSplit = get ("omniSplit");
+        omniBassLevel = get ("omniBassLevel"); omniHarpOctave = get ("omniHarpOctave"); omniSplit = get ("omniSplit"); omniModel = get ("omniModel");
+        omniVoice1Level = get ("omniVoice1Level"); omniAutoBass = get ("omniAutoBass"); omniMemory = get ("omniMemory"); omniSynchroStart = get ("omniSynchroStart");
         omniRhythm = get ("omniRhythm"); omniTempo = get ("omniTempo"); omniRhythmLevel = get ("omniRhythmLevel");
         drumKit = get ("drumKit"); drumModel = get ("drumModel"); drumPattern = get ("drumPattern"); drumPattern2 = get ("drumPattern2"); drumTempo = get ("drumTempo"); drumSwing = get ("drumSwing");
         drumTune = get ("drumTune"); drumDecay = get ("drumDecay"); drumTone = get ("drumTone"); drumSnappy = get ("drumSnappy");
@@ -373,7 +374,7 @@ struct Params
                        *vl1SustainTime {}, *vl1Release {}, *vl1Vibrato {}, *vl1Tremolo {}, *vl1Rhythm {}, *vl1Tempo {}, *rhythmSync {},
                        *vl1Balance {},
                        *styloModel {}, *styloVibrato {}, *styloVibDepth {}, *styloTuning {}, *styloOutput {}, *styloClick {},
-                       *omniSustain {}, *omniHarpLevel {}, *omniChordLevel {}, *omniBassLevel {}, *omniHarpOctave {}, *omniSplit {},
+                       *omniSustain {}, *omniHarpLevel {}, *omniChordLevel {}, *omniBassLevel {}, *omniHarpOctave {}, *omniSplit {}, *omniModel {}, *omniVoice1Level {}, *omniAutoBass {}, *omniMemory {}, *omniSynchroStart {},
                        *omniRhythm {}, *omniTempo {}, *omniRhythmLevel {},
                        *drumKit {}, *drumModel {}, *drumPattern {}, *drumPattern2 {}, *drumTempo {}, *drumSwing {}, *drumTune {}, *drumDecay {}, *drumTone {},
                        *drumSnappy {}, *drumAccent {}, *drumVelocity {}, *drumCh10 {},

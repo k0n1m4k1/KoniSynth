@@ -193,12 +193,26 @@ static juce::String paramHelp (const juce::String& id)
         { "fmPL2", "Pitch envelope level 2 (0-99; 50 = no change)." },
         { "fmPL3", "Pitch envelope level 3, the sustain (0-99; 50 = no change)." },
         { "fmPL4", "Pitch envelope level 4: where the note starts and returns after release (0-99; 50 = no change)." },
-        { "omniSustain", "Omnichord strum plate sustain: how long each plucked string rings (about 0.4 to 3 s)." },
-        { "omniHarpLevel", "Volume of the strum plate (Sonic Strings)." },
-        { "omniChordLevel", "Volume of the held chord voice, heard while a chord key is down." },
+        { "omniSustain", "Omnichord strum plate sustain: where each plucked string stops fading fast. As on the hardware, every note "
+                         "ends in a finite time: about 0.3 to 1.2 s on the OM-84, 0.3 to 2.4 s on the OM-27. Default 50 %." },
+        { "omniHarpLevel", "Volume of the strum plate (SonicStrings; VOICE 2 of the OM-84, the plain one). Default 80 %." },
+        { "omniVoice1Level", "OM-84 VOICE 1: the strum plate through a resonance that switches between about 1.6 kHz and 670 Hz "
+                             "a few times per second (faster for higher chords), a 'wah' with two stops. Mix it with VOICE 2. Default 0 %." },
+        { "omniAutoBass", "AUTO BASS: with a rhythm running, the chord voice plays in short stabs and the bass walks with the "
+                          "pattern. Off (OM-84 CHORD ONLY): the chord is held; on the OM-27 a held root bass sounds with it. Default On." },
+        { "omniMemory", "MEMORY (OM-27): the chord keeps sounding after you release its button, until you press another one or touch "
+                        "the top zone of the strum plate (MEMORY STOP on the OM-27). Default Off." },
+        { "omniSynchroStart", "SYNCHRO START (OM-27): the rhythm waits for a chord button and starts on the downbeat; it stops "
+                              "when you release the chord. Default Off." },
+        { "omniChordLevel", "Volume of the chord voice, heard while a chord button is down. Default 50 %." },
         { "omniBassLevel", "Volume of the auto bass (root, fifth and third follow the rhythm)." },
         { "omniHarpOctave", "Octave of the strum plate: its 13 zones span 4 octaves from the chord." },
-        { "omniSplit", "Keys below this note are chord buttons (one key = major; add the minor third for minor, the minor seventh for 7th, both for m7, the major seventh for maj7). From this note up: the 13 strum zones. The mod wheel also strums." },
+        { "omniSplit", "Keys below this note are the chord buttons: the key is the column (root) and the octave is the row, as on the panel: "
+                       "the octave just below Split = MAJOR, the next one down = MINOR, the next = 7TH. On the OM-84, hold the same root in two or "
+                       "three octaves for combinations: MAJOR + 7TH = maj7, MINOR + 7TH = m7, MAJOR + MINOR = dim, all three = aug. "
+                       "From this note up: the 13 strum zones. The mod wheel also strums. Default C4." },
+        { "omniModel", "Omnichord model. OM-27 (1981): the original, 27 chord buttons (Eb to B; the C#, F# and G# keys are silent). "
+                       "OM-84 System Two (1984): 36 buttons with combinations (84 chords). Default OM-84." },
         { "omniRhythm", "Omnichord rhythm with auto bass. The bass plays only while a chord key is held. Patterns are KoniSynth's own, in each style. "
                         "User 1-8: your own rhythms (Edit Rhythms...), one MIDI file each in the KoniSynth settings folder, rhythms/Omnichord/"
                         "User 1.mid ... User 8.mid: drums on channel 10 (General MIDI notes), bass on channel 2 written in C (C3 root, "

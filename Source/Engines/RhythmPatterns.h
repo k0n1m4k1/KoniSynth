@@ -29,6 +29,9 @@ struct RhythmPattern
     const char* name;
     int numSteps, stepsPerBeat;
     std::vector<std::pair<DrumSlot, const char*>> lanes;
+    // Solo Omnichord: golpes de la voz de acordes en modo AUTO BASS ('x'; salida 6 del AY-5-1315 en el OM-27, esquema).
+    // nullptr: un golpe en cada parte sin nota de bajo (ritmos de usuario; Engines/Omnichord.h)
+    const char* chord = nullptr;
 };
 
 static const std::vector<RhythmPattern>& drumPatterns()
@@ -82,32 +85,33 @@ static const std::vector<RhythmPattern>& drumPatterns()
     return list;
 }
 
-// Ritmos del Omnichord (nombres del OM-84 según Acadia Recording y Wikipedia) con su bajo automático
+// Ritmos del Omnichord (nombres del OM-84 según Acadia Recording y Wikipedia) con su bajo automático y los golpes de la voz
+// de acordes (propios: las ROM del AY-5-1315-001 y del M50740 no están publicadas; User/Omnichord/CIRCUIT.md)
 [[maybe_unused]] static const std::vector<RhythmPattern>& omnichordPatterns()
 {
     using S = DrumSlot;
     static const std::vector<RhythmPattern> list {
         { "Rock 1",    16, 4, { { S::BD, "x.......x.x....." }, { S::SD, "....X.......X..." }, { S::CH, "x.x.x.x.x.x.x.x." },
-                                { S::Bass, "r.......r.f....." } } },
+                                { S::Bass, "r.......r.f....." } }, "....x.......x..." },
         { "Rock 2",    16, 4, { { S::BD, "x..x..x.x.x....." }, { S::SD, "....X.......X..." }, { S::CH, "xxxxxxxxxxxxxxxx" },
-                                { S::Bass, "r..r..f.r.f....." } } },
+                                { S::Bass, "r..r..f.r.f....." } }, "..x...x...x...x." },
         { "Slow Rock", 12, 3, { { S::BD, "x.....x....." }, { S::SD, "...X.....X.." }, { S::CH, "xxxxxxxxxxxx" },
-                                { S::Bass, "r.....f....." } } },
+                                { S::Bass, "r.....f....." } }, ".xx.xx.xx.xx" },
         { "Swing",     12, 3, { { S::BD, "o.....o....." }, { S::CY, "x..x.xx..x.x" }, { S::CH, "...x.....x.." },
-                                { S::Bass, "r..t..f..t.." } } },
-        { "Waltz",     12, 4, { { S::BD, "x..........." }, { S::CH, "....x...x..." }, { S::Bass, "R..........." } } },
+                                { S::Bass, "r..t..f..t.." } }, "...x.....x.." },
+        { "Waltz",     12, 4, { { S::BD, "x..........." }, { S::CH, "....x...x..." }, { S::Bass, "R..........." } }, "....x...x..." },
         { "Latin",     16, 4, { { S::BD, "x..xx..xx..xx..x" }, { S::RS, "x..x..x...x.x..." }, { S::CH, "oooooooooooooooo" },
-                                { S::Bass, "r..f....r..f...." } } },
+                                { S::Bass, "r..f....r..f...." } }, "..x..x....x..x.." },
         { "Foxtrot",   16, 4, { { S::BD, "x.......x......." }, { S::SD, "....x.......x..." }, { S::CY, "o...o...o...o..." },
-                                { S::Bass, "r...f...r...f..." } } },
+                                { S::Bass, "r...f...r...f..." } }, "..x...x...x...x." },
         { "Country",   16, 4, { { S::BD, "x.......x......." }, { S::SD, "....x.......x..." }, { S::CH, "x.x.x.x.x.x.x.x." },
-                                { S::Bass, "R.......f......." } } },
+                                { S::Bass, "R.......f......." } }, "....x.......x..." },
         { "Disco",     16, 4, { { S::BD, "X...X...X...X..." }, { S::SD, "....X.......X..." }, { S::OH, "..x...x...x...x." },
-                                { S::Bass, "R.r.R.r.R.r.R.r." } } },
-        { "March",     16, 4, { { S::BD, "x.......x......." }, { S::SD, "....x.x.....x.xx" }, { S::Bass, "r.......f......." } } },
+                                { S::Bass, "R.r.R.r.R.r.R.r." } }, "..x...x...x...x." },
+        { "March",     16, 4, { { S::BD, "x.......x......." }, { S::SD, "....x.x.....x.xx" }, { S::Bass, "r.......f......." } }, "....x.......x..." },
         { "Blues",     12, 3, { { S::BD, "x.....x....." }, { S::SD, "...X.....X.." }, { S::CH, "x.xx.xx.xx.x" },
-                                { S::Bass, "r.rt.tf.ft.t" } } },
-        { "Tango",     16, 4, { { S::BD, "x...x...x...x.x." }, { S::SD, "............x.x." }, { S::Bass, "r...r...f...f.f." } } },
+                                { S::Bass, "r.rt.tf.ft.t" } }, "..x..x..x..x" },
+        { "Tango",     16, 4, { { S::BD, "x...x...x...x.x." }, { S::SD, "............x.x." }, { S::Bass, "r...r...f...f.f." } }, "..x...x...x...x." },
     };
     return list;
 }

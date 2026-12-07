@@ -494,16 +494,14 @@ public:
         // con las placas dentro, abajo y a todo el ancho: una sola pieza, sin ventana flotante
         styloPanel.setPlates (styloPad);
         styloSection.withCombo (s, "styloModel").withBody (styloPanel, 0, StylophonePanel::minWidth);
-        // Dos filas agrupadas como en el aparato (OM-84: Harp Volume, Harp Sustain, Chord Volume; fuente: ficha de
-        // keyboardkountry.com, sin la posición de cada mando): arriba el arpa, debajo los acordes, el bajo y el punto de división
-        omniSection.withKnob (s, "omniHarpLevel", "Harp").withKnob (s, "omniSustain", "Sustain").withKnob (s, "omniHarpOctave", "Oct")
-                   .withKnob (s, "omniChordLevel", "Chord").withKnob (s, "omniBassLevel", "Bass").withKnob (s, "omniSplit", "Split")
-                   .withControlRows (2);
-        omniRhythmSection.withHeaderButton ("Edit Rhythms...", "Open the rhythm editor: draw your own rhythms (User 1-8) with drum lanes and the "
-                                            "automatic bass (root, low root, 5th, 3rd of the chord you hold). Each one is a MIDI file "
-                                            "you can also edit elsewhere (drums on channel 10, bass on channel 2).",
-                                            [this] { openPanel ("Omnichord Rhythm Editor", std::make_unique<RhythmEditor> (koni, UserRhythms::Target::omnichord), 1300, 560); })
-                         .withSortedCombo (s, "omniRhythm").withExtraToggle (s, "rhythmSync", "Sync").withKnob (s, "omniTempo", "Tempo").withKnob (s, "omniRhythmLevel", "Level");
+        // Panel de cada aparato (UI/OmnichordPanel.h: OM-27 / OM-84), con los mandos, los ritmos, los botones de acorde y la
+        // placa dentro; antes, la sección Omnichord Rhythm iba aparte. Modelo en la cabecera, como el del Stylophone; Edit
+        // Rhythms... y Sync, también en la cabecera (no están en el aparato)
+        omniSection.withHeaderButton ("Edit Rhythms...", "Open the rhythm editor: draw your own rhythms (User 1-8) with drum lanes and the "
+                                      "automatic bass (root, low root, 5th, 3rd of the chord you hold). Each one is a MIDI file "
+                                      "you can also edit elsewhere (drums on channel 10, bass on channel 2).",
+                                      [this] { openPanel ("Omnichord Rhythm Editor", std::make_unique<RhythmEditor> (koni, UserRhythms::Target::omnichord), 1300, 560); })
+                   .withCombo (s, "omniModel").withExtraToggle (s, "rhythmSync", "Sync").withBody (omniPanel, 0, OmnichordPanel::minWidth);
         // Selector de kit: drumModel (6 kits). drumKit, el de antes, no tiene control: su función la cubre este (Layout.h)
         drumSection.withCombo (s, "drumModel").withExtraToggle (s, "drumVelocity", "Velocity")
                    .withKnob (s, "drumTune", "Tune").withKnob (s, "drumDecay", "Decay").withKnob (s, "drumTone", "Tone")
@@ -868,7 +866,7 @@ public:
         rows.addChildComponent (*osc3Tabs);
         content.addChildComponent (modBar);
         for (auto* c : std::initializer_list<juce::Component*> { &signalStrip, &waveSection, &filter, &complexSection, &noiseSection, &thereminSection,
-                                                                 &vl1Section, &vl1RhythmSection, &vl1DisplaySection, &styloSection, &omniSection, &omniRhythmSection,
+                                                                 &vl1Section, &vl1RhythmSection, &vl1DisplaySection, &styloSection, &omniSection,
                                                                  &drumSection, &drumPatternSection, &fmSection, &chipSection, &chipDriverSection, &chipStereoSection, &chipVrc6Section, &mdSection, &mdLfoSection, &mdVoiceSection, &mdPsgSection, &snesSection, &snesEnvSection, &snesEchoSection, &n64Section, &n64EnvSection, &n64FxSection, &oplSection, &oplRhythmSection, &oplLfoSection, &opllSection, &mt32Section, &mt32DisplaySection, &gusSection, &fm1Section, &pvSection,
                                                                  &ansSection, &filterEnvSection, &satSection,
                                                                  &ampEnvSection })
@@ -1351,7 +1349,6 @@ private:
         styloSection.setVisible (engine == 3);
         shownStyloModel = (int) koni.apvts.getRawParameterValue ("styloModel")->load();
         omniSection.setVisible (engine == 4);
-        omniRhythmSection.setVisible (engine == 4);
         drumSection.setVisible (engine == 5);
         drumPatternSection.setVisible (engine == 5);
         fmSection.setVisible (engine == 6);
@@ -2481,7 +2478,7 @@ private:
                 r.push_back ({ 1.0f, { &styloSection }, 1 }); // los tres modelos, en su panel (StylophonePanel), placas incluidas
                 return r;
             }
-            case 4:  return { { 1.0f, { &omniSection, &omniRhythmSection }, 1 } };
+            case 4:  return { { 1.0f, { &omniSection }, 1 } }; // los dos modelos, en su panel (OmnichordPanel), ritmos incluidos
             case 5:  return { { 1.0f, { &drumSection, &drumPatternSection }, 1 } };
             case 6:  return { { 1.0f, { &fmSection }, 1 } }; // LFO y pantalla van dentro del panel del DX7
             case 7:  return { { 1.0f, { &chipSection, &chipDriverSection, &chipVrc6Section, &chipStereoSection }, 1 } };
@@ -4302,7 +4299,7 @@ private:
             satSection { "Saturation" },
             stringSection { "Math Model" }, wavetableSection { "Wavetable" },
             macroSection { "Macros" }, styloSection { "Stylophone" }, omniSection { "Omnichord" },
-            omniRhythmSection { "Omnichord Rhythm" }, drumSection { "Drum Kit" }, drumPatternSection { "Pattern" },
+            drumSection { "Drum Kit" }, drumPatternSection { "Pattern" },
             fmSection { "FM 6-Op (DX7)" }, chipSection { "8-Bit/DPCM" }, chipDriverSection { "8-Bit/DPCM Driver" }, chipStereoSection { "GB Stereo" }, chipVrc6Section { "Famicom Expansion" },
             pvSection { "Polivoks" }, ansSection { "ANS" },
             mdSection { "Mega Drive" }, mdLfoSection { "MD LFO" }, mdVoiceSection { "MD Voice" }, mdPsgSection { "MD PSG (SN76489)" }, snesSection { "SNES" }, snesEnvSection { "SNES Envelope" },
@@ -4324,6 +4321,7 @@ private:
     StylophonePad styloPad;
     ThereminPanel thereminPanel { koni.apvts };   // mandos del Theremin con la estética del aparato
     StylophonePanel styloPanel { koni.apvts };    // 1968 / S-1 / Gen X-2
+    OmnichordPanel omniPanel { koni };            // OM-27 / OM-84
     int shownStyloModel = -1, shownOplModel = -1;
     bool shownDrumPanel = false; // updateMode: la Drum Machine mostraba el panel de kit
     int engine = 0; // 0 Synth, 1 Theremin, 2 Casio VL-1, 3 Stylophone, 4 Omnichord, 5 Drum Machine, 6 FM 6-Op, 7 8-Bit/DPCM, 8 Polivoks, 9 ANS

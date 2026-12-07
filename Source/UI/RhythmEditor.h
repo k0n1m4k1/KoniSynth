@@ -185,7 +185,7 @@ private:
     }
 
     // Filas de la rejilla. Caja de ritmos: los carriles del kit elegido (con TR-808, CR-78 y Mini Pops 7, sus 15 de siempre,
-    // como en la 1.1.0); Omnichord: los de la caja del CR-78 que tienen voz y su bajo. En los dos, además, todo carril que el
+    // como en la 1.1.0); Omnichord: los de sus cinco voces (BD, SD, CL, HH, CY) y su bajo. En los dos, además, todo carril que el
     // ritmo cargado ya usa (que no quede nada invisible). Se rehace al cargar o copiar un ritmo y al cambiar de kit; no al
     // vaciar celdas (las filas no saltan mientras se edita). VL-1: fijas
     void rebuildLanes()
@@ -205,9 +205,8 @@ private:
         }
         else
         {
-            for (int s = 0; s < (int) S::MT; ++s) // sonidos de su caja de ritmos (la del CR-78, Omnichord.h)
-                if (slotVoice (kitCR78, (S) s) >= 0)
-                    shown |= laneBit ((S) s);
+            for (auto s : { S::BD, S::SD, S::CL, S::CH, S::CY }) // las cinco voces de su batería (BD, SD, CL, HH, CY; Omnichord.h)
+                shown |= laneBit (s);
         }
         for (int s = 0; s < (int) S::Bass; ++s)
             if (rhythm.lanes[(size_t) s].find_first_not_of ('.') != std::string::npos)

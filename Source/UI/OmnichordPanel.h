@@ -1,0 +1,619 @@
+// Se incluye desde KoniSynth.cpp, dentro de la misma unidad de compilación (JUCE ya incluido). No es una cabecera independiente.
+#pragma once
+
+//==============================================================================
+// UI: panel del motor Omnichord con la disposición de cada aparato, según Model (maqueta en User/Omnichord/Mockup; fotos y
+// manuales en User/Omnichord):
+// - OM-84 (1984): cuerpo crema con serigrafía azul. A la izquierda LEVEL / MODE SELECTION (SonicStrings, Sustain, Chords),
+//   RHYTHM (pulsador azul de banco y 5 botones = 10 ritmos; Tempo, Volume) y CHORD MEMORY atenuado (no emulado). En el
+//   centro los 36 botones (3 filas × 12 columnas, Db..F#); a la derecha la placa vertical de 13 zonas y el altavoz.
+// - OM-27 (1981): cuerpo blanco roto; Harp Sustain, Harp Volume y Chord Volume arriba, RHYTHM con 6 botones, y 27 botones
+//   (3 × 9, Eb..B).
+// Lo que no tiene el aparato (desplegable con todos los ritmos y User 1-8, Bass, Oct, Split) va bajo los botones, rotulado
+// "Not on the original". Los botones y la placa envían notas por keyboardState con el mapa de teclas del motor
+// (Engines/Omnichord.h: bajo Split, tecla = columna y octava = fila; desde Split, las 13 zonas), así que se comportan igual
+// que el teclado MIDI y muestran también lo que llega por MIDI
+class OmnichordPanel : public juce::Component, private juce::Timer
+{
+public:
+    explicit OmnichordPanel (KoniSynthProcessor& p)
+        : koni (p), apvts (p.apvts),
+          autoBass84 (p.apvts, "omniAutoBass", "AUTO BASS", {}, {}, PanelSwitch::Kind::button),
+          autoBass27 (p.apvts, "omniAutoBass", "AUTO-BASS CHORD", {}, {}, PanelSwitch::Kind::button),
+          memory (p.apvts, "omniMemory", "MEMORY", {}, {}, PanelSwitch::Kind::button),
+          synchro (p.apvts, "omniSynchroStart", "SYNCHRO START", {}, {}, PanelSwitch::Kind::button),
+          grid (*this), plate (*this), rhythms (*this)
+    {
+        const auto add = [this] (std::vector<std::unique_ptr<Knob>>& list, const char* id, const char* text)
+        {
+            list.push_back (std::make_unique<Knob> (apvts, id, text));
+            list.back()->label.setColour (juce::Label::textColourId, ink);
+            addChildComponent (*list.back());
+        };
+        // Rótulos de cada aparato: OM-84 (manual, pp. 2-3) y OM-27 (foto del panel); mismos parámetros
+        add (levels84, "omniVoice1Level", "VOICE 1"); // mando concéntrico SonicStrings: VOICE 1 / VOICE 2
+        add (levels84, "omniHarpLevel", "VOICE 2");
+        add (levels84, "omniSustain", "SUSTAIN");
+        add (levels84, "omniChordLevel", "CHORDS");
+        add (levels27, "omniSustain", "HARP SUSTAIN");
+        add (levels27, "omniHarpLevel", "HARP VOLUME");
+        add (levels27, "omniChordLevel", "CHORD VOLUME");
+        add (rhythmKnobs, "omniTempo", "TEMPO");
+        add (rhythmKnobs, "omniRhythmLevel", "VOLUME");
+        add (extras, "omniBassLevel", "BASS");
+        add (extras, "omniHarpOctave", "OCT");
+        add (extras, "omniSplit", "SPLIT");
+        for (auto& k : rhythmKnobs) k->setVisible (true);
+        for (auto* sw : { &autoBass84, &autoBass27, &memory, &synchro })
+        {
+            sw->ink = ink;
+            sw->track = juce::Colour (0xffefe9d6);
+            sw->rim = juce::Colour (0xff8a8576);
+            sw->fontPx = 10.5f;
+            addChildComponent (*sw);
+        }
+        for (auto& k : extras) k->setVisible (true);
+
+        // Todos los ritmos (también los que no tiene el modelo elegido y User 1-8), en orden alfabético como antes en la cabecera
+        rhythmCombo.alphabetical = true;
+        if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (apvts.getParameter ("omniRhythm")))
+            rhythmCombo.addItemList (choice->choices, 1); // los items deben existir antes del attachment
+        rhythmCombo.setTooltip (paramTooltip (apvts, "omniRhythm"));
+        rhythmAttachment = std::make_unique<APVTS::ComboBoxAttachment> (apvts, "omniRhythm", rhythmCombo);
+        rhythmComboMenu = std::make_unique<ParamMenu> (apvts, "omniRhythm", rhythmCombo);
+        rhythmsMenu = std::make_unique<ParamMenu> (apvts, "omniRhythm", rhythms);
+        rhythms.setTooltip (paramTooltip (apvts, "omniRhythm"));
+        grid.setTooltip ("Chord buttons: click one to hold its chord (click it again to release). On the OM-84, Shift- or "
+                         "Ctrl-click buttons of the same column to combine them: MAJOR + 7TH = maj7, MINOR + 7TH = m7, "
+                         "MAJOR + MINOR = dim, all three = aug. They play the keys below Split, as your keyboard does.");
+        plate.setTooltip ("SonicStrings plate: click or drag across the 13 zones to strum the held chord (low end at the "
+                          "bottom). It plays the keys from Split up, as your keyboard does.");
+        for (auto* c : std::initializer_list<juce::Component*> { &grid, &plate, &rhythms, &rhythmCombo })
+            addAndMakeVisible (*c);
+        timerCallback();
+        startTimerHz (30); // luces de los botones (también lo que llega por MIDI) y destellos de la placa
+    }
+
+    ~OmnichordPanel() override { releaseAll(); }
+
+    // Ancho mínimo: columna izquierda (300), 12 columnas de botones con sus rótulos (~600), placa (74) y altavoz mínimo
+    static constexpr int minWidth = 1180;
+
+    void paint (juce::Graphics& g) override
+    {
+        const auto r = getLocalBounds().toFloat();
+        // Carcasa: el OM-84 es crema con la serigrafía azul marino; el OM-27, blanco roto (fotos en User/Omnichord/Panel)
+        g.setColour (model == 0 ? juce::Colour (0xffefece6) : juce::Colour (0xffe9e6dc));
+        g.fillRoundedRectangle (r, 26.0f);
+        g.setColour (juce::Colour (0xff9b9584));
+        g.drawRoundedRectangle (r.reduced (0.5f), 26.0f, 1.2f);
+        const auto titleFont = juce::Font (juce::FontOptions ("Bahnschrift", 11.5f, juce::Font::bold)).withExtraKerningFactor (0.08f);
+        for (const auto& b : blocks)
+        {
+            g.setColour (ink.withAlpha (b.dimmed ? 0.35f : 1.0f));
+            g.drawRoundedRectangle (b.area, 7.0f, 1.5f);
+            g.setFont (titleFont);
+            g.drawText (b.title, b.area.reduced (10.0f, 4.0f).withHeight (16.0f), juce::Justification::centredLeft, false);
+        }
+        if (memoryBlock.getHeight() > 0.0f) // CHORD MEMORY del OM-84: dibujado, no emulado (atenuado)
+        {
+            static const char* names[] = { "ON / OFF", "PLAYBACK / RECORD", "REPEAT / DELETE", "ENTER" };
+            auto row = memoryBlock.reduced (10.0f, 0.0f).withTrimmedTop (22.0f);
+            const auto w = row.getWidth() / 4.0f;
+            g.setFont (juce::FontOptions ("Bahnschrift", 9.0f, juce::Font::plain));
+            for (auto* n : names)
+            {
+                auto cell = row.removeFromLeft (w);
+                const auto b = juce::Rectangle<float> (24.0f, 16.0f).withCentre ({ cell.getCentreX(), cell.getY() + 10.0f });
+                g.setColour (juce::Colour (0xffefe9d6).withAlpha (0.45f));
+                g.fillRoundedRectangle (b, 2.5f);
+                g.setColour (ink.withAlpha (0.35f));
+                g.drawRoundedRectangle (b, 2.5f, 1.0f);
+                g.drawFittedText (n, cell.withTrimmedTop (22.0f).toNearestInt(), juce::Justification::centredTop, 2);
+            }
+        }
+        // Nombre y modelo, letra genérica
+        g.setColour (ink);
+        g.setFont (juce::Font (juce::FontOptions ("Bahnschrift", 30.0f, juce::Font::bold | juce::Font::italic)).withExtraKerningFactor (0.02f));
+        g.drawText ("OMNICHORD", logo.withTrimmedBottom (14.0f), juce::Justification::bottomLeft, false);
+        g.setFont (juce::Font (juce::FontOptions ("Bahnschrift", 10.5f, juce::Font::bold)).withExtraKerningFactor (0.3f));
+        g.drawText (model == 0 ? "OM-27" : "OM-84  SYSTEM TWO", logo.withTrimmedTop (logo.getHeight() - 14.0f), juce::Justification::centredLeft, false);
+        g.setFont (juce::FontOptions ("Bahnschrift", 11.0f, juce::Font::plain));
+        g.setColour (ink.withAlpha (0.7f));
+        g.drawText ("Not on the original:", extrasCaption, juce::Justification::centredLeft, false);
+        paintGrille (g);
+    }
+
+    void resized() override
+    {
+        blocks.clear();
+        memoryBlock = {};
+        for (auto& k : levels84) k->setVisible (model == 1);
+        for (auto& k : levels27) k->setVisible (model == 0);
+        autoBass84.setVisible (model == 1);
+        for (auto* sw : { &autoBass27, &memory, &synchro })
+            sw->setVisible (model == 0);
+        auto area = getLocalBounds().reduced (pad);
+        // Izquierda: bloques de mandos
+        auto left = area.removeFromLeft (leftW);
+        area.removeFromLeft (20);
+        // Derecha: altavoz y, a su izquierda, la placa vertical
+        const auto centreW = juce::jlimit (560, 660, area.getWidth() - stripW - 40 - 90);
+        auto centre = area.removeFromLeft (centreW);
+        area.removeFromLeft (20);
+        plate.setBounds (area.removeFromLeft (stripW).reduced (0, 6));
+        area.removeFromLeft (20);
+        grille = area.reduced (0, 14).toFloat();
+
+        auto& levels = model == 0 ? levels27 : levels84;
+        const auto levelH = left.getHeight() * (model == 0 ? 40 : 36) / 100;
+        auto levelBlock = left.removeFromTop (levelH);
+        left.removeFromTop (8);
+        blocks.push_back ({ levelBlock.toFloat(), model == 0 ? "" : "LEVEL / MODE SELECTION", false });
+        placeKnobs (levelBlock.withTrimmedTop (16).reduced (6, 4), levels, (int) levels.size());
+        auto rhythmBlock = model == 1 ? left.removeFromTop (left.getHeight() * 72 / 100) : left;
+        blocks.push_back ({ rhythmBlock.toFloat(), "RHYTHM", false });
+        auto inner = rhythmBlock.withTrimmedTop (18).reduced (8, 4);
+        rhythms.setBounds (inner.removeFromTop (juce::jmin (52, inner.getHeight() / 2)));
+        inner.removeFromTop (4);
+        // Pulsadores (OM-84: AUTO BASS; OM-27: MEMORY, SYNCHRO START, AUTO-BASS CHORD) en columna y, a su derecha, TEMPO y VOLUME
+        auto switches = inner.removeFromLeft (inner.getWidth() - 2 * 86);
+        const std::vector<PanelSwitch*> column = model == 1 ? std::vector<PanelSwitch*> { &autoBass84 }
+                                                            : std::vector<PanelSwitch*> { &memory, &synchro, &autoBass27 };
+        auto stack = switches.withSizeKeepingCentre (switches.getWidth(), juce::jmin (switches.getHeight(), 26 * (int) column.size()));
+        for (auto* sw : column)
+            sw->setBounds (stack.removeFromTop (26).withWidth (juce::jmin (switches.getWidth(), sw->preferredWidth())));
+        placeKnobs (inner, rhythmKnobs, 2);
+        if (model == 1 && left.getHeight() >= 56) // CHORD MEMORY: solo si queda sitio
+        {
+            left.removeFromTop (8);
+            memoryBlock = left.toFloat();
+            blocks.push_back ({ memoryBlock, "CHORD MEMORY", true });
+        }
+
+        // Centro: nombre arriba, botones de acorde y, abajo, lo que no tiene el aparato
+        logo = centre.removeFromTop (54).toFloat();
+        const auto extrasH = juce::jlimit (84, 112, centre.getHeight() * 32 / 100);
+        auto extrasArea = centre.removeFromBottom (extrasH);
+        centre.removeFromBottom (6);
+        grid.setBounds (centre);
+        extrasCaption = extrasArea.removeFromTop (16).toFloat();
+        rhythmCombo.setBounds (extrasArea.removeFromLeft (190).withSizeKeepingCentre (180, 26));
+        extrasArea.removeFromLeft (10);
+        placeKnobs (extrasArea.withWidth (3 * 86), extras, 3);
+        repaint();
+    }
+
+private:
+    //==========================================================================
+    // Botones de acorde: 3 filas (MAJOR, MINOR, 7TH) por columna (la raíz). Columnas en el orden del aparato (círculo de
+    // quintas): OM-84 Db..F# (12), OM-27 Eb..B (9; C#, F# y G# no tienen botón). Fuente: fotos de los paneles y manuales
+    struct ChordGrid : juce::Component, juce::SettableTooltipClient
+    {
+        explicit ChordGrid (OmnichordPanel& o) : owner (o) { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
+
+        juce::Rectangle<float> button (int column, int row) const
+        {
+            const auto cols = (int) owner.columns().size();
+            auto r = getLocalBounds().toFloat().withTrimmedLeft (rowLabelW).withTrimmedTop (20.0f);
+            const auto cw = r.getWidth() / (float) cols, rh = r.getHeight() / 3.0f;
+            const auto w = juce::jmin (cw - 10.0f, 40.0f), h = juce::jmin (rh - 12.0f, w * 0.72f);
+            return juce::Rectangle<float> (w, h).withCentre ({ r.getX() + cw * ((float) column + 0.5f), r.getY() + rh * ((float) row + 0.5f) });
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            static const char* rowNames[] = { "MAJOR", "MINOR", "7TH" };
+            static const char* pcNames[] = { "C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" }; // ASCII: Bahnschrift no trae los signos musicales
+            const auto& cols = owner.columns();
+            g.setFont (juce::Font (juce::FontOptions ("Bahnschrift", 11.5f, juce::Font::bold)).withExtraKerningFactor (0.06f));
+            g.setColour (owner.ink);
+            for (int row = 0; row < 3; ++row)
+            {
+                const auto b = button (0, row);
+                g.drawText (rowNames[row], juce::Rectangle<float> (0.0f, b.getY(), rowLabelW - 8.0f, b.getHeight()), juce::Justification::centredRight, false);
+            }
+            for (int c = 0; c < (int) cols.size(); ++c)
+            {
+                const auto top = button (c, 0);
+                g.setColour (owner.ink);
+                g.drawText (pcNames[cols[(size_t) c]], top.withY (0.0f).withHeight (18.0f).expanded (6.0f, 0.0f),
+                            juce::Justification::centred, false);
+                for (int row = 0; row < 3; ++row)
+                {
+                    const auto on = owner.lit[(size_t) (cols[(size_t) c] * 3 + row)];
+                    auto b = button (c, row);
+                    g.setColour (juce::Colour (0xff9b9584)); // canto del botón
+                    g.fillRoundedRectangle (b.translated (0.0f, on ? 1.0f : 3.0f), 3.0f);
+                    if (on) b.translate (0.0f, 2.0f);
+                    g.setColour (on ? juce::Colour (0xffffd84a) : juce::Colour (0xffefe9d6));
+                    g.fillRoundedRectangle (b, 3.0f);
+                    g.setColour (juce::Colour (0xff8a8576));
+                    g.drawRoundedRectangle (b, 3.0f, 1.0f);
+                }
+            }
+            // Línea de la serigrafía bajo los botones
+            const auto last = button (0, 2);
+            g.setColour (owner.ink);
+            g.fillRect (juce::Rectangle<float> (0.0f, last.getBottom() + 10.0f, (float) getWidth(), 1.5f));
+        }
+
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            const auto& cols = owner.columns();
+            for (int c = 0; c < (int) cols.size(); ++c)
+                for (int row = 0; row < 3; ++row)
+                    if (button (c, row).expanded (4.0f).contains (e.position))
+                    {
+                        if (! e.mods.isPopupMenu())
+                            owner.click (cols[(size_t) c], row, e.mods.isShiftDown() || e.mods.isCtrlDown() || e.mods.isCommandDown());
+                        return;
+                    }
+        }
+
+        static constexpr float rowLabelW = 64.0f;
+        OmnichordPanel& owner;
+    };
+
+    //==========================================================================
+    // Placa SonicStrings: 13 zonas en vertical, la grave abajo (decidido con la maqueta). Cada zona que se toca o se cruza al
+    // arrastrar suena una vez, como al rasguear el aparato; las marcas de la izquierda señalan la raíz de cada octava
+    struct StrumPlate : juce::Component, juce::SettableTooltipClient
+    {
+        explicit StrumPlate (OmnichordPanel& o) : owner (o) { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
+
+        int zoneAt (float y) const
+        {
+            const auto zh = (float) getHeight() / 13.0f;
+            return juce::jlimit (0, 12, 12 - (int) std::floor (y / zh));
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            const auto r = getLocalBounds().toFloat();
+            g.setColour (juce::Colour (0xff7a5a3c));
+            g.fillRoundedRectangle (r, 4.0f);
+            const auto zh = r.getHeight() / 13.0f;
+            for (int z = 0; z < 13; ++z)
+            {
+                const auto band = juce::Rectangle<float> (r.getX(), r.getY() + (float) (12 - z) * zh, r.getWidth(), zh);
+                if (const auto f = owner.flash[(size_t) z]; f > 0.01f)
+                {
+                    g.setColour (juce::Colour (0xffffd84a).withAlpha (0.6f * f));
+                    g.fillRect (band);
+                }
+                g.setColour (juce::Colours::white.withAlpha (0.18f));
+                g.fillRect (band.getX(), band.getY(), band.getWidth(), 1.0f);
+                if (z % 3 == 0) // raíz de cada octava
+                {
+                    g.setColour (juce::Colour (0xfff3e6d0).withAlpha (0.8f));
+                    g.fillRect (band.getX() + 4.0f, band.getCentreY() - 1.0f, 10.0f, 2.0f);
+                }
+            }
+            g.setColour (juce::Colour (0xff4d3824));
+            g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
+        }
+
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            if (e.mods.isPopupMenu())
+                return;
+            last = zoneAt (e.position.y);
+            owner.strike (last);
+        }
+
+        void mouseDrag (const juce::MouseEvent& e) override
+        {
+            if (last < 0)
+                return;
+            const auto z = zoneAt (e.position.y);
+            while (last != z) // las zonas cruzadas entre dos eventos también suenan
+            {
+                last += z > last ? 1 : -1;
+                owner.strike (last);
+            }
+        }
+
+        void mouseUp (const juce::MouseEvent&) override { last = -1; }
+
+        OmnichordPanel& owner;
+        int last = -1;
+    };
+
+    //==========================================================================
+    // Botones de ritmo de cada aparato. OM-84: pulsador azul de banco (hundido = fila de abajo) y 5 botones = 10 ritmos;
+    // OM-27: 6 botones. Pulsar un ritmo lo elige y lo pone en marcha; pulsar el que suena lo para (Off). Los ritmos que no
+    // tiene el modelo y User 1-8, en el desplegable de los extras
+    struct RhythmButtons : juce::Component, juce::SettableTooltipClient
+    {
+        explicit RhythmButtons (OmnichordPanel& o) : owner (o) { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
+
+        static constexpr int count = 6; // OM-27: 6 ritmos; OM-84: banco + 5
+        juce::Rectangle<float> cell (int i) const
+        {
+            const auto w = (float) getWidth() / (float) count;
+            return { w * (float) i, 0.0f, w, (float) getHeight() };
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            const auto current = owner.currentRhythm();
+            g.setFont (juce::FontOptions ("Bahnschrift", 9.5f, juce::Font::bold));
+            for (int i = 0; i < count; ++i)
+            {
+                const auto c = cell (i);
+                auto b = juce::Rectangle<float> (26.0f, 18.0f).withCentre ({ c.getCentreX(), c.getY() + 12.0f });
+                juce::Colour face (0xffefe9d6);
+                juce::String text;
+                bool on = false;
+                if (owner.model == 1 && i == 0)
+                {
+                    face = juce::Colour (0xff3d79c9);
+                    on = owner.bank == 1;
+                    text = on ? "LOWER" : "UPPER";
+                }
+                else
+                {
+                    const auto k = owner.model == 1 ? i - 1 : i;
+                    const auto& set = owner.rhythmSet();
+                    on = current == set[(size_t) k].index;
+                    text = set[(size_t) k].label;
+                }
+                g.setColour (juce::Colour (0xff9b9584));
+                g.fillRoundedRectangle (b.translated (0.0f, on ? 1.0f : 2.5f), 2.5f);
+                if (on) b.translate (0.0f, 1.5f);
+                g.setColour (on && ! (owner.model == 1 && i == 0) ? juce::Colour (0xffffd84a) : face);
+                g.fillRoundedRectangle (b, 2.5f);
+                g.setColour (juce::Colour (0xff8a8576));
+                g.drawRoundedRectangle (b, 2.5f, 1.0f);
+                g.setColour (owner.ink);
+                g.drawFittedText (text, c.withTrimmedTop (25.0f).reduced (1.0f, 0.0f).toNearestInt(), juce::Justification::centredTop, 2, 0.8f);
+            }
+        }
+
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            if (e.mods.isPopupMenu())
+                return;
+            for (int i = 0; i < count; ++i)
+                if (cell (i).contains (e.position))
+                {
+                    if (owner.model == 1 && i == 0)
+                        owner.toggleBank();
+                    else
+                    {
+                        const auto idx = owner.rhythmSet()[(size_t) (owner.model == 1 ? i - 1 : i)].index;
+                        owner.setRhythm (owner.currentRhythm() == idx ? 0 : idx);
+                    }
+                    return;
+                }
+        }
+
+        OmnichordPanel& owner;
+    };
+
+    struct RhythmButton { int index; const char* label; };
+    using RhythmSet = std::array<RhythmButton, 6>;
+
+    // Índices de omniRhythm (Layout.h: 0 Off, 1 Rock 1, 2 Rock 2, 3 Slow Rock, 4 Swing, 5 Waltz, 6 Latin, 7 Foxtrot,
+    // 8 Country, 9 Disco, 10 March, 11 Blues, 12 Tango). Botones del OM-84 por banco (manual, pp. 2-3) y del OM-27 (foto del
+    // panel: Rock, Waltz, Slow Rock, Latin, Fox Trot, Swing). Los patrones son los propios de KoniSynth (Engines/Omnichord.h)
+    static const RhythmSet& om84Bank (int b)
+    {
+        static const RhythmSet upper { { { 1, "ROCK 1" }, { 2, "ROCK 2" }, { 9, "DISCO" }, { 6, "LATIN" }, { 8, "COUNTRY" }, { 0, "" } } };
+        static const RhythmSet lower { { { 10, "MARCH" }, { 12, "TANGO" }, { 11, "BLUES" }, { 4, "SWING" }, { 5, "WALTZ" }, { 0, "" } } };
+        return b == 0 ? upper : lower;
+    }
+
+    // Posición (0-4) del ritmo index en un banco del OM-84, o -1
+    static int positionIn (const RhythmSet& set, int index)
+    {
+        for (int k = 0; k < 5; ++k)
+            if (set[(size_t) k].index == index)
+                return k;
+        return -1;
+    }
+
+    const RhythmSet& rhythmSet() const
+    {
+        static const RhythmSet om27 { { { 1, "ROCK" }, { 5, "WALTZ" }, { 3, "SLOW ROCK" }, { 6, "LATIN" }, { 7, "FOX TROT" }, { 4, "SWING" } } };
+        return model == 0 ? om27 : om84Bank (bank);
+    }
+
+    int currentRhythm() const { return (int) apvts.getRawParameterValue ("omniRhythm")->load(); }
+
+    void setRhythm (int index)
+    {
+        auto* p = apvts.getParameter ("omniRhythm");
+        p->beginChangeGesture();
+        p->setValueNotifyingHost (p->convertTo0to1 ((float) index));
+        p->endChangeGesture();
+    }
+
+    // Banco del OM-84: cambia la fila de ritmos; si suena uno, pasa al de la misma posición en la otra fila (supuesto: así
+    // funciona un pulsador de banco; el manual no lo detalla)
+    void toggleBank()
+    {
+        const auto position = positionIn (om84Bank (bank), currentRhythm());
+        bank = 1 - bank;
+        if (position >= 0)
+            setRhythm (om84Bank (bank)[(size_t) position].index);
+        rhythms.repaint();
+    }
+
+    // Columnas de botones (clase de altura de la raíz), en el orden del panel
+    const std::vector<int>& columns() const
+    {
+        static const std::vector<int> om84 { 1, 8, 3, 10, 5, 0, 7, 2, 9, 4, 11, 6 };
+        static const std::vector<int> om27 { 3, 10, 5, 0, 7, 2, 9, 4, 11 };
+        return model == 0 ? om27 : om84;
+    }
+
+    // Tecla del botón (raíz pc, fila row) en el mapa del motor: octava row + 1 por debajo de Split (fila 0 = MAJOR, justo
+    // bajo Split). Split >= 36: la fila 7TH empieza en Split - 36 >= 0
+    int noteFor (int pc, int row) const
+    {
+        const auto base = split - 12 * (row + 1);
+        return base + ((pc - base % 12) % 12 + 12) % 12;
+    }
+
+    // Clic en un botón. Normal: ese acorde solo (si ya era el único, lo suelta). Con Shift/Ctrl en el OM-84: suma o quita esa
+    // fila en la columna (combinaciones). Los botones se quedan pulsados hasta otro clic: con el ratón no se pueden mantener
+    // varios a la vez mientras se rasguea
+    void click (int pc, int row, bool combine)
+    {
+        const auto idx = (size_t) (pc * 3 + row);
+        const auto wasHeld = held[idx] >= 0;
+        if (combine && model == 1)
+        {
+            for (size_t i = 0; i < held.size(); ++i)
+                if ((int) i / 3 != pc)
+                    release (i);
+            if (wasHeld) release (idx);
+            else         press (idx, noteFor (pc, row));
+        }
+        else
+        {
+            const auto heldCount = std::count_if (held.begin(), held.end(), [] (int n) { return n >= 0; });
+            releaseAll(); // primero soltar: el acorde nuevo arranca la voz de acorde, como tras un silencio
+            if (! (wasHeld && heldCount == 1))
+                press (idx, noteFor (pc, row));
+        }
+        timerCallback();
+    }
+
+    void press (size_t idx, int note)
+    {
+        koni.keyboardState.noteOn (1, note, velocity);
+        held[idx] = note;
+    }
+
+    void release (size_t idx)
+    {
+        if (held[idx] >= 0)
+            koni.keyboardState.noteOff (1, held[idx], 0.0f);
+        held[idx] = -1;
+    }
+
+    void releaseAll()
+    {
+        for (size_t i = 0; i < held.size(); ++i)
+            release (i);
+    }
+
+    // Zona z de la placa: la tecla Split + z, pulsada y soltada (el motor la pulsa al recibirla; la nota no se sostiene)
+    void strike (int z)
+    {
+        koni.keyboardState.noteOn (1, split + z, velocity);
+        koni.keyboardState.noteOff (1, split + z, 0.0f);
+        flash[(size_t) z] = 1.0f;
+        plate.repaint();
+    }
+
+    void timerCallback() override
+    {
+        const auto m = juce::jlimit (0, 1, (int) apvts.getRawParameterValue ("omniModel")->load());
+        const auto s = (int) apvts.getRawParameterValue ("omniSplit")->load();
+        if (m != model || s != split)
+        {
+            releaseAll(); // las teclas de los botones cambian con Split; en el OM-27 hay columnas sin botón
+            model = m;
+            split = s;
+            resized();
+        }
+        // Luces de los botones: la tecla de cada uno pulsada (por el panel, el teclado en pantalla o MIDI en cualquier canal)
+        bool changed = false;
+        for (int pc = 0; pc < 12; ++pc)
+            for (int row = 0; row < 3; ++row)
+            {
+                const auto on = koni.keyboardState.isNoteOnForChannels (0xffff, noteFor (pc, row));
+                if (lit[(size_t) (pc * 3 + row)] != on)
+                {
+                    lit[(size_t) (pc * 3 + row)] = on;
+                    changed = true;
+                }
+            }
+        if (changed)
+            grid.repaint();
+        // Destello de las zonas de la placa: cae a 1/e en ~0,1 s (factor 0,72 por tick de 33 ms)
+        bool flashing = false;
+        for (auto& f : flash)
+            if (f > 0.01f)
+            {
+                f *= 0.72f;
+                flashing = true;
+            }
+        if (flashing)
+            plate.repaint();
+        // Banco del OM-84: sigue al ritmo elegido (también si llega por el desplegable, un preset o la automatización)
+        const auto current = currentRhythm();
+        if (current != shownRhythm)
+        {
+            shownRhythm = current;
+            if (positionIn (om84Bank (0), current) >= 0)      bank = 0;
+            else if (positionIn (om84Bank (1), current) >= 0) bank = 1; // Off, Slow Rock, Foxtrot, User: el banco no cambia
+            rhythms.repaint();
+        }
+    }
+
+    // Perillas en celdas iguales, el dial según el alto disponible
+    static void placeKnobs (juce::Rectangle<int> area, std::vector<std::unique_ptr<Knob>>& list, int n)
+    {
+        const auto dial = juce::jlimit (28, 56, area.getHeight() - 18 - 22 - 4);
+        const auto w = area.getWidth() / n;
+        for (auto& k : list)
+        {
+            k->maxDialPx = dial;
+            k->setBounds (area.removeFromLeft (w));
+        }
+    }
+
+    // Altavoz: OM-84 con ranuras verticales; OM-27 con agujeros en retícula (fotos de los paneles)
+    void paintGrille (juce::Graphics& g) const
+    {
+        if (grille.getWidth() < 30.0f)
+            return;
+        juce::Path shape;
+        shape.addRoundedRectangle (grille.getX(), grille.getY(), grille.getWidth(), grille.getHeight(), 6.0f, 40.0f, false, true, false, true);
+        g.saveState();
+        g.reduceClipRegion (shape);
+        if (model == 1)
+        {
+            g.setColour (juce::Colour (0xffd9d5cb));
+            g.fillRect (grille);
+            g.setColour (juce::Colour (0xffc4bfb3));
+            for (auto x = grille.getX() + 3.0f; x < grille.getRight(); x += 6.0f)
+                g.fillRect (x, grille.getY(), 3.0f, grille.getHeight());
+        }
+        else
+        {
+            g.setColour (juce::Colour (0xffcdc8bd));
+            for (auto y = grille.getY() + 4.0f; y < grille.getBottom(); y += 7.0f)
+                for (auto x = grille.getX() + 4.0f; x < grille.getRight(); x += 7.0f)
+                    g.fillEllipse (x - 1.4f, y - 1.4f, 2.8f, 2.8f);
+        }
+        g.restoreState();
+    }
+
+    struct Block { juce::Rectangle<float> area; juce::String title; bool dimmed; };
+
+    static constexpr int pad = 14, leftW = 300, stripW = 74;
+    static constexpr float velocity = 100.0f / 127.0f; // velocidad 100, como las medidas de los presets
+    const juce::Colour ink { 0xff1d2350 };              // serigrafía azul marino
+    KoniSynthProcessor& koni;
+    APVTS& apvts;
+    int model = -1, split = 60, bank = 0, shownRhythm = -1;
+    std::array<int, 36> held = [] { std::array<int, 36> a {}; a.fill (-1); return a; }(); // tecla pulsada por el panel, por pc × 3 + fila
+    std::array<bool, 36> lit {};
+    std::array<float, 13> flash {};
+    std::vector<std::unique_ptr<Knob>> levels84, levels27, rhythmKnobs, extras;
+    PanelSwitch autoBass84, autoBass27, memory, synchro; // pulsadores con LED; AUTO BASS con el rótulo de cada aparato
+    ChordGrid grid;
+    StrumPlate plate;
+    RhythmButtons rhythms;
+    SortableComboBox rhythmCombo;
+    std::unique_ptr<APVTS::ComboBoxAttachment> rhythmAttachment;
+    std::unique_ptr<ParamMenu> rhythmComboMenu, rhythmsMenu;
+    std::vector<Block> blocks;
+    juce::Rectangle<float> memoryBlock, logo, extrasCaption, grille;
+};

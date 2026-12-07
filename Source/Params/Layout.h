@@ -425,6 +425,17 @@ static APVTS::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "omniBassLevel", 1 },  "Omnichord Bass", NormalisableRange<float> (0.0f, 1.0f), 0.6f, percent));
     l.add (std::make_unique<AudioParameterInt>    (ParameterID { "omniHarpOctave", 1 }, "Omnichord Harp Octave", -2, 1, 0));
     l.add (std::make_unique<AudioParameterInt>    (ParameterID { "omniSplit", 1 },      "Omnichord Split", 36, 84, 60, noteName));
+    // Modelo, por año (el OM-300, digital, irá detrás). OM-27: 1981 (esquema firmado "11-AUG-1981"; Circuit Bending Wiki).
+    // OM-84: 1984 (Circuit Bending Wiki; códigos de fecha 8425 y 8429 en los chips de una placa, foto de studiorepair.com).
+    // OM-27: 27 botones (9 columnas, Eb..B) sin combinaciones documentadas; OM-84: 36 botones y 84 acordes
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "omniModel", 1 },      "Omnichord Model", StringArray { "OM-27 (1981)", "OM-84 (1984)" }, 1));
+    // Mandos del aparato (User/Omnichord/CIRCUIT.md): VOICE 1 del OM-84 (anillo del mando concéntrico SonicStrings; 0 % por
+    // defecto: los presets suenan con VOICE 2, la de siempre), AUTO BASS (OM-27 "AUTO-BASS CHORD", OM-84 "CHORD ONLY / AUTO
+    // BASS"), MEMORY y SYNCHRO START del OM-27 (también actúan en el OM-84: extra)
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "omniVoice1Level", 1 }, "Omnichord Voice 1", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
+    l.add (std::make_unique<AudioParameterBool>   (ParameterID { "omniAutoBass", 1 },    "Omnichord Auto Bass", true));
+    l.add (std::make_unique<AudioParameterBool>   (ParameterID { "omniMemory", 1 },      "Omnichord Memory", false));
+    l.add (std::make_unique<AudioParameterBool>   (ParameterID { "omniSynchroStart", 1 }, "Omnichord Synchro Start", false));
     {
         StringArray rhythms { "Off" };
         for (const auto& r : omnichordPatterns()) rhythms.add (r.name);
