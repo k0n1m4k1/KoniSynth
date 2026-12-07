@@ -680,9 +680,19 @@ struct Knob : juce::Component, public juce::DragAndDropTarget, private juce::Tim
         auto r = getLocalBounds();
         // Perilla de 64 px como mucho (más la etiqueta de 18 px y la caja de valor de ~22): en una ventana grande o una fila
         // alta no crece sin límite (antes ~110 px en Complex frente a ~25 en Osc 1 con dos filas); el bloque va centrado
-        if (style == Style::rotary)
-            r = r.withSizeKeepingCentre (r.getWidth(), juce::jmin (r.getHeight(), 18 + maxDial + 22));
-        label.setBounds (r.removeFromTop (18));
+        if (labelLeft && style == Style::rotary)
+        {
+            r = r.withSizeKeepingCentre (r.getWidth(), juce::jmin (r.getHeight(), maxDialPx + 22));
+            label.setJustificationType (juce::Justification::centredRight);
+            // centrado en el alto del dial (sin la caja de valor de 22 px de abajo)
+            label.setBounds (r.removeFromLeft (labelLeftWidth).withTrimmedBottom (22).withSizeKeepingCentre (labelLeftWidth, 18));
+        }
+        else
+        {
+            if (style == Style::rotary)
+                r = r.withSizeKeepingCentre (r.getWidth(), juce::jmin (r.getHeight(), 18 + maxDialPx + 22));
+            label.setBounds (r.removeFromTop (18));
+        }
         slider.setBounds (r);
         fitValueBox();
         layoutLamps();
@@ -718,6 +728,11 @@ struct Knob : juce::Component, public juce::DragAndDropTarget, private juce::Tim
             slider.setTextBoxStyle (juce::Slider::TextBoxBelow, true, w, 18);
     }
     static constexpr int maxDial = 64;
+    int maxDialPx = maxDial; // los paneles de aparato (ThereminPanel, StylophonePanel) lo ajustan a su alto
+    // Nombre a la izquierda del dial (labelLeft, con labelLeftWidth px) en vez de encima; la caja de valor sigue debajo. Para
+    // los paneles con la serigrafía al lado de cada perilla (Gen X-2)
+    bool labelLeft = false;
+    int labelLeftWidth = 64;
 
     // Tecla de dos opciones como interruptor de palanca (p. ej. Position de la saturación por voz): rótulos de la placa con la
     // primera palabra de cada opción en mayúsculas ("Pre-filter" -> PRE); la opción entera sigue en la caja de debajo

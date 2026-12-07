@@ -102,7 +102,7 @@ struct Stylophone
                 handleMidi ((*midiIt).getMessage(), clickLevel);
 
             bendSmoothed += bendCoef * (p.pitchBend.load() - bendSmoothed);
-            stripSmoothed += bendCoef * (p.stripTouch.load() - stripSmoothed);
+            stripSmoothed += bendCoef * (p.genxStripPos->load() - stripSmoothed);
             vibPhase += (s1 ? 5.93 : 7.0) / sampleRate; // 7 Hz medido (W4F); S-1: 5,90-5,97 Hz medido
             if (vibPhase >= 1.0) vibPhase -= 1.0;
 

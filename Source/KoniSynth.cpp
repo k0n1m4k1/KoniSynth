@@ -263,9 +263,6 @@ public:
         return {};
     }
 
-    // Tira de expresión del Gen X-2 tocada en el pad (UI/StylophonePad.h)
-    void setStyloStrip (float v) { params.stripTouch.store (juce::jlimit (-1.0f, 1.0f, v)); }
-
     // Del último sample cargado: nota raíz del formato (-1 = desconocida) y si trae bucle propio
     std::pair<int, bool> getSampleFormatInfo (int which = sourceSample) const
     {
@@ -3662,6 +3659,9 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/FmPanel.h"
 #include "UI/Dx7Panel.h" // panel del motor FM 6-Op con la disposición del DX7
 #include "UI/PolivoksPanel.h" // panel del motor Polivoks con la disposición del aparato
+#include "UI/PanelSwitch.h"    // interruptor deslizante de los paneles de Theremin y Stylophone
+#include "UI/ThereminPanel.h"  // panel del motor Theremin con la estética del aparato (tras ModViews: LfoView)
+#include "UI/StylophonePanel.h" // paneles 1968 / S-1 / Gen X-2 del motor Stylophone (tras ModViews: StageEnvView)
 #include "UI/DrumKitPanel.h"  // paneles de los kits TR-808, CR-78 y Mini Pops 7 de la Drum Machine
 
 #include "UI/MdPanel.h"

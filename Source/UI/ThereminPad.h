@@ -29,6 +29,18 @@ public:
         const auto r = getLocalBounds().toFloat();
         g.setColour (juce::Colours::black.withAlpha (0.6f));
         g.fillRoundedRectangle (r, 0.0f);
+        // Antenas dibujadas (decorado): la de tono, vertical y cromada, en el borde derecho (la distancia X se mide hacia
+        // ella); el lazo de volumen a la izquierda, tenue para no tapar la rejilla
+        {
+            const auto rod = juce::Rectangle<float> (8.0f, r.getHeight() - 8.0f).withPosition (r.getRight() - 14.0f, r.getY() + 4.0f);
+            juce::ColourGradient chrome (juce::Colour (0xff777777), rod.getX(), 0.0f, juce::Colour (0xff888888), rod.getRight(), 0.0f, false);
+            chrome.addColour (0.45, juce::Colour (0xfff2f2f2));
+            g.setGradientFill (chrome);
+            g.fillRoundedRectangle (rod, 4.0f);
+            const auto loopH = juce::jmin (r.getHeight() * 0.6f, 120.0f);
+            g.setColour (juce::Colour (0xffc8c8c8).withAlpha (0.35f));
+            g.drawEllipse (juce::Rectangle<float> (loopH * 0.55f, loopH).withCentre ({ r.getX() + 6.0f + loopH * 0.3f, r.getCentreY() }), 4.0f);
+        }
         g.setFont (juce::FontOptions (12.0f));
 
         const auto topHz = (double) Theremin::lowHz * std::exp2 ((double) rangeValue);

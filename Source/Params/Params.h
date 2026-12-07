@@ -150,7 +150,7 @@ struct Params
         mdModel = get ("mdModel"); mdAlgorithm = get ("mdAlgorithm"); mdFeedback = get ("mdFeedback"); mdLfo = get ("mdLfo");
         mdPms = get ("mdPms"); mdAms = get ("mdAms"); mdVelocity = get ("mdVelocity"); mdPan = get ("mdPan");
         styloRange = get ("styloRange"); styloRegister = get ("styloRegister");
-        genxPwm = get ("genxPwm"); genxSub1 = get ("genxSub1"); genxSub2 = get ("genxSub2"); genxAttack = get ("genxAttack"); genxDecay = get ("genxDecay"); genxPitch = get ("genxPitch"); genxLfoWave = get ("genxLfoWave"); genxLfoRate = get ("genxLfoRate"); genxLfoDepth = get ("genxLfoDepth"); genxCutoff = get ("genxCutoff"); genxRes = get ("genxRes"); genxDelay = get ("genxDelay"); genxTime = get ("genxTime"); genxRepeats = get ("genxRepeats"); genxLevel = get ("genxLevel"); genxStrip = get ("genxStrip"); genxOctave = get ("genxOctave");
+        genxPwm = get ("genxPwm"); genxSub1 = get ("genxSub1"); genxSub2 = get ("genxSub2"); genxAttack = get ("genxAttack"); genxDecay = get ("genxDecay"); genxPitch = get ("genxPitch"); genxLfoWave = get ("genxLfoWave"); genxLfoRate = get ("genxLfoRate"); genxLfoDepth = get ("genxLfoDepth"); genxCutoff = get ("genxCutoff"); genxRes = get ("genxRes"); genxDelay = get ("genxDelay"); genxTime = get ("genxTime"); genxRepeats = get ("genxRepeats"); genxLevel = get ("genxLevel"); genxStrip = get ("genxStrip"); genxOctave = get ("genxOctave"); genxStripPos = get ("genxStripPos");
         midiInChannel = get ("midiInChannel");
         chipExpansion = get ("chipExpansion"); chipVrc6Duty = get ("chipVrc6Duty"); chipVrc6Overdrive = get ("chipVrc6Overdrive");
         opllInstrument = get ("opllInstrument"); opllVolume = get ("opllVolume"); opllSustain = get ("opllSustain"); opllRhythm = get ("opllRhythm");
@@ -233,7 +233,6 @@ struct Params
     // Interpretación (no son parámetros): los escribe processBlock desde el MIDI entrante (pitch bend en semitonos ya
     // escalado por Bend Range; rueda de modulación 0..1). Mismo hilo que las voces.
     std::atomic<float> pitchBend { 0.0f }, modWheel { 0.0f };
-    std::atomic<float> stripTouch { 0.0f }; // tira de expresión del Gen X-2 en el pad del Stylophone (-1..1, 0 = sin tocar)
     // Calidad del ladder del Synth aplicada (0 Classic 1x, 1 Balanced 2x + ADAA, 2 High Quality 4x). No es un parámetro: la
     // escribe el hilo de audio solo cuando no suena ninguna voz del Synth (todas las voces usan siempre el mismo modo)
     std::atomic<int> ladderQuality { 0 };
@@ -312,7 +311,7 @@ struct Params
     std::array<MdOp, 4> mdOp {}; // índice 0 = OP1
     std::atomic<float> *mdModel {}, *mdAlgorithm {}, *mdFeedback {}, *mdLfo {}, *mdPms {}, *mdAms {}, *mdVelocity {}, *mdPan {};
     std::atomic<float> *styloRange {}, *styloRegister {};
-    std::atomic<float> *genxPwm {}, *genxSub1 {}, *genxSub2 {}, *genxAttack {}, *genxDecay {}, *genxPitch {}, *genxLfoWave {}, *genxLfoRate {}, *genxLfoDepth {}, *genxCutoff {}, *genxRes {}, *genxDelay {}, *genxTime {}, *genxRepeats {}, *genxLevel {}, *genxStrip {}, *genxOctave {};
+    std::atomic<float> *genxPwm {}, *genxSub1 {}, *genxSub2 {}, *genxAttack {}, *genxDecay {}, *genxPitch {}, *genxLfoWave {}, *genxLfoRate {}, *genxLfoDepth {}, *genxCutoff {}, *genxRes {}, *genxDelay {}, *genxTime {}, *genxRepeats {}, *genxLevel {}, *genxStrip {}, *genxOctave {}, *genxStripPos {};
     struct OplOp { std::atomic<float> *am {}, *vib {}, *egt {}, *ksr {}, *mult {}, *ksl {}, *tl {}, *ar {}, *dr {}, *sl {}, *rr {}, *wave {}; };
     std::array<OplOp, 4> oplOp {}; // índice 0 = OP1
     std::atomic<float> *midiInChannel {};

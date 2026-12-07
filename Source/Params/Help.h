@@ -244,8 +244,9 @@ static juce::String paramHelp (const juce::String& id)
         { "genxTime", "Gen X-2 delay time between the sound and its echo. Range estimated." },
         { "genxRepeats", "Gen X-2 delay repeats (feedback). Each repeat gets darker, like a bucket-brigade delay (estimated)." },
         { "genxLevel", "Gen X-2 delay level: amount of echo." },
-        { "genxStrip", "Gen X-2 expression strip (here, the pitch-bend wheel): Filter = wah from the centre, Osc = pitch bend, LFO = vibrato amount (only the upper half, as the strip's right side)." },
+        { "genxStrip", "Gen X-2 strip mode (the strip on the plates, or the pitch-bend wheel): Filter = wah from the centre, Osc = pitch bend, LFO = vibrato amount (only the upper half, as the strip's right side)." },
         { "genxOctave", "Gen X-2 OCTAVE switch: transposes by -1, 0 or +1 octave." },
+        { "genxStripPos", "Gen X-2 expression strip: finger position, from the left end to the right end; the centre does nothing. Drag it on the plates, or right-click it for MIDI Learn. Default: centre (0 %)." },
         { "drumVelocity", "Off (default, as the drum machines): a MIDI note plays at the normal level, or accented from velocity "
                           "100. On: the velocity sets the level continuously." },
         { "drumCh10", "Off (default): notes on any MIDI channel play the drums. On: only channel 10, the General MIDI drum "

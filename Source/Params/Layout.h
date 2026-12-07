@@ -414,6 +414,9 @@ static APVTS::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "genxLevel", 1 },   "Gen X-2 Delay Level", NormalisableRange<float> (0.0f, 1.0f), 0.4f, percent));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "genxStrip", 1 },   "Gen X-2 Strip", StringArray { "Filter", "Osc", "LFO" }, 1));
     l.add (std::make_unique<AudioParameterInt>    (ParameterID { "genxOctave", 1 },  "Gen X-2 Octave", -1, 1, 0));
+    // Posición del dedo en la tira de expresión (-1 izquierda .. +1 derecha, 0 = centro / sin tocar): parámetro para poder
+    // asignarle un CC (MIDI Learn) o automatizarla; el pad la escribe como gesto y la devuelve al centro al soltar
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "genxStripPos", 1 }, "Gen X-2 Strip Position", NormalisableRange<float> (-1.0f, 1.0f), 0.0f, percent)); // -100 .. +100 %
 
     // Omnichord: por debajo de Split, botones de acorde; desde Split, las 13 zonas del arpa
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "omniSustain", 1 },    "Omnichord Sustain", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
@@ -1163,7 +1166,7 @@ static APVTS::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "fmIndex", 1 },    "FM Index",  skewed (0.0f, 10.0f, 2.0f), 0.0f, index));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "amDepth", 1 },    "AM Depth",  NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "timbre", 1 },     "Timbre",    NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
-    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "symmetry", 1 },   "Symmetry",  NormalisableRange<float> (-1.0f, 1.0f), 0.0f, bipolar));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "symmetry", 1 },   "Symmetry",  NormalisableRange<float> (-1.0f, 1.0f), 0.0f, percent)); // -100 .. +100 %
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "timbreMod", 1 },  "Timbre Mod", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
     l.add (std::make_unique<AudioParameterBool>   (ParameterID { "modSync", 1 },    "Mod Sync", false));
     // Pasa-bajos de un polo sobre el modulador del Complex (interno, Osc 2 u Osc 3) antes de la FM y la AM: arriba del todo,

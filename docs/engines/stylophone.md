@@ -18,8 +18,10 @@ Nothing extra.
 ## Controls
 
 Select **Stylophone** in the Engine menu. Choosing it from that menu loads the preset **Stylophone**. The engine shows
-the **Stylophone** section; with Model = Gen X-2 two more sections appear: **Gen X-2 Osc / Envelope (experimental)**
-and **Gen X-2 LFO / Filter / Delay**.
+the **Stylophone** panel across the window, drawn after the chosen model (speaker grille with the model plate), with
+the plates at the bottom of the same panel, across the full width. With Model = Gen X-2 the panel follows the device: X / -1 / -2 on the left
+edge and the ENVELOPE, LFO, DELAY and FILTER boxes, with OCTAVE and STRIP on the speaker grille on the right; Range, Output and Click,
+which the Gen X-2 does not have, sit apart under "Not on the original".
 
 ### Stylophone
 
@@ -34,7 +36,7 @@ and **Gen X-2 LFO / Filter / Delay**.
 | Output | Speaker: small built-in speaker (bright, no bass). Line: line output, darkened by its 154 Hz low-pass. | Speaker, Line / **Speaker** |
 | Click | Stylus click when it touches a key. | 0-100 % / 30 % |
 
-### Gen X-2 Osc / Envelope (experimental)
+### Gen X-2: oscillator and envelope (experimental)
 
 The display shows the attack-decay envelope that moves the pitch and the filter, drawn with the engine's own formulas; drag its points to set the times and levels (right-click a point: MIDI Learn, Set value, Reset; double-click: default).
 
@@ -48,8 +50,9 @@ The display shows the attack-decay envelope that moves the pitch and the filter,
 | Pitch | Envelope PITCH dial: at zero the envelope only moves the filter; turned up, it also moves the pitch. | 0-24 st / 0 st |
 | Decay | How fast the filter closes again. Off = the filter stays open (sustain). Range estimated. | Off (sustain)-4 s / Off |
 | Strip | Expression strip mode: Filter = wah from the centre, Osc = pitch bend, LFO = vibrato amount (right half only). | Filter, Osc, LFO / Osc |
+| Strip position (the strip above the plates) | Finger position on the strip; it springs back to the centre on release. Right-click it for MIDI Learn, so a fader or wheel can play it. | -100 %-+100 % / 0 % |
 
-### Gen X-2 LFO / Filter / Delay
+### Gen X-2: LFO, filter and delay
 
 | Control | What it does | Range / default |
 |---|---|---|
@@ -65,10 +68,11 @@ The display shows the attack-decay envelope that moves the pitch and the filter,
 
 ## Playing it
 
-**Pad.** Open it with the **PAD** tab (right-click: Docked, Hidden or Floating window). Play it with the mouse like the
+**Plates.** They sit at the bottom of the panel, across the full width. Play it with the mouse like the
 stylus: press to touch a plate, drag to slide from plate to plate (with the click of each contact), release to lift the
-stylus. 1968: one row of 20 plates from the lowest note of the register. S-1: 12 natural plates below and the 8
-sharps above, between their naturals, like the reissue. Gen X-2: two piano-like rows (25 notes from C3
+stylus. 1968 and S-1: 20 plates from the lowest note of the register, 12 naturals with the 8 sharps over their upper
+half, between their naturals, like the reissue (no source shows a different layout on the original); the S-1 plates
+are numbered as on the device, the 1968 ones show the note name. Gen X-2: two piano-like rows (25 notes from C3
 + OCTAVE) with the expression strip above it.
 
 **MIDI and keyboard.** Monophonic. If several keys are held, the highest sounds (the stylus shorts the chain up to the

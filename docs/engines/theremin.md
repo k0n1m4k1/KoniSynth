@@ -17,7 +17,8 @@ Nothing extra.
 ## Controls
 
 Select **Theremin** in the Engine menu. Choosing it from that menu loads the preset **Etheric Theremin**. The engine
-shows the **Theremin** section and, next to it, **LFO** (LFO 1), which the theremin uses for vibrato or tremolo.
+shows the **Theremin** panel across the window: the sound controls on the left, then LFO 1 (used for vibrato or
+tremolo), and the **Pad** underneath, across the full width.
 
 ### Theremin
 
@@ -39,16 +40,18 @@ are automatable; the pad sends them as gestures, so the DAW can record them as a
 
 | Control | What it does in this engine | Range / default |
 |---|---|---|
-| On (header) | Turns the LFO on. | Off / On / Off |
-| Target (cable in Mod Patch) | PITCH (vibrato) or AMP (tremolo); the theremin has no filter, so CUTOFF is not shown. | PITCH, AMP / PITCH |
+| LFO (switch) | Turns the LFO on. | Off / On / Off |
+| Vibrato / Tremolo (switch) | Vibrato moves the pitch, tremolo the volume; the theremin has no filter, so Filter is not offered. | Vibrato, Tremolo / Vibrato |
 | Rate | LFO speed. | 0.02-100 Hz / 5.00 Hz |
 | Depth | Physical: vibrato moves the pitch hand by up to +/-1.5 cm. Ideal: up to +/-2 semitones. Tremolo: up to full depth. | 0-100 % / 30 % |
 
-Shape and Sync are shown in the section, but the theremin's LFO is a sine at Rate in Hz (`Theremin.h`, `nextLfo`).
+The display shows the LFO wave. Shape and Sync are not shown: the theremin's LFO is a sine at Rate in Hz (`Theremin.h`,
+`nextLfo`).
 
 ## Playing it
 
-**Pad.** Open it with the **PAD** tab (right-click: Docked, Hidden or Floating window). Click and drag to play; release
+**Pad.** Docked, it sits under the panel across the full width; **Float pad** (or the **PAD** tab, right-click: Docked,
+Hidden or Floating window) moves it to its own window. Click and drag to play; release
 the mouse and the volume goes to 0, as when the hand leaves the volume antenna. X runs from 60 cm from the pitch
 antenna (left edge) to 2 cm (right edge). The grid marks where each semitone sounds with the active model, including the
 pitch drop caused by locking; the shaded zone is the locking zone (silence).

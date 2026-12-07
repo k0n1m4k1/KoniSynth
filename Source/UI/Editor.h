@@ -451,16 +451,14 @@ public:
                      .withSideBody (ampEnvView, 160, true);
 
         // Motores alternativos
-        // El pad (acoplado) va dentro de la sección, encima de los mandos: ya no ocupa una banda bajo el rack. Float pad lo
-        // lleva a su ventana; al cerrarla vuelve aquí
-        thereminSection.withCombo (s, "thereminModel")
-                       .withHeaderButton ("Float pad", "Open the pad in its own window. Close the window to bring it back here.",
-                                          [this] { setPadMode (2); })
-                       .withBody (pad, Section::bodyAboveControls, 600)
-                       .withKnob (s, "thereminRange", "Range").withKnob (s, "thereminGlide", "Glide")
-                       .withKnob (s, "thereminTone", "Tone").withKnob (s, "thereminField", "Field")
-                       .withKnob (s, "thereminLock", "Lock").withKnob (s, "thereminZero", "Zero")
-                       .withKnob (s, "drift", "Drift"); // mismo parámetro que el Drift de Oscillator
+        // El pad (acoplado) va en su propia sección, a todo el ancho de la fila de abajo del módulo ENGINE; arriba, los
+        // mandos con diales grandes (hay alto de sobra). Float pad lo lleva a su ventana; al cerrarla vuelve aquí
+        thereminPadSection.withHeaderButton ("Float pad", "Open the pad in its own window. Close the window to bring it back here.",
+                                             [this] { setPadMode (2); })
+                          .withBody (pad, 0, 600);
+        // Mandos en el panel del aparato (UI/ThereminPanel.h), con el LFO 1 dentro (vibrato / trémolo); Drift es el mismo
+        // parámetro que el Drift de Oscillator
+        thereminSection.withCombo (s, "thereminModel").withBody (thereminPanel, 0, ThereminPanel::minWidth);
         // Los 8 dígitos del modo ADSR del aparato, en su orden y con su número: 1 forma de onda, 2 ataque, 3 caída,
         // 4 nivel de sostenido, 5 tiempo de sostenido, 6 relajación, 7 vibrato, 8 trémolo. La forma de onda va en el
         // desplegable de la cabecera, cada opción con la cifra que lleva en el código (manual, cap. IX: 0 = Piano ... 9 =
@@ -473,24 +471,10 @@ public:
                   .withSlider (s, "vl1SustainLevel", "4 Sustain Level").withSlider (s, "vl1SustainTime", "5 Sustain Time")
                   .withSlider (s, "vl1Release", "6 Release").withKnob (s, "vl1Vibrato", "7 Vibrato").withKnob (s, "vl1Tremolo", "8 Tremolo")
                   .withSideBody (vl1EnvView, 150, true);
-        // Las placas (acopladas) dentro de la sección, encima de los mandos, como el pad del Theremin
-        styloSection.withCombo (s, "styloModel").withExtraToggle (s, "styloVibrato", "Vibrato")
-                   .withHeaderButton ("Float pad", "Open the plates in their own window. Close the window to bring them back here.",
-                                      [this] { setPadMode (2); })
-                   .withBody (styloPad, Section::bodyAboveControls, 900)
-                   .withKnob (s, "styloRange", "Range").withKnob (s, "styloRegister", "Register")
-                   .withKnob (s, "styloVibDepth", "Depth").withKnob (s, "styloTuning", "Tuning")
-                   .withKnob (s, "styloOutput", "Output").withKnob (s, "styloClick", "Click");
-        // Gen X-2 (experimental): oscilador y envolvente | LFO, filtro y delay, en el orden del panel frontal del manual
-        genxOscSection.withExtraToggle (s, "genxPwm", "X (PWM)")
-                      .withKnob (s, "genxSub1", "-1").withKnob (s, "genxSub2", "-2")
-                      .withKnob (s, "genxOctave", "Octave").withKnob (s, "genxAttack", "Attack").withKnob (s, "genxPitch", "Pitch")
-                      .withKnob (s, "genxDecay", "Decay").withKnob (s, "genxStrip", "Strip")
-                      .withSideBody (genxEnvView, 130, true);
-        genxFxSection.withExtraToggle (s, "genxDelay", "Delay")
-                     .withKnob (s, "genxLfoWave", "Wave").withKnob (s, "genxLfoRate", "Rate").withKnob (s, "genxLfoDepth", "Depth")
-                     .withKnob (s, "genxCutoff", "Cutoff").withKnob (s, "genxRes", "Res")
-                     .withKnob (s, "genxTime", "Time").withKnob (s, "genxRepeats", "Repeats").withKnob (s, "genxLevel", "Level");
+        // Mandos en el panel de cada aparato (UI/StylophonePanel.h: 1968 / S-1, y el Gen X-2 con la disposición de su panel),
+        // con las placas dentro, abajo y a todo el ancho: una sola pieza, sin ventana flotante
+        styloPanel.setPlates (styloPad);
+        styloSection.withCombo (s, "styloModel").withBody (styloPanel, 0, StylophonePanel::minWidth);
         // Dos filas agrupadas como en el aparato (OM-84: Harp Volume, Harp Sustain, Chord Volume; fuente: ficha de
         // keyboardkountry.com, sin la posición de cada mando): arriba el arpa, debajo los acordes, el bajo y el punto de división
         omniSection.withKnob (s, "omniHarpLevel", "Harp").withKnob (s, "omniSustain", "Sustain").withKnob (s, "omniHarpOctave", "Oct")
@@ -857,14 +841,14 @@ public:
         rows.addChildComponent (*osc2Tabs);
         rows.addChildComponent (*osc3Tabs);
         content.addChildComponent (modBar);
-        for (auto* c : std::initializer_list<juce::Component*> { &signalStrip, &waveSection, &filter, &complexSection, &noiseSection, &thereminSection,
-                                                                 &vl1Section, &vl1RhythmSection, &vl1DisplaySection, &styloSection, &genxOscSection, &genxFxSection, &omniSection, &omniRhythmSection,
+        for (auto* c : std::initializer_list<juce::Component*> { &signalStrip, &waveSection, &filter, &complexSection, &noiseSection, &thereminSection, &thereminPadSection,
+                                                                 &vl1Section, &vl1RhythmSection, &vl1DisplaySection, &styloSection, &omniSection, &omniRhythmSection,
                                                                  &drumSection, &drumPatternSection, &fmSection, &chipSection, &chipDriverSection, &chipStereoSection, &chipVrc6Section, &mdSection, &mdLfoSection, &mdVoiceSection, &mdPsgSection, &snesSection, &snesEnvSection, &snesEchoSection, &n64Section, &n64EnvSection, &n64FxSection, &oplSection, &oplRhythmSection, &oplLfoSection, &opllSection, &mt32Section, &mt32DisplaySection, &gusSection, &fm1Section, &pvSection,
                                                                  &ansSection, &filterEnvSection, &satSection,
                                                                  &ampEnvSection })
             rows.addChildComponent (*c);
         rows.addChildComponent (drumKitSection); // panel de los kits de la Drum Machine (DrumKitPanel)
-        for (auto* c : std::initializer_list<juce::Component*> { &keyboard, &playDock.tiles }) // pad y styloPad: en su sección
+        for (auto* c : std::initializer_list<juce::Component*> { &keyboard, &playDock.tiles }) // pad: en su sección; styloPad: en styloPanel
             content.addChildComponent (*c);
         rowsView.setViewedComponent (&rows, false);
         rowsView.horizontal = true;                // rack: módulos de izquierda a derecha (layoutRack)
@@ -1335,14 +1319,12 @@ private:
     {
         const auto thereminMode = engine == 1, vl1Mode = engine == 2, synthMode = engine == 0;
         pad.setVisible (thereminMode && padMode() == 0);
+        thereminPadSection.setVisible (thereminMode && padMode() == 0);
         thereminSection.setVisible (thereminMode);
         vl1Section.setVisible (vl1Mode);
         vl1RhythmSection.setVisible (vl1Mode);
         vl1DisplaySection.setVisible (vl1Mode);
         styloSection.setVisible (engine == 3);
-        const auto genx = engine == 3 && (int) koni.apvts.getRawParameterValue ("styloModel")->load() == 2;
-        genxOscSection.setVisible (genx);
-        genxFxSection.setVisible (genx);
         shownStyloModel = (int) koni.apvts.getRawParameterValue ("styloModel")->load();
         omniSection.setVisible (engine == 4);
         omniRhythmSection.setVisible (engine == 4);
@@ -1380,15 +1362,14 @@ private:
             for (auto* c : { &drumSection, &drumPatternSection })
                 c->setVisible (false);
         keyboard.setVisible (keyboardMode() == 0); // el piano en todos los motores (el Theremin y el Stylophone lo doblan a su rango)
-        styloPad.setVisible (engine == 3 && padMode() == 0);
-        padTab->setVisible ((engine == 1 || engine == 3) && padMode() != 0); // acoplado: el pad está en su sección, sin pestaña
+        padTab->setVisible (engine == 1 && padMode() != 0); // acoplado: el pad está en su sección, sin pestaña (las placas del Stylophone, siempre en su panel)
         syncFloatingPad();
         signalStrip.setVisible (true); // la tira SIGNAL, en todos los motores (layoutContent la oculta si ENGINE está plegado)
         for (auto* c : std::initializer_list<juce::Component*> { &waveSection, sourceTabs.get(), &filter, &complexSection, osc2Tabs.get(), osc3Tabs.get(), &noiseSection, &filterEnvSection, &satSection, &ampEnvSection,
                                                                  &lfo2Section, &controllerSection, &modBar })
             c->setVisible (synthMode); // layoutContent las vuelve a ocultar si su grupo está plegado
-        lfo.setVisible (synthMode || thereminMode); // LFO 1 solo actúa en el Synth y el Theremin (filas de ENGINE)
-        lfoPatchSection.setVisible (synthMode || thereminMode);
+        lfo.setVisible (synthMode); // LFO 1 solo actúa en el Synth y el Theremin; en el Theremin, dentro de su panel
+        lfoPatchSection.setVisible (synthMode);
         layoutContent();
     }
 
@@ -1657,7 +1638,7 @@ private:
     // Ventana flotante del pad: se crea con la superficie del motor actual y se cierra si el motor no tiene, o al cambiar
     void syncFloatingPad()
     {
-        const auto wanted = padMode() == 2 && (engine == 1 || engine == 3) ? engine : -1;
+        const auto wanted = padMode() == 2 && engine == 1 ? engine : -1; // las placas del Stylophone van siempre en su panel
         if (wanted == floatingPadEngine)
             return;
         floatingPad.reset();
@@ -2480,11 +2461,18 @@ private:
                 r.push_back ({ 1.0f, { &lfo, &lfo2Section, &lfoPatchSection, &controllerSection }, 0 }); // modulación y voz: solo en el Synth
                 return r;
             }
-            case 1:  return { { 1.0f, { &thereminSection, &lfo, &lfoPatchSection }, 1 } };    // el Theremin usa LFO 1 (vibrato / trémolo)
+            // Theremin y Stylophone: con el pad acoplado, segunda fila con su sección (en el rack, a todo el ancho del módulo)
+            // El Theremin usa LFO 1 (vibrato / trémolo), ahora dentro de su panel (ThereminPanel)
+            case 1:  if (padMode() == 0)
+                         return { { 1.0f, { &thereminSection }, 1 }, { 0.8f, { &thereminPadSection }, 0 } };
+                     return { { 1.0f, { &thereminSection }, 1 } };
             case 2:  return { { 1.0f, { &vl1Section, &vl1RhythmSection, &vl1DisplaySection }, 1 } };
-            case 3:  if ((int) koni.apvts.getRawParameterValue ("styloModel")->load() == 2) // Gen X-2: cadena oscilador -> filtro/delay
-                         return { { 1.0f, { &styloSection, &genxOscSection, &genxFxSection }, 3 } }; // una fila: cabe con PAD y KEYS
-                     return { { 1.0f, { &styloSection }, 1 } };
+            case 3:
+            {
+                std::vector<RowSpec> r;
+                r.push_back ({ 1.0f, { &styloSection }, 1 }); // los tres modelos, en su panel (StylophonePanel), placas incluidas
+                return r;
+            }
             case 4:  return { { 1.0f, { &omniSection, &omniRhythmSection }, 1 } };
             case 5:  return { { 1.0f, { &drumSection, &drumPatternSection }, 1 } };
             case 6:  return { { 1.0f, { &fmSection }, 1 } }; // LFO y pantalla van dentro del panel del DX7
@@ -3075,7 +3063,7 @@ private:
         if (engineCollapsed()) chips.push_back ({ groupTabs[0].get(), dockMode (engineFoldId) == 2 });
         for (const auto b : blockOrder())
             if (blockCollapsed (b)) chips.push_back ({ blockTabs[b].get(), blockFloating (b) });
-        if ((engine == 1 || engine == 3) && padMode() != 0) chips.push_back ({ padTab.get(), padMode() == 2 });
+        if (engine == 1 && padMode() != 0) chips.push_back ({ padTab.get(), padMode() == 2 });
         if (keyboardMode() != 0) chips.push_back ({ groupTabs[3].get(), keyboardMode() == 2 });
 
         const auto rightPx = displayFolded ? transportCompactW + 8 + 70 + 8 + (bpmMode == 0 ? tabStrip + 4 + 110 + 8 : 0) : 0;
@@ -3405,6 +3393,11 @@ private:
                 // Polivoks: un solo módulo de 2U con el panel del aparato (PolivoksPanel)
                 m.push_back ({ { { { &pvSection }, {}, true } } });
             }
+            else if (engine == 3)
+            {
+                // Stylophone: un solo módulo de 2U con el panel del aparato y sus placas dentro (StylophonePanel)
+                m.push_back ({ { { { &styloSection }, {}, true } } });
+            }
             else if (drumKitPanelShown())
             {
                 // Drum Machine con TR-808, CR-78 o Mini Pops 7: un solo módulo de 2U con el panel del kit (DrumKitPanel)
@@ -3485,7 +3478,9 @@ private:
                 // FM-1: su columna llega hasta el borde derecho de lo visible (los bloques de efectos siguen a su derecha, con
                 // el scroll); con ese ancho la pantalla del aparato ocupa todo el alto
                 // DX7: igual, para ganar el hueco de la derecha (rejilla y serigrafía más anchas)
-                if (col.full && col.top.size() == 1 && (col.top[0] == &fm1Section || col.top[0] == &fmSection))
+                // Theremin y Stylophone: igual, su panel y el pad (debajo) al ancho visible de la ventana, sin scroll
+                if ((col.full && col.top.size() == 1 && (col.top[0] == &fm1Section || col.top[0] == &fmSection))
+                    || (col.top.size() == 1 && (col.top[0] == &thereminSection || col.top[0] == &styloSection)))
                     w = juce::jmax (w, rowsView.getWidth() - x);
                 const auto colTopH = col.split > 0.0f ? juce::roundToInt ((float) height * col.split) : topH;
                 placeRackRow ({ x, 0, w, col.full ? height : colTopH }, col.top, inset);
@@ -4242,7 +4237,7 @@ private:
     EnvView ampEnvView { koni.apvts, "attack", "decay", "sustain", "release" };
     StageEnvView pitchEnvView { koni.apvts, EngineEnv::synthPitch() };
     // Envolventes de los motores emulados (ModViews.h, EngineEnv)
-    StageEnvView vl1EnvView { koni.apvts, EngineEnv::vl1() }, genxEnvView { koni.apvts, EngineEnv::genx() },
+    StageEnvView vl1EnvView { koni.apvts, EngineEnv::vl1() },
                  n64EnvView { koni.apvts, EngineEnv::n64() }, mdPsgEnvView { koni.apvts, EngineEnv::mdPsg() };
     // Curvas de transferencia: saturación por voz (módulo Saturation), Crush y Tube
     ShaperView voiceSatView { koni.apvts, Shapers::voiceSat() }, crushView { koni.apvts, Shapers::crush() }, tubeView { koni.apvts, Shapers::tube() };
@@ -4285,7 +4280,7 @@ private:
     juce::Point<int> engineWindowPos;
     Section osc { "Oscillator" }, filter { "Filter" }, master { "Master" }, lfo { "LFO 1" },
             echo { "Echo" }, crushSection { "Crush" }, phaserSection { "Phaser" }, lfo2Section { "LFO 2" },
-            formantSection { "Formant" }, ambient { "Plate Reverb" }, tube { "Tube" }, thereminSection { "Theremin" },
+            formantSection { "Formant" }, ambient { "Plate Reverb" }, tube { "Tube" }, thereminSection { "Theremin" }, thereminPadSection { "Pad" },
             chorusSection { "Chorus" }, mediaSection { "Media" }, complexSection { "Complex Oscillator" },
             osc2Section { "Osc 2" }, osc3Section { "Osc 3" }, osc2WtSection { "Osc 2 Wavetable" }, osc3WtSection { "Osc 3 Wavetable" },
             osc2SmpSection { "Osc 2 Sample" }, osc3SmpSection { "Osc 3 Sample" }, noiseSection { "Noise" }, vl1Section { "Casio VL-1" }, vl1RhythmSection { "VL-1 Rhythm" },
@@ -4293,7 +4288,7 @@ private:
             filterEnvSection { "Filter Envelope" }, ampEnvSection { "Amp Envelope / VCA" }, controllerSection { "Voice MIDI Control" },
             satSection { "Saturation" },
             stringSection { "Math Model" }, wavetableSection { "Wavetable" },
-            macroSection { "Macros" }, styloSection { "Stylophone" }, genxOscSection { "Gen X-2 Osc / Envelope (experimental)" }, genxFxSection { "Gen X-2 LFO / Filter / Delay" }, omniSection { "Omnichord" },
+            macroSection { "Macros" }, styloSection { "Stylophone" }, omniSection { "Omnichord" },
             omniRhythmSection { "Omnichord Rhythm" }, drumSection { "Drum Kit" }, drumPatternSection { "Pattern" },
             fmSection { "FM 6-Op (DX7)" }, chipSection { "8-Bit/DPCM" }, chipDriverSection { "8-Bit/DPCM Driver" }, chipStereoSection { "GB Stereo" }, chipVrc6Section { "Famicom Expansion" },
             pvSection { "Polivoks" }, ansSection { "ANS" },
@@ -4314,6 +4309,8 @@ private:
     PlayDock playDock { koni, [this] { openSequencerPanel(); } }; // baldosas ARP / SEQ / CHORD y sus capas (UI/PlayDock.h)
     ThereminPad pad;
     StylophonePad styloPad;
+    ThereminPanel thereminPanel { koni.apvts };   // mandos del Theremin con la estética del aparato
+    StylophonePanel styloPanel { koni.apvts };    // 1968 / S-1 / Gen X-2
     int shownStyloModel = -1, shownOplModel = -1;
     bool shownDrumPanel = false; // updateMode: la Drum Machine mostraba el panel de kit
     int engine = 0; // 0 Synth, 1 Theremin, 2 Casio VL-1, 3 Stylophone, 4 Omnichord, 5 Drum Machine, 6 FM 6-Op, 7 8-Bit/DPCM, 8 Polivoks, 9 ANS
