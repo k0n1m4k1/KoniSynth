@@ -53,7 +53,7 @@ Lanes per engine:
 | Engine | Lanes |
 |---|---|
 | Drum Machine | The lanes of the selected kit, plus any lane the rhythm already uses. TR-808, CR-78 and Mini Pops 7: Bass Drum, Snare, Rim Shot, Hand Clap, Closed Hat, Open Hat, Cymbal, Cowbell, Low Tom, High Tom, Low Conga, Maracas, Claves, Tambourine, Guiro. TR-606: its 7 instruments. TR-909: its 11 instruments, with Mid Tom and Ride. TR-727: its Latin set (bongos, congas, timbales, agogo, cabasa, maracas, whistles, quijada, Star Chime). Lanes the selected kit cannot play are dimmed (they stay in the file and play with another kit). |
-| Omnichord | The drum lanes of its rhythm section (the CR-78 voices: all of the above except Hand Clap) and **Bass**. |
+| Omnichord | Its five drum voices (Bass Drum, Snare, Claves, Closed Hat, Cymbal) and **Bass**, plus any lane the rhythm already uses. Lanes without an Omnichord voice play the nearest one (Rim Shot, Cowbell, Agogo, Tambourine as Claves; Hand Clap as Snare; Open Hat, Maracas, Cabasa, Guiro, Quijada as Hi-hat; Ride, Star Chime as Cymbal); toms, congas, bongos and timbales are silent. |
 | Casio VL-1 | Pock, Peek and Noise. One sound per step: setting one clears the others on that step. |
 
 ## File format
@@ -135,6 +135,6 @@ playable note leaves the slot empty; the editor's status line says why.
 - **Drum Machine:** User 1-8 are in both **Pattern** and **+ Pattern**, after the factory patterns (the menus are
   alphabetical; the user slots stay at the end, in order). They follow Tempo, Swing (4 steps per beat only), the host
   tempo and the two-pattern combination exactly like the factory patterns.
-- **Omnichord:** User 1-8 are at the end of the **Rhythm** menu; the drums use the CR-78 voices and the bass lane drives
-  the auto bass.
+- **Omnichord:** User 1-8 are at the end of the **Rhythm** menu; the drums use the Omnichord's own five voices and the bass
+  lane drives the auto bass; the chord stabs fall on every beat without a bass note.
 - **Casio VL-1:** User 1-8 follow Beguine in the **Rhythm** menu and run on the VL-1's own clock (Tempo -9 to +9).
