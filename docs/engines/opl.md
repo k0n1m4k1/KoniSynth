@@ -22,7 +22,7 @@ the place of OPL Rhythm / GM.
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Model (header menu) | OPL (YM3526), OPL2 (YM3812), OPL3 (YMF262), OPLL (YM2413) or VRC7 (Konami), as described above. OPL was added in front of OPL2 in 1.0.0: presets and projects from earlier versions load with the same chip, but host automation of the Model recorded before 1.0.0 shifts. | default OPL2 (YM3812) |
+| Model (header menu) | OPL (YM3526, 1984), OPL2 (YM3812, 1985), OPL3 (YMF262, 1990), OPLL (YM2413, 1986) or VRC7 (Konami, 1991), as described above. OPL was added in front of OPL2 in 1.0.0: presets and projects from earlier versions load with the same chip, but host automation of the Model recorded before 1.0.0 shifts. | default OPL2 (YM3812) |
 | Operators... (header button) | Opens the OPL editor (see below). | |
 | Gold... (header button) | OPL3 only: the AdLib Gold output stage and surround module (see AdLib Gold below). | off |
 | Algorithm | 2 operators: 0 = FM (1 modulates 2), 1 = AM (1 + 2 added). 4 operators (OPL3): 0 = 1->2->3->4, 1 = (1->2)+(3->4), 2 = 1+(2->3->4), 3 = 1+(2->3)+4. | 0-3; 0 |

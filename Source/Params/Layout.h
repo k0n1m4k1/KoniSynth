@@ -716,8 +716,12 @@ static APVTS::ParameterLayout createLayout()
             l.add (std::make_unique<AudioParameterChoice> (ParameterID { "chipPan" + String (k + 1), 1 }, String ("8-Bit/DPCM Pan ") + names[k],
                                                            StringArray { "Center", "Left", "Right", "Off" }, 0));
     }
+    // Años en el texto (solo el texto: los índices no cambian), salida de cada consola: Famicom 15-07-1983 (Japón), NES
+    // 18-10-1985 (Nueva York), NES PAL 01-09-1986 (Europa), Game Boy 21-04-1989 (Japón), Game Boy Color 21-10-1998 (Japón).
+    // Fuentes: Wikipedia ("Nintendo Entertainment System", "Game Boy", "Game Boy Color"), Giant Bomb, Codex Gamicus. PAL
+    // Unadapted (juego NTSC en una NES PAL) lleva el de la NES PAL
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "chipModel", 1 },  "8-Bit/DPCM Model",
-        StringArray { "NES NTSC (2A03)", "NES PAL (2A07)", "Famicom (2A03)", "Game Boy (DMG)", "GB Color (CGB)", "PAL Unadapted" }, 0));
+        StringArray { "NES NTSC (2A03, 1985)", "NES PAL (2A07, 1986)", "Famicom (2A03, 1983)", "Game Boy (DMG, 1989)", "GB Color (CGB, 1998)", "PAL Unadapted (1986)" }, 0));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "chipVoice", 1 },  "8-Bit/DPCM Voice",
         StringArray { "Pulse", "Triangle / Wave", "Noise", "Poly", "MIDI Channels", "DPCM (NES)", "VRC6 Pulse", "VRC6 Saw", "Poly + VRC6" }, 0));
     // Expansión VRC6 (solo Famicom): duty de sus pulsos (1/16 a 8/16) y sierra con desbordamiento del acumulador
@@ -930,7 +934,10 @@ static APVTS::ParameterLayout createLayout()
         for (int c = 1; c <= 16; ++c) channels.add (String (c));
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "midiInChannel", 1 }, "MIDI Input Channel", channels, 0));
     }
-    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "oplModel", 1 },     "OPL Model", StringArray { "OPL (YM3526)", "OPL2 (YM3812)", "OPL3 (YMF262)", "OPLL (YM2413)", "VRC7 (Konami)" }, 1));
+    // Años en el texto (solo el texto: los índices no cambian): YM3526 1984 (docs/engines/opl.md), YM3812 1985, YM2413 1986
+    // (Wikipedia, "Yamaha OPL" y "Yamaha YM2413"), YMF262 1990 (Wikipedia; otras fuentes dan 1988 por su primer uso o 1994)
+    // y VRC7 1991, su primer uso, en Lagrange Point (ymfm; una tabla da 1990 para el chip)
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "oplModel", 1 },     "OPL Model", StringArray { "OPL (YM3526, 1984)", "OPL2 (YM3812, 1985)", "OPL3 (YMF262, 1990)", "OPLL (YM2413, 1986)", "VRC7 (Konami, 1991)" }, 1));
     // OPL (YM3526) delante de OPL2 en la 1.0.0 (formato de preset 10, marca de proyecto oplModel5); por defecto, OPL2
     // OPLL / VRC7: instrumento de la ROM (0 = el de usuario, con los mandos de OP1/OP2), volumen del canal (pasos de 3 dB),
     // SUS (release lento al soltar) y percusión del YM2413 (canal MIDI 10)
@@ -966,7 +973,9 @@ static APVTS::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "oplGoldLevel", 1 }, "OPL Gold Surround Level", NormalisableRange<float> (-60.0f, 0.0f, 2.0f), 0.0f, decibels));
 
     // Roland MT-32 / CM-32L (Engines/Mt32.h, Munt): modelo de ROM, destino del teclado, programa, reverb del aparato y DAC
-    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "mt32Model", 1 },   "MT-32 Model", StringArray { "MT-32", "CM-32L" }, 0));
+    // Años en el texto (solo el texto: los índices no cambian): MT-32 1987 (docs/engines/mt32.md), CM-32L 1989 (Wikipedia,
+    // "Roland MT-32" y "Roland LAPC-I"; DOS Days)
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "mt32Model", 1 },   "MT-32 Model", StringArray { "MT-32 (1987)", "CM-32L (1989)" }, 0));
     // ROM de control concreta (las 12 que reconoce Munt, ROMInfo.cpp); Auto: la preferida del modelo. En el orden de
     // Mt32Machine::romNames (el índice - 1 es su posición)
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "mt32Rom", 1 },     "MT-32 ROM", StringArray { "Auto",
@@ -1304,7 +1313,9 @@ static APVTS::ParameterLayout createLayout()
 
     // Gravis UltraSound (Engines/Gus.h): modelo (acota la RAM), RAM de la tarjeta, voces activas del GF1 (frecuencia de salida),
     // teclado como el MT-32 (Keys con el programa del panel / Rhythm) y Multi (16 canales GM)
-    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "gusModel", 1 }, "GUS Model", StringArray { "Classic", "MAX", "Extreme" }, 0));
+    // Años en el texto (solo el texto: los índices no cambian): Classic 1992, MAX 1994 (Wikipedia, "Gravis Ultrasound"; museo
+    // de York y Computer History Museum) y Extreme 1996 (Wikipedia; DOS Days da 1995 para VIP / ViperMAX / Extreme)
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "gusModel", 1 }, "GUS Model", StringArray { "Classic (1992)", "MAX (1994)", "Extreme (1996)" }, 0));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "gusRam", 1 }, "GUS RAM", StringArray { "256 KB", "512 KB", "768 KB", "1 MB" }, 3));
     l.add (std::make_unique<AudioParameterInt>    (ParameterID { "gusVoices", 1 }, "GUS Voices", 14, 32, 24,
         AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int)

@@ -23,7 +23,7 @@ model. The engine shows four sections in one row.
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Model menu (header) | Sound chip. Choosing one loads its representative preset (see Factory presets). Each item has a tooltip with its clock and filters. | NES NTSC (2A03), NES PAL (2A07), Famicom (2A03), Game Boy (DMG), GB Color (CGB), PAL Unadapted / NES NTSC |
+| Model menu (header) | Sound chip. Choosing one loads its representative preset (see Factory presets). Each item has a tooltip with its clock and filters. | Famicom (2A03, 1983), NES NTSC (2A03, 1985), NES PAL (2A07, 1986), PAL Unadapted (1986), Game Boy (DMG, 1989), GB Color (CGB, 1998) / NES NTSC |
 | Filter (switch) | Console output filter: NES high-pass 90 and 440 Hz + low-pass 14 kHz; Famicom 37 Hz; Game Boy its output capacitor. Off: raw chip. | Off / On / **On** |
 | Voice | Which chip channel your keys play (see Playing it). | Pulse, Triangle / Wave, Noise, Poly, MIDI Channels, DPCM (NES), VRC6 Pulse, VRC6 Saw, Poly + VRC6 / Pulse |
 | Duty | Pulse width of the pulse channels. 25 % and 75 % sound the same. | 12.5, 25, 50, 75 % / 50 % |

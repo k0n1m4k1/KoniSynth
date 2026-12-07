@@ -36,7 +36,7 @@ with an exception; it sounds different from the Gravis set).
 
 | Control | What it does | Default |
 |---|---|---|
-| Model | Classic, MAX or Extreme. All use the same GF1 chip; the model sets the memory: Classic 256 KB to 1 MB, MAX 512 KB to 1 MB, Extreme 1 MB soldered (RAM is dimmed). | Classic |
+| Model | Classic (1992), MAX (1994) or Extreme (1996). All use the same GF1 chip; the model sets the memory: Classic 256 KB to 1 MB, MAX 512 KB to 1 MB, Extreme 1 MB soldered (RAM is dimmed). | Classic |
 | Multitimbral (switch) | On: the 16 MIDI channels play as a General MIDI module (drums on channel 10), for .mid files and DAW tracks. Off: your keyboard plays the Keys setting. | off |
 | Keys | Program: your keyboard plays the program in the list. Rhythm: the drum kit (one sound per key). | Program |
 | Program | General MIDI program for Keys = Program (the sound comes from your patch set). | 1 - Acoustic Grand Piano |
