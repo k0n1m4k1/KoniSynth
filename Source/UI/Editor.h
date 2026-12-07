@@ -3451,7 +3451,7 @@ private:
             if (blockCollapsed (b) && ! blockFloating (b))
                 for (auto* sec : blocks[b].sections) sec->setVisible (false);
         if (dockMode (engineFoldId) == 1) // ENGINE plegado: sus secciones no se ven (flotante: están en su ventana)
-            for (const auto& row : engineRowsOf())
+            for (const auto& row : engineRows()) // engineRows: también la tira SIGNAL (sin fijar, es una fila del motor)
                 for (auto* sec : row.sections) if (sec != nullptr) sec->setVisible (false);
 
         setOscJoined (false); // solo en el rack, con el Complex bajo Osc 1 (no en la ventana flotante)
