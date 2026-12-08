@@ -65,6 +65,18 @@ public:
         };
 
         addAndMakeVisible (lcd);
+        // Munt solo escribe en la pantalla principal el volumen master ("1 2 3 4 5 R |vol:100", Display.cpp, Mode_MAIN): con
+        // VOLUME elegido, y 1,5 s tras cualquier cambio del volumen de la parte, el campo tras '|' (7 caracteres) pasa a ser el
+        // de la parte del teclado: "P1: 80" o, en Rhythm, "R:  80". Con MULTI no (los volúmenes son los del .mid). Los demás
+        // textos de Munt (cambio de programa, mensajes SysEx) no se tocan
+        lcd.transform = [this] (const juce::String& t)
+        {
+            const auto showPart = function == volume || juce::Time::getMillisecondCounter() < partVolumeShownUntil;
+            if (! showPart || intValue ("mt32Multi") == 1 || t.length() != 20 || t.substring (12, 17) != "|vol:")
+                return t;
+            const auto tag = intValue ("mt32Mode") == 1 ? juce::String ("R:  ") : "P" + juce::String (juce::jlimit (1, 5, intValue ("mt32Part"))) + ": ";
+            return t.substring (0, 13) + tag + juce::String (juce::jlimit (0, 100, intValue ("mt32PartVolume"))).paddedLeft (' ', 3);
+        };
 
         // PART 1-5 / RHYTHM y las cuatro teclas de función
         for (int i = 0; i < 6; ++i)
@@ -411,53 +423,151 @@ private:
         {
             menu = std::make_unique<ParamMenu> (o.koni.apvts, "mt32Program", *this);
             WheelGate::enable (*this);
-            setTooltip (paramTooltip (o.koni.apvts, "mt32Program") + " Click a row to choose it. Not on the original.");
-            setMouseCursor (juce::MouseCursor::PointingHandCursor);
+            setTooltip (paramTooltip (o.koni.apvts, "mt32Program") + " Click a row to choose it; drag the bar, click its track or use the "
+                        "wheel to browse the 128 without changing the sound. Not on the original.");
         }
-        static constexpr int rows = 6;
-        int firstShown() const { return juce::jlimit (0, 128 - rows, owner.intValue ("mt32Program") - 1 - 2); }
+        static constexpr int rows = 6, count = 128;
+
+        // Vista propia: se navega (barra, rueda) sin cambiar el programa; cuando el programa cambia (clic, SELECT, preset,
+        // automatización) la vista lo sigue con dos filas por encima
+        int top = 0, followed = -1;
+        void follow()
+        {
+            const auto current = owner.intValue ("mt32Program") - 1;
+            if (current != followed)
+            {
+                followed = current;
+                top = juce::jlimit (0, count - rows, current - 2);
+            }
+        }
+        void scrollTo (int t)
+        {
+            t = juce::jlimit (0, count - rows, t);
+            if (t != top)
+            {
+                top = t;
+                repaint();
+            }
+        }
+
+        // Geometría (px): filas a la izquierda, barra de 16 px de diseño a la derecha; el cursor mide al menos 22 px
+        float sc() const { return owner.s; }
+        juce::Rectangle<float> track() const
+        {
+            const auto r = getLocalBounds().toFloat();
+            return { r.getRight() - 20.0f * sc(), r.getY() + 5.0f * sc(), 16.0f * sc(), r.getHeight() - 10.0f * sc() };
+        }
+        float thumbH() const { return juce::jmax (22.0f * sc(), track().getHeight() * (float) rows / (float) count); }
+        juce::Rectangle<float> thumb() const
+        {
+            const auto tr = track();
+            const auto travel = tr.getHeight() - thumbH();
+            return { tr.getX(), tr.getY() + travel * (float) top / (float) (count - rows), tr.getWidth(), thumbH() };
+        }
+        float rowH() const { return ((float) getHeight() - 8.0f * sc()) / (float) rows; }
+
         void paint (juce::Graphics& g) override
         {
             using namespace Mt32Look;
+            follow();
             const auto r = getLocalBounds().toFloat();
-            const auto sc = owner.s;
+            const auto u = sc();
             g.setGradientFill (juce::ColourGradient (phos1, 0.0f, 0.0f, phos2, 0.0f, r.getBottom(), false));
-            g.fillRoundedRectangle (r, 3.0f * sc);
+            g.fillRoundedRectangle (r, 3.0f * u);
             g.setColour (WheelGate::armed (*this) ? phosDim : juce::Colours::black);
-            g.drawRoundedRectangle (r.reduced (0.5f), 3.0f * sc, 1.0f);
+            g.drawRoundedRectangle (r.reduced (0.5f), 3.0f * u, 1.0f);
             const auto current = owner.intValue ("mt32Program") - 1;
-            const auto first = firstShown();
-            const auto rowH = (r.getHeight() - 8.0f * sc) / (float) rows;
             for (int k = 0; k < rows; ++k)
             {
-                const auto p = first + k;
-                const auto row = juce::Rectangle<float> (r.getX() + 4.0f * sc, r.getY() + 4.0f * sc + rowH * (float) k, r.getWidth() - 22.0f * sc, rowH);
-                const auto name = owner.names.size() == 128 ? owner.names[p] : juce::String();
+                const auto p = top + k;
+                const auto row = juce::Rectangle<float> (r.getX() + 4.0f * u, r.getY() + 4.0f * u + rowH() * (float) k, r.getWidth() - 30.0f * u, rowH());
+                const auto name = owner.names.size() == count ? owner.names[p] : juce::String();
                 const auto label = juce::String (p + 1) + " - " + (name.isNotEmpty() ? name : juce::String ("(name from your ROM)"));
                 if (p == current)
                 {
                     g.setColour (phosBar);
                     g.fillRect (row);
                 }
+                else if (p == hoverRow)
+                {
+                    g.setColour (phosBar.withAlpha (0.35f));
+                    g.fillRect (row);
+                }
                 g.setColour (p == current ? phosOn : phosDim);
-                g.setFont (ChipLook::mono ((p == current ? 16.0f : 13.0f) * sc));
-                g.drawText (label, row.withTrimmedLeft (8.0f * sc), juce::Justification::centredLeft, true);
+                g.setFont (ChipLook::mono ((p == current ? 16.0f : 13.0f) * u));
+                g.drawText (label, row.withTrimmedLeft (8.0f * u), juce::Justification::centredLeft, true);
             }
-            // Barra de posición
-            const auto bar = juce::Rectangle<float> (r.getRight() - 12.0f * sc, r.getY() + 8.0f * sc, 6.0f * sc, r.getHeight() - 16.0f * sc);
+            // Barra: carril, marca del programa elegido (si queda fuera de la vista, se ve dónde está) y cursor
+            const auto tr = track();
             g.setColour (juce::Colour (0xff0a120d));
-            g.fillRoundedRectangle (bar, 3.0f * sc);
-            g.setColour (phosDim);
-            g.fillRoundedRectangle (bar.withHeight (bar.getHeight() * (float) rows / 128.0f)
-                                       .withY (bar.getY() + bar.getHeight() * (float) first / 128.0f), 3.0f * sc);
+            g.fillRoundedRectangle (tr, 4.0f * u);
+            g.setColour (phosDim.withAlpha (0.5f));
+            g.drawRoundedRectangle (tr, 4.0f * u, 1.0f);
+            const auto travel = tr.getHeight() - thumbH();
+            const auto markY = tr.getY() + travel * (float) juce::jlimit (0, count - rows, current - 2) / (float) (count - rows) + 0.5f * thumbH();
+            g.setColour (phosOn);
+            g.fillRect (tr.getX() + 2.0f * u, markY - 1.0f * u, tr.getWidth() - 4.0f * u, 2.0f * u);
+            const auto th = thumb().reduced (2.0f * u, 1.0f * u);
+            g.setColour (dragging || overThumb ? phosOn : phosDim);
+            g.fillRoundedRectangle (th, 3.0f * u);
+            g.setColour (juce::Colour (0xff0a120d));
+            for (int k = -1; k <= 1; ++k) // estrías del cursor
+                g.fillRect (th.getX() + 3.0f * u, th.getCentreY() + (float) k * 4.0f * u - 0.5f * u, th.getWidth() - 6.0f * u, 1.0f * u);
         }
+
         void mouseDown (const juce::MouseEvent& e) override
         {
             if (e.mods.isPopupMenu())
                 return;
-            const auto rowH = ((float) getHeight() - 8.0f * owner.s) / (float) rows;
-            const auto k = juce::jlimit (0, rows - 1, (int) ((e.position.y - 4.0f * owner.s) / rowH));
-            owner.setInt ("mt32Program", firstShown() + k + 1);
+            follow();
+            if (e.position.x >= track().getX() - 4.0f * sc())
+            {
+                // Barra: arrastrar el cursor o, fuera de él, pasar una página hacia el clic
+                const auto th = thumb();
+                if (th.contains (e.position.withX (th.getCentreX())))
+                {
+                    dragging = true;
+                    grabOffset = e.position.y - th.getY();
+                }
+                else
+                    scrollTo (top + (e.position.y < th.getY() ? -rows : rows));
+                repaint();
+                return;
+            }
+            const auto k = juce::jlimit (0, rows - 1, (int) ((e.position.y - 4.0f * sc()) / rowH()));
+            owner.setInt ("mt32Program", top + k + 1);
+        }
+        void mouseDrag (const juce::MouseEvent& e) override
+        {
+            if (! dragging)
+                return;
+            const auto tr = track();
+            const auto travel = juce::jmax (1.0f, tr.getHeight() - thumbH());
+            scrollTo (juce::roundToInt ((e.position.y - grabOffset - tr.getY()) / travel * (float) (count - rows)));
+        }
+        void mouseUp (const juce::MouseEvent&) override
+        {
+            dragging = false;
+            repaint();
+        }
+        void mouseMove (const juce::MouseEvent& e) override
+        {
+            const auto onBar = e.position.x >= track().getX() - 4.0f * sc();
+            const auto over = onBar && thumb().contains (e.position.withX (thumb().getCentreX()));
+            const auto row = onBar ? -1 : top + juce::jlimit (0, rows - 1, (int) ((e.position.y - 4.0f * sc()) / rowH()));
+            setMouseCursor (onBar ? juce::MouseCursor::NormalCursor : juce::MouseCursor::PointingHandCursor);
+            if (over != overThumb || row != hoverRow)
+            {
+                overThumb = over;
+                hoverRow = row;
+                repaint();
+            }
+        }
+        void mouseExit (const juce::MouseEvent&) override
+        {
+            overThumb = false;
+            hoverRow = -1;
+            repaint();
         }
         void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
         {
@@ -466,10 +576,15 @@ private:
                 juce::Component::mouseWheelMove (e, w);
                 return;
             }
-            owner.setInt ("mt32Program", juce::jlimit (1, 128, owner.intValue ("mt32Program") + (w.deltaY > 0.0f ? -1 : 1)));
+            // Rueda armada: desplaza la vista 3 filas por muesca; el programa no cambia hasta hacer clic
+            follow();
+            scrollTo (top + (w.deltaY > 0.0f ? -3 : 3));
         }
         Mt32Panel& owner;
         std::unique_ptr<ParamMenu> menu;
+        bool dragging = false, overThumb = false;
+        float grabOffset = 0.0f;
+        int hoverRow = -1;
     };
 
     // Posición con sx / sy; tamaño con s, centrado en el rectángulo de diseño (los mandos no se deforman)
@@ -492,6 +607,13 @@ private:
     {
         for (auto& c : controls)
             c->refresh();
+        // Volumen de la parte cambiado (VOLUME + SELECT, menú, automatización, preset): 1,5 s en el LCD; el primer tick no cuenta
+        if (const auto pv = intValue ("mt32PartVolume"); pv != shownPartVolume)
+        {
+            if (shownPartVolume >= 0)
+                partVolumeShownUntil = juce::Time::getMillisecondCounter() + 1500;
+            shownPartVolume = pv;
+        }
         // Estado que pinta el panel: modelo, ROM presente; teclas y lista según los parámetros
         const auto name = currentModelName();
         const auto has = koni.hasMt32Machine();
@@ -543,5 +665,7 @@ private:
     bool hasMachine = false;
     juce::uint32 namesVersion = ~0u;
     int function = sound, shownState = -1;
+    int shownPartVolume = -1;            // para mostrar en el LCD un cambio del volumen de la parte (lcd.transform)
+    juce::uint32 partVolumeShownUntil = 0;
     float sx = 1.0f, sy = 1.0f, s = 1.0f;
 };

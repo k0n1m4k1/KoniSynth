@@ -339,6 +339,9 @@ public:
         startTimerHz (30);
     }
 
+    // Retoque del texto de Munt antes de dibujarlo (lo pone el panel del MT-32: el volumen de la parte con VOLUME)
+    std::function<juce::String (const juce::String&)> transform;
+
     void paint (juce::Graphics& g) override
     {
         const auto glass = juce::Colour (0xffa8c23e), dotOff = juce::Colour (0xff9ab237), dotOn = juce::Colour (0xff1f2a0e);
@@ -394,7 +397,9 @@ public:
 private:
     void timerCallback() override
     {
-        const auto t = processor.hasMt32Machine() ? processor.getMt32Lcd() : juce::String();
+        auto t = processor.hasMt32Machine() ? processor.getMt32Lcd() : juce::String();
+        if (transform && t.isNotEmpty())
+            t = transform (t);
         const auto l = processor.getMt32Led();
         std::array<char, 20> now {};
         now.fill (' ');
