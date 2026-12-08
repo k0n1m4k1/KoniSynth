@@ -818,7 +818,8 @@ static juce::String paramHelp (const juce::String& id)
         { "snesDirectGain", "Direct GAIN level (0-127), used in Direct Gain mode." },
         { "snesNoise", "Replace the sample with the S-DSP noise generator (15-bit LFSR, not interpolated)." },
         { "snesNoiseRate", "Noise clock (0-31): 1 = 16 Hz ... 30 = 16 kHz, 31 = 32 kHz." },
-        { "snesVolume", "Voice volume register (0-127); velocity scales it when Velocity is on." },
+        { "snesVolume", "Voice volume register (0-127); velocity scales it when Velocity is on. The S-DSP clips when the voices add up past full scale: 40 leaves room for about five loud notes at once. Default: 40." },
+        { "snesCleanMix", "Clean Mix: adds the voices and the echo without the S-DSP's 16-bit clipping and FIR wrap-around (the chip distorts when several loud notes sound at once). Cleaner than the console. Default: Off." },
         { "snesMainVolume", "Main volume register MVOL (0-127)." },
         { "snesVelocity", "Key velocity scales the voice volume (KoniSynth's driver; the S-DSP itself has no velocity)." },
         { "snesEcho", "Send the voices to the echo (EON)." },
@@ -875,8 +876,15 @@ static juce::String paramHelp (const juce::String& id)
                      "reverb, LCD messages, sound names and some bugs). Auto: the preferred one for the Model (MT-32 1.07 first, "
                      "CM-32L 1.02 first). A version sets the model itself; if it is not in your folder, Auto is used and the ROMs "
                      "menu says so. Default: Auto." },
-        { "mt32Mode", "What the keyboard plays. Part 1: MIDI channel 2 of the MT-32 with the Program next to it. Rhythm: channel 10, "
-                      "the drum kit. Not used with Multitimbral on." },
+        { "mt32Mode", "What the keyboard plays. Part: the part chosen with PART 1-5 (MIDI channels 2-6 of the MT-32) with the "
+                      "Program next to it. Rhythm: channel 10, the drum kit. Not used with Multitimbral on. Default: Part." },
+        { "mt32Part", "PART 1-5 of the MT-32 panel: which part the keyboard plays with Keys = Part (part n listens on MIDI channel "
+                      "n + 1, the factory setting). Program and Volume act on that part. Not used with Multitimbral on. Default: 1." },
+        { "mt32PartVolume", "VOLUME of the MT-32 panel: level of the part the keyboard plays (or of the rhythm part), 0-100 as on the "
+                            "LCD; sent as MIDI volume (CC 7). Not used with Multitimbral on (the .mid sets the volumes). Default: 80, "
+                            "the unit's power-on level." },
+        { "mt32MasterVolume", "MASTER VOLUME of the MT-32 panel: overall level of the unit, 0-100 (system memory, as set from the panel "
+                              "or by SysEx). Default: 100, the power-on level." },
         { "mt32Multi", "MIDI channels as they come instead of the keyboard routing, for MT-32 .mid files (parts on channels 2-9, "
                        "rhythm on 10; import them with the transport). SysEx always passes (custom patches and LCD messages)." },
         { "mt32Queue", "Size of the MIDI event queue of the emulation, in events: 512, 1024, 2048 or 4096 (the emulator only "
@@ -914,7 +922,7 @@ static juce::String paramHelp (const juce::String& id)
                          "single partial). On: 4-bit, smoother." },
         { "mt32NiceMix", "Munt beautification, off = as the real unit: partials may mix in counter-phase and cancel out. On: "
                          "always in phase." },
-        { "mt32Program", "Patch of Part 1 (1-128, the MT-32 preset bank). The list shows each patch's sound name as stored in "
+        { "mt32Program", "Patch of the part the keyboard plays (PART 1-5; 1-128, the MT-32 preset bank). The list shows each patch's sound name as stored in "
                          "your ROMs (or as changed by SysEx)." },
         { "mt32Reverb", "The MT-32's own digital reverb (room, hall, plate, tap delay), as set by the patch or by SysEx." },
         { "mt32Dac", "How the LA32 output reaches the DAC. Auto: as the unit does (Gen 1 for MT-32 v1.x: the famous digital "

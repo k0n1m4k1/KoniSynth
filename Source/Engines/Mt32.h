@@ -159,7 +159,7 @@ struct Mt32Engine
     void prepare (double, int maxBlock) { interleaved.assign ((size_t) juce::jmax (1, maxBlock) * 2, 0.0f); }
     void reset() { silencePending = true; }
 
-    // Teclado: Part 1 (canal 2 del MT-32, con el Program del panel) o Rhythm (canal 10). Multi (aparte): canales MIDI tal cual,
+    // Teclado: Part (la parte 1-5 de mt32Part, canales 2-6 del MT-32, con el Program del panel) o Rhythm (canal 10). Multi (aparte): canales MIDI tal cual,
     // para ficheros .mid del MT-32 (partes en los canales 2-9 y ritmo en el 10). SysEx siempre (patches propios y mensajes del LCD)
     void render (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi, const Params& p)
     {
@@ -170,7 +170,7 @@ struct Mt32Engine
         if (m != lastMachine) // máquina nueva: sus ajustes se reenvían y sus nombres de programa se publican
         {
             lastMachine = m;
-            lastReverb = lastDac = lastProgram = lastNice = lastDelay = -1;
+            lastReverb = lastDac = lastProgram = lastNice = lastDelay = lastPartVolume = lastMasterVolume = -1;
             namesRefreshes = 1;
         }
         if (silencePending)
@@ -223,6 +223,7 @@ struct Mt32Engine
             // modulación, pedal: Part::resetAllControllers) y volumen 102, que da el nivel de arranque 80 (102 · 100 / 127 =
             // 80,3 -> 80: Part::setVolume y Synth::open). El paneo no se toca: el de arranque sale de la ROM de control
             lastMulti = multi;
+            lastPartVolume = -1; // el volumen 102 de abajo pisa el de VOLUME: se reenvía
             synth.flushMIDIQueue();
             for (juce::uint32 ch = 0; ch < 16; ++ch)
             {
@@ -232,11 +233,33 @@ struct Mt32Engine
             }
         }
         const auto mode = multi ? 2 : juce::jlimit (0, 1, (int) p.mt32Mode->load());
+        // Parte del teclado (PART 1-5 del panel): parte n en el canal MIDI n + 1 (0-based: n), la asignación de fábrica
+        const auto partChannel = (juce::uint32) juce::jlimit (1, 5, (int) p.mt32Part->load());
+        const auto keysChannel = mode == 1 ? 9u : partChannel;
         const auto program = juce::jlimit (1, 128, (int) p.mt32Program->load());
-        if (mode == 0 && program != lastProgram)
+        if (mode == 0 && (program != lastProgram || (int) partChannel != lastPartChannel))
         {
             lastProgram = program;
-            synth.playMsgNow (0xC1u | ((juce::uint32) (program - 1) << 8));
+            lastPartChannel = (int) partChannel;
+            synth.playMsgNow (0xC0u | partChannel | ((juce::uint32) (program - 1) << 8));
+        }
+        // VOLUME del panel: el de la parte del teclado (o del ritmo), como CC 7 = v · 127 / 100 redondeado (80 -> 102, el de
+        // arranque). Con Multitimbral no: los volúmenes son los del .mid
+        const auto partVolume = juce::jlimit (0, 100, (int) p.mt32PartVolume->load());
+        const auto volumeKey = (partVolume << 4) | (int) keysChannel;
+        if (mode != 2 && volumeKey != lastPartVolume)
+        {
+            lastPartVolume = volumeKey;
+            const auto cc = (juce::uint32) juce::roundToInt ((float) partVolume * 127.0f / 100.0f);
+            synth.playMsgNow (0xB0u | keysChannel | (7u << 8) | (cc << 16));
+        }
+        // MASTER VOLUME del panel: área de sistema, dirección 10 00 16 (DT1 sin cabecera ni checksum, como Synth::writeSysex
+        // recibe la parte de datos de un mensaje; dispositivo 0x10, el de fábrica)
+        if (const auto master = juce::jlimit (0, 100, (int) p.mt32MasterVolume->load()); master != lastMasterVolume)
+        {
+            lastMasterVolume = master;
+            const MT32Emu::Bit8u data[] = { 0x10, 0x00, 0x16, (MT32Emu::Bit8u) master };
+            synth.writeSysex (0x10, data, (MT32Emu::Bit32u) sizeof (data));
         }
 
         const auto n = out.getNumSamples();
@@ -285,10 +308,10 @@ struct Mt32Engine
             auto status = (juce::uint32) raw[0];
             if ((status & 0xF0) == 0x90 && size > 2 && raw[2] > 0)
                 gated = false; // tras un panic, la primera nota vuelve a abrir la salida
-            if (mode == 0)      status = (status & 0xF0) | 1u; // canal 2: parte 1
-            else if (mode == 1) status = (status & 0xF0) | 9u; // canal 10: ritmo
+            if (mode != 2)
+                status = (status & 0xF0) | keysChannel; // canal de la parte elegida (2-6) o el 10: ritmo
             if (mode == 0 && (status & 0xF0) == 0xC0)
-                continue; // en Part 1 el programa lo fija el panel (Program)
+                continue; // en Part el programa lo fija el panel (Program)
             const auto d1 = size > 1 ? (juce::uint32) raw[1] : 0u, d2 = size > 2 ? (juce::uint32) raw[2] : 0u;
             if (! synth.playMsg (status | (d1 << 8) | (d2 << 16)))
                 synth.playMsgNow (status | (d1 << 8) | (d2 << 16)); // cola llena (512 a 4096 eventos, mt32Queue)
@@ -377,6 +400,7 @@ private:
     std::vector<float> interleaved;
     const Mt32Machine* lastMachine = nullptr;
     int lastReverb = -1, lastDac = -1, lastProgram = -1, lastNice = -1, lastDelay = -1, lcdCountdown = 0;
+    int lastPartChannel = -1, lastPartVolume = -1, lastMasterVolume = -1;
     bool lastMulti = false;
     bool silencePending = false;
     bool gated = false;    // salida cerrada tras un panic, hasta la siguiente nota

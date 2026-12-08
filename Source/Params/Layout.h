@@ -1002,7 +1002,7 @@ static APVTS::ParameterLayout createLayout()
                "MT-32 1.04", "MT-32 1.05", "MT-32 1.06", "MT-32 1.07", "MT-32 Blue Ridge", "MT-32 2.03", "MT-32 2.04", "MT-32 2.06",
                "MT-32 2.07", "CM-32L 1.00", "CM-32L 1.02", "CM-32LN 1.00" }, 0));
     // Teclado -> parte 1 o ritmo; Multi (enrutado aparte): canales MIDI tal cual, para ficheros .mid
-    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "mt32Mode", 1 },    "MT-32 Keys", StringArray { "Part 1", "Rhythm" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "mt32Mode", 1 },    "MT-32 Keys", StringArray { "Part", "Rhythm" }, 0)); // "Part 1" hasta la 1.1.0: la parte la elige mt32Part (solo cambia el texto)
     l.add (std::make_unique<AudioParameterBool>   (ParameterID { "mt32Multi", 1 },   "MT-32 Multitimbral", false));
     l.add (std::make_unique<AudioParameterInt>    (ParameterID { "mt32Program", 1 }, "MT-32 Program", 1, 128, 1));
     l.add (std::make_unique<AudioParameterBool>   (ParameterID { "mt32Reverb", 1 },  "MT-32 Reverb", true));
@@ -1043,7 +1043,10 @@ static APVTS::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterInt>    (ParameterID { "snesDirectGain", 1 },   "SNES Direct Gain", 0, 127, 127));
     l.add (std::make_unique<AudioParameterBool>   (ParameterID { "snesNoise", 1 },        "SNES Noise", false));
     l.add (std::make_unique<AudioParameterInt>    (ParameterID { "snesNoiseRate", 1 },    "SNES Noise Rate", 0, 31, 28));
-    l.add (std::make_unique<AudioParameterInt>    (ParameterID { "snesVolume", 1 },       "SNES Voice Volume", 0, 127, 80));
+    // VxVOL 40 (antes 80, 1.1.0): margen de mezcla como el de los drivers de los juegos. Con 80, una voz a velocidad 100 llega al
+    // 36 % del fondo de escala del S-DSP y tres en fase pasan del 100 % y recortan (medido: residuo -54 dBFS con Bass, -32 dBFS
+    // con Square); con 40, cinco en fase caben (5 x 0,18 = 0,9). Los presets de fábrica del SNES compensan con outputGain +6 dB
+    l.add (std::make_unique<AudioParameterInt>    (ParameterID { "snesVolume", 1 },       "SNES Voice Volume", 0, 127, 40));
     l.add (std::make_unique<AudioParameterInt>    (ParameterID { "snesMainVolume", 1 },   "SNES Main Volume", 0, 127, 127));
     l.add (std::make_unique<AudioParameterBool>   (ParameterID { "snesVelocity", 1 },     "SNES Velocity", true));
     l.add (std::make_unique<AudioParameterBool>   (ParameterID { "snesEcho", 1 },         "SNES Echo", false));
@@ -1348,5 +1351,21 @@ static APVTS::ParameterLayout createLayout()
     // ULTRAMID (fiel): la tabla de ULTRAMID.INI para la RAM elegida, también sus silencios ("blank"); All patches (no lo hacía
     // el aparato): cada programa con su propio patch, sin límite de RAM
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "gusLibrary", 1 }, "GUS Library", StringArray { "ULTRAMID", "All patches" }, 0));
+
+    // MT-32: los botones PART 1-5, VOLUME y MASTER VOLUME del panel del aparato. Parámetros nuevos (1.1.0) en vez de ampliar
+    // mt32Mode (Part / Rhythm): así los presets, los proyectos y las automatizaciones grabadas no cambian de significado.
+    //  - mt32Part: la parte que toca el teclado con Keys = Part (parte n = canal MIDI n + 1, la asignación de fábrica 2-9).
+    //  - mt32PartVolume: el volumen de esa parte (o del ritmo), 0-100 como en el LCD; se envía como CC 7 = v · 127 / 100. 80 =
+    //    el de arranque (CC 7 = 102 -> 102 · 100 / 127 = 80,3 -> 80: Part::setVolume, Synth::open).
+    //  - mt32MasterVolume: MASTER VOLUME del área de sistema (dirección 10 00 16, Structures.h MemParams::System), 0-100;
+    //    100 = el de arranque (Synth.cpp DEFAULT_MASTER_VOLUME, "Confirmed")
+    l.add (std::make_unique<AudioParameterInt> (ParameterID { "mt32Part", 1 }, "MT-32 Part", 1, 5, 1));
+    l.add (std::make_unique<AudioParameterInt> (ParameterID { "mt32PartVolume", 1 }, "MT-32 Part Volume", 0, 100, 80));
+    l.add (std::make_unique<AudioParameterInt> (ParameterID { "mt32MasterVolume", 1 }, "MT-32 Master Volume", 0, 100, 100));
+
+    // SNES: Clean Mix (1.1.0). Apagado = el S-DSP tal cual: recorta a 16 bits al sumar las voces, en el eco y a la salida, y la
+    // suma de los 7 primeros taps del FIR da la vuelta (fullsnes). Encendido: las mismas sumas sin recorte ni desbordamiento.
+    // Más limpio que el aparato: opción apagada por defecto (principio 1)
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "snesCleanMix", 1 }, "SNES Clean Mix", false));
     return l;
 }

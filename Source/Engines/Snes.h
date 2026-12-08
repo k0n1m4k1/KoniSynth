@@ -267,6 +267,7 @@ private:
         efb = (int) p.snesEfb->load(); evol = (int) p.snesEvol->load();
         firPreset = juce::jlimit (0, 1, (int) p.snesFir->load());
         filterOn = p.snesFilter->load() > 0.5f;
+        cleanMix = p.snesCleanMix->load() > 0.5f;
     }
 
     //--------------------------------------------------------------------------------------------------------------------------
@@ -609,9 +610,10 @@ private:
             for (size_t side = 0; side < 2; ++side)
             {
                 const auto s = (outx * (v.volume[side] * v.macroVolume / 15)) >> 6;
-                mainSum[side] = clamp16 (mainSum[side] + s);
+                // Clean Mix: sin el recorte a 16 bits de cada suma (el S-DSP recorta tras cada voz)
+                mainSum[side] = cleanMix ? mainSum[side] + s : clamp16 (mainSum[side] + s);
                 if (echoOn)
-                    echoSum[side] = clamp16 (echoSum[side] + s);
+                    echoSum[side] = cleanMix ? echoSum[side] + s : clamp16 (echoSum[side] + s);
             }
         }
 
@@ -628,10 +630,23 @@ private:
             int sum = 0;
             for (int k = 0; k < 7; ++k)
                 sum += (fb[(size_t) ((firPos - 7 + k) & 7)] * fir[k]) >> 6;
-            sum = (int) (int16_t) (uint16_t) sum;
-            sum = clamp16 (sum + ((fb[(size_t) (firPos & 7)] * fir[7]) >> 6));
-            outSample[side] = clamp16 (((mainSum[side] * mainVolume) >> 7) + ((sum * evol) >> 7));
-            ram[(size_t) echoPos] = clamp16 (echoSum[side] + ((sum * efb) >> 7)) & ~1;
+            if (cleanMix)
+            {
+                // Clean Mix: sin la vuelta de los 7 primeros taps ni los recortes. El búfer de eco guarda el valor entero (la
+                // RAM real es de 16 bits); la salida pasa del fondo de escala del chip y el resto de la cadena la recibe en float
+                sum += (fb[(size_t) (firPos & 7)] * fir[7]) >> 6;
+                outSample[side] = ((mainSum[side] * mainVolume) >> 7) + ((sum * evol) >> 7);
+                // Tope de seguridad a 4 veces el fondo de escala (+12 dB): con el FIR Low-pass (ganancia 134 / 128) y |EFB| >= 123,
+                // la ganancia del lazo pasa de 1 (134 / 128 x 127 / 128 = 1,04) y, sin el recorte del chip, el eco crecería sin límite
+                ram[(size_t) echoPos] = juce::jlimit (-131072, 131071, echoSum[side] + ((sum * efb) >> 7)) & ~1;
+            }
+            else
+            {
+                sum = (int) (int16_t) (uint16_t) sum;
+                sum = clamp16 (sum + ((fb[(size_t) (firPos & 7)] * fir[7]) >> 6));
+                outSample[side] = clamp16 (((mainSum[side] * mainVolume) >> 7) + ((sum * evol) >> 7));
+                ram[(size_t) echoPos] = clamp16 (echoSum[side] + ((sum * efb) >> 7)) & ~1;
+            }
         }
         firPos = (firPos + 1) & 7;
         if (echoPos == 0)
@@ -671,7 +686,7 @@ private:
     unsigned counter = 0;
     int sourceIndex = 0, interp = 0, envMode = 0, attackRate = 15, decayRate = 7, sustainLevel = 7, sustainRate = 0;
     int gainRate = 0, directGain = 127, noiseRate = 0, baseVolume = 80, mainVolume = 127, edl = 0, efb = 0, evol = 0, firPreset = 0;
-    bool noiseOn = false, velocityOn = true, echoOn = false, filterOn = true;
+    bool noiseOn = false, velocityOn = true, echoOn = false, filterOn = true, cleanMix = false;
     std::array<double, 2> lpPrev {}, hpIn {}, hpOut {};
     int settle = 0; // muestras del chip de asentamiento de la salida que quedan (settleOutput)
     double tuneCents = 0.0;

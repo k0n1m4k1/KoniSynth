@@ -390,13 +390,13 @@ static const std::vector<FactoryPreset>& factoryPresets()
                           { "md4Dt", 0 }, { "md4Ks", 0 }, { "md4Am", 0 }, { "mdAms", 1 } }, {}, "Bass line, C1-C3", 24, 48 },
         // SNES: samples propios de KoniSynth (no de juegos); eco con el FIR paso bajo del ejemplo oficial (fullsnes "Echo Registers").
         // Ajustes de KoniSynth al estilo de las bandas sonoras con eco largo (EDL 5-7 = 80-112 ms, EFB 0x40-0x60)
-        { "SNES Echo Strings", "Pad", { { "outputGain", -0.6f }, { "engine", 11 }, { "snesSource", 3 }, { "snesAttack", 8 }, { "snesDecay", 7 }, { "snesSustainLevel", 7 },
+        { "SNES Echo Strings", "Pad", { { "outputGain", 5.4f }, { "engine", 11 }, { "snesSource", 3 }, { "snesAttack", 8 }, { "snesDecay", 7 }, { "snesSustainLevel", 7 },
                           { "snesEcho", 1 }, { "snesEdl", 6 }, { "snesEfb", 80 }, { "snesEvol", 48 }, { "snesFir", 1 } }, {}, "Chords, leaving space for the echo" },
-        { "SNES Choir", "Pad", { { "outputGain", 0 }, { "engine", 11 }, { "snesSource", 4 }, { "snesAttack", 9 }, { "snesEcho", 1 }, { "snesEdl", 5 }, { "snesEfb", 64 },
+        { "SNES Choir", "Pad", { { "outputGain", 5.7f }, { "engine", 11 }, { "snesSource", 4 }, { "snesAttack", 9 }, { "snesEcho", 1 }, { "snesEdl", 5 }, { "snesEfb", 64 },
                           { "snesEvol", 40 }, { "snesFir", 1 } }, {}, "Slow chords, C3-C5", 48, 72 },
-        { "SNES Square Lead", "Lead", { { "outputGain", -5.2f }, { "engine", 11 }, { "snesSource", 0 }, { "snesAttack", 15 }, { "snesDecay", 4 }, { "snesSustainLevel", 5 },
+        { "SNES Square Lead", "Lead", { { "outputGain", 0.8f }, { "engine", 11 }, { "snesSource", 0 }, { "snesAttack", 15 }, { "snesDecay", 4 }, { "snesSustainLevel", 5 },
                           { "snesSustainRate", 12 }, { "snesEcho", 1 }, { "snesEdl", 4 }, { "snesEfb", 48 }, { "snesEvol", 32 }, { "snesFir", 1 } }, {}, "Melody, C4-C6", 60, 84 },
-        { "SNES Bass", "Bass", { { "outputGain", 3.4f }, { "engine", 11 }, { "snesSource", 5 }, { "snesAttack", 15 }, { "snesDecay", 5 }, { "snesSustainLevel", 3 },
+        { "SNES Bass", "Bass", { { "outputGain", 7.6f }, { "engine", 11 }, { "snesSource", 5 }, { "snesAttack", 15 }, { "snesDecay", 5 }, { "snesSustainLevel", 3 },
                           { "snesSustainRate", 14 } }, {}, "Bass line, C1-C3", 24, 48 },
         // ---- Propuesta 2026-10-21: Pad / Strings / Bass / Keys / Pluck / Brass / Lead / Drums / FX / Sequence / Machines
         // PWM desde el LFO 1 (corre aunque lfoOn = 0: Synth.h:309, 352). Receta genérica de pad tipo Juno: pulso + PWM lento + chorus
@@ -464,7 +464,7 @@ static const std::vector<FactoryPreset>& factoryPresets()
                           { "opl1Mult", 1 }, { "opl1Tl", 26 }, { "opl1Ar", 6 }, { "opl1Dr", 2 }, { "opl1Sl", 2 }, { "opl1Rr", 5 }, { "opl1Vib", 1 },
                           { "opl2Mult", 1 }, { "opl2Tl", 0 }, { "opl2Ar", 6 }, { "opl2Dr", 1 }, { "opl2Sl", 1 }, { "opl2Rr", 5 }, { "opl2Vib", 1 } }, {}, "Sustained chords, C3-C5", 48, 72 },
         // SNES: sample Strings con ADSR percusivo (SL 1, SR 18) y eco corto (EDL 4 = 64 ms). Diseño propio
-        { "SNES Pizzicato", "Strings", { { "outputGain", 4.4f }, { "engine", 11 }, { "snesSource", 3 }, { "snesAttack", 15 }, { "snesDecay", 4 }, { "snesSustainLevel", 1 },
+        { "SNES Pizzicato", "Strings", { { "outputGain", 10.2f }, { "engine", 11 }, { "snesSource", 3 }, { "snesAttack", 15 }, { "snesDecay", 4 }, { "snesSustainLevel", 1 },
                           { "snesSustainRate", 18 }, { "snesEcho", 1 }, { "snesEdl", 4 }, { "snesEfb", 40 }, { "snesEvol", 32 }, { "snesFir", 1 } }, {}, "Short notes, C3-C5", 48, 72 },
         // Dos sierras a 12 ct: batido de 0,38 Hz en A1 (55 Hz · (2^(12/1200) - 1)). Técnica general de bajo de sierras desafinadas; cifras propias
         { "Phasing Saw Bass", "Bass", { { "voiceMode", 1 }, { "wave", 2 }, { "osc2Wave", 2 }, { "osc2Fine", 12.0f }, { "osc2Level", 1.0f }, { "subLevel", 0.4f },
@@ -820,7 +820,7 @@ static const std::vector<FactoryPreset>& factoryPresets()
         { "N64 Chorus Square", "Lead", { { "outputGain", -6 }, { "engine", 12 }, { "n64Source", 0 }, { "n64SourceRate", 4 }, { "n64Release", 250.0f }, { "n64Fx", 4 }, { "n64FxMix", 70 } }, {}, "Melody, C4-C6", 60, 84 },
         { "N64 Flange Bass", "Bass", { { "outputGain", -2.3f }, { "engine", 12 }, { "n64Source", 5 }, { "n64SourceRate", 4 }, { "n64Decay", 600.0f }, { "n64DecayVolume", 70 },
                           { "n64Release", 150.0f }, { "n64Fx", 5 }, { "n64FxMix", 45 } }, {}, "Bass line, C1-C3", 24, 48 },
-        { "SNES Noise Wind", "Nature", { { "outputGain", -8.1f }, { "engine", 11 }, { "snesNoise", 1 }, { "snesNoiseRate", 24 }, { "snesAttack", 6 }, { "snesEcho", 1 },
+        { "SNES Noise Wind", "Nature", { { "outputGain", -2.1f }, { "engine", 11 }, { "snesNoise", 1 }, { "snesNoiseRate", 24 }, { "snesAttack", 6 }, { "snesEcho", 1 },
                           { "snesEdl", 7 }, { "snesEfb", 96 }, { "snesEvol", 56 }, { "snesFir", 1 } }, {}, "Hold any note" },
         // Hardbass / donk: goma elástica que se suelta y frena contra una caja de madera hueca (descripción del usuario), ajustado
         // por búsqueda en rejilla contra dos donks reales de Freesound (Chameon "Donk Bass (F)" y phoenixdk "donk.wav", CC0;

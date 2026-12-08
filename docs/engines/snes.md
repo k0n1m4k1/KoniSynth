@@ -25,7 +25,7 @@ Three sections on one row: **SNES** (source) -> **SNES Envelope** -> **SNES Echo
 | Noise Rate | Noise clock: 1 = 16 Hz ... 30 = 16 kHz, 31 = 32 kHz. | 0-31; 28 |
 | Interp | Gaussian: the S-DSP's own 4-point filter with its 512-entry table. Linear and None are only for comparison: the console can't do them. | Gaussian / Linear / None; Gaussian |
 | User Rate | Rate at which the user sample is stored in BRR. Lower = more muffled and longer samples within the 64 KB of audio RAM. | 32 / 16 / 8 kHz; 32 kHz |
-| Volume | Voice volume register; velocity scales it when Velocity is on. | 0-127; 80 |
+| Volume | Voice volume register; velocity scales it when Velocity is on. The S-DSP clips when the voices add up past full scale: 40 leaves room for about five loud notes at once. | 0-127; 40 |
 
 ### SNES Envelope
 
@@ -49,6 +49,7 @@ Default envelope: A15 D7 SL7 SR0 (organ-like).
 | On (header toggle) | Send the voices to the echo (EON). | off |
 | FIR (header menu) | Flat (`7F 00 00 00 00 00 00 00`) or the low-pass set from the official specs (`FF 08 17 24 24 17 08 FF`). | Flat / Low-pass; Low-pass |
 | Filter | Analog output stage (blargg's model: gentle low-pass, -6 dB at 16 kHz, 20 Hz high-pass). Off = raw DSP output. | on |
+| Clean Mix | Adds the voices and the echo without the S-DSP's 16-bit clipping and FIR wrap-around. Not on the original. | off |
 | EDL | Echo delay, 16 ms per step, up to 240 ms (0 = 1 sample). | 0-15; 5 |
 | EFB | Echo feedback. 64 = normal decaying echo, 127 = almost endless. | -128..127; 64 |
 | EVOL | Echo volume. | -128..127; 48 |

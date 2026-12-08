@@ -165,6 +165,8 @@ struct Params
         oplGoldSurround = get ("oplGoldSurround"); oplGoldLevel = get ("oplGoldLevel");
         mt32Model = get ("mt32Model"); mt32Rom = get ("mt32Rom"); mt32Mode = get ("mt32Mode"); mt32Multi = get ("mt32Multi"); mt32Program = get ("mt32Program"); mt32Reverb = get ("mt32Reverb");
         mt32Dac = get ("mt32Dac"); mt32Queue = get ("mt32Queue"); mt32NiceAmp = get ("mt32NiceAmp"); mt32NicePan = get ("mt32NicePan"); mt32NiceMix = get ("mt32NiceMix"); mt32MidiDelay = get ("mt32MidiDelay");
+        mt32Part = get ("mt32Part"); mt32PartVolume = get ("mt32PartVolume"); mt32MasterVolume = get ("mt32MasterVolume");
+        snesCleanMix = get ("snesCleanMix");
         gusModel = get ("gusModel"); gusRam = get ("gusRam"); gusVoices = get ("gusVoices"); gusMode = get ("gusMode"); gusMulti = get ("gusMulti");
         gusProgram = get ("gusProgram"); gusPatchBits = get ("gusPatchBits"); gusLibrary = get ("gusLibrary");
         for (int k = 0; k < 4; ++k)
@@ -325,7 +327,8 @@ struct Params
     std::atomic<float> *oplModel {}, *oplFourOp {}, *oplGm {}, *oplAlgorithm {}, *oplFeedback {}, *oplDeepTremolo {}, *oplDeepVibrato {},
                        *oplVelocity {}, *oplPan {}, *oplOutput {},
                        *oplRhythm {}, *oplGold {}, *oplGoldBass {}, *oplGoldTreble {}, *oplGoldStereo {}, *oplGoldSurround {}, *oplGoldLevel {},
-                       *mt32Model {}, *mt32Rom {}, *mt32Mode {}, *mt32Multi {}, *mt32Program {}, *mt32Reverb {}, *mt32Dac {}, *mt32Queue {}, *mt32NiceAmp {}, *mt32NicePan {}, *mt32NiceMix {}, *mt32MidiDelay {};
+                       *mt32Model {}, *mt32Rom {}, *mt32Mode {}, *mt32Multi {}, *mt32Program {}, *mt32Reverb {}, *mt32Dac {}, *mt32Queue {}, *mt32NiceAmp {}, *mt32NicePan {}, *mt32NiceMix {}, *mt32MidiDelay {},
+                       *mt32Part {}, *mt32PartVolume {}, *mt32MasterVolume {}, *snesCleanMix {};
     std::atomic<float> *gusModel {}, *gusRam {}, *gusVoices {}, *gusMode {}, *gusMulti {}, *gusProgram {}, *gusPatchBits {}, *gusLibrary {};
     std::atomic<float> *mdVoice {}, *mdPsgNoise {}, *mdPsgNoiseRate {}, *mdPsgAttack {}, *mdPsgDecay {}, *mdPsgSustain {}, *mdPsgRelease {}, *mdDacRate {};
     std::array<std::atomic<float>*, 3> mdCh3Op {};

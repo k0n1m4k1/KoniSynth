@@ -113,6 +113,26 @@ struct ChipEngine
                 }
             }
         }
+        if (blockActivity != 0)
+            activity.fetch_or (blockActivity, std::memory_order_relaxed);
+        blockActivity = 0;
+    }
+
+    // Canales que han sonado desde la última lectura (bits como en emitMix); la UI lo lee y lo pone a 0 (LED de monitor)
+    int takeActivity() { return activity.exchange (0, std::memory_order_relaxed); }
+
+    // Contenido de la wave RAM que carga el canal 3 para la opción 'index' de chipWave (el mismo que loadWaveRam): lo dibuja
+    // el panel del motor (UI/ChipPanel.h). Boot RAM depende del modelo (CGB: 00 FF repetido)
+    static std::array<int, 32> waveRamFor (int index, bool cgb)
+    {
+        std::array<int, 32> w {};
+        if (index == 6 && cgb)
+        {
+            for (int i = 0; i < 32; ++i)
+                w[(size_t) i] = (i & 2) ? 15 : 0;
+            return w;
+        }
+        return waveTable()[(size_t) juce::jlimit (0, 6, index)];
     }
 
 private:
@@ -849,6 +869,19 @@ private:
     // Escalones de la mezcla en la posición pos (en muestras) hacia los dos búferes BLEP
     void emitMix (double pos)
     {
+        // Monitor de canales del panel: un canal suena si su salida digital cambia (un triángulo detenido se queda quieto en
+        // su escalón, un volumen 0 no se mueve, un DAC apagado de la Game Boy no llega a la mezcla). Bits: 0 P1, 1 P2,
+        // 2 triángulo / onda, 3 ruido, 4 DMC, 5-7 VRC6 (pulso 1, pulso 2, sierra)
+        const int now[8] = { ch[pulse1].level, ch[pulse2].level, ch[tri].level, ch[noise].level, nes ? dmc.level : 0,
+                             vrc6Active() ? vrc6Output (0) : 0, vrc6Active() ? vrc6Output (1) : 0, vrc6Active() ? vrc6Output (2) : 0 };
+        for (int k = 0; k < 8; ++k)
+            if (now[k] != monitorLast[(size_t) k])
+            {
+                monitorLast[(size_t) k] = now[k];
+                const auto audible = nes || k > 3 || (k == tri ? ch[(size_t) k].running : ch[(size_t) k].dacOn && ch[(size_t) k].running);
+                if (audible)
+                    blockActivity |= 1 << k;
+            }
         const auto m = mix();
         for (size_t side = 0; side < 2; ++side)
             if (m[side] != lastMix[side])
@@ -1133,6 +1166,9 @@ private:
     int loadedWave = -1, loadedWaveModel = -1;
     std::array<BlepBuffer, 2> blep; // izquierda, derecha
     Dmc dmc;
+    std::array<int, 8> monitorLast {}; // última salida de cada canal vista por el monitor (emitMix)
+    int blockActivity = 0;             // canales que han cambiado en este bloque (hilo de audio)
+    std::atomic<int> activity { 0 };   // acumulado para la UI
     DpcmSample userDpcm;
     const SampleData* userSource = nullptr;
     int userSourceLength = 0, dpcmSource = 0;
