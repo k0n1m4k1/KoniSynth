@@ -15,16 +15,29 @@ Nothing extra.
 
 ## Controls
 
-Sections: **OPL**, **OPL Rhythm / GM** and **OPL LFO / Output**; with Model = OPLL or VRC7, the **OPLL / VRC7** section takes
-the place of OPL Rhythm / GM.
+One module, drawn as the hardware that carried the chip; it changes with the Model:
+
+| Model | Board |
+|---|---|
+| OPL, OPL2 | 8-bit ISA sound card: connection tiles, feedback, OP1 and OP2, rhythm, LFO depth |
+| OPL3 | 16-bit ISA sound card: 4-OP, algorithm tiles, feedback, OP1-OP4, rhythm and MULTI, LFO, pan, output, and the AdLib Gold stage as a daughterboard |
+| OPLL | MSX cartridge: the 16 ROM instruments, rhythm, SUS, volume, and the User instrument (OP1, OP2, feedback) |
+| VRC7 | Famicom cartridge: as the OPLL, without rhythm |
+
+Each chip register is a part on the board, with the register it writes printed next to it: blue trimmers for levels (TL),
+hex rotary switches for 4-bit fields (MULT, AR, DR, SL, RR, VOL), red DIP switches for bits (AM, VIB, EGT, KSR, RHY, DAM,
+DVB...) and jumpers for choices (KSL, WAVE, pan, connection, algorithm). Drag a trimmer or hex switch up or down (Shift: finer;
+double-click: type a value; wheel once armed); click a DIP, jumper, tile or instrument. Right-click any part: Reset, Set value,
+MIDI Learn. Amber dashed boxes hold what is not on the original (Model, OPERATORS..., Velocity, MULTI, Gold, Surround).
+Parts with no effect in the current state are dimmed (OP3/OP4 without 4-OP, the operators in MULTI mode, the drum levels
+without RHY, the User instrument unless instrument 0 is chosen, the Gold controls with the stage off).
 
 ### OPL
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Model (header menu) | OPL (YM3526, 1984), OPL2 (YM3812, 1985), OPL3 (YMF262, 1990), OPLL (YM2413, 1986) or VRC7 (Konami, 1991), as described above. OPL was added in front of OPL2 in 1.0.0: presets and projects from earlier versions load with the same chip, but host automation of the Model recorded before 1.0.0 shifts. | default OPL2 (YM3812) |
-| Operators... (header button) | Opens the OPL editor (see below). | |
-| Gold... (header button) | OPL3 only: the AdLib Gold output stage and surround module (see AdLib Gold below). | off |
+| Model (menu on the board) | OPL (YM3526, 1984), OPL2 (YM3812, 1985), OPL3 (YMF262, 1990), OPLL (YM2413, 1986) or VRC7 (Konami, 1991), as described above. OPL was added in front of OPL2 in 1.0.0: presets and projects from earlier versions load with the same chip, but host automation of the Model recorded before 1.0.0 shifts. | default OPL2 (YM3812) |
+| OPERATORS... (button on the board) | Opens the OPL editor (see below): the same parameters in a window of their own. | |
 | Algorithm | 2 operators: 0 = FM (1 modulates 2), 1 = AM (1 + 2 added). 4 operators (OPL3): 0 = 1->2->3->4, 1 = (1->2)+(3->4), 2 = 1+(2->3->4), 3 = 1+(2->3)+4. | 0-3; 0 |
 | Feedback | Self-modulation of OP1 (register C0h): 0 = off, 7 = most (noisy). | 0-7; 0 |
 | OP1 TL ... OP4 TL | Total level, 0.75 dB steps (63 = -47 dB). On a modulator it sets the brightness. OP3/OP4 only in 4-operator mode. | 0-63; OP1/OP3 63, OP2/OP4 0 |
@@ -56,12 +69,12 @@ OP3/OP4 are used only in OPL3 4-operator mode. Per operator:
 | EGT | On = the envelope holds at SL while the key is down; off = keeps decaying at RR (percussive). | on |
 | KSR | Envelopes get faster in higher octaves. | off |
 
-### OPL Rhythm / GM (OPL2 and OPL3 models)
+### Rhythm and MULTI (OPL, OPL2 and OPL3 boards)
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Rhythm (header switch) | The chip's rhythm mode (register BDh): chip channels 6-8 become bass drum, snare, tom-tom, top cymbal and hi-hat, played on MIDI channel 10 with the General MIDI drum notes (36 BD, 38/40 SD, 41-50 toms, 49/51/57 cymbals, 42/44/46 hi-hat). 6 melodic voices remain on the OPL2, 15 on the OPL3 (6 in 4-operator mode). Not with Multitimbral. | off |
-| Multitimbral (header switch) | OPL3 only: General MIDI on 16 channels with the DMX driver and the DMXOPL3 bank (see Multitimbral mode below). Algorithm, Feedback, the TLs, Pan and the operators are not used. | off |
+| RHY (DIP) | The chip's rhythm mode (register BDh): chip channels 6-8 become bass drum, snare, tom-tom, top cymbal and hi-hat, played on MIDI channel 10 with the General MIDI drum notes (36 BD, 38/40 SD, 41-50 toms, 49/51/57 cymbals, 42/44/46 hi-hat). 6 melodic voices remain on the OPL2, 15 on the OPL3 (6 in 4-operator mode). Not with Multitimbral. | off |
+| MULTI (DIP, OPL3 board) | OPL3 only: General MIDI on 16 channels with the DMX driver and the DMXOPL3 bank (see Multitimbral mode below). Algorithm, Feedback, the TLs, Pan and the operators are not used. | off |
 | BD, SD, TOM, CY, HH | Rhythm mode: attenuation of each drum (Total Level, 0.75 dB steps; 0 = loudest). Velocity adds to it. | 0-63; 0 |
 
 The drum sounds are the defaults that Ad Lib's Music SDK (ADLIB.C, 1987) loads: their operator settings, the tom-tom at
@@ -69,16 +82,16 @@ The drum sounds are the defaults that Ad Lib's Music SDK (ADLIB.C, 1987) loads: 
 chip's noise generator and from bits of the hi-hat and cymbal phases, as on the silicon (Nuked-OPL3); each drum sounds
 twice as loud as one operator because the chip adds its output twice. The SDK sets no bass drum pitch (each song gives
 one); KoniSynth plays it at the tom-tom's 65.0 Hz.
-### OPLL / VRC7 (OPLL and VRC7 models only)
+### OPLL / VRC7 cartridges
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Instrument (header menu) | Instrument from the chip's ROM. 0 = User: built from OP1 (modulator) and OP2 (carrier) of the OPL editor (Waveform 1 = half sine). The names are Yamaha's for the YM2413; the VRC7 has its own, different set (no official names). | 0 User, 1 Violin ... 15 Electric Guitar; 3 Piano |
+| Instrument (buttons) | Instrument from the chip's ROM. 0 = User: built from OP1 (modulator) and OP2 (carrier) of the OPL editor (Waveform 1 = half sine). The names are Yamaha's for the YM2413; the VRC7 has its own, different set (no official names). | 0 User, 1 Violin ... 15 Electric Guitar; 3 Piano |
 | Rhythm | YM2413 rhythm mode: channels 7-9 become bass drum, snare, tom, cymbal and hi-hat on MIDI channel 10; 6 melodic voices remain. The VRC7 has no rhythm output. | off |
 | Volume | Channel volume register: attenuation in 3 dB steps (0 = loudest). Velocity adds to it. | 0-15; 0 |
 | SUS | SUS bit: after release the note fades with a slow fixed release instead of the instrument's own. | off |
 
-### OPL LFO / Output
+### LFO and output
 
 | Control | What it does | Range / default |
 |---|---|---|
@@ -86,9 +99,9 @@ one); KoniSynth plays it at the tom-tom's 65.0 Hz.
 | Deep AM | Register BDh bit 7 (DAM): tremolo depth 4.8 dB instead of 1 dB. | off |
 | Deep VIB | Register BDh bit 6 (DVB): vibrato depth 14 cents instead of 7. | off |
 | Pan | OPL3 stereo (register C0h bits 4-5). Alternate: voices go left, right, left... The OPL2 is mono. | Center / Left / Right / Alternate L/R; Center |
-| Mono / Stereo (header switch) | OPL3 stereo, or both sides summed to mono. Locked on Mono with the OPL2 and OPLL/VRC7 (mono chips). | Stereo |
+| OUT (slide switch) | OPL3 stereo, or both sides summed to mono. Locked on Mono with the OPL2 and OPLL/VRC7 (mono chips). | Stereo |
 
-### AdLib Gold (Gold...)
+### AdLib Gold (OPL3 board)
 
 The Ad Lib Gold 1000 (1992) put an OPL3 behind two more chips, emulated here with Andrea Zoppi's datasheet-based
 TDA8425_emu and YM7128B_emu (BSD-2-Clause), in the order DOSBox Staging uses for `oplmode = opl3gold`. OPL3 model only;

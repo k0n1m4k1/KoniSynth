@@ -555,33 +555,11 @@ public:
         n64Section.withBody (n64Panel, 0, 1450)
                   .withResetSource (panelParams ([this] { return std::make_unique<SamplePanel> (koni, SampleIds::of (KoniSynthProcessor::n64Sample), [] {}); }));
         n64Panel.onSample = [this] { openSamplePanel (KoniSynthProcessor::n64Sample); };
-        oplSection.withCombo (s, "oplModel") // 4-Op, en Operators...
-                  // Desplegable por año del chip (Layout.h): OPL 1984, OPL2 1985, OPLL 1986, OPL3 1990, VRC7 1991. El índice del
-                  // parámetro (presets, automatización) no cambia
-                  .withItemOrder ({ 0, 1, 3, 2, 4 })
-                  .withHeaderButton ("Operators...", "Open the OPL editor: the operators with the chip's own registers.", [this] { openOplPanel(); }).withResetSource (panelParams ([this] { return std::make_unique<OplPanel> (koni); }))
-                  .withHeaderButton ("Gold...", "AdLib Gold 1000 (OPL3 only): the card's TDA8425 output stage (bass, treble, stereo "
-                                     "mode) and the SP2 surround module (YM7128B). Off by default.", paramDialog ("AdLib Gold", [] (ParamPanel& p, APVTS& st)
-                      {
-                          p.add ("TDA8425 Output").withToggle (st, "oplGold")
-                                                  .withKnob (st, "oplGoldBass", "Bass").withKnob (st, "oplGoldTreble", "Treble")
-                                                  .withKnob (st, "oplGoldStereo", "Stereo"); // 4 posiciones: conmutador por pasos
-                          p.add ("SP2 Surround").withCombo (st, "oplGoldSurround").withKnob (st, "oplGoldLevel", "Level");
-                      }))
-                  .withKnob (s, "oplAlgorithm", "Algorithm").withKnob (s, "oplFeedback", "Feedback");
-        for (int op = 1; op <= 4; ++op)
-            oplSection.withKnob (s, "opl" + juce::String (op) + "Tl", "OP" + juce::String (op) + " TL");
-        // Percusión y General MIDI del OPL2/OPL3 (con OPLL/VRC7, en su lugar, el bloque OPLL / VRC7 con su Rhythm)
-        oplRhythmSection.withExtraToggle (s, "oplRhythm", "Rhythm")
-                        .withHeaderControl ({}, oplMultiToggle, 130) // LED Multitimbral (General MIDI, OPL3)
-                        .withKnob (s, "oplBdTl", "BD").withKnob (s, "oplSdTl", "SD").withKnob (s, "oplTomTl", "TOM")
-                        .withKnob (s, "oplCyTl", "CY").withKnob (s, "oplHhTl", "HH");
-        opllSection.withCombo (s, "opllInstrument").withExtraToggle (s, "opllRhythm", "Rhythm")
-                   .withKnob (s, "opllVolume", "Volume").withKnob (s, "opllSustain", "SUS");
-        oplLfoSection.withExtraToggle (s, "oplVelocity", "Velocity")
-                     .withKnob (s, "oplDeepTremolo", "Deep AM").withKnob (s, "oplDeepVibrato", "Deep VIB")
-                     .withHeaderControl ({}, oplOutputSwitch, oplOutputSwitch.preferredWidth()) // Mono <-> Stereo
-                     .withKnob (s, "oplPan", "Pan");
+        // OPL: un solo módulo de 2U con la placa del modelo (UI/OplBoardPanel.h, maqueta aprobada: User/OPL/Panel); el modelo y
+        // OPERATORS... en la placa. El diálogo Operators... (OplPanel) se conserva: mismo editor en una ventana aparte
+        oplSection.withBody (oplBoardPanel, 0, 1450)
+                  .withResetSource (panelParams ([this] { return std::make_unique<OplPanel> (koni); }));
+        oplBoardPanel.onOperators = [this] { openOplPanel(); };
         // Polivoks: un solo módulo con el panel del aparato (UI/PolivoksPanel.h: cada mando en su sitio medido, rótulo en inglés
         // y el original ruso debajo; Drift y la tecla RANGE (Original por defecto / Extended), que no están en el aparato, en
         // la columna de СЕТЬ). Sin cabecera: el panel gana sus 28 px de alto y, para no deformarse, un 5,6 % de ancho
@@ -600,23 +578,10 @@ public:
         // selectores. Al construir sus voces, quitar su línea
         for (auto* sec : { &drumSection, &drumKitSection })
             sec->withComboItemText (4, "TR-909 (1983) - coming soon").withComboItemText (5, "TR-727 (1985) - coming soon");
-        mt32Section.withCombo (s, "mt32Model").withExtraToggle (s, "mt32Multi", "Multitimbral")
-                   .withHeaderButton ("ROMs...", "The Roland ROMs (control + PCM) are not included: put yours in a folder and choose it "
-                                      "here. They are recognised by size and SHA-1 (MT-32 v1.04-2.07, CM-32L, LAPC-I; halves are merged).",
-                                      [this] { mt32RomMenu(); })
-                   .withHeaderButton ("Options...", "Optional Munt beautifications, all off by default (the real unit as it is): "
-                                      "nice amp ramp, nice panning, nice partial mixing; and the size of the MIDI queue and the MIDI cable delay.", paramDialog ("MT-32 Options", [] (ParamPanel& p, APVTS& st)
-                       {
-                           // Reverb y DAC están en el panel (perillas)
-                           p.add ("Amp Ramp").withToggle (st, "mt32NiceAmp");
-                           p.add ("Panning").withToggle (st, "mt32NicePan");
-                           p.add ("Partial Mixing").withToggle (st, "mt32NiceMix");
-                           p.add ("MIDI Queue").withKnob (st, "mt32Queue", "Events"); // 4 posiciones: conmutador por pasos
-                           p.add ("MIDI Delay").withKnob (st, "mt32MidiDelay", "Cable");
-                       }))
-                   .withKnob (s, "mt32Mode", "Keys").withKnob (s, "mt32Part", "Part").withList (s, "mt32Program", "Program", 3.0f)
-                   .withKnob (s, "mt32PartVolume", "Volume").withKnob (s, "mt32MasterVolume", "Master").withKnob (s, "mt32Reverb", "Reverb")
-                   .withKnob (s, "mt32Dac", "DAC").withKnob (s, "mt32Rom", "ROM"); // 5 y 13 posiciones: conmutador por pasos (Knob con detents)
+        // MT-32: un solo módulo de 2U con el frontal del aparato (UI/Mt32Panel.h, maqueta aprobada: User/MT-32/Panel); ROMs... en
+        // el juego de ROM del panel
+        mt32Section.withBody (mt32Panel, 0, 1450);
+        mt32Panel.onRoms = [this] { mt32RomMenu(); };
         gusSection.withCombo (s, "gusModel").withExtraToggle (s, "gusMulti", "Multitimbral")
                   .withHeaderButton ("Patches...", "The Gravis patch set is not included: put your .PAT files (with Gravis' ULTRAMID.INI, "
                                      "a timidity.cfg or DEFAULT.CFG) in a folder and choose it here.", [this] { gusPatchMenu(); })
@@ -633,8 +598,6 @@ public:
                   .withBody (fm1Device, 0, Fm1Device::kLeftMin + Fm1Device::kRightMin + 240 + 40);
         fm1Section.stretchToFill = true; // todo el ancho de la fila: la pantalla llega a todo el alto y sobra para los mandos
         if (auto* list = gusSection.listFor ("gusProgram")) list->setPhosphor (56); // lista grande, letra de 30 px
-        if (auto* list = mt32Section.listFor ("mt32Program")) list->setPhosphor (48); // igual, en la fila de perillas: 3 de ancho
-        mt32DisplaySection.withBody (mt32Lcd, 0, 900); // todo el alto; 900 px: ~6,4 px por punto (121 × 6,4 + márgenes) y el LED
         ansSection.withCombo (s, "ansScore").withExtraToggle (s, "ansHold", "Hold")
                   .withHeaderButton ("Plate...", "Open the ANS plate: draw the score (pitch vertically, time horizontally) and set the 20 registers.",
                                      [this] { openAnsPanel(); }).withResetSource (panelParams ([this] { return std::make_unique<AnsPanel> (koni); }))
@@ -785,7 +748,7 @@ public:
         content.addChildComponent (modBar);
         for (auto* c : std::initializer_list<juce::Component*> { &signalStrip, &waveSection, &filter, &complexSection, &noiseSection, &thereminSection,
                                                                  &vl1Section, &styloSection, &omniSection,
-                                                                 &drumSection, &drumPatternSection, &fmSection, &chipSection, &mdSection, &snesSection, &n64Section, &oplSection, &oplRhythmSection, &oplLfoSection, &opllSection, &mt32Section, &mt32DisplaySection, &gusSection, &fm1Section, &pvSection,
+                                                                 &drumSection, &drumPatternSection, &fmSection, &chipSection, &mdSection, &snesSection, &n64Section, &oplSection, &mt32Section, &gusSection, &fm1Section, &pvSection,
                                                                  &ansSection, &filterEnvSection, &satSection,
                                                                  &ampEnvSection })
             rows.addChildComponent (*c);
@@ -1298,14 +1261,8 @@ private:
         mdSection.setVisible (engine == 10);
         snesSection.setVisible (engine == 11);
         n64Section.setVisible (engine == 12);
-        const auto opllModel = (int) koni.apvts.getRawParameterValue ("oplModel")->load() >= 3; // oplModel: OPL, OPL2, OPL3, OPLL, VRC7
         oplSection.setVisible (engine == 13);
-        oplLfoSection.setVisible (engine == 13);
-        opllSection.setVisible (engine == 13 && opllModel);
-        oplRhythmSection.setVisible (engine == 13 && ! opllModel);
-        shownOplModel = (int) koni.apvts.getRawParameterValue ("oplModel")->load();
         mt32Section.setVisible (engine == 14);
-        mt32DisplaySection.setVisible (engine == 14);
         gusSection.setVisible (engine == 15);
         fm1Section.setVisible (engine == 16);
         // Drum Machine con panel de kit (TR-808, CR-78, Mini Pops 7): su módulo sustituye a Drum Kit y Pattern
@@ -2071,43 +2028,12 @@ private:
         }
         // Ladder quality solo actúa en los modos ladder; es de la instancia y se puede elegir siempre: atenuación más suave
         filter.setHeaderControlAlpha ((int) v ("filterMode") < VoiceFilters::svfLp ? 1.0f : 0.6f);
-        const auto mt32Multi = v ("mt32Multi") > 0.5f; // MT-32: con Multi el teclado no se enruta; Program solo en Part
-        dim (mt32Section.knobFor ("mt32Mode"), mt32Multi);
-        dim (&mt32Section.comboComponent(), (int) v ("mt32Rom") != 0); // una versión concreta fija el modelo
-        dim (mt32Section.listFor ("mt32Program"), mt32Multi || (int) v ("mt32Mode") == 1);
-        dim (mt32Section.knobFor ("mt32Part"), mt32Multi || (int) v ("mt32Mode") == 1);
-        dim (mt32Section.knobFor ("mt32PartVolume"), mt32Multi); // con Rhythm actúa sobre la parte de ritmo
+        // MT-32: lo atenúa su panel (Mt32Panel::timerCallback)
         const auto gusMulti = v ("gusMulti") > 0.5f; // Gravis: igual que el MT-32; la Extreme lleva 1 MB fijo (RAM sin efecto)
         dim (gusSection.knobFor ("gusMode"), gusMulti);
         dim (gusSection.listFor ("gusProgram"), gusMulti || (int) v ("gusMode") == 1);
         dim (gusSection.knobFor ("gusRam"), (int) v ("gusModel") == 2);
-        // OPL: GM solo con el OPL3; con GM, el banco pone los operadores y el driver el volumen y el paneo
-        // oplModel: 0 OPL (YM3526), 1 OPL2, 2 OPL3, 3 OPLL, 4 VRC7
-        const auto opl3 = (int) v ("oplModel") == 2;
-        const auto oplGm = opl3 && v ("oplGm") > 0.5f;
-        const auto opl2 = (int) v ("oplModel") <= 1, opll = (int) v ("oplModel") >= 3; // opl2: OPL u OPL2 (mono)
-        const auto oplFour = opl3 && v ("oplFourOp") > 0.5f && ! oplGm;
-        const auto oplRhythm = ! oplGm && v ("oplRhythm") > 0.5f;
-        oplRhythmSection.setHeaderControlAlpha (opl3 ? 1.0f : 0.35f);
-        oplRhythmSection.setExtraToggleAlpha (oplGm ? 0.35f : 1.0f); // Rhythm: no con Multitimbral
-        for (const char* id : { "oplFeedback", "opl1Tl" })
-            dim (oplSection.knobFor (id), oplGm);
-        for (const char* id : { "oplAlgorithm", "opl2Tl" }) // OPLL / VRC7: el User es siempre FM y su volumen es Volume
-            dim (oplSection.knobFor (id), oplGm || opll);
-        if (auto* gold = oplSection.headerButton (1)) // Gold...: la AdLib Gold solo llevaba OPL3
-        {
-            gold->setEnabled (opl3);
-            gold->setAlpha (opl3 ? 1.0f : 0.35f);
-        }
-        for (const char* id : { "oplDeepTremolo", "oplDeepVibrato" }) // OPLL: profundidades fijas
-            dim (oplLfoSection.knobFor (id), opll);
-        oplOutputSwitch.setLock (opl2 || opll ? 0 : -1); // OPL2 y OPLL: mono
-        for (const char* id : { "opl3Tl", "opl4Tl" }) // OP3/OP4: solo con 4 operadores
-            dim (oplSection.knobFor (id), ! oplFour);
-        for (const char* id : { "oplBdTl", "oplSdTl", "oplTomTl", "oplCyTl", "oplHhTl" })
-            dim (oplRhythmSection.knobFor (id), ! oplRhythm);
-        dim (oplLfoSection.knobFor ("oplPan"), oplGm || opl2 || opll); // OPL2 y OPLL: mono
-        opllSection.setExtraToggleAlpha ((int) v ("oplModel") == 4 ? 0.35f : 1.0f); // Rhythm: la VRC7 no tiene ritmo
+        // OPL: lo atenúa su placa (OplBoardPanel::timerCallback)
         // Synth.h: sin V.Pan no hay paneo que repartir (Pan Mode está en el diálogo VCA... de Amp Envelope / VCA)
         dim (paramPanel != nullptr ? paramPanel->knobFor ("voicePanMode") : nullptr, std::abs (v ("voicePan")) < 1.0e-4f);
     }
@@ -2205,22 +2131,6 @@ private:
     {
         refreshSampleInfo();
         updateMcpButton();
-        if (engine == 14) // MT-32: por qué no suena (el LCD lo dibuja mt32Lcd) y nombres de programa según la memoria del aparato
-        {
-            const auto hasMachine = koni.hasMt32Machine();
-            mt32Section.setInfo (hasMachine ? juce::String() : juce::String ("no ROMs: see ROMs..."));
-            const auto namesVersion = hasMachine ? koni.getMt32ProgramNamesVersion() : 0u;            if (namesVersion != shownMt32Names)
-                if (auto* list = mt32Section.listFor ("mt32Program"))
-                {
-                    shownMt32Names = namesVersion;
-                    const auto names = hasMachine ? koni.getMt32ProgramNames() : juce::StringArray();
-                    juce::StringArray texts;
-                    for (int i = 0; i < 128; ++i)
-                        texts.add (names[i].isEmpty() ? juce::String (i + 1) : juce::String (i + 1) + " - " + names[i]);
-                    list->setItemTexts (texts);
-                    resized(); // el ancho natural de la sección sigue al nombre más largo
-                }
-        }
         if (engine == 6)
             refreshDx7Voices();
         if (engine == 16)
@@ -2231,8 +2141,6 @@ private:
         for (int m = 0; m < PerfMacros::numMacros; ++m) // nombres de las macros (editados en su diálogo o al cargar un preset)
             if (auto* k = macroSection.knob ((size_t) m)) k->name = koni.perfMacros.name (m);
         if (engine == 3 && (int) koni.apvts.getRawParameterValue ("styloModel")->load() != shownStyloModel) // el Gen X-2 tiene sus propias secciones
-            updateMode();
-        if (engine == 13 && (int) koni.apvts.getRawParameterValue ("oplModel")->load() != shownOplModel) // OPLL: su sección
             updateMode();
         if (engine == 5 && drumKitPanelShown() != shownDrumPanel) // kit con panel propio o sin él (DrumKitPanel)
             updateMode();
@@ -2445,10 +2353,8 @@ private:
             case 10: return { { 1.0f, { &mdSection }, 0 } };
             case 11: return { { 1.0f, { &snesSection }, 0 } };
             case 12: return { { 1.0f, { &n64Section }, 0 } };
-            case 13: if ((int) koni.apvts.getRawParameterValue ("oplModel")->load() >= 3)
-                         return { { 1.0f, { &oplSection, &opllSection, &oplLfoSection }, 1 } };
-                     return { { 1.0f, { &oplSection, &oplRhythmSection, &oplLfoSection }, 1 } };
-            case 14: return { { 1.0f, { &mt32Section, &mt32DisplaySection }, 1 } }; // controles y, a la derecha, el LCD
+            case 13: return { { 1.0f, { &oplSection }, 0 } };
+            case 14: return { { 1.0f, { &mt32Section }, 0 } };
             case 16: return { { 2.4f, { &fm1Section }, 1 } }; // la pantalla del aparato
             case 15: return { { 2.4f, { &gusSection }, 1 } }; // un bloque alto: dos filas de controles y, a su derecha, el mapa de voces
             default: return { { 1.0f, { &ansSection }, 1 } };
@@ -3281,7 +3187,8 @@ private:
     // Displays que van arriba de su bloque, con la primera sección de mandos debajo
     bool rackDisplay (const Section* s) const
     {
-        return s == &mt32DisplaySection;
+        juce::ignoreUnused (s); // ninguno desde que el LCD del MT-32 está en su panel (Mt32Panel)
+        return false;
     }
 
     // Columnas de una lista de secciones en orden: el display primero (arriba) con la sección siguiente debajo; las 2U
@@ -3407,11 +3314,15 @@ private:
                 // Drum Machine con TR-808, CR-78 o Mini Pops 7: un solo módulo de 2U con el panel del kit (DrumKitPanel)
                 m.push_back ({ { { { &drumKitSection }, {}, true } } });
             }
+            else if (engine == 13)
+            {
+                // OPL: un solo módulo de 2U con la placa del modelo (OplBoardPanel)
+                m.push_back ({ { { { &oplSection }, {}, true } } });
+            }
             else if (engine == 14)
             {
-                // MT-32: el LCD está limitado por el ancho (121 puntos en línea), así que su fila va al 40 % del alto y los
-                // mandos ganan el resto. Antes, al 58 %, sobraba alto por encima y por debajo del LCD
-                m.push_back ({ { { { &mt32DisplaySection }, { &mt32Section }, false, 0.4f } } });
+                // MT-32: un solo módulo de 2U con el frontal del aparato (Mt32Panel)
+                m.push_back ({ { { { &mt32Section }, {}, true } } });
             }
             else
             {
@@ -3485,10 +3396,11 @@ private:
                 // el scroll); con ese ancho la pantalla del aparato ocupa todo el alto
                 // DX7: igual, para ganar el hueco de la derecha (rejilla y serigrafía más anchas)
                 // Theremin, Stylophone y Omnichord: igual, su panel y el pad (debajo) al ancho visible de la ventana, sin scroll
-                // VL-1, 8-Bit, Mega Drive, SNES y N64: igual, el panel del aparato al ancho visible (Vl1Panel y ChipPanel colocan con sx / sy y se estiran)
+                // VL-1, 8-Bit, Mega Drive, SNES, N64, OPL y MT-32: igual, el panel del aparato al ancho visible (Vl1Panel y ChipPanel colocan con sx / sy y se estiran)
                 if ((col.full && col.top.size() == 1 && (col.top[0] == &fm1Section || col.top[0] == &fmSection || col.top[0] == &vl1Section
                                                          || col.top[0] == &chipSection || col.top[0] == &mdSection
-                                                         || col.top[0] == &snesSection || col.top[0] == &n64Section))
+                                                         || col.top[0] == &snesSection || col.top[0] == &n64Section
+                                                         || col.top[0] == &oplSection || col.top[0] == &mt32Section))
                     || (col.top.size() == 1 && (col.top[0] == &thereminSection || col.top[0] == &styloSection || col.top[0] == &omniSection)))
                     w = juce::jmax (w, viewWidth - x);
                 const auto colTopH = col.split > 0.0f ? juce::roundToInt ((float) height * col.split) : topH;
@@ -4282,9 +4194,7 @@ private:
     ShaperView voiceSatView { koni.apvts, Shapers::voiceSat() }, crushView { koni.apvts, Shapers::crush() }, tubeView { koni.apvts, Shapers::tube() };
     EqCurve eqMiniCurve { koni.apvts, true }; // curva del EQ en su bloque (UI/EqPanel.h)
     TransferCurve compCurve { koni, false };  // curva y medidor del compresor en su bloque (UI/DynamicsPanel.h), sin el limitador
-    ParamToggle oplMultiToggle { koni.apvts, "oplGm", "Multitimbral" }; // antes que oplSection (componente de su cabecera)
     // Voices del VL-1 (cabecera, a la derecha de Poly): slider horizontal de 2 a 16, con su menú (reset, valor, MIDI Learn)
-    SlideSwitch oplOutputSwitch { koni.apvts, "oplOutput", "Mono", "Stereo", true }; // 1 = Mono: a la izquierda
     SlideSwitch noisePathSwitch { koni.apvts, "noisePath", "Pre", "Post" };         // Path de Noise: 0 = Pre, a la izquierda
     SlideSwitch satPosSwitch { koni.apvts, "voiceSatPos", "Pre-filter", "Post-filter", true };     // Position de Saturation: 1 = Pre-filter, a la izquierda
     ParamToggle drumCh10Toggle { koni.apvts, "drumCh10", "Ch 10" };     // antes que drumSection
@@ -4297,7 +4207,6 @@ private:
     std::array<unsigned, Params::liveVoices> lastVoiceTick {}; // updateRings: contador de cada voz en el fotograma anterior
     std::array<int, Params::liveVoices> voiceQuiet {};         // fotogramas seguidos sin avanzar
     LfoView lfoView { koni.apvts, false }, lfo2View { koni.apvts, true }; // ídem, LFO 1 y LFO 2
-    Mt32Lcd mt32Lcd { koni }; // antes que mt32DisplaySection (cuerpo de la sección): se destruye después
     GusDisplay gusDisplay { koni }; // antes que gusSection (componente de la sección): se destruye después
     Fm1Device fm1Device { koni }; // antes que fm1Section (cuerpo de la sección): se destruye después
     juce::ComboBox dx7VoiceBox; // igual, antes que fmSection
@@ -4315,8 +4224,9 @@ private:
     MegaDrivePanel megaDrivePanel { koni }; // ídem con mdSection
     SnesPanel snesPanel { koni };           // ídem con snesSection
     N64Panel n64Panel { koni };             // ídem con n64Section
+    OplBoardPanel oplBoardPanel { koni };   // ídem con oplSection
+    Mt32Panel mt32Panel { koni };           // ídem con mt32Section
     DrumStepLeds drumLeds { koni }; // ídem con drumPatternSection
-    juce::uint32 shownMt32Names = ~0u; // versión de los nombres de programa mostrados en la lista
     std::vector<std::unique_ptr<FloatWindow>> blockWindows; // tras las secciones y el LED: se destruyen antes que ellos
     std::vector<std::unique_ptr<PanelWindow>> panelWindows; // diálogos desacoplados (floatPanel); se cierran con el editor
     std::unique_ptr<MidiMusicPlayer> midiPlayer;               // reproductor flotante (UI/MidiMusicPlayer.h); se cierra con el editor
@@ -4347,7 +4257,7 @@ private:
             fmSection { "Yamaha DX7 (FM 6-Op)" }, chipSection { "8-Bit/DPCM" },
             pvSection { "Polivoks" }, ansSection { "ANS" },
             mdSection { "Mega Drive" }, snesSection { "SNES" },
-            n64Section { "N64" }, oplSection { "OPL" }, oplRhythmSection { "OPL Rhythm / GM" }, oplLfoSection { "OPL LFO / Output" }, opllSection { "OPLL / VRC7" }, mt32Section { "Roland MT-32" }, mt32DisplaySection { "Display" }, gusSection { "Gravis UltraSound" }, fm1Section { "M-VAVE FM-1" },
+            n64Section { "N64" }, oplSection { "OPL" }, mt32Section { "Roland MT-32" }, gusSection { "Gravis UltraSound" }, fm1Section { "M-VAVE FM-1" },
             flangerSection { "Flanger" }, fshiftSection { "Freq Shifter" }, leslieSection { "Leslie" }, springSection { "Spring Reverb" }, eqSection { "Equalizer" },
             transSection { "Transient" }, sidechainSection { "Sidechain" }, compSection { "Compressor" }, limiterSection { "Limiter" },
             ampSection { "Amplifier" }, waveSection { "Wave" };
@@ -4366,7 +4276,7 @@ private:
     ThereminPanel thereminPanel { koni.apvts };   // mandos del Theremin con la estética del aparato
     StylophonePanel styloPanel { koni.apvts };    // 1968 / S-1 / Gen X-2
     OmnichordPanel omniPanel { koni };            // OM-27 / OM-84
-    int shownStyloModel = -1, shownOplModel = -1;
+    int shownStyloModel = -1;
     bool shownDrumPanel = false; // updateMode: la Drum Machine mostraba el panel de kit
     int engine = 0; // 0 Synth, 1 Theremin, 2 Casio VL-1, 3 Stylophone, 4 Omnichord, 5 Drum Machine, 6 FM 6-Op, 7 8-Bit/DPCM, 8 Polivoks, 9 ANS
     juce::ParameterAttachment engineAttachment; // declarado al final: su callback usa todo lo anterior

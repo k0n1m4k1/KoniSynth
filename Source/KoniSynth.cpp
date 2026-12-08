@@ -497,6 +497,7 @@ public:
     juce::String getMt32Lcd() const { return mt32Engine.lcdText(); }
     bool getMt32Led() const { return mt32Engine.lcdLed(); }
     juce::StringArray getMt32ProgramNames() const { return mt32Engine.programNames(); }
+    juce::StringArray getMt32ProgramGroups() const { return mt32Engine.programGroups(); }
     juce::uint32 getMt32ProgramNamesVersion() const { return mt32Engine.programNamesVersion(); }
     juce::uint32 getVl1Notes() const { return vl1.displayNotes(); }
     int getVl1Pulse() const { return vl1.rhythmPulse(); }
@@ -3912,9 +3913,11 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/OmnichordPanel.h"  // paneles OM-27 / OM-84 del motor Omnichord: botones de acorde, placa y ritmos
 #include "UI/Vl1Panel.h"        // panel del motor Casio VL-1 con la disposición del aparato (tras Displays: Vl1Display)
 #include "UI/ChipPanel.h"       // panel del motor 8-Bit/DPCM con el aspecto de cada consola (tras Vl1Panel: VlLook)
-#include "UI/MegaDrivePanel.h"
-#include "UI/SnesPanel.h"
-#include "UI/N64Panel.h"  // panel del motor Mega Drive con el aspecto de la consola (tras ChipPanel: ChipControl)
+#include "UI/MegaDrivePanel.h"  // panel del motor Mega Drive con el aspecto de la consola (tras ChipPanel: ChipControl)
+#include "UI/SnesPanel.h"       // panel del motor SNES con el aspecto de la consola (tras ChipPanel)
+#include "UI/N64Panel.h"        // panel del motor N64 con el aspecto de la consola (tras ChipPanel)
+#include "UI/Mt32Panel.h"       // panel del motor Roland MT-32 con el frontal del aparato (tras Displays: Mt32Lcd, y ChipPanel)
+#include "UI/OplBoardPanel.h"   // panel del motor OPL: la placa de cada modelo (tras ChipPanel: ChipButton, RackSurface)
 #include "UI/DrumKitPanel.h"  // paneles de los kits TR-808, CR-78 y Mini Pops 7 de la Drum Machine
 
 #include "UI/MdPanel.h"

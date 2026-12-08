@@ -353,6 +353,13 @@ struct Mt32Engine
                 name[0] = 0; // timbre mudo o fuera de rango
             for (int i = 0; i < nameSize; ++i)
                 names[(size_t) (p * nameSize + i)].store (name[i], std::memory_order_relaxed);
+            // Grupo de sonido del timbre (botón SOUND GROUP del panel): de la tabla de grupos de la ROM de control. Munt pide un
+            // búfer de al menos 8 caracteres con el nulo (Synth.h, getSoundGroupName)
+            char group[groupSize] {};
+            if (! synth.getSoundGroupName (group, patch[0], patch[1]))
+                group[0] = 0;
+            for (int i = 0; i < groupSize; ++i)
+                groups[(size_t) (p * groupSize + i)].store (group[i], std::memory_order_relaxed);
         }
         namesSeq.fetch_add (1, std::memory_order_release);
         namesVersion.fetch_add (1, std::memory_order_release);
@@ -374,6 +381,24 @@ struct Mt32Engine
         juce::StringArray out;
         for (int p = 0; p < numPrograms; ++p)
             out.add (juce::String (juce::CharPointer_ASCII (text + p * nameSize), (size_t) nameSize).trimEnd()); // se detiene en el nulo
+        return out;
+    }
+    // Hilo de mensajes: grupo de sonido de los 128 programas (vacíos sin máquina); misma versión que los nombres
+    juce::StringArray programGroups() const
+    {
+        char text[numPrograms * groupSize] {};
+        for (int attempt = 0; attempt < 4; ++attempt)
+        {
+            const auto s0 = namesSeq.load (std::memory_order_acquire);
+            if ((s0 & 1) != 0) continue;
+            for (size_t i = 0; i < groups.size(); ++i)
+                text[i] = groups[i].load (std::memory_order_relaxed);
+            if (namesSeq.load (std::memory_order_acquire) == s0)
+                break;
+        }
+        juce::StringArray out;
+        for (int p = 0; p < numPrograms; ++p)
+            out.add (juce::String (juce::CharPointer_ASCII (text + p * groupSize), (size_t) groupSize - 1).trimEnd());
         return out;
     }
     juce::uint32 programNamesVersion() const { return namesVersion.load (std::memory_order_acquire); }
@@ -408,7 +433,8 @@ private:
     std::atomic<juce::uint32> lcdSeq { 0 };
     std::array<std::atomic<char>, lcdSize + 1> lcd {};
     std::atomic<bool> led { false };
-    static constexpr int numPrograms = 128, nameSize = 10; // TimbreParam::CommonParam::name: 10 caracteres
+    static constexpr int numPrograms = 128, nameSize = 10, groupSize = 8; // TimbreParam::CommonParam::name: 10 caracteres
     std::atomic<juce::uint32> namesSeq { 0 }, namesVersion { 0 };
     std::array<std::atomic<char>, (size_t) numPrograms * nameSize> names {};
+    std::array<std::atomic<char>, (size_t) numPrograms * groupSize> groups {};
 };
