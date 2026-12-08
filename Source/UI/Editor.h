@@ -560,6 +560,17 @@ public:
         oplSection.withBody (oplBoardPanel, 0, 1450)
                   .withResetSource (panelParams ([this] { return std::make_unique<OplPanel> (koni); }));
         oplBoardPanel.onOperators = [this] { openOplPanel(); };
+        // GOLD... (OPL3): la etapa de salida TDA8425 y el módulo de surround SP2 (YM7128B) de la AdLib Gold 1000; el
+        // interruptor GOLD va en la placa
+        auto goldDialog = paramDialog ("AdLib Gold", [] (ParamPanel& p, APVTS& st)
+            {
+                p.add ("TDA8425 Output").withToggle (st, "oplGold")
+                                        .withKnob (st, "oplGoldBass", "Bass").withKnob (st, "oplGoldTreble", "Treble")
+                                        .withKnob (st, "oplGoldStereo", "Stereo"); // 4 posiciones: conmutador por pasos
+                p.add ("SP2 Surround").withCombo (st, "oplGoldSurround").withKnob (st, "oplGoldLevel", "Level");
+            });
+        oplBoardPanel.onGold = std::move (goldDialog.open);
+        oplSection.withResetSource (std::move (goldDialog.ids)); // Reset del bloque: también los del diálogo
         // Polivoks: un solo módulo con el panel del aparato (UI/PolivoksPanel.h: cada mando en su sitio medido, rótulo en inglés
         // y el original ruso debajo; Drift y la tecla RANGE (Original por defecto / Extended), que no están en el aparato, en
         // la columna de СЕТЬ). Sin cabecera: el panel gana sus 28 px de alto y, para no deformarse, un 5,6 % de ancho

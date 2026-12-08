@@ -4,77 +4,46 @@
 #pragma once
 
 //==============================================================================
-// Panel del motor OPL dibujado como el hardware que llevaba el chip (maqueta aprobada: User/OPL/Panel/mockup-rack.html y su
-// generador gen_mockup.py, de donde salen todas las coordenadas). Diseño de 1600 x 470 px por modelo:
-//  - OPL / OPL2: tarjeta ISA de 8 bits (YM3526 o YM3812 + DAC YM3014).
-//  - OPL3: tarjeta ISA de 16 bits (YMF262) con la etapa de la AdLib Gold como placa hija.
-//  - OPLL: cartucho MSX (YM2413). VRC7: cartucho Famicom (Konami VRC7).
-// Los registros del chip son piezas de la placa, y cada pieza es un mando: trimmers azules para niveles (TL 0-63, dB),
-// conmutadores hexadecimales para los campos de 4 bits (MULT, AR, DR, SL, RR, VOL), DIP para los bits, puentes (jumpers)
-// para las elecciones. Junto a cada uno, el registro que escribe. Recuadro discontinuo ámbar: no está en el original. El
-// diálogo Operators... (cabecera de la sección) se conserva: los mismos parámetros en una ventana aparte.
-// Colores fijos: no siguen el skin.
+// Panel del motor OPL con aspecto de placa de tarjeta de sonido (maqueta aprobada: User/OPL/Panel/mockup-rack-v3.html, de
+// gen_mockup_v3.py sobre la disposición de gen_mockup_v2.py; de ahí salen todas las coordenadas). Diseño de 1600 x 470 px.
+// Una sola disposición para los 5 modelos, como el 8-Bit: cada mando en el mismo sitio en todos; el modelo solo cambia el
+// chip de la placa de nombre, el color del PCB (y la carcasa en los cartuchos) y qué se atenúa, con el motivo escrito encima.
+// Columnas: tarjeta (MODEL, OPERATORS...) y añadidos del driver | OP1-OP4 | algoritmo y ritmo | instrumento de ROM (OPLL /
+// VRC7), LFO, paneo y AdLib Gold. Piezas: trimmers azules (perillas), filas de puentes con caperuza amarilla (elecciones),
+// interruptores DIP rojos (on / off), pulsadores con LED SMD (bits de operador, GOLD) y ventanas de fósforo (menús, ondas,
+// envolvente, algoritmo). Recuadro discontinuo ámbar: no está en el original. Los diálogos Operators... (OplPanel) y
+// AdLib Gold se conservan. Colores fijos: no siguen el skin.
 
 namespace OplLook
 {
     using C = juce::Colour;
-    inline const C silk { 0xfff4f1e4 }, silkS { 0xffdfe9df }, val { 0xffffe9a8 }, add { 0xffffc844 }, pcb1 { 0xff1f6442 },
-                   pcb2 { 0xff174f33 }, trace { 0xff2f8457 }, carrier { 0xff2b7aa3 }, modulator { 0xff0f3b26 };
+    // Máscara medida en fotos (mediana de los píxeles verdes con brillo > 110): AdLib MCA (YM3812, 1990) #6c8a23; Sound
+    // Blaster Pro 2 CT1600 (YMF262, 1991) #479e7f; Sound Blaster 16 CT2230 (1994) #3e896a. Cartuchos (FM-PAC, Lagrange
+    // Point): sin foto de su placa; supuesto, el de la CT2230 dentro de la carcasa
+    inline C pcb (int model) { return model <= 1 ? C (0xff6c8a23) : model == 2 ? C (0xff479e7f) : C (0xff3e896a); }
+    inline const C silk { 0xfff3f3ea }, silk2 { 0xffc9dccf }, cap { 0xfff2c230 }, capInk { 0xff2a2208 }, pad { 0xffd9b25a },
+                   ink { 0xff123c25 }, outline { 0xff0a2416 }, phos { 0xff7fe39a }, glass { 0xff0b1510 }, led { 0xffff3b2f },
+                   ledOff { 0xff4a1a16 };
 
-    enum Style { sSilk, sSilkH, sSilkS, sTiny, sVal, sChipT, sChipS, sXtal, sBrk, sBrkS, sAddT };
+    inline juce::Font font (float px) { return ChipLook::font (px); }
+    inline juce::Font mono (float px) { return ChipLook::mono (px); }
 
-    inline juce::Font font (Style st, float s, float big = 0.0f)
+    // Texto de serigrafía: blanco (o el color dado) con contorno oscuro de 1 px para que se lea sobre la máscara
+    inline void silkText (juce::Graphics& g, const juce::String& t, juce::Rectangle<float> r, juce::Justification j, const juce::Font& f,
+                          C colour = silk)
     {
-        switch (st)
-        {
-            case sSilkH: return ChipLook::font (14.0f * s);
-            case sSilkS: return ChipLook::font (12.0f * s);
-            case sTiny:  return ChipLook::font (11.0f * s);
-            case sVal:   return ChipLook::mono (13.0f * s);
-            case sChipT: return ChipLook::font ((big > 0.0f ? big : 17.0f) * s);
-            case sChipS: return ChipLook::font (12.0f * s);
-            case sXtal:  return ChipLook::font (12.0f * s);
-            case sBrk:   return ChipLook::font (12.0f * s);
-            case sBrkS:  return ChipLook::font (11.0f * s);
-            case sAddT:  return ChipLook::font (11.0f * s);
-            case sSilk:  default: return ChipLook::font (13.0f * s);
-        }
-    }
-    inline C colour (Style st)
-    {
-        switch (st)
-        {
-            case sSilkS: return silkS;
-            case sVal:   return val;
-            case sChipT: return C (0xffd6d6d6);
-            case sChipS: return C (0xffa8a8a8);
-            case sXtal:  return C (0xff222222);
-            case sBrk:   return C (0xff222222);
-            case sBrkS:  return C (0xff333333);
-            case sAddT:  return add;
-            default:     return silk;
-        }
-    }
-    // Texto con la línea base en 'baseline' (px); just: izquierda, centro o derecha respecto de x
-    inline void text (juce::Graphics& g, const juce::String& t, float x, float baseline, Style st, float s, juce::Justification just,
-                      float big = 0.0f)
-    {
-        const auto f = font (st, s, big);
         g.setFont (f);
-        g.setColour (colour (st));
-        const auto w = juce::GlyphArrangement::getStringWidth (f, t) + 4.0f;
-        const auto left = just == juce::Justification::centred ? x - 0.5f * w : just == juce::Justification::right ? x - w : x;
-        const auto top = baseline - f.getAscent();
-        g.drawText (t, juce::Rectangle<float> (left, top, w, f.getHeight()), just == juce::Justification::right ? juce::Justification::centredRight
-                                                                               : just == juce::Justification::centred ? juce::Justification::centred
-                                                                                                                       : juce::Justification::centredLeft, false);
+        g.setColour (outline);
+        for (auto d : { juce::Point<float> (-1, 0), { 1, 0 }, { 0, -1 }, { 0, 1 }, { -1, -1 }, { 1, 1 }, { -1, 1 }, { 1, -1 } })
+            g.drawText (t, r.translated (d.x, d.y), j, false);
+        g.setColour (colour);
+        g.drawText (t, r, j, false);
     }
+
     // Icono de forma de onda del OPL (E0h): 0 seno, 1 medio seno, 2 seno rectificado, 3 cuarto de seno, 4 alterno, 5 camello,
-    // 6 cuadrada, 7 sierra logarítmica (en el chip, exponencial)
-    inline void wave (juce::Graphics& g, float cx, float cy, int wf, float w, float s)
+    // 6 cuadrada, 7 sierra logarítmica
+    inline void wave (juce::Graphics& g, juce::Point<float> c, int wf, float w, float h, C colour, float th)
     {
-        w = juce::jmin (w, 30.0f * s);
-        const auto h = 7.0f * s;
         juce::Path p;
         for (int k = 0; k <= 40; ++k)
         {
@@ -92,66 +61,51 @@ namespace OplLook
                 case 7: v = t < 0.5f ? std::exp (-5.0f * t) : -std::exp (-5.0f * (t - 0.5f)); break;
                 default: break;
             }
-            const juce::Point<float> q (cx - 0.5f * w + w * t, cy - v * h);
+            const juce::Point<float> q (c.x - 0.5f * w + w * t, c.y - v * h);
             if (k == 0) p.startNewSubPath (q); else p.lineTo (q);
         }
-        g.setColour (C (0xff7fb795));
-        g.drawLine (cx - 0.5f * w, cy, cx + 0.5f * w, cy, 0.6f * s);
-        g.setColour (silk);
-        g.strokePath (p, juce::PathStrokeType (1.6f * s));
+        g.setColour (colour);
+        g.strokePath (p, juce::PathStrokeType (th));
     }
-    // Par de pines de un puente; con caperuza si es la opción elegida
-    inline void pins (juce::Graphics& g, float cx, float y, bool on, bool horizontal, float s)
+
+    inline juce::ColourGradient vertical (C top, C bottom, juce::Rectangle<float> r)
     {
-        if (horizontal)
-        {
-            g.setColour (C (0xff1a1a1a));
-            g.fillRect (cx - 12.0f * s, y - 6.0f * s, 24.0f * s, 12.0f * s);
-            g.setColour (C (0xffd9ac4a));
-            for (auto dx : { -6.0f, 6.0f })
-                g.fillRect (cx + (dx - 3.0f) * s, y - 3.0f * s, 6.0f * s, 6.0f * s);
-            if (on)
-            {
-                const auto cap = juce::Rectangle<float> (cx - 12.0f * s, y - 7.0f * s, 24.0f * s, 14.0f * s);
-                g.setColour (C (0xff0b0b0b));
-                g.fillRoundedRectangle (cap, 2.0f * s);
-                g.setColour (add);
-                g.drawRoundedRectangle (cap, 2.0f * s, 1.5f * s);
-            }
-            return;
-        }
-        g.setColour (C (0xff1a1a1a));
-        g.fillRect (cx - 6.0f * s, y, 12.0f * s, 24.0f * s);
-        g.setColour (C (0xffd9ac4a));
-        for (auto dy : { 6.0f, 18.0f })
-            g.fillRect (cx - 3.0f * s, y + (dy - 3.0f) * s, 6.0f * s, 6.0f * s);
-        if (on)
-        {
-            const auto cap = juce::Rectangle<float> (cx - 7.0f * s, y - 1.0f * s, 14.0f * s, 26.0f * s);
-            g.setColour (C (0xff0b0b0b));
-            g.fillRoundedRectangle (cap, 2.0f * s);
-            g.setColour (add);
-            g.drawRoundedRectangle (cap, 2.0f * s, 1.5f * s);
-        }
+        return juce::ColourGradient (top, 0.0f, r.getY(), bottom, 0.0f, r.getBottom(), false);
+    }
+    // Caperuza de puente (opción elegida): amarilla
+    inline void capFill (juce::Graphics& g, juce::Rectangle<float> r, float radius)
+    {
+        g.setGradientFill (vertical (C (0xffffd84a), C (0xffe0a812), r));
+        g.fillRoundedRectangle (r, radius);
+        g.setColour (C (0xff8a6a10));
+        g.drawRoundedRectangle (r, radius, 1.0f);
+    }
+    // Pulsador táctil negro
+    inline void tactFill (juce::Graphics& g, juce::Rectangle<float> r, float radius)
+    {
+        g.setGradientFill (vertical (C (0xff3a3a3a), C (0xff151515), r));
+        g.fillRoundedRectangle (r, radius);
+        g.setColour (juce::Colours::black);
+        g.drawRoundedRectangle (r, radius, 1.0f);
     }
 }
 
 //==============================================================================
-// Pieza de la placa ligada a un parámetro. Se dibuja en píxeles: los tamaños con la escala s; las filas (puentes) reparten
-// sus opciones a lo ancho del componente
+// Pieza de la placa ligada a un parámetro. Las de tamaño fijo (trimmer, DIP) dibujan en unidades de diseño por s; las filas
+// (puentes, ondas, teselas, rejilla de ROM, pulsadores) se estiran con su rectángulo
 struct OplPart : juce::Component, juce::SettableTooltipClient
 {
-    enum class Kind { trimmer, hex, dip, jumpers, jumperList, tile, slide, inst };
+    enum class Kind { trimmer, jumpers, dip, tact, waves, tile, romGrid };
 
     OplPart (KoniSynthProcessor& p, const juce::String& id, Kind k, const juce::String& extraTip = {})
         : kind (k), param (p.apvts.getParameter (id))
     {
         jassert (param != nullptr);
         menu = std::make_unique<ParamMenu> (p.apvts, id, *this);
-        if (kind == Kind::trimmer || kind == Kind::hex)
+        if (kind == Kind::trimmer)
             WheelGate::enable (*this);
         setTooltip (paramTooltip (p.apvts, id) + extraTip);
-        if (kind != Kind::trimmer && kind != Kind::hex && kind != Kind::slide)
+        if (kind != Kind::trimmer)
             setMouseCursor (juce::MouseCursor::PointingHandCursor);
     }
 
@@ -159,29 +113,19 @@ struct OplPart : juce::Component, juce::SettableTooltipClient
     juce::RangedAudioParameter* param;
     std::unique_ptr<ParamMenu> menu;
     float s = 1.0f;
-    // trimmer / hex: radio (diseño), posiciones - 1, rótulo y valor (inline: rótulo a la izquierda y valor a la derecha;
-    // valueRight: valor a la derecha del mando)
-    float r = 18.0f;
-    int maxv = 15;
-    juce::String label;
-    std::function<juce::String()> valueText;
-    bool inlineText = false, valueRight = false;
-    // dip: rótulo y subrótulo debajo (sin rótulo: el panel escribe el texto al lado)
-    juce::String sub;
-    // jumpers / jumperList: opciones, icono de onda por opción (o ninguno), las que se atenúan (OPL: solo el seno), la que va
-    // en recuadro discontinuo (añadida), letra pequeña, alto de fila de la lista
-    juce::StringArray items;
-    bool waveIcons = false, smallText = false;
-    int dimFrom = 99, dashedItem = -1;
-    float rowH = 18.0f;
-    // tile / inst: valor que representa; tile de 4 operadores
-    int value = 0;
-    bool four = false;
-    bool locked = false; // slide: fija (OPL2 / OPLL son mono)
+    juce::String label, sub;                       // rótulo (trimmer, DIP, pulsador) y subrótulo (DIP)
+    float r = 20.0f;                               // trimmer: radio de diseño
+    bool labelBelow = false;                       // trimmer: rótulo bajo el valor (VOL)
+    std::function<juce::String()> valueText, note; // trimmer: valor y nota (dB) bajo él
+    juce::StringArray items;                       // puentes
+    juce::uint32 dims = 0;                         // puentes / ondas: opciones que el modelo no tiene (bit i)
+    int forced = -1;                               // puentes: opción mostrada fija (OUTPUT en chips mono)
+    int value = 0;                                 // tesela: algoritmo que representa
+    bool four = false;                             // tesela: diagrama de 4 operadores
+    juce::String tileName;                         // tesela: rótulo (FM, AM, 0-3)
 
     int index() const { return PvLook::index (*param); }
     float frac() const { return param->getValue(); }
-
     void setIndex (int i)
     {
         const auto n = juce::jmax (2, param->getNumSteps());
@@ -192,210 +136,229 @@ struct OplPart : juce::Component, juce::SettableTooltipClient
     {
         using namespace OplLook;
         const auto b = getLocalBounds().toFloat();
-        const auto armed = WheelGate::armed (*this);
         switch (kind)
         {
-            case Kind::trimmer:
-            case Kind::hex:
-            {
-                const auto cx = valueRight ? (r + 8.0f) * s : inlineText ? (r + 10.0f) * s : b.getCentreX();
-                const auto cy = (r + 6.0f) * s;
-                const auto c = juce::Point<float> (cx, cy);
-                if (kind == Kind::trimmer)
-                {
-                    const auto sq = juce::Rectangle<float> (2.0f * (r + 4.0f) * s, 2.0f * (r + 4.0f) * s).withCentre (c);
-                    g.setColour (C (0xff2d62b8));
-                    g.fillRoundedRectangle (sq, 3.0f * s);
-                    g.setColour (armed ? add : C (0xff163a75));
-                    g.drawRoundedRectangle (sq, 3.0f * s, armed ? 2.0f * s : 1.0f);
-                    const auto dial = juce::Rectangle<float> (2.0f * r * s, 2.0f * r * s).withCentre (c);
-                    g.setColour (C (0xffe9eef5));
-                    g.fillEllipse (dial);
-                    g.setColour (C (0xff9aa6b6));
-                    g.drawEllipse (dial, 1.0f);
-                    const auto a = juce::degreesToRadians (-225.0f + 270.0f * frac());
-                    const juce::Point<float> d (std::cos (a) * (r - 4.0f) * s, std::sin (a) * (r - 4.0f) * s);
-                    g.setColour (C (0xff333333));
-                    g.drawLine (juce::Line<float> (c - d, c + d), 3.0f * s);
-                    g.setColour (C (0xffdd3333));
-                    g.fillEllipse (juce::Rectangle<float> (5.0f * s, 5.0f * s).withCentre (c + d));
-                }
-                else
-                {
-                    const auto sq = juce::Rectangle<float> (2.0f * (r + 5.0f) * s, 2.0f * (r + 5.0f) * s).withCentre (c);
-                    g.setColour (C (0xff1b1b1b));
-                    g.fillRoundedRectangle (sq, 2.0f * s);
-                    g.setColour (armed ? add : juce::Colours::black);
-                    g.drawRoundedRectangle (sq, 2.0f * s, armed ? 2.0f * s : 1.0f);
-                    const auto dial = juce::Rectangle<float> (2.0f * r * s, 2.0f * r * s).withCentre (c);
-                    g.setColour (C (0xff3b3b3b));
-                    g.fillEllipse (dial);
-                    g.setColour (C (0xff5a5a5a));
-                    g.drawEllipse (dial, 1.0f);
-                    g.setColour (C (0xff888888));
-                    for (int k = 0; k <= maxv; ++k)
-                    {
-                        const auto a = juce::degreesToRadians (-240.0f + 300.0f * (float) k / (float) maxv);
-                        const juce::Point<float> u (std::cos (a), std::sin (a));
-                        g.drawLine (juce::Line<float> (c + u * (r - 1.0f) * s, c + u * (r + 3.0f) * s), 1.0f);
-                    }
-                    const auto v = index();
-                    const auto a = juce::degreesToRadians (-240.0f + 300.0f * (float) v / (float) maxv);
-                    g.setColour (juce::Colours::white);
-                    g.drawLine (juce::Line<float> (c, c + juce::Point<float> (std::cos (a), std::sin (a)) * (r - 3.0f) * s), 3.5f * s);
-                    g.fillEllipse (juce::Rectangle<float> (6.0f * s, 6.0f * s).withCentre (c));
-                }
-                const auto vt = valueText ? valueText() : kind == Kind::hex ? hexText (index()) : param->getCurrentValueAsText();
-                if (inlineText)
-                {
-                    text (g, label, cx - (r + 6.0f) * s, cy + (r + 20.0f) * s, sSilk, s, juce::Justification::left);
-                    text (g, vt, cx + (r + 30.0f) * s, cy + (r + 20.0f) * s, sVal, s, juce::Justification::left);
-                }
-                else
-                {
-                    if (label.isNotEmpty())
-                        text (g, label, cx, cy + (r + 20.0f) * s, sSilk, s, juce::Justification::centred);
-                    if (valueRight)
-                        text (g, vt, cx + (r + 8.0f) * s, cy + 5.0f * s, sVal, s, juce::Justification::left);
-                    else if (vt.isNotEmpty())
-                        text (g, vt, cx, cy + (r + 36.0f) * s, sVal, s, juce::Justification::centred);
-                }
-                break;
-            }
+            case Kind::trimmer: paintTrimmer (g, b); break;
             case Kind::dip:
             {
-                // La ranura y la tecla; el bloque rojo lo pinta el panel
-                const auto cx = b.getCentreX();
-                const auto on = frac() > 0.5f;
+                // Interruptor DIP rojo de una posición: corredera blanca arriba = ON
+                const auto body = juce::Rectangle<float> (0.0f, 4.0f * s, 30.0f * s, 30.0f * s);
+                g.setGradientFill (vertical (C (0xffe0443a), C (0xffa82420), body));
+                g.fillRoundedRectangle (body, 2.0f * s);
                 g.setColour (C (0xff6d1512));
-                g.fillRoundedRectangle (cx - 9.0f * s, 5.0f * s, 18.0f * s, 28.0f * s, 1.0f * s);
-                g.setColour (C (0xfff3f3f3));
-                g.fillRoundedRectangle (cx - 8.0f * s, (on ? 6.0f : 19.0f) * s, 16.0f * s, 13.0f * s, 1.0f * s);
-                if (label.isNotEmpty())
-                    text (g, label, cx, 55.0f * s, sSilk, s, juce::Justification::centred);
+                g.drawRoundedRectangle (body, 2.0f * s, 1.0f);
+                g.setColour (silk);
+                g.setFont (font (7.5f * s));
+                g.drawText ("ON", body.withHeight (10.0f * s).translated (0.0f, 1.0f * s), juce::Justification::centred, false);
+                const auto slot = juce::Rectangle<float> (8.0f * s, 12.0f * s, 14.0f * s, 20.0f * s);
+                g.setColour (C (0xff5a0f0c));
+                g.fillRoundedRectangle (slot, 1.0f * s);
+                const auto on = frac() > 0.5f;
+                g.setColour (C (0xfff6f6f6));
+                g.fillRoundedRectangle (slot.reduced (1.0f * s).withHeight (9.0f * s).translated (0.0f, on ? 0.0f : 9.0f * s), 1.0f * s);
+                silkText (g, label, { 40.0f * s, 6.0f * s, b.getWidth() - 40.0f * s, 16.0f * s }, juce::Justification::centredLeft, font (12.5f * s));
                 if (sub.isNotEmpty())
-                    text (g, sub, cx, 70.0f * s, sSilkS, s, juce::Justification::centred);
+                    silkText (g, sub, { 40.0f * s, 22.0f * s, b.getWidth() - 40.0f * s, 14.0f * s }, juce::Justification::centredLeft,
+                              font (10.5f * s), silk2);
+                break;
+            }
+            case Kind::tact:
+            {
+                // Pulsador con LED SMD: rojo = función encendida
+                const auto on = frac() > 0.5f;
+                tactFill (g, b.reduced (0.5f), 3.0f * s);
+                const auto ledR = juce::Rectangle<float> (9.0f * s, 7.0f * s).withPosition (5.0f * s, b.getCentreY() - 3.5f * s);
+                if (on)
+                {
+                    g.setColour (led.withAlpha (0.28f));
+                    g.fillRoundedRectangle (ledR.expanded (3.0f * s), 3.0f * s);
+                }
+                g.setColour (on ? led : ledOff);
+                g.fillRoundedRectangle (ledR, 1.0f * s);
+                g.setColour (silk);
+                g.setFont (font (12.0f * s));
+                g.drawText (label, b.withTrimmedLeft (18.0f * s), juce::Justification::centred, false);
                 break;
             }
             case Kind::jumpers:
             {
-                const auto n = items.size();
-                const auto pitch = b.getWidth() / (float) juce::jmax (1, n);
-                const auto sel = index();
-                for (int i = 0; i < n; ++i)
+                // Fila de puentes: cabezal negro con dos pines; la opción elegida lleva la caperuza amarilla
+                const auto n = juce::jmax (1, items.size());
+                const auto gap = 4.0f * s;
+                const auto bw = (b.getWidth() - gap * (float) (n - 1)) / (float) n;
+                const auto sel = forced >= 0 ? forced : index();
+                for (int i = 0; i < items.size(); ++i)
                 {
-                    const auto cx = pitch * ((float) i + 0.5f);
-                    juce::Graphics::ScopedSaveState state (g);
-                    if (i >= dimFrom)
-                        g.setOpacity (0.35f);
-                    auto py = 2.0f * s;
-                    if (waveIcons)
+                    const auto off = ((dims >> i) & 1u) != 0;
+                    if (off)
+                        g.beginTransparencyLayer (0.3f);
+                    const auto cell = juce::Rectangle<float> ((bw + gap) * (float) i, 0.0f, bw, b.getHeight()).reduced (0.5f);
+                    if (i == sel)
                     {
-                        wave (g, cx, 10.0f * s, i, pitch * 0.75f, s); // hueco entre iconos vecinos (OPL3: 8 en 196 px)
-                        py = 22.0f * s;
+                        capFill (g, cell, 3.0f * s);
+                        g.setColour (capInk);
+                        g.setFont (font (11.5f * s));
+                        g.drawText (items[i], cell, juce::Justification::centred, false);
                     }
-                    pins (g, cx, py, i == sel, false, s);
-                    text (g, items[i], cx, py + 40.0f * s, smallText ? sSilkS : sSilk, s, juce::Justification::centred);
+                    else
+                    {
+                        g.setColour (C (0xff141414));
+                        g.fillRoundedRectangle (cell, 2.0f * s);
+                        g.setColour (pad);
+                        for (int k = 0; k < 2; ++k)
+                            g.fillRect (cell.getX() + (5.0f + 7.0f * (float) k) * s, cell.getCentreY() - 2.5f * s, 5.0f * s, 5.0f * s);
+                        g.setColour (C (0xffe8e8e0));
+                        g.setFont (font (11.0f * s));
+                        g.drawText (items[i], cell.withTrimmedLeft (14.0f * s), juce::Justification::centred, false);
+                    }
+                    if (off)
+                        g.endTransparencyLayer();
                 }
                 break;
             }
-            case Kind::jumperList:
+            case Kind::waves:
             {
+                const auto gap = 4.0f * s;
+                const auto cw = (b.getWidth() - 3.0f * gap) / 4.0f, ch = (b.getHeight() - gap) / 2.0f;
                 const auto sel = index();
-                for (int i = 0; i < items.size(); ++i)
+                for (int i = 0; i < 8; ++i)
                 {
-                    const auto yy = 9.0f * s + rowH * s * (float) i;
-                    pins (g, 14.0f * s, yy, i == sel, true, s);
-                    text (g, items[i], 32.0f * s, yy + 5.0f * s, sSilk, s, juce::Justification::left);
-                    if (i == dashedItem)
+                    const auto off = ((dims >> i) & 1u) != 0;
+                    if (off)
+                        g.beginTransparencyLayer (0.28f);
+                    const auto cell = juce::Rectangle<float> ((cw + gap) * (float) (i % 4), (ch + gap) * (float) (i / 4), cw, ch).reduced (0.5f);
+                    const auto on = i == sel;
+                    if (on)
+                        capFill (g, cell, 3.0f * s);
+                    else
                     {
-                        juce::Path p, d;
-                        p.addRoundedRectangle (0.5f, yy - 9.0f * s, b.getWidth() - 1.0f, 18.0f * s, 2.0f * s);
-                        const float dash[] = { 6.0f * s, 3.0f * s };
-                        juce::PathStrokeType (1.4f * s).createDashedStroke (d, p, dash, 2);
-                        g.setColour (add);
-                        g.fillPath (d);
+                        g.setColour (glass);
+                        g.fillRoundedRectangle (cell, 3.0f * s);
+                        g.setColour (juce::Colours::black);
+                        g.drawRoundedRectangle (cell, 3.0f * s, 1.0f);
                     }
+                    wave (g, { cell.getCentreX() + 5.0f * s, cell.getCentreY() }, i, cell.getWidth() - 22.0f * s, 7.0f * s, on ? capInk : phos, 1.6f * s);
+                    g.setColour (on ? capInk : C (0xff5fae74));
+                    g.setFont (font (9.0f * s));
+                    g.drawText (juce::String (i), juce::Rectangle<float> (cell.getX() + 4.0f * s, cell.getY() + 2.0f * s, 10.0f * s, 10.0f * s),
+                                juce::Justification::centredLeft, false);
+                    if (off)
+                        g.endTransparencyLayer();
                 }
                 break;
             }
             case Kind::tile:
             {
-                // Tesela de conexión (2 operadores: 0 FM, 1 AM) o algoritmo (4 operadores: 0-3): los operadores en serie
-                // por fila y las filas sumadas a la derecha
-                const auto sel = index() == value;
+                // Tesela de conexión (2 operadores: FM, AM) o algoritmo (4 operadores: 0-3): los operadores en serie por fila y
+                // las filas sumadas a la derecha
+                const auto on = index() == value;
                 const auto t = b.reduced (0.5f);
-                g.setColour (sel ? C (0xff245f40) : C (0xff174a31));
-                g.fillRoundedRectangle (t, 3.0f * s);
-                g.setColour (sel ? add : C (0xff4f8c69));
-                g.drawRoundedRectangle (t, 3.0f * s, 1.0f);
-                pins (g, 12.0f * s, 5.0f * s, sel, false, s);
-                if (four)
-                    text (g, juce::String (value), 12.0f * s, 48.0f * s, sSilk, s, juce::Justification::centred);
+                if (on)
+                    capFill (g, t, 3.0f * s);
                 else
-                    text (g, value == 0 ? "0 FM" : "1 AM", 6.0f * s, b.getHeight() - 8.0f * s, sSilk, s, juce::Justification::left);
-                static const std::vector<std::vector<int>> four0 { { 1, 2, 3, 4 } }, four1 { { 1, 2 }, { 3, 4 } }, four2 { { 1 }, { 2, 3, 4 } },
-                                                           four3 { { 1 }, { 2, 3 }, { 4 } }, two0 { { 1, 2 } }, two1 { { 1 }, { 2 } };
-                const auto& chains = four ? (value == 0 ? four0 : value == 1 ? four1 : value == 2 ? four2 : four3) : (value == 0 ? two0 : two1);
-                const auto bw = 14.0f * s, gap = 3.0f * s, ox = 24.0f * s, h = b.getHeight();
-                const auto rowh = (h - 6.0f * s) / (float) chains.size();
-                const auto right = b.getWidth() - 7.0f * s;
-                g.setFont (font (sTiny, s));
+                {
+                    g.setColour (glass);
+                    g.fillRoundedRectangle (t, 3.0f * s);
+                    g.setColour (juce::Colours::black);
+                    g.drawRoundedRectangle (t, 3.0f * s, 1.0f);
+                }
+                static const std::vector<std::vector<int>> f0 { { 1, 2, 3, 4 } }, f1 { { 1, 2 }, { 3, 4 } }, f2 { { 1 }, { 2, 3, 4 } },
+                                                           f3 { { 1 }, { 2, 3 }, { 4 } }, t0 { { 1, 2 } }, t1 { { 1 }, { 2 } };
+                const auto& chains = four ? (value == 0 ? f0 : value == 1 ? f1 : value == 2 ? f2 : f3) : (value == 0 ? t0 : t1);
+                const auto bw = 13.0f * s, gp = 4.0f * s, ox = 34.0f * s, h = b.getHeight();
+                const auto rowh = (h - 8.0f * s) / (float) chains.size();
+                const auto right = b.getWidth() - 8.0f * s;
+                g.setColour (on ? capInk : phos);
+                g.setFont (font (10.0f * s));
                 for (size_t row = 0; row < chains.size(); ++row)
                 {
-                    const auto yy = 3.0f * s + rowh * (float) row + (rowh - 15.0f * s) * 0.5f;
-                    const auto& ch = chains[row];
-                    for (size_t i = 0; i < ch.size(); ++i)
+                    const auto yy = 4.0f * s + rowh * (float) row + (rowh - 13.0f * s) * 0.5f;
+                    const auto& chain = chains[row];
+                    for (size_t i = 0; i < chain.size(); ++i)
                     {
-                        const auto bx = ox + (float) i * (bw + gap);
-                        g.setColour (C (0xff0d2a1b));
-                        g.fillRect (bx, yy, bw, 15.0f * s);
-                        g.setColour (silk);
-                        g.drawRect (bx, yy, bw, 15.0f * s, 1.0f);
-                        g.drawText (juce::String (ch[i]), juce::Rectangle<float> (bx, yy, bw, 15.0f * s), juce::Justification::centred, false);
+                        const auto bx = ox + (float) i * (bw + gp);
+                        g.drawRect (bx, yy, bw, 13.0f * s, 1.2f * s);
+                        g.drawText (juce::String (chain[i]), juce::Rectangle<float> (bx, yy, bw, 13.0f * s), juce::Justification::centred, false);
                         if (i > 0)
-                            g.drawLine (bx - gap, yy + 7.5f * s, bx, yy + 7.5f * s, 1.2f * s);
+                            g.drawLine (bx - gp, yy + 6.5f * s, bx, yy + 6.5f * s, 1.4f * s);
                     }
-                    const auto ex = ox + (float) ch.size() * (bw + gap) - gap;
-                    g.setColour (silk);
-                    g.drawLine (ex, yy + 7.5f * s, right, yy + 7.5f * s, 1.2f * s);
+                    const auto ex = ox + (float) chain.size() * (bw + gp) - gp;
+                    g.drawLine (ex, yy + 6.5f * s, right, yy + 6.5f * s, 1.4f * s);
                 }
-                g.drawLine (right, 8.0f * s, right, h - 6.0f * s, 1.2f * s);
+                g.drawLine (right, 7.0f * s, right, h - 7.0f * s, 1.4f * s);
+                g.setFont (font (12.0f * s));
+                g.drawText (tileName, juce::Rectangle<float> (6.0f * s, 0.0f, 26.0f * s, h), juce::Justification::centredLeft, false);
                 break;
             }
-            case Kind::slide:
+            case Kind::romGrid:
             {
-                const auto right = ! locked && index() == 1; // fija: a la izquierda (OPL2 / OPLL, mono)
-                g.setColour (C (0xff111111));
-                g.fillRoundedRectangle (b, 3.0f * s);
-                g.setColour (juce::Colours::black);
-                g.drawRoundedRectangle (b, 3.0f * s, 1.0f);
-                const auto half = 0.5f * b.getWidth();
-                g.setColour (locked ? C (0xff777777) : C (0xffe8e8e8));
-                g.fillRoundedRectangle ((right ? half : 2.0f * s), 2.0f * s, half - 2.0f * s, b.getHeight() - 4.0f * s, 2.0f * s);
-                break;
-            }
-            case Kind::inst:
-            {
-                const auto sel = index() == value;
-                const auto t = b.reduced (0.5f);
-                g.setColour (sel ? C (0xff2a6a48) : C (0xff164a30));
-                g.fillRoundedRectangle (t, 3.0f * s);
-                g.setColour (sel ? add : C (0xff3f7d5a));
-                g.drawRoundedRectangle (t, 3.0f * s, 1.0f);
-                // LED de función: rojo = el instrumento elegido
-                const auto led = juce::Rectangle<float> (12.0f * s, 12.0f * s).withCentre ({ 16.0f * s, b.getCentreY() });
-                g.setColour (sel ? C (0xffff4a3a) : C (0xff4a1612));
-                g.fillEllipse (led);
-                g.setColour (juce::Colours::black);
-                g.drawEllipse (led, 1.0f);
-                text (g, label, 30.0f * s, b.getCentreY() + 5.0f * s, sel ? sSilkH : sSilk, s, juce::Justification::left);
+                // 16 teclas del instrumento de la ROM (0 = User), en hexadecimal como el registro 30h-38h
+                const auto gap = 4.0f * s;
+                const auto cw = (b.getWidth() - 3.0f * gap) / 4.0f, ch = (b.getHeight() - 3.0f * gap) / 4.0f;
+                const auto sel = index();
+                for (int i = 0; i < 16; ++i)
+                {
+                    const auto cell = juce::Rectangle<float> ((cw + gap) * (float) (i % 4), (ch + gap) * (float) (i / 4), cw, ch).reduced (0.5f);
+                    if (i == sel) capFill (g, cell, 3.0f * s);
+                    else          tactFill (g, cell, 3.0f * s);
+                    g.setColour (i == sel ? capInk : C (0xffe8e8e0));
+                    g.setFont (font (11.0f * s));
+                    g.drawText (juce::String::toHexString (i).toUpperCase(), cell, juce::Justification::centred, false);
+                }
                 break;
             }
         }
     }
 
-    static juce::String hexText (int v) { return v > 9 ? juce::String::toHexString (v).toUpperCase() + " (" + juce::String (v) + ")" : juce::String (v); }
+    void paintTrimmer (juce::Graphics& g, juce::Rectangle<float> b)
+    {
+        using namespace OplLook;
+        // Trimmer azul de placa: cuerpo cuadrado, rotor blanco con ranura; arco de valor en el amarillo de las caperuzas
+        const auto cx = b.getCentreX();
+        const auto top = labelBelow ? 6.0f * s : 22.0f * s;
+        const auto cy = top + (r + 5.0f) * s;
+        const auto c = juce::Point<float> (cx, cy);
+        if (! labelBelow)
+            silkText (g, label, { 0.0f, 0.0f, b.getWidth(), 16.0f * s }, juce::Justification::centred, font (12.5f * s));
+        const auto armed = WheelGate::armed (*this);
+        const auto arcR = (r + 5.0f) * s;
+        const auto a0 = juce::degreesToRadians (-135.0f), a1 = juce::degreesToRadians (-135.0f + 270.0f * frac());
+        juce::Path track;
+        track.addCentredArc (cx, cy, arcR, arcR, 0.0f, a0, juce::degreesToRadians (135.0f), true);
+        g.setColour (armed ? cap.withAlpha (0.45f) : C (0xff0c2a19));
+        g.strokePath (track, juce::PathStrokeType (3.5f * s));
+        if (frac() > 0.001f)
+        {
+            juce::Path arc;
+            arc.addCentredArc (cx, cy, arcR, arcR, 0.0f, a0, a1, true);
+            g.setColour (cap);
+            g.strokePath (arc, juce::PathStrokeType (3.5f * s));
+        }
+        const auto body = juce::Rectangle<float> (2.0f * (r + 1.0f) * s, 2.0f * (r + 1.0f) * s).withCentre (c);
+        g.setGradientFill (juce::ColourGradient (C (0xff3f77d0), body.getX(), body.getY(), C (0xff1f4c9a), body.getRight(), body.getBottom(), false));
+        g.fillRoundedRectangle (body, 3.0f * s);
+        g.setColour (C (0xff0f2d63));
+        g.drawRoundedRectangle (body, 3.0f * s, 1.0f);
+        const auto rotor = juce::Rectangle<float> (2.0f * (r - 3.0f) * s, 2.0f * (r - 3.0f) * s).withCentre (c);
+        g.setGradientFill (juce::ColourGradient (juce::Colours::white, rotor.getX() + 0.3f * rotor.getWidth(), rotor.getY() + 0.25f * rotor.getHeight(),
+                                                 C (0xffc6ccd5), rotor.getRight(), rotor.getBottom(), true));
+        g.fillEllipse (rotor);
+        g.setColour (C (0xff8d96a3));
+        g.drawEllipse (rotor, 1.0f);
+        const juce::Point<float> u (std::sin (a1), -std::cos (a1));
+        const auto len = (r - 5.0f) * s;
+        g.setColour (C (0xff3a3f46));
+        g.drawLine (juce::Line<float> (c - u * len, c + u * len), 3.0f * s);
+        g.setColour (C (0xffdd3333));
+        g.fillEllipse (juce::Rectangle<float> (4.0f * s, 4.0f * s).withCentre (c + u * len));
+        const auto vy = cy + (r + 9.0f) * s;
+        silkText (g, valueText ? valueText() : param->getCurrentValueAsText(), { 0.0f, vy, b.getWidth(), 15.0f * s }, juce::Justification::centred,
+                  mono (12.5f * s), cap);
+        if (labelBelow)
+            silkText (g, label, { 0.0f, vy + 15.0f * s, b.getWidth(), 15.0f * s }, juce::Justification::centred, font (12.5f * s));
+        else if (note)
+            silkText (g, note(), { 0.0f, vy + 15.0f * s, b.getWidth(), 13.0f * s }, juce::Justification::centred, font (10.5f * s), silk2);
+    }
 
     // Repinta si cambió el valor o el estado de la rueda (el panel lo llama a 30 Hz)
     void refresh()
@@ -414,25 +377,34 @@ struct OplPart : juce::Component, juce::SettableTooltipClient
     {
         if (e.mods.isPopupMenu())
             return; // menú contextual: ParamMenu
+        const auto b = getLocalBounds().toFloat();
         switch (kind)
         {
-            case Kind::dip:   VlLook::setGesture (*param, frac() > 0.5f ? 0.0f : 1.0f); return;
-            case Kind::tile:
-            case Kind::inst:  setIndex (value); return;
-            case Kind::slide: if (! locked) setIndex (1 - index()); return;
+            case Kind::dip:
+            case Kind::tact: VlLook::setGesture (*param, frac() > 0.5f ? 0.0f : 1.0f); return;
+            case Kind::tile: setIndex (value); return;
             case Kind::jumpers:
             {
+                if (forced >= 0)
+                    return; // fija (chip mono)
                 const auto n = juce::jmax (1, items.size());
-                const auto i = juce::jlimit (0, n - 1, (int) (e.position.x / ((float) getWidth() / (float) n)));
-                if (i < dimFrom)
+                const auto i = juce::jlimit (0, n - 1, (int) (e.position.x / (b.getWidth() / (float) n)));
+                if (((dims >> i) & 1u) == 0)
                     setIndex (i);
                 return;
             }
-            case Kind::jumperList:
-                setIndex (juce::jlimit (0, items.size() - 1, (int) ((e.position.y) / (rowH * s))));
+            case Kind::waves:
+            case Kind::romGrid:
+            {
+                const auto rows = kind == Kind::waves ? 2 : 4;
+                const auto col = juce::jlimit (0, 3, (int) (e.position.x / (b.getWidth() / 4.0f)));
+                const auto row = juce::jlimit (0, rows - 1, (int) (e.position.y / (b.getHeight() / (float) rows)));
+                const auto i = row * 4 + col;
+                if (((dims >> i) & 1u) == 0)
+                    setIndex (i);
                 return;
+            }
             case Kind::trimmer:
-            case Kind::hex:
                 param->beginChangeGesture();
                 gesture = true;
                 dragStart = frac();
@@ -458,13 +430,13 @@ struct OplPart : juce::Component, juce::SettableTooltipClient
 
     void mouseDoubleClick (const juce::MouseEvent&) override
     {
-        if (kind == Kind::trimmer || kind == Kind::hex)
+        if (kind == Kind::trimmer)
             menu->askValue (*param, *this);
     }
 
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
     {
-        if ((kind != Kind::trimmer && kind != Kind::hex) || ! WheelGate::armed (*this) || w.deltaY == 0.0f)
+        if (kind != Kind::trimmer || ! WheelGate::armed (*this) || w.deltaY == 0.0f)
         {
             juce::Component::mouseWheelMove (e, w); // sin armar: la rueda desplaza el rack
             return;
@@ -487,40 +459,117 @@ private:
 };
 
 //==============================================================================
+// Pulsador sin parámetro (OPERATORS..., GOLD...): tecla táctil negra con marco plateado
+struct OplButton : juce::Button
+{
+    OplButton() : juce::Button ({}) { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
+    juce::String text;
+    float s = 1.0f;
+    void paintButton (juce::Graphics& g, bool over, bool down) override
+    {
+        auto r = getLocalBounds().toFloat();
+        g.setColour (juce::Colour (0xff9aa0a6));
+        g.fillRoundedRectangle (r, 4.0f * s);
+        r = r.reduced (3.0f * s);
+        if (down) r.translate (0.0f, 1.0f);
+        OplLook::tactFill (g, r, 3.0f * s);
+        if (over)
+        {
+            g.setColour (juce::Colours::white.withAlpha (0.08f));
+            g.fillRoundedRectangle (r, 3.0f * s);
+        }
+        g.setColour (OplLook::silk);
+        g.setFont (OplLook::font (12.0f * s));
+        g.drawText (text, r, juce::Justification::centred, false);
+    }
+};
+
+// Envolvente del operador en su ventana de fósforo (forma esquemática de AR, DR, SL, RR y EGT; sin interacción)
+struct OplEnvView : juce::Component
+{
+    OplEnvView (KoniSynthProcessor& p, int op) : koni (p), n (op) { setInterceptsMouseClicks (false, false); }
+    KoniSynthProcessor& koni;
+    int n;
+    float s = 1.0f;
+    int value (const char* name) const
+    {
+        return juce::roundToInt (koni.apvts.getRawParameterValue ("opl" + juce::String (n) + name)->load());
+    }
+    int key() const { return value ("Ar") | (value ("Dr") << 4) | (value ("Sl") << 8) | (value ("Rr") << 12) | (value ("Egt") << 16); }
+    void paint (juce::Graphics& g) override
+    {
+        using namespace OplLook;
+        const auto b = getLocalBounds().toFloat().reduced (0.5f);
+        g.setColour (glass);
+        g.fillRoundedRectangle (b, 3.0f * s);
+        g.setColour (juce::Colours::black);
+        g.drawRoundedRectangle (b, 3.0f * s, 1.0f);
+        g.setColour (C (0xff163322));
+        for (int k = 1; k < 4; ++k)
+            g.drawHorizontalLine (juce::roundToInt (b.getY() + b.getHeight() * (float) k / 4.0f), b.getX() + 1.0f, b.getRight() - 1.0f);
+        // Tramos proporcionales a (15 - tasa): ataque, caída hasta SL, sostenido (EGT) o caída lenta, liberación
+        const auto unit = (b.getWidth() - 12.0f * s) / 80.0f;
+        const auto ar = value ("Ar"), dr = value ("Dr"), sl = value ("Sl"), rr = value ("Rr");
+        const auto bottom = b.getBottom() - 4.0f * s, topY = b.getY() + 4.0f * s;
+        const auto slY = topY + (bottom - topY) * (float) sl / 15.0f;
+        const auto x0 = b.getX() + 6.0f * s;
+        const auto xa = x0 + unit * (float) (15 - ar);
+        const auto xd = xa + unit * ((float) (15 - dr) + 1.0f);
+        const auto xr = b.getRight() - 6.0f * s - unit * ((float) (15 - rr) + 1.0f);
+        juce::Path p;
+        p.startNewSubPath (x0, bottom);
+        p.lineTo (xa, topY);
+        p.lineTo (xd, slY);
+        p.lineTo (xr, value ("Egt") != 0 ? slY : juce::jmin (bottom, slY + (bottom - slY) * 0.5f));
+        p.lineTo (b.getRight() - 6.0f * s, bottom);
+        g.setColour (phos);
+        g.strokePath (p, juce::PathStrokeType (1.8f * s));
+    }
+};
+
+// Velo y etiqueta de serigrafía sobre un bloque que el modelo no usa (no recibe clics: el mando de debajo sigue accesible)
+struct OplOverlay : juce::Component
+{
+    OplOverlay() { setInterceptsMouseClicks (false, false); }
+    juce::String line1, line2;
+    float s = 1.0f;
+    void paint (juce::Graphics& g) override
+    {
+        using namespace OplLook;
+        const auto b = getLocalBounds().toFloat();
+        g.setColour (C (0xff06120b).withAlpha (0.45f));
+        g.fillRoundedRectangle (b, 3.0f * s);
+        const auto f1 = font (13.0f * s), f2 = font (11.0f * s);
+        const auto w = juce::jmax (juce::GlyphArrangement::getStringWidth (f1, line1), juce::GlyphArrangement::getStringWidth (f2, line2)) + 28.0f * s;
+        const auto h = (line2.isEmpty() ? 30.0f : 46.0f) * s;
+        const auto tag = juce::Rectangle<float> (juce::jmin (w, b.getWidth() - 8.0f), h).withCentre (b.getCentre());
+        g.setColour (silk);
+        g.fillRoundedRectangle (tag, 2.0f * s);
+        g.setColour (ink);
+        g.setFont (f1);
+        if (line2.isEmpty())
+            g.drawText (line1, tag, juce::Justification::centred, false);
+        else
+        {
+            g.drawText (line1, tag.withHeight (h * 0.55f).translated (0.0f, 3.0f * s), juce::Justification::centred, false);
+            g.setColour (C (0xff3d5a47));
+            g.setFont (f2);
+            g.drawText (line2, tag.withTrimmedTop (h * 0.5f).withTrimmedBottom (4.0f * s), juce::Justification::centred, false);
+        }
+    }
+};
+
+//==============================================================================
 class OplBoardPanel : public juce::Component, public RackSurface, private juce::Timer
 {
 public:
     static constexpr float designW = 1600.0f, designH = 470.0f;
-    enum Board { isa8, isa16, msx, famicom };
+
+    std::function<void()> onOperators, onGold; // los pone el editor: Operators... y el diálogo AdLib Gold
 
     explicit OplBoardPanel (KoniSynthProcessor& p) : koni (p)
     {
-        for (int b = 0; b < 4; ++b)
-        {
-            current = b;
-            switch (b)
-            {
-                case isa8:    buildOpl2(); break;
-                case isa16:   buildOpl3(); break;
-                case msx:     buildOpll (false); break;
-                case famicom: buildOpll (true); break;
-                default: break;
-            }
-        }
-        // MODEL: desplegable por año del chip (como antes en la cabecera); el índice del parámetro no cambia. Nombres cortos
-        // (el número de pieza va serigrafiado en el chip) para dejar sitio a OPERATORS... en el mismo recuadro
-        modelBox.addItemList ({ "OPL 1984", "OPL2 1985", "OPL3 1990", "OPLL 1986", "VRC7 1991" }, 1);
-        modelBox.displayOrder = { 0, 1, 3, 2, 4 };
-        modelBox.setTooltip (paramTooltip (koni.apvts, "oplModel") + " Not on the original.");
-        modelAttachment = std::make_unique<APVTS::ComboBoxAttachment> (koni.apvts, "oplModel", modelBox);
-        modelMenu = std::make_unique<ParamMenu> (koni.apvts, "oplModel", modelBox);
-        modelBox.getProperties().set ("phosphor", true);
-        addAndMakeVisible (modelBox);
-        // El diálogo Operators... (OplPanel) se conserva: los mismos parámetros en una ventana aparte
-        operatorsButton.text = juce::String::fromUTF8 ("OPERATORS\xe2\x80\xa6");
-        operatorsButton.setTooltip ("Open the OPL editor: the operators with the chip's own registers, in a window of their own. Not on the original.");
-        operatorsButton.onClick = [this] { if (onOperators) onOperators(); };
-        addAndMakeVisible (operatorsButton);
+        build();
         current = -1;
         timerCallback();
         startTimerHz (30);
@@ -528,58 +577,19 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        using namespace OplLook;
-        const auto board = current;
-        paintBoard (g, board);
-        for (const auto& d : decos)
+        paintBoard (g);
+        for (const auto& b : blocks)
+            paintBlock (g, b);
+        for (const auto& t : texts)
         {
-            if (d.board != board)
-                continue;
-            juce::Graphics::ScopedSaveState state (g);
-            const auto alpha = groupAlpha (d.group);
-            if (alpha < 1.0f)
-                g.setOpacity (alpha);
-            const auto r = box (d.x, d.y, d.w, d.h);
-            switch (d.kind)
-            {
-                case Deco::text:
-                    OplLook::text (g, d.str, d.x * sx, d.y * sy, d.style, s, d.just, d.big);
-                    break;
-                case Deco::rect:
-                    g.setColour (d.fill);
-                    g.fillRoundedRectangle (r, d.radius * s);
-                    if (! d.stroke.isTransparent())
-                    {
-                        g.setColour (d.stroke);
-                        g.drawRoundedRectangle (r, d.radius * s, d.strokeW * s);
-                    }
-                    break;
-                case Deco::dashed:
-                {
-                    juce::Path p, dp;
-                    p.addRoundedRectangle (r, 4.0f * s);
-                    const float dash[] = { 6.0f * s, 3.0f * s };
-                    juce::PathStrokeType (1.4f * s).createDashedStroke (dp, p, dash, 2);
-                    g.setColour (add);
-                    g.fillPath (dp);
-                    break;
-                }
-                case Deco::chip:
-                    paintChip (g, r, d);
-                    break;
-                case Deco::crystal:
-                    g.setGradientFill (juce::ColourGradient (C (0xffe6e8ea), 0.0f, r.getY(), C (0xffa7abb0), 0.0f, r.getBottom(), false));
-                    g.fillRoundedRectangle (r, 0.5f * r.getHeight());
-                    g.setColour (C (0xff777777));
-                    g.drawRoundedRectangle (r, 0.5f * r.getHeight(), 1.0f);
-                    OplLook::text (g, d.str, r.getCentreX(), r.getCentreY() + 4.5f * s, sXtal, s, juce::Justification::centred);
-                    break;
-                case Deco::line:
-                    g.setColour (d.stroke);
-                    g.drawLine (d.x * sx, d.y * sy, d.w * sx, d.h * sy, d.strokeW * s);
-                    break;
-            }
+            const auto a = alpha (t.group);
+            if (a < 1.0f)
+                g.beginTransparencyLayer (a);
+            paintText (g, t);
+            if (a < 1.0f)
+                g.endTransparencyLayer();
         }
+        paintNameplate (g);
     }
 
     void resized() override
@@ -587,668 +597,552 @@ public:
         sx = (float) getWidth() / designW;
         sy = (float) getHeight() / designH;
         s = juce::jmin (sx, sy);
-        for (size_t i = 0; i < parts.size(); ++i)
+        for (auto& pl : placed)
         {
-            const auto& pl = places[i];
-            parts[i]->s = s;
-            // Filas (puentes, teselas, botones): se estiran con el panel; mandos redondos: tamaño con s, centrados en su sitio
-            parts[i]->setBounds (pl.stretch ? box (pl.x, pl.y, pl.w, pl.h).toNearestInt() : scaled (pl.x, pl.y, pl.w, pl.h));
+            pl.comp->setBounds (pl.stretch ? box (pl.r).toNearestInt() : scaled (pl.r));
+            if (auto* part = dynamic_cast<OplPart*> (pl.comp)) part->s = s;
+            if (auto* env = dynamic_cast<OplEnvView*> (pl.comp)) env->s = s;
+            if (auto* ov = dynamic_cast<OplOverlay*> (pl.comp)) ov->s = s;
+            if (auto* bt = dynamic_cast<OplButton*> (pl.comp)) bt->s = s;
         }
-        const auto& mb = modelAt[(size_t) juce::jmax (0, current)];
-        const auto bw = 96.0f; // OPERATORS... a la derecha del modelo
-        modelBox.setBounds (box (mb.getX() + 8.0f, mb.getY() + 22.0f, mb.getWidth() - 22.0f - bw, 28.0f).toNearestInt());
-        operatorsButton.s = s;
-        operatorsButton.setBounds (box (mb.getRight() - 8.0f - bw, mb.getY() + 23.0f, bw, 26.0f).toNearestInt());
     }
-
-    std::function<void()> onOperators; // lo pone el editor: Operators...
 
     // Fondo sin función (arrastrar desplaza el rack): todo lo que no es un mando
     bool inertAt (juce::Point<int>) const override { return true; }
 
 private:
-    struct Place { float x, y, w, h; bool stretch; };
-    struct Deco
-    {
-        enum Kind { text, rect, dashed, chip, crystal, line } kind;
-        int board, group;
-        float x, y, w, h;
-        juce::String str, sub; // texto (y subtítulo del chip)
-        OplLook::Style style = OplLook::sSilk;
-        juce::Justification just = juce::Justification::left;
-        juce::Colour fill, stroke;
-        float radius = 3.0f, strokeW = 1.0f, big = 0.0f;
-        int pins = 0;
-    };
+    // Disposición (diseño 1600 x 470): columnas A (tarjeta), OP1-OP4, C (algoritmo, ritmo) y D (ROM, LFO); filas de 218 y 212
+    static constexpr float colA = 10.0f, colAW = 252.0f, opsX = 270.0f, opW = 204.0f, opGap = 8.0f, colC = 1118.0f, colCW = 234.0f,
+                           colD = 1360.0f, colDW = 230.0f, topY = 8.0f, topH = 218.0f, botY = 234.0f, botH = 212.0f;
 
-    // Grupos que se atenúan juntos (piezas y serigrafía): operadores 1-4, instrumento de usuario, ritmo, efectos del OPL3
-    enum Group { none, op1, op2, op3, op4, rhythmTl, opl3Shared };
+    struct Placed { juce::Component* comp; juce::Rectangle<float> r; bool stretch; };
+    struct Block { juce::Rectangle<float> r; juce::String title, reg; bool add = false, op = false, carrier = false; };
+    enum TextStyle { tLabel, tNote };
+    struct Text { juce::Rectangle<float> r; juce::String text; int style = tLabel; int group = -1; };
 
-    juce::Rectangle<float> box (float x, float y, float w, float h) const { return { x * sx, y * sy, w * sx, h * sy }; }
-    juce::Rectangle<int> scaled (float x, float y, float w, float h) const
+    juce::Rectangle<float> box (juce::Rectangle<float> r) const { return { r.getX() * sx, r.getY() * sy, r.getWidth() * sx, r.getHeight() * sy }; }
+    juce::Rectangle<int> scaled (juce::Rectangle<float> r) const
     {
-        const auto c = juce::Point<float> ((x + 0.5f * w) * sx, (y + 0.5f * h) * sy);
-        return juce::Rectangle<float> (w * s, h * s).withCentre (c).toNearestInt();
+        const auto c = juce::Point<float> (r.getCentreX() * sx, r.getCentreY() * sy);
+        return juce::Rectangle<float> (r.getWidth() * s, r.getHeight() * s).withCentre (c).toNearestInt();
+    }
+
+    template <typename T> T& place (std::unique_ptr<T> c, juce::Rectangle<float> r, bool stretch)
+    {
+        auto& ref = *c;
+        addAndMakeVisible (ref);
+        placed.push_back ({ &ref, r, stretch });
+        owned.push_back (std::move (c));
+        return ref;
+    }
+    // Serigrafía: y es la línea base aproximada (como en la maqueta)
+    size_t text (float x, float y, float w, const juce::String& t, int style = tLabel, int group = -1)
+    {
+        texts.push_back ({ { x, y - 12.0f, w, 16.0f }, t, style, group });
+        return texts.size() - 1;
+    }
+
+    OplPart& part (const juce::String& id, OplPart::Kind k, juce::Rectangle<float> r, bool stretch, const juce::String& extraTip = {})
+    {
+        return place (std::make_unique<OplPart> (koni, id, k, extraTip), r, stretch);
+    }
+    // Trimmer centrado en (cx, cy) de radio r: rótulo encima y valor (y nota) debajo
+    OplPart& trimmer (const juce::String& id, float cx, float cy, float r, const juce::String& label, bool labelBelow = false)
+    {
+        const auto w = juce::jmax (2.0f * r + 30.0f, 8.0f * (float) label.length() + 14.0f, 64.0f);
+        const auto top = labelBelow ? cy - r - 11.0f : cy - r - 27.0f;
+        auto& p = part (id, OplPart::Kind::trimmer, { cx - 0.5f * w, top, w, (cy - top) + r + 44.0f }, false);
+        p.r = r;
+        p.label = label;
+        p.labelBelow = labelBelow;
+        return p;
+    }
+    OplPart& dip (const juce::String& id, float x, float y, float w, const juce::String& label, const juce::String& sub = {}, const juce::String& extraTip = {})
+    {
+        // Se estira con su sitio y dibuja con s desde la izquierda: alineado con la serigrafía del bloque
+        auto& p = part (id, OplPart::Kind::dip, { x, y - 6.0f, w, 40.0f }, true, extraTip);
+        p.label = label;
+        p.sub = sub;
+        return p;
+    }
+    OplPart& jumpers (const juce::String& id, juce::Rectangle<float> r, const juce::StringArray& items, const juce::String& extraTip = {})
+    {
+        auto& p = part (id, OplPart::Kind::jumpers, r, true, extraTip);
+        p.items = items;
+        return p;
     }
 
     //==========================================================================
-    // Construcción (coordenadas de gen_mockup.py)
-    OplPart& part (const juce::String& id, OplPart::Kind k, float x, float y, float w, float h, bool stretch, int group = none,
-                   const juce::String& extraTip = {})
+    void build()
     {
-        auto& p = *parts.emplace_back (std::make_unique<OplPart> (koni, id, k, extraTip));
-        places.push_back ({ x, y, w, h, stretch });
-        boards.push_back (current);
-        groups.push_back (group);
-        addChildComponent (p);
-        return p;
-    }
-    void deco (Deco d) { d.board = current; decos.push_back (std::move (d)); }
-    void txt (float x, float y, const juce::String& t, OplLook::Style st = OplLook::sSilk, juce::Justification j = juce::Justification::left,
-              int group = none, float big = 0.0f)
-    {
-        Deco d { Deco::text, 0, group, x, y, 0, 0, t };
-        d.style = st;
-        d.just = j;
-        d.big = big;
-        deco (std::move (d));
-    }
-    void rect (float x, float y, float w, float h, juce::Colour fill, juce::Colour stroke = {}, float radius = 3.0f, int group = none, float strokeW = 1.0f)
-    {
-        Deco d { Deco::rect, 0, group, x, y, w, h };
-        d.fill = fill;
-        d.stroke = stroke;
-        d.radius = radius;
-        d.strokeW = strokeW;
-        deco (std::move (d));
-    }
-    void line (float x1, float y1, float x2, float y2, juce::Colour c, float w = 1.2f, int group = none)
-    {
-        Deco d { Deco::line, 0, group, x1, y1, x2, y2 };
-        d.stroke = c;
-        d.strokeW = w;
-        deco (std::move (d));
-    }
-    void frame (float x, float y, float w, float h, const juce::String& title = {}, int group = none)
-    {
-        rect (x, y, w, h, juce::Colours::transparentBlack, OplLook::silk.withAlpha (0.55f), 3.0f, group, 1.2f);
-        if (title.isNotEmpty())
-            txt (x + 8, y + 18, title, OplLook::sSilkH, juce::Justification::left, group);
-    }
-    void addBox (float x, float y, float w, float h, const juce::StringArray& tag = { "NOT ON THE ORIGINAL" })
-    {
-        deco ({ Deco::dashed, 0, none, x, y, w, h });
-        for (int k = 0; k < tag.size(); ++k)
-            txt (x + 6, y + 14 + 13.0f * (float) k, tag[k], OplLook::sAddT);
-    }
-    void chip (float x, float y, float w, float h, int npins, const juce::String& name, const juce::String& sub = {}, float big = 17.0f)
-    {
-        Deco d { Deco::chip, 0, none, x, y, w, h, name, sub };
-        d.pins = npins;
-        d.big = big;
-        deco (std::move (d));
-    }
-    void crystal (float x, float y, float w, float h, const juce::String& t) { deco ({ Deco::crystal, 0, none, x, y, w, h, t }); }
-    void modelBox_ (float x, float y, float w)
-    {
-        addBox (x, y, w, 58, { juce::String::fromUTF8 ("NOT ON THE ORIGINAL \xc2\xb7 MODEL \xc2\xb7 EDITOR") });
-        modelAt[(size_t) current] = { x, y, w, 58 };
-    }
+        const auto u8 = [] (const char* t) { return juce::String::fromUTF8 (t); };
+        // ---- A arriba: placa de nombre (el chip, dibujado), MODEL y OPERATORS...
+        blocks.push_back ({ { colA, topY, colAW, topH } });
+        text (colA + 12, topY + 80, 120, "MODEL");
+        modelBox.addItemList ({ "OPL (YM3526, 1984)", "OPL2 (YM3812, 1985)", "OPL3 (YMF262, 1990)", "OPLL (YM2413, 1986)", "VRC7 (Konami, 1991)" }, 1);
+        modelBox.displayOrder = { 0, 1, 3, 2, 4 }; // por año del chip; el índice del parámetro no cambia
+        modelBox.setTooltip (paramTooltip (koni.apvts, "oplModel"));
+        modelAttachment = std::make_unique<APVTS::ComboBoxAttachment> (koni.apvts, "oplModel", modelBox);
+        modelMenu = std::make_unique<ParamMenu> (koni.apvts, "oplModel", modelBox);
+        addAndMakeVisible (modelBox);
+        placed.push_back ({ &modelBox, { colA + 12, topY + 86, colAW - 24, 30 }, true });
+        infoText = text (colA + 12, topY + 136, colAW - 24, {}, tNote);
+        text (colA + 12, topY + 151, colAW - 24, {}, tNote);
+        auto& ops = place (std::make_unique<OplButton>(), { colA + 12, topY + 172, colAW - 24, 32 }, true);
+        ops.text = u8 ("OPERATORS\xe2\x80\xa6");
+        ops.setTooltip ("Open the OPL editor: the operators with the chip's own registers, in a window of their own. Not on the original.");
+        ops.onClick = [this] { if (onOperators) onOperators(); };
+        // ---- A abajo: añadidos del driver
+        blocks.push_back ({ { colA, botY, colAW, botH }, "DRIVER", {}, true });
+        dip ("oplVelocity", colA + 14, botY + 36, colAW - 28, "VELOCITY", "lowers the carriers' TL", " Not on the original.");
+        multiDip = &dip ("oplGm", colA + 14, botY + 86, colAW - 28, "MULTI (GENERAL MIDI)", "OPL3: DMX driver + DMXOPL3", " Not on the original.");
+        text (colA + 14, botY + 150, 100, "OUTPUT");
+        outputJumpers = &jumpers ("oplOutput", { colA + 14, botY + 158, colAW - 28, 26 }, { "STEREO", "MONO" });
+        monoNote = text (colA + 14, botY + 200, colAW - 28, {}, tNote);
 
-    // Trimmer (TL 0-63 o dB): rectángulo del componente según el rótulo y el valor
-    OplPart& trimmer (const juce::String& id, float cx, float cy, const juce::String& label, float r, int group = none, bool valueRight = false,
-                      std::function<juce::String()> value = {})
-    {
-        const auto w = valueRight ? 2.0f * r + 70.0f : juce::jmax (2.0f * r + 12.0f, 130.0f);
-        const auto x = valueRight ? cx - r - 8.0f : cx - 0.5f * w;
-        auto& p = part (id, OplPart::Kind::trimmer, x, cy - r - 6.0f, w, 2.0f * r + 46.0f, false, group);
-        p.r = r;
-        p.label = label;
-        p.valueRight = valueRight;
-        p.valueText = std::move (value);
-        return p;
-    }
-    OplPart& hex (const juce::String& id, float cx, float cy, const juce::String& label, int maxv, float r, int group = none, bool inlineText = false)
-    {
-        const auto w = inlineText ? 2.0f * r + 110.0f : juce::jmax (2.0f * r + 14.0f, 70.0f);
-        const auto x = inlineText ? cx - r - 10.0f : cx - 0.5f * w;
-        auto& p = part (id, OplPart::Kind::hex, x, cy - r - 6.0f, w, 2.0f * r + 46.0f, false, group);
-        p.r = r;
-        p.maxv = maxv;
-        p.label = label;
-        p.inlineText = inlineText;
-        return p;
-    }
-    // DIP: el bloque rojo (serigrafía) y una ranura por parámetro; side: textos a la derecha (sin rótulo bajo la ranura)
-    void dip (float x, float y, const juce::StringArray& ids, const juce::StringArray& labels, float colw, int group = none,
-              const juce::StringArray& subs = {}, const juce::StringArray& side = {}, std::vector<OplPart*>* out = nullptr,
-              const juce::String& extraTip = {})
-    {
-        const auto n = ids.size();
-        const auto w = (float) n * colw + 12.0f;
-        rect (x, y, w, 38, juce::Colour (0xffc4302b), juce::Colour (0xff7d1712), 2.0f, group);
-        for (int i = 0; i < n; ++i)
+        // ---- Operadores: 4 tiras siempre en su sitio
+        for (int i = 0; i < 4; ++i)
         {
-            const auto cx = x + 6.0f + colw * (float) i + 0.5f * colw;
-            auto& p = part (ids[i], OplPart::Kind::dip, cx - 0.5f * juce::jmax (colw, 40.0f), y, juce::jmax (colw, 40.0f), side.isEmpty() ? 76.0f : 38.0f,
-                            false, group, extraTip);
-            if (side.isEmpty())
+            const auto x = opsX + (float) i * (opW + opGap), y = topY, h = botY + botH - topY;
+            const auto n = juce::String (i + 1);
+            const auto carrier = i == 1 || i == 3;
+            blocks.push_back ({ { x, y, opW, h }, "OP" + n + u8 (" \xc2\xb7 ") + (carrier ? "CARRIER" : "MODULATOR"), {}, false, true, carrier });
+            auto& op = opParts[(size_t) i];
+            op.tl = &trimmer ("opl" + n + "Tl", x + 52, y + 78, 20, "TL");
+            op.tl->valueText = [this, n] { return juce::String (juce::roundToInt (raw ("opl" + n + "Tl"))); };
+            op.tl->note = [this, n, i]
             {
-                p.label = labels[i];
-                p.sub = subs[i];
-            }
-            if (out != nullptr)
-                out->push_back (&p);
-        }
-        if (! side.isEmpty())
-        {
-            txt (x + w + 10, y + 15, labels[0], OplLook::sSilk, juce::Justification::left, group);
-            for (int k = 0; k < side.size(); ++k)
-                txt (x + w + 10, y + 31 + 15.0f * (float) k, side[k], OplLook::sSilkS, juce::Justification::left, group);
-        }
-    }
-    OplPart& jumpers (const juce::String& id, float x, float y, const juce::StringArray& labels, float pitch, bool icons, int group = none,
-                      bool small = false)
-    {
-        auto& p = part (id, OplPart::Kind::jumpers, x, y - 2.0f, pitch * (float) labels.size(), icons ? 70.0f : 50.0f, true, group);
-        p.items = labels;
-        p.waveIcons = icons;
-        p.smallText = small;
-        return p;
-    }
-    OplPart& jumperList (const juce::String& id, float x, float y, const juce::StringArray& labels, float rowh, int dashed = -1, int group = none)
-    {
-        int longest = 0;
-        for (auto& l : labels)
-            longest = juce::jmax (longest, l.length());
-        auto& p = part (id, OplPart::Kind::jumperList, x - 2.0f, y - 9.0f, 34.0f + 9.0f * (float) longest, rowh * (float) labels.size() + 2.0f, false, group);
-        p.items = labels;
-        p.rowH = rowh;
-        p.dashedItem = dashed;
-        return p;
-    }
-    OplPart& tile (float x, float y, float w, float h, int n, bool four, int group = none)
-    {
-        auto& p = part ("oplAlgorithm", OplPart::Kind::tile, x, y, w, h, false, group);
-        p.value = n;
-        p.four = four;
-        return p;
-    }
-    // Interruptor deslizante (OUT): los rótulos los escribe la serigrafía
-    OplPart& slide (float x, float y, float w, bool locked, const juce::String& left, const juce::String& right, const juce::String& tip = {})
-    {
-        auto& p = part ("oplOutput", OplPart::Kind::slide, x, y, w, 18, false, none, tip);
-        p.locked = locked;
-        if (left.isNotEmpty()) txt (x - 6, y + 14, left, OplLook::sSilk, juce::Justification::right);
-        if (right.isNotEmpty()) txt (x + w + 6, y + 14, right, OplLook::sSilk, juce::Justification::left);
-        return p;
-    }
-
-    // Bloque de un operador (op_block de la maqueta): ancho (OPL2, OPLL) o estrecho (OPL3)
-    void opBlock (float x, float y, float w, float h, int n, bool carrier, int nwaves, bool tl, bool wide, const juce::String& regs,
-                  const juce::String& title, int group, bool opll)
-    {
-        using namespace OplLook;
-        const auto id = [n] (const char* name) { return "opl" + juce::String (n) + name; };
-        frame (x, y, w, h, {}, group);
-        rect (x, y, w, 28, carrier ? OplLook::carrier : OplLook::modulator, {}, 3.0f, group);
-        txt (x + 10, y + 19, title, sSilkH, juce::Justification::left, group);
-        txt (x + w - 8, y + 19, regs, sSilkS, juce::Justification::right, group);
-        const juce::StringArray ksl { "0", "1.5", "3", "6" };
-        const auto tlText = [this, n]
-        {
-            const auto v = juce::roundToInt (koni.apvts.getRawParameterValue ("opl" + juce::String (n) + "Tl")->load());
-            return juce::String (v) + juce::String::fromUTF8 ("  (\xe2\x88\x92") + juce::String (v * 0.75, 2).trimCharactersAtEnd ("0").trimCharactersAtEnd (".") + " dB)";
-        };
-        if (wide)
-        {
-            const auto c = h < 420.0f; // compacto (cartucho: cabecera del instrumento de usuario encima)
-            const float r1 = c ? 70.0f : 76.0f, kslT = c ? 46.0f : 52.0f, kslJ = c ? 56.0f : 62.0f, wt = c ? 158.0f : 158.0f,
-                        wr = c ? 140.0f : 140.0f, et = c ? 216.0f : 226.0f, r3 = c ? 248.0f : 262.0f, d = c ? 308.0f : 354.0f;
-            if (tl)
-                trimmer (id ("Tl"), x + 56, y + r1, juce::String::fromUTF8 ("TL \xc2\xb7 ") + (opll ? "02h" : "40h"), 20, group, false, tlText);
-            else
-            {
-                txt (x + 56, y + r1 - 6, "LEVEL:", sSilkS, juce::Justification::centred, group);
-                txt (x + 56, y + r1 + 12, "VOLUME", sSilkS, juce::Justification::centred, group);
-            }
-            hex (id ("Mult"), x + 166, y + r1, "MULT", 15, 18, group);
-            txt (x + 236, y + kslT, juce::String::fromUTF8 ("KSL \xc2\xb7 dB/oct"), sSilk, juce::Justification::left, group);
-            jumpers (id ("Ksl"), x + 226, y + kslJ, ksl, (w - 236) / 4, false, group);
-            txt (x + 14, y + wt, juce::String::fromUTF8 ("WAVE \xc2\xb7 ") + (opll ? "03h" : "E0h"), sSilk, juce::Justification::left, group);
-            const auto waves = nwaves == 2 ? juce::StringArray { "0 SINE", "1 HALF SINE" } : juce::StringArray { "0 SINE", "1 HALF", "2 ABS", "3 QUARTER" };
-            auto& wv = jumpers (id ("Wave"), x + 110, y + wr, waves, (w - 120) / (float) waves.size(), true, group);
-            if (! opll)
-                opl2Waves.push_back (&wv);
-            txt (x + 14, y + et, opll ? juce::String::fromUTF8 ("ENVELOPE \xc2\xb7 04h\xe2\x80\x93" "07h") : juce::String::fromUTF8 ("ENVELOPE \xc2\xb7 60h 80h"),
-                 sSilk, juce::Justification::left, group);
+                if (i == 1 && model() >= 3)
+                    return juce::String ("= VOLUME"); // OPLL / VRC7: la portadora no tiene TL, su nivel es VOL
+                const auto v = juce::roundToInt (raw ("opl" + n + "Tl"));
+                if (v == 0)
+                    return juce::String ("0 dB");
+                return juce::String::fromUTF8 ("\xe2\x88\x92") + juce::String (v * 0.75, 2).trimCharactersAtEnd ("0").trimCharactersAtEnd (".") + " dB";
+            };
+            op.mult = &trimmer ("opl" + n + "Mult", x + 150, y + 78, 20, "MULT");
+            text (x + 10, y + 154, 120, u8 ("KSL \xc2\xb7 dB/oct"), tLabel, i);
+            op.ksl = &jumpers ("opl" + n + "Ksl", { x + 10, y + 160, opW - 20, 24 }, { "0", "1.5", "3", "6" });
+            text (x + 10, y + 204, 120, "WAVE", tLabel, i);
+            op.wave = &part ("opl" + n + "Wave", OplPart::Kind::waves, { x + 10, y + 210, opW - 20, 64 }, true);
+            text (x + 10, y + 296, 120, "ENVELOPE", tLabel, i);
+            op.env = &place (std::make_unique<OplEnvView> (koni, i + 1), { x + 10, y + 302, opW - 20, 34 }, true);
             const char* env[] = { "Ar", "Dr", "Sl", "Rr" };
             const char* envLabel[] = { "AR", "DR", "SL", "RR" };
-            for (int i = 0; i < 4; ++i)
-                hex (id (env[i]), x + 60 + (float) i * (w - 80) / 4 + 10, y + r3, envLabel[i], 15, 17, group);
-            txt (x + 14, y + d + 24, opll ? "00h/01h" : "20h", sSilk, juce::Justification::left, group);
-            dip (x + 76, y + d, { id ("Am"), id ("Vib"), id ("Egt"), id ("Ksr") }, { "AM", "VIB", "EGT", "KSR" }, 50, group, { "", "", "", "" });
-            if (w >= 440)
+            for (int k = 0; k < 4; ++k)
+                op.envKnobs[(size_t) k] = &trimmer ("opl" + n + env[k], x + 30 + (float) k * 48, y + 368, 14, envLabel[k]);
+            const char* flag[] = { "Am", "Vib", "Egt", "Ksr" };
+            const char* flagLabel[] = { "AM", "VIB", "EGT", "KSR" };
+            for (int k = 0; k < 4; ++k)
             {
-                txt (x + 310, y + d + 12, "AM: tremolo 3.7 Hz", sSilkS, juce::Justification::left, group);
-                txt (x + 310, y + d + 28, "VIB: vibrato 6.1 Hz", sSilkS, juce::Justification::left, group);
-                txt (x + 310, y + d + 44, "EGT on: holds at SL", sSilkS, juce::Justification::left, group);
+                auto& t = part ("opl" + n + flag[k], OplPart::Kind::tact, { x + 10 + (float) k * 47, y + 404, 43, 26 }, true);
+                t.label = flagLabel[k];
+                op.flags[(size_t) k] = &t;
             }
-            return;
+            op.overlay = &place (std::make_unique<OplOverlay>(), { x, y + 30, opW, h - 30 }, true);
         }
-        // Estrecho (OPL3, 4 operadores)
-        trimmer (id ("Tl"), x + 52, y + 66, "TL", 17, group, false,
-                 [this, n] { return juce::String (juce::roundToInt (koni.apvts.getRawParameterValue ("opl" + juce::String (n) + "Tl")->load())); });
-        hex (id ("Mult"), x + 150, y + 66, "MULT", 15, 16, group);
-        txt (x + 10, y + 138, juce::String::fromUTF8 ("KSL \xc2\xb7 dB/oct"), sSilk, juce::Justification::left, group);
-        jumpers (id ("Ksl"), x + 4, y + 144, ksl, (w - 8) / 4, false, group, true);
-        txt (x + 10, y + 206, juce::String::fromUTF8 ("WAVE \xc2\xb7 E0h"), sSilk, juce::Justification::left, group);
-        jumpers (id ("Wave"), x + 4, y + 210, { "0", "1", "2", "3", "4", "5", "6", "7" }, (w - 8) / 8, true, group, true);
-        const char* env[] = { "Ar", "Dr", "Sl", "Rr" };
-        const char* envLabel[] = { "AR", "DR", "SL", "RR" };
-        for (int i = 0; i < 4; ++i)
-            hex (id (env[i]), x + 28 + (float) i * (w - 56) / 3, y + 306, envLabel[i], 15, 14, group);
-        dip (x + 8, y + 376, { id ("Am"), id ("Vib"), id ("Egt"), id ("Ksr") }, { "AM", "VIB", "EGT", "KSR" }, (w - 28) / 4, group, { "", "", "", "" });
-    }
 
-    // ---- OPL / OPL2: tarjeta ISA de 8 bits
-    void buildOpl2()
-    {
-        using namespace OplLook;
-        const auto u8 = [] (const char* t) { return juce::String::fromUTF8 (t); };
-        modelBox_ (72, 6, 230);
-        chip (82, 82, 210, 46, 12, "YM3812", "OPL: YM3526");
-        chip (82, 150, 76, 28, 4, "YM3014", {}, 12);
-        crystal (172, 151, 120, 26, "3.58 MHz");
-        txt (82, 200, "DAC", sSilkS);
-        txt (292, 200, u8 ("fs = 49 716 Hz"), sSilkS, juce::Justification::right);
-        frame (72, 210, 230, 124, u8 ("CONNECTION \xc2\xb7 C0h bit 0"));
-        tile (80, 232, 104, 94, 0, false);
-        tile (190, 232, 104, 94, 1, false);
-        frame (72, 340, 230, 100, u8 ("FEEDBACK \xc2\xb7 C0h"));
-        hex ("oplFeedback", 120, 386, "OP1", 7, 18, none, true);
-        txt (192, 380, "0 = off", sSilkS);
-        txt (192, 396, "7 = most (noisy)", sSilkS);
-        opBlock (310, 6, 480, 434, 1, false, 4, true, true, "20h 40h 60h 80h E0h", u8 ("OP1 \xc2\xb7 MODULATOR"), op1, false);
-        opBlock (798, 6, 480, 434, 2, true, 4, true, true, "20h 40h 60h 80h E0h", u8 ("OP2 \xc2\xb7 CARRIER"), op2, false);
-        frame (1286, 6, 306, 196, u8 ("RHYTHM \xc2\xb7 BDh"));
-        dip (1296, 30, { "oplRhythm" }, { "RHY" }, 46, none, {}, { "BD SD TOM CY HH on", "MIDI ch 10 (GM notes)", "6 melodic voices left" });
-        rhythmTrimmers (1316, 128, 61, 15, false);
-        frame (1286, 208, 306, 110, u8 ("LFO DEPTH \xc2\xb7 BDh"));
-        dip (1296, 232, { "oplDeepTremolo", "oplDeepVibrato" }, { "DAM", "DVB" }, 56, none, { "", "" });
-        txt (1430, 244, "DAM on: AM 4.8 dB", sSilkS);
-        txt (1430, 260, "     off: AM 1 dB", sSilkS);
-        txt (1430, 280, "DVB on: VIB 14 ct", sSilkS);
-        txt (1430, 296, "     off: VIB 7 ct", sSilkS);
-        addBox (1286, 324, 306, 116);
-        dip (1296, 344, { "oplVelocity" }, { "VELOCITY" }, 46, none, {}, { "velocity lowers the", "carriers' TL (driver)" }, nullptr, " Not on the original.");
-        slide (1338, 408, 60, true, "OUT", "MONO (chip is mono)", " OPL and OPL2 are mono: locked.");
-    }
-
-    void rhythmTrimmers (float x0, float y, float pitch, float r, bool valueRight)
-    {
-        const char* ids[] = { "oplBdTl", "oplSdTl", "oplTomTl", "oplCyTl", "oplHhTl" };
-        const char* names[] = { "BD", "SD", "TOM", "CY", "HH" };
-        for (int i = 0; i < 5; ++i)
-            trimmer (ids[i], x0 + pitch * (float) i, y, names[i], r, rhythmTl, valueRight,
-                     [this, id = juce::String (ids[i])] { return juce::String (juce::roundToInt (koni.apvts.getRawParameterValue (id)->load())); });
-    }
-
-    // ---- OPL3: tarjeta ISA de 16 bits con la etapa de la AdLib Gold
-    void buildOpl3()
-    {
-        using namespace OplLook;
-        const auto u8 = [] (const char* t) { return juce::String::fromUTF8 (t); };
-        modelBox_ (70, 6, 206);
-        chip (80, 76, 186, 34, 12, "YMF262");
-        crystal (80, 120, 120, 22, "14.318 MHz");
-        txt (266, 136, "fs 49 716 Hz", sSilkS, juce::Justification::right);
-        frame (70, 150, 206, 66, u8 ("4-OP \xc2\xb7 104h"));
-        dip (80, 172, { "oplFourOp" }, { "4-OP" }, 40, opl3Shared, {}, { "6 voices of 4 ops" });
-        frame (70, 222, 206, 140, u8 ("ALGORITHM \xc2\xb7 C0h"));
+        // ---- C arriba: algoritmo y feedback
+        blocks.push_back ({ { colC, topY, colCW, topH }, "ALGORITHM", "C0h" });
+        const auto tw = (colCW - 26.0f) / 2.0f, th = 46.0f;
         for (int n = 0; n < 4; ++n)
-            algTiles[(size_t) n] = &tile (76.0f + (float) (n % 2) * 100.0f, 244.0f + (float) (n / 2) * 60.0f, 96, 56, n, true, opl3Shared);
-        frame (70, 368, 206, 72, u8 ("FEEDBACK \xc2\xb7 C0h \xc2\xb7 OP1"));
-        hex ("oplFeedback", 104, 412, {}, 7, 14, opl3Shared).valueText = [] { return juce::String(); };
-        txt (140, 408, u8 ("0 off \xe2\x80\x93 7 most"), sSilkS);
-        feedbackValue3 = decos.size();
-        txt (140, 426, "0", sVal);
-        const bool carriers[] = { false, true, false, true };
-        const int opGroups[] = { op1, op2, op3, op4 };
-        for (int i = 0; i < 4; ++i)
-            opBlock (284.0f + (float) i * 210.0f, 6, 204, 434, i + 1, carriers[i], 8, true, false, u8 ("20h\xe2\x80\x93" "E0h"),
-                     "OP" + juce::String (i + 1) + u8 (" \xc2\xb7 ") + (carriers[i] ? "CAR" : "MOD"), opGroups[i], false);
-        const float X = 1130;
-        frame (X, 6, 462, 150, u8 ("RHYTHM \xc2\xb7 BDh"));
-        dip (X + 10, 32, { "oplRhythm" }, { "RHY" }, 40, opl3Shared, {}, { "MIDI ch 10", "GM drum notes" });
-        addBox (X + 286, 12, 170, 82);
-        dip (X + 294, 34, { "oplGm" }, { "MULTI" }, 40, none, {}, { "DMX driver", "DMXOPL3 bank" }, nullptr, " Not on the original.");
-        rhythmTrimmers (X + 40, 114, 92, 13, true);
-        frame (X, 162, 462, 104, u8 ("LFO \xc2\xb7 BDh"));
-        dip (X + 10, 186, { "oplDeepTremolo", "oplDeepVibrato" }, { "DAM", "DVB" }, 52, none, { "4.8 dB", "14 ct" });
-        txt (X + 150, 180, u8 ("PAN \xc2\xb7 C0h"), sSilk);
-        jumperList ("oplPan", X + 150, 196, { "CENTER", "LEFT", "RIGHT", "ALT L/R" }, 18, 3, opl3Shared);
-        addBox (X + 286, 168, 170, 94);
-        dip (X + 294, 184, { "oplVelocity" }, { "VELOCITY" }, 40, none, {}, { "(driver)" }, nullptr, " Not on the original.");
-        txt (X + 294, 252, "STEREO", sSilkS);
-        slide (X + 350, 239, 44, false, {}, {});
-        txt (X + 400, 252, "MONO", sSilkS);
-        const float G = 272;
-        rect (X, G, 462, 168, juce::Colour (0xff1f3d5c), juce::Colour (0xff9ec0de).withAlpha (0.6f), 4.0f);
-        txt (X + 8, G + 17, u8 ("AD LIB GOLD 1000 STAGE \xc2\xb7 TDA8425 \xc2\xb7 SP2 (YM7128B)"), sSilkH);
-        addBox (X + 6, G + 26, 134, 136);
-        dip (X + 14, G + 50, { "oplGold" }, { "GOLD" }, 40, none, {}, { "stage on" }, nullptr, " Not on the original.");
-        txt (X + 14, G + 112, "off = bare chip", sSilkS);
-        const auto dbText = [this] (const char* id) { return [this, id] { return koni.apvts.getParameter (id)->getCurrentValueAsText(); }; };
-        goldParts.push_back (&trimmer ("oplGoldBass", X + 176, G + 54, "BASS", 13, none, false, dbText ("oplGoldBass")));
-        goldParts.push_back (&trimmer ("oplGoldTreble", X + 236, G + 54, "TREBLE", 13, none, false, dbText ("oplGoldTreble")));
-        goldParts.push_back (&trimmer ("oplGoldLevel", X + 176, G + 128, {}, 12, none, true, dbText ("oplGoldLevel")));
-        txt (X + 160, G + 162, "LEVEL", sSilkS);
-        txt (X + 268, G + 40, "STEREO", sSilk);
-        goldParts.push_back (&jumperList ("oplGoldStereo", X + 264, G + 58, { "MONO", "LINEAR", "PSEUDO", "SPATIAL" }, 19));
-        addBox (X + 358, G + 26, 100, 138, { "NOT ON THE", "ORIGINAL" });
-        txt (X + 366, G + 72, "SURROUND", sSilk);
-        goldParts.push_back (&jumperList ("oplGoldSurround", X + 362, G + 88, { "OFF", "NARROW", "WIDE", "ROOM", "HALL" }, 15));
-    }
+        {
+            auto& t = part ("oplAlgorithm", OplPart::Kind::tile,
+                            { colC + 10 + (float) (n % 2) * (tw + 6), topY + 32 + (float) (n / 2) * (th + 6), tw, th }, true);
+            t.value = n;
+            tiles[(size_t) n] = &t;
+        }
+        fourDip = &dip ("oplFourOp", colC + 12, topY + 150, 130, "4-OP", "OPL3 only");
+        feedback = &trimmer ("oplFeedback", colC + 190, topY + 180, 15, "FEEDBACK");
 
-    // ---- OPLL (cartucho MSX) y VRC7 (cartucho Famicom)
-    void buildOpll (bool vrc7)
-    {
-        using namespace OplLook;
-        const auto u8 = [] (const char* t) { return juce::String::fromUTF8 (t); };
-        frame (22, 18, 384, 412, u8 ("INSTRUMENT ROM \xc2\xb7 30h\xe2\x80\x93" "38h"));
-        static const char* ym2413[] = { "User", "Violin", "Guitar", "Piano", "Flute", "Clarinet", "Oboe", "Trumpet", "Organ", "Horn",
-                                        "Synthesizer", "Harpsichord", "Vibraphone", "Synth Bass", "Acoustic Bass", "Electric Guitar" };
+        // ---- C abajo: ritmo (OPL usa oplRhythm y el nivel de cada tambor; el OPLL, opllRhythm con niveles fijos)
+        blocks.push_back ({ { colC, botY, colCW, botH }, "RHYTHM", "BDh" });
+        rhythmBlock = blocks.size() - 1;
+        rhyOpl = &dip ("oplRhythm", colC + 12, botY + 32, colCW - 24, "RHY", "5 drums on MIDI ch 10");
+        rhyOpll = &dip ("opllRhythm", colC + 12, botY + 32, colCW - 24, "RHY", "5 drums on MIDI ch 10");
+        const char* drumIds[] = { "oplBdTl", "oplSdTl", "oplTomTl", "oplCyTl", "oplHhTl" };
+        const char* drumNames[] = { "BD", "SD", "TOM", "CY", "HH" };
+        for (int k = 0; k < 5; ++k)
+        {
+            drums[(size_t) k] = &trimmer (drumIds[k], colC + 26 + (float) k * 45, botY + 132, 14, drumNames[k]);
+            drums[(size_t) k]->valueText = [this, id = juce::String (drumIds[k])] { return juce::String (juce::roundToInt (raw (id))); };
+        }
+        drumNote = text (colC + 12, botY + 196, colCW - 24, {}, tNote);
+        rhythmOverlay = &place (std::make_unique<OplOverlay>(), { colC, botY + 30, colCW, botH - 30 }, true);
+        rhythmOverlay->line1 = "NO RHYTHM ON THE VRC7";
+
+        // ---- D arriba: instrumento de la ROM (OPLL / VRC7)
+        blocks.push_back ({ { colD, topY, colDW, topH }, "ROM INSTRUMENT", u8 ("30h\xe2\x80\x93" "38h") });
         for (int i = 0; i < 16; ++i)
-        {
-            auto& p = part ("opllInstrument", OplPart::Kind::inst, 34.0f + (float) (i / 8) * 186.0f, 44.0f + (float) (i % 8) * 46.0f, 178, 38, true);
-            p.value = i;
-            // La VRC7 tiene su propio juego de ROM, sin nombres oficiales
-            p.label = i == 0 ? juce::String ("0 User") : juce::String (i) + " " + (vrc7 ? juce::String ("ROM patch") : juce::String (ym2413[i]));
-        }
-        if (vrc7)
-            txt (34, 422, "VRC7 ROM: own set, no official names", sSilkS);
-        modelBox_ (414, 18, 228);
-        float y0;
-        if (vrc7)
-        {
-            chip (424, 96, 208, 50, 12, "VRC7", "OPLL core DS1001");
-            txt (424, 172, u8 ("6 FM channels \xc2\xb7 no rhythm"), sSilkS);
-            txt (424, 188, u8 ("fs 49 716 Hz"), sSilkS);
-            y0 = 210;
-        }
-        else
-        {
-            chip (434, 92, 190, 34, 9, "YM2413");
-            crystal (434, 140, 140, 24, "3.579545 MHz");
-            txt (434, 186, u8 ("fs = 49 716 Hz \xc2\xb7 9 ch"), sSilkS);
-            y0 = 196;
-            frame (414, y0, 228, 68, u8 ("RHYTHM \xc2\xb7 0Eh"));
-            dip (424, y0 + 24, { "opllRhythm" }, { "RHY" }, 40, none, {}, { "5 drums, ch 10" });
-            y0 += 74;
-        }
-        frame (414, y0, 228, 68, u8 ("SUS \xc2\xb7 20h\xe2\x80\x93" "28h"));
-        dip (424, y0 + 24, { "opllSustain" }, { "SUS" }, 40, none, {}, { "slow fixed release" });
-        y0 += 74;
-        frame (414, y0, 228, 430 - y0, u8 ("VOLUME \xc2\xb7 30h\xe2\x80\x93" "38h"));
-        hex ("opllVolume", 452, y0 + 44, "VOL", 15, 15, none, true);
-        txt (500, y0 + 40, "attenuation", sSilkS);
-        txt (500, y0 + 56, "3 dB per step", sSilkS);
-        // Instrumento de usuario: OP1 y OP2 (registros 00h-07h); solo suena con el instrumento 0
-        frame (650, 18, 930, 412);
-        rect (650, 18, 930, 26, OplLook::modulator);
-        txt (660, 36, u8 ("USER INSTRUMENT (0 User) \xc2\xb7 REGISTERS 00h\xe2\x80\x93" "07h"), sSilkH);
-        txt (1572, 36, "always FM: OP1 modulates OP2", sSilkS, juce::Justification::right);
-        opBlock (656, 50, 400, 374, 1, false, 2, true, true, "00h 02h 03h 04h 06h", u8 ("OP1 \xc2\xb7 MODULATOR"), op1, true);
-        opBlock (1062, 50, 364, 374, 2, true, 2, false, true, "01h 03h 05h 07h", u8 ("OP2 \xc2\xb7 CARRIER"), op2, true);
-        hex ("oplFeedback", 1500, 98, "FEEDBACK", 7, 18, op1);
-        txt (1500, 166, u8 ("03h \xc2\xb7 OP1"), sSilkS, juce::Justification::centred, op1);
-        rect (1458, 180, 84, 50, juce::Colour (0xff174a31), juce::Colour (0xff4f8c69), 3.0f, op1);
-        for (int i = 0; i < 2; ++i)
-        {
-            const auto bx = 1470.0f + (float) i * 30.0f;
-            rect (bx, 196, 18, 18, juce::Colour (0xff0d2a1b), OplLook::silk, 0.0f, op1);
-            txt (bx + 9, 210, juce::String (i + 1), sTiny, juce::Justification::centred, op1);
-        }
-        line (1488, 205, 1500, 205, OplLook::silk, 1.2f, op1);
-        line (1518, 205, 1534, 205, OplLook::silk, 1.2f, op1);
-        txt (1500, 248, "FM, fixed", sSilkS, juce::Justification::centred, op1);
-        addBox (1432, 262, 142, 162);
-        dip (1440, 292, { "oplVelocity" }, { "VELOCITY" }, 40, none, {}, { "adds to VOL", "(driver)" }, nullptr, " Not on the original.");
+            romBox.addItem (juce::String (i), i + 1); // los textos los pone applyState según el modelo
+        romBox.setTooltip (paramTooltip (koni.apvts, "opllInstrument"));
+        romAttachment = std::make_unique<APVTS::ComboBoxAttachment> (koni.apvts, "opllInstrument", romBox);
+        romMenu = std::make_unique<ParamMenu> (koni.apvts, "opllInstrument", romBox);
+        addAndMakeVisible (romBox);
+        placed.push_back ({ &romBox, { colD + 10, topY + 32, colDW - 20, 26 }, true });
+        part ("opllInstrument", OplPart::Kind::romGrid, { colD + 10, topY + 64, colDW - 20, 100 }, true);
+        volume = &trimmer ("opllVolume", colD + 40, topY + 174, 12, "VOL", true);
+        sustain = &dip ("opllSustain", colD + 100, topY + 172, 120, "SUS", "slow release");
+        romOverlay = &place (std::make_unique<OplOverlay>(), { colD, topY + 30, colDW, topH - 30 }, true);
+        romOverlay->line1 = "OPLL / VRC7 ONLY";
+        romOverlay->line2 = "ROM sounds of the YM2413";
+
+        // ---- D abajo: LFO, paneo y AdLib Gold
+        blocks.push_back ({ { colD, botY, colDW, botH }, u8 ("LFO \xc2\xb7 PAN \xc2\xb7 ADLIB GOLD") });
+        deepAm = &dip ("oplDeepTremolo", colD + 12, botY + 32, colDW - 24, "DEEP AM", "4.8 dB (off: 1 dB)");
+        deepVib = &dip ("oplDeepVibrato", colD + 12, botY + 74, colDW - 24, "DEEP VIB", "14 ct (off: 7 ct)");
+        panLabel = text (colD + 12, botY + 132, 120, u8 ("PAN \xc2\xb7 C0h"));
+        pan = &jumpers ("oplPan", { colD + 12, botY + 138, colDW - 24, 24 }, { "CENTER", "LEFT", "RIGHT", "ALT" });
+        gold = &part ("oplGold", OplPart::Kind::tact, { colD + 12, botY + 174, 96, 28 }, true);
+        gold->label = "GOLD";
+        goldButton = &place (std::make_unique<OplButton>(), { colD + 116, botY + 174, colDW - 128, 28 }, true);
+        goldButton->text = u8 ("GOLD\xe2\x80\xa6");
+        goldButton->setTooltip ("AdLib Gold 1000 (OPL3 only): the card's TDA8425 output stage (bass, treble, stereo mode) and the SP2 "
+                                "surround module (YM7128B), in a window of their own.");
+        goldButton->onClick = [this] { if (onGold) onGold(); };
+
+        // Los velos, por encima de los mandos de su bloque
+        for (auto& op : opParts)
+            op.overlay->toFront (false);
+        rhythmOverlay->toFront (false);
+        romOverlay->toFront (false);
     }
 
     //==========================================================================
-    void paintBoard (juce::Graphics& g, int board) const
+    void paintBoard (juce::Graphics& g) const
     {
         using C = juce::Colour;
-        const auto pcb = [&] (juce::Rectangle<float> r, float radius)
+        const auto m = juce::jmax (0, current);
+        const auto board = box ({ 0, 0, designW, designH - 20 });
+        if (m >= 3)
         {
-            g.setGradientFill (juce::ColourGradient (OplLook::pcb1, 0.0f, r.getY(), OplLook::pcb2, 0.0f, r.getBottom(), false));
-            g.fillRoundedRectangle (r, radius * s);
-            // Pistas: el patrón de la maqueta (120 x 80) repetido
-            juce::Graphics::ScopedSaveState state (g);
-            g.reduceClipRegion (r.toNearestInt());
-            g.setOpacity (0.5f);
-            for (float ty = 0.0f; ty < designH; ty += 80.0f)
-                for (float tx = 0.0f; tx < designW; tx += 120.0f)
-                {
-                    juce::Path p;
-                    p.startNewSubPath ((tx) * sx, (ty + 20) * sy);
-                    p.lineTo ((tx + 50) * sx, (ty + 20) * sy);
-                    p.lineTo ((tx + 70) * sx, (ty + 40) * sy);
-                    p.lineTo ((tx + 120) * sx, (ty + 40) * sy);
-                    p.startNewSubPath (tx * sx, (ty + 62) * sy);
-                    p.lineTo ((tx + 30) * sx, (ty + 62) * sy);
-                    p.lineTo ((tx + 44) * sx, (ty + 76) * sy);
-                    p.lineTo ((tx + 120) * sx, (ty + 76) * sy);
-                    p.startNewSubPath ((tx + 90) * sx, ty * sy);
-                    p.lineTo ((tx + 90) * sx, (ty + 18) * sy);
-                    g.setColour (OplLook::trace);
-                    g.strokePath (p, juce::PathStrokeType (1.4f * s));
-                    g.setColour (C (0xffc9a24a));
-                    g.fillEllipse (juce::Rectangle<float> (5.0f * s, 5.0f * s).withCentre ({ (tx + 50) * sx, (ty + 20) * sy }));
-                    g.fillEllipse (juce::Rectangle<float> (5.0f * s, 5.0f * s).withCentre ({ (tx + 90) * sx, (ty + 18) * sy }));
-                }
-        };
-        const auto edge = [&] (float a, float b, float y, float h, int n, C base)
-        {
-            g.setColour (base);
-            g.fillRect (box (a, y, b - a, h));
-            const auto p = (b - a) / (float) n;
-            for (int i = 0; i < n; ++i)
-            {
-                const auto r = box (a + p * (float) i + 2.0f, y + 3.0f, p - 5.0f, h - 3.0f);
-                g.setGradientFill (juce::ColourGradient (C (0xfff0cf78), 0.0f, r.getY(), C (0xffb88a2c), 0.0f, r.getBottom(), false));
-                g.fillRoundedRectangle (r, 1.0f);
-            }
-        };
-        if (board == isa8 || board == isa16)
-        {
-            const auto sixteen = board == isa16;
-            g.setColour (C (0xff141714));
-            g.fillRect (getLocalBounds());
-            // Soporte ISA: chapa, conectores de salida y la rueda VOL (decoración, sin parámetro)
-            const auto bracket = box (0, 0, 60, 470);
-            g.setGradientFill (juce::ColourGradient (C (0xff8e9399), bracket.getX(), 0.0f, C (0xff9ba0a5), bracket.getRight(), 0.0f, false));
-            g.fillRect (bracket);
-            g.setColour (C (0xff6c7176));
-            g.drawRect (bracket, 1.0f);
-            g.setColour (C (0xff9aa0a6));
-            g.fillRoundedRectangle (box (6, 6, 48, 16), 3.0f * s);
-            g.setColour (C (0xff444444));
-            g.fillEllipse (juce::Rectangle<float> (8.0f * s, 8.0f * s).withCentre ({ 30.0f * sx, 14.0f * sy }));
-            for (auto jy : sixteen ? std::vector<float> { 110.0f, 170.0f } : std::vector<float> { 130.0f })
-            {
-                const auto c = juce::Point<float> (30.0f * sx, jy * sy);
-                g.setColour (C (0xff222222));
-                g.fillEllipse (juce::Rectangle<float> (26.0f * s, 26.0f * s).withCentre (c));
-                g.setColour (C (0xff555555));
-                g.drawEllipse (juce::Rectangle<float> (26.0f * s, 26.0f * s).withCentre (c), 1.0f);
-                g.setColour (juce::Colours::black);
-                g.fillEllipse (juce::Rectangle<float> (10.0f * s, 10.0f * s).withCentre (c));
-                OplLook::text (g, "OUT", c.x, (jy - 18.0f) * sy, OplLook::sBrk, s, juce::Justification::centred);
-            }
-            const auto wy = sixteen ? 230.0f : 200.0f;
-            {
-                juce::Graphics::ScopedSaveState state (g);
-                g.setOpacity (0.35f);
-                g.setColour (C (0xff2a2a2a));
-                g.fillRoundedRectangle (box (16, wy, 28, 70), 5.0f * s);
-                g.setColour (C (0xff666666));
-                for (int k = 0; k < 10; ++k)
-                    g.drawLine (18.0f * sx, (wy + 6.0f + (float) k * 6.4f) * sy, 42.0f * sx, (wy + 6.0f + (float) k * 6.4f) * sy, 1.0f);
-            }
-            OplLook::text (g, "VOL", 30.0f * sx, (wy + 88.0f) * sy, OplLook::sBrk, s, juce::Justification::centred);
-            OplLook::text (g, "decor", 30.0f * sx, (wy + 103.0f) * sy, OplLook::sBrkS, s, juce::Justification::centred);
-            if (sixteen) // conector de joystick / MIDI de la tarjeta de 16 bits
-            {
-                g.setColour (C (0xff3a3d40));
-                g.fillRoundedRectangle (box (12, 356, 36, 84), 8.0f * s);
-                g.setColour (C (0xffbbbbbb));
-                for (int row = 0; row < 8; ++row)
-                {
-                    g.fillEllipse (juce::Rectangle<float> (4.0f * s, 4.0f * s).withCentre ({ 24.0f * sx, (366.0f + (float) row * 9.0f) * sy }));
-                    if (row < 7)
-                        g.fillEllipse (juce::Rectangle<float> (4.0f * s, 4.0f * s).withCentre ({ 36.0f * sx, (370.0f + (float) row * 9.0f) * sy }));
-                }
-            }
-            pcb (box (62, 0, 1538, 446), 4.0f);
-            edge (330, 900, 446, 22, 31, C (0xff1d5c3c));
-            if (sixteen)
-                edge (924, 1230, 446, 22, 18, C (0xff1d5c3c));
-            OplLook::text (g, sixteen ? "16-BIT ISA SOUND CARD" : "8-BIT ISA SOUND CARD", 1590.0f * sx, 462.0f * sy, OplLook::sSilkS, s,
-                           juce::Justification::right);
-            return;
+            // Carcasa del cartucho alrededor de la placa (MSX gris oscuro, Famicom marrón: color ilustrativo)
+            g.setColour (m == 3 ? C (0xff3b3b40) : C (0xff5a4b3a));
+            g.fillRoundedRectangle (getLocalBounds().toFloat(), 12.0f * s);
+            g.setColour (OplLook::pcb (m));
+            g.fillRoundedRectangle (box ({ 5, 3, designW - 10, designH - 24 }), 8.0f * s);
         }
-        const auto msxCart = board == msx;
-        g.setColour (msxCart ? C (0xff38383c) : C (0xff4a4038));
-        g.fillRoundedRectangle (getLocalBounds().toFloat(), 14.0f * s);
-        pcb (box (12, 10, 1576, 428), 6.0f);
-        if (msxCart) edge (520, 1080, 438, 30, 25, C (0xff1d5c3c));
-        else         edge (480, 1120, 438, 30, 30, C (0xff1d5c3c));
-        OplLook::text (g, msxCart ? "MSX CARTRIDGE" : "FAMICOM CARTRIDGE", 1580.0f * sx, 460.0f * sy, OplLook::sSilkS, s, juce::Justification::right);
-    }
-
-    void paintChip (juce::Graphics& g, juce::Rectangle<float> r, const Deco& d) const
-    {
-        g.setColour (juce::Colour (0xff151515));
-        g.fillRoundedRectangle (r, 2.0f * s);
-        g.setColour (juce::Colours::black);
-        g.drawRoundedRectangle (r, 2.0f * s, 1.0f);
-        const auto pitch = r.getWidth() / (float) d.pins;
-        g.setColour (juce::Colour (0xffbfc3c7));
-        for (int i = 0; i < d.pins; ++i)
-        {
-            const auto px = r.getX() + pitch * ((float) i + 0.5f) - 2.5f * s;
-            g.fillRect (px, r.getY() - 5.0f * s, 5.0f * s, 5.0f * s);
-            g.fillRect (px, r.getBottom(), 5.0f * s, 5.0f * s);
-        }
-        g.setColour (juce::Colour (0xff2a2a2a));
-        juce::Path notch;
-        notch.addCentredArc (r.getX(), r.getCentreY(), 6.0f * s, 6.0f * s, 0.0f, 0.0f, juce::MathConstants<float>::pi, true);
-        g.fillPath (notch);
-        g.fillEllipse (juce::Rectangle<float> (6.0f * s, 6.0f * s).withCentre ({ r.getX() + 12.0f * s, r.getBottom() - 9.0f * s }));
-        if (d.sub.isEmpty())
-            OplLook::text (g, d.str, r.getCentreX(), r.getCentreY() + d.big * 0.35f * s, OplLook::sChipT, s, juce::Justification::centred, d.big);
         else
         {
-            OplLook::text (g, d.str, r.getCentreX(), r.getCentreY() - 2.0f * s, OplLook::sChipT, s, juce::Justification::centred, d.big);
-            OplLook::text (g, d.sub, r.getCentreX(), r.getCentreY() + 15.0f * s, OplLook::sChipS, s, juce::Justification::centred);
+            g.setColour (C (0xff121512));
+            g.fillRect (getLocalBounds());
+            g.setColour (OplLook::pcb (m));
+            g.fillRoundedRectangle (board, 4.0f * s);
         }
+        // Pistas con vías (patrón de 160 x 96 de la maqueta, blanco al 22 %)
+        {
+            juce::Graphics::ScopedSaveState state (g);
+            g.reduceClipRegion (board.toNearestInt());
+            for (float ty = 0.0f; ty < designH; ty += 96.0f)
+                for (float tx = 0.0f; tx < designW; tx += 160.0f)
+                {
+                    const auto pt = [&] (float x, float y) { return juce::Point<float> ((tx + x) * sx, (ty + y) * sy); };
+                    juce::Path p;
+                    p.startNewSubPath (pt (0, 22)); p.lineTo (pt (62, 22)); p.lineTo (pt (84, 44)); p.lineTo (pt (160, 44));
+                    p.startNewSubPath (pt (0, 70)); p.lineTo (pt (36, 70)); p.lineTo (pt (52, 86)); p.lineTo (pt (160, 86));
+                    p.startNewSubPath (pt (104, 0)); p.lineTo (pt (104, 20));
+                    p.startNewSubPath (pt (130, 44)); p.lineTo (pt (130, 96));
+                    g.setColour (juce::Colours::white.withAlpha (0.22f));
+                    g.strokePath (p, juce::PathStrokeType (1.6f * s));
+                    for (auto v : { pt (62, 22), pt (104, 20), pt (130, 44), pt (36, 70) })
+                    {
+                        const auto via = juce::Rectangle<float> (6.0f * s, 6.0f * s).withCentre (v);
+                        g.setColour (C (0xff0d2a1a));
+                        g.fillEllipse (via);
+                        g.setColour (OplLook::pad);
+                        g.drawEllipse (via, 1.5f * s);
+                    }
+                }
+        }
+        // Conector de borde dorado y rótulos de la placa
+        for (int i = 0; i < 36; ++i)
+        {
+            const auto r = box ({ 420.0f + (float) i * 21.0f, designH - 18.0f, 16.0f, 16.0f });
+            g.setGradientFill (OplLook::vertical (C (0xfff6d98a), C (0xffb8862a), r));
+            g.fillRoundedRectangle (r, 1.0f);
+        }
+        static const char* cards[] = { "8-BIT ISA SOUND CARD", "8-BIT ISA SOUND CARD", "16-BIT ISA SOUND CARD", "MSX FM CARTRIDGE", "FAMICOM CARTRIDGE" };
+        static const char* names[] = { "OPL", "OPL2", "OPL3", "OPLL", "VRC7" };
+        g.setFont (OplLook::font (11.0f * s));
+        g.setColour (OplLook::silk2);
+        g.drawText (cards[m], box ({ designW - 400, designH - 18, 390, 16 }), juce::Justification::centredRight, false);
+        g.drawText (juce::String::fromUTF8 ("REV A  \xc2\xb7  KONISYNTH FM BOARD  \xc2\xb7  ") + names[m], box ({ 14, designH - 18, 390, 16 }),
+                    juce::Justification::centredLeft, false);
+    }
+
+    void paintBlock (juce::Graphics& g, const Block& b) const
+    {
+        using namespace OplLook;
+        const auto r = box (b.r);
+        const auto rad = 3.0f * s;
+        // Zona serigrafiada: máscara más oscura sobre un relleno de cobre rayado, contorno y esquinas en blanco
+        g.setColour (juce::Colours::black.withAlpha (0.42f));
+        g.fillRoundedRectangle (r, rad);
+        {
+            juce::Graphics::ScopedSaveState state (g);
+            g.reduceClipRegion (r.toNearestInt());
+            g.setColour (C (0xffc88a3a).withAlpha (0.12f));
+            const auto step = 8.0f * s;
+            for (float d = -r.getHeight(); d < r.getWidth(); d += step)
+                g.drawLine (r.getX() + d, r.getBottom(), r.getX() + d + r.getHeight(), r.getY(), 1.0f);
+        }
+        g.setColour (silk.withAlpha (0.55f));
+        g.drawRoundedRectangle (r.reduced (0.5f), rad, 1.0f);
+        g.setColour (silk);
+        const auto l = 10.0f * s;
+        const std::pair<juce::Point<float>, juce::Point<float>> corners[] = { { r.getTopLeft(), { 1, 1 } }, { r.getTopRight(), { -1, 1 } },
+                                                                              { r.getBottomLeft(), { 1, -1 } }, { r.getBottomRight(), { -1, -1 } } };
+        for (const auto& c : corners)
+        {
+            juce::Path p;
+            p.startNewSubPath (c.first.x, c.first.y + c.second.y * l);
+            p.lineTo (c.first);
+            p.lineTo (c.first.x + c.second.x * l, c.first.y);
+            g.strokePath (p, juce::PathStrokeType (2.0f * s));
+        }
+        if (b.add)
+        {
+            juce::Path p, d;
+            p.addRoundedRectangle (r.reduced (3.0f * s), rad);
+            const float dash[] = { 6.0f * s, 3.0f * s };
+            juce::PathStrokeType (1.6f * s).createDashedStroke (d, p, dash, 2);
+            g.setColour (cap);
+            g.fillPath (d);
+            silkText (g, "NOT ON THE ORIGINAL", { r.getX(), r.getY() + 7.0f * s, r.getWidth() - 10.0f * s, 12.0f * s }, juce::Justification::centredRight,
+                      font (10.0f * s), cap);
+        }
+        if (b.op)
+        {
+            // Cabecera del operador: etiqueta blanca (modulador) o de cobre dorado (portadora), con sus registros
+            const auto head = juce::Rectangle<float> (r.getX() + 4.0f * s, r.getY() + 4.0f * s, r.getWidth() - 8.0f * s, 22.0f * s);
+            if (b.carrier)
+                g.setGradientFill (vertical (C (0xfff0cf78), C (0xffc89a3a), head));
+            else
+                g.setColour (silk);
+            g.fillRoundedRectangle (head, 2.0f * s);
+            g.setColour (ink);
+            g.setFont (font (13.0f * s));
+            g.drawText (b.title, head.withTrimmedLeft (6.0f * s), juce::Justification::centredLeft, false);
+            g.setFont (mono (10.5f * s));
+            g.drawText (current >= 3 ? juce::String::fromUTF8 ("02h\xe2\x80\x93" "07h") : juce::String::fromUTF8 ("20h\xe2\x80\x93" "E0h"),
+                        head.withTrimmedRight (6.0f * s), juce::Justification::centredRight, false);
+            return;
+        }
+        if (b.title.isNotEmpty())
+        {
+            const auto f = font (13.0f * s);
+            const auto tw = juce::GlyphArrangement::getStringWidth (f, b.title) + 14.0f * s;
+            const auto tag = juce::Rectangle<float> (r.getX() + 6.0f * s, r.getY() + 6.0f * s, tw, 20.0f * s);
+            g.setColour (silk);
+            g.fillRoundedRectangle (tag, 2.0f * s);
+            g.setColour (ink);
+            g.setFont (f);
+            g.drawText (b.title, tag, juce::Justification::centred, false);
+        }
+        auto reg = b.reg;
+        if (&b == &blocks[rhythmBlock] && current >= 3)
+            reg = "0Eh"; // el ritmo del YM2413 está en el registro 0Eh
+        if (reg.isNotEmpty())
+            silkText (g, reg, { r.getX(), r.getY() + 8.0f * s, r.getWidth() - 10.0f * s, 16.0f * s }, juce::Justification::centredRight, mono (11.0f * s), silk2);
+    }
+
+    void paintText (juce::Graphics& g, const Text& t) const
+    {
+        if (t.text.isEmpty())
+            return;
+        const auto r = box (t.r).withHeight (16.0f * s);
+        if (t.style == tNote)
+            OplLook::silkText (g, t.text, r, juce::Justification::centredLeft, OplLook::font (10.5f * s), OplLook::silk2);
+        else
+            OplLook::silkText (g, t.text, r, juce::Justification::centredLeft, OplLook::font (12.5f * s));
+    }
+
+    // Chip DIP de 28 patas con el nombre del modelo y su número de pieza: la "placa de nombre" de la tarjeta
+    void paintNameplate (juce::Graphics& g) const
+    {
+        using C = juce::Colour;
+        static const char* names[] = { "OPL", "OPL2", "OPL3", "OPLL", "VRC7" };
+        static const char* parts[] = { "YAMAHA YM3526", "YAMAHA YM3812", "YAMAHA YMF262", "YAMAHA YM2413", "KONAMI VRC7" };
+        static const char* years[] = { "1984", "1985", "1990", "1986", "1991" };
+        const auto m = juce::jmax (0, current);
+        const auto chip = box ({ colA + 12, topY + 12, colAW - 24, 40 });
+        g.setColour (C (0xffc9ccd0));
+        for (int k = 0; k < 14; ++k)
+        {
+            const auto px = chip.getX() + 8.0f * s + (float) k * (chip.getWidth() - 16.0f * s) / 13.0f;
+            g.fillRect (px - 2.5f * s, chip.getY() - 4.0f * s, 5.0f * s, 5.0f * s);
+            g.fillRect (px - 2.5f * s, chip.getBottom() - 1.0f * s, 5.0f * s, 5.0f * s);
+        }
+        g.setGradientFill (OplLook::vertical (C (0xff2a2a2a), C (0xff121212), chip));
+        g.fillRoundedRectangle (chip, 2.0f * s);
+        g.setColour (juce::Colours::black);
+        g.drawRoundedRectangle (chip, 2.0f * s, 1.0f);
+        juce::Path notch;
+        notch.addCentredArc (chip.getX(), chip.getCentreY(), 6.0f * s, 6.0f * s, 0.0f, 0.0f, juce::MathConstants<float>::pi, true);
+        g.setColour (C (0xff3a3a3a));
+        g.fillPath (notch);
+        g.setColour (C (0xffe6e6e6));
+        g.setFont (OplLook::font (20.0f * s));
+        g.drawText (names[m], chip.withTrimmedLeft (16.0f * s), juce::Justification::centredLeft, false);
+        g.setColour (C (0xffa9a9a9));
+        g.setFont (OplLook::font (10.0f * s));
+        const auto half = chip.getHeight() * 0.5f;
+        g.drawText (parts[m], chip.withTrimmedRight (10.0f * s).withHeight (half).translated (0.0f, 3.0f * s), juce::Justification::centredRight, false);
+        g.drawText (years[m], chip.withTrimmedRight (10.0f * s).withTrimmedTop (half).translated (0.0f, -3.0f * s), juce::Justification::centredRight, false);
+        g.setColour (OplLook::silk2);
+        g.setFont (OplLook::mono (10.0f * s));
+        g.drawText ("U1", box ({ colA + colAW - 60, topY + 62, 46, 12 }), juce::Justification::centredRight, false);
     }
 
     //==========================================================================
-    float raw (const char* id) const { return koni.apvts.getRawParameterValue (id)->load(); }
+    float raw (const juce::String& id) const { return koni.apvts.getRawParameterValue (id)->load(); }
+    int model() const { return juce::roundToInt (raw ("oplModel")); }
+    float alpha (int group) const { return group >= 0 && group < 4 ? groupAlpha[(size_t) group] : 1.0f; }
 
-    float groupAlpha (int group) const
-    {
-        const auto i = (size_t) group;
-        return i < alphas.size() ? alphas[i] : 1.0f;
-    }
+    static void dim (juce::Component* c, bool d) { if (c != nullptr) c->setAlpha (d ? 0.35f : 1.0f); }
 
     void timerCallback() override
     {
         // oplModel: 0 OPL (YM3526), 1 OPL2, 2 OPL3, 3 OPLL, 4 VRC7
-        const auto model = juce::roundToInt (raw ("oplModel"));
-        const auto board = model <= 1 ? isa8 : model == 2 ? isa16 : model == 3 ? msx : famicom;
-        const auto gm = model == 2 && raw ("oplGm") > 0.5f;
-        const auto four = model == 2 && raw ("oplFourOp") > 0.5f && ! gm;
-        const auto rhythm = ! gm && raw ("oplRhythm") > 0.5f;
+        const auto m = juce::jlimit (0, 4, model());
+        const auto opl3 = m == 2, opll = m >= 3;
+        const auto gm = opl3 && raw ("oplGm") > 0.5f;
+        const auto four = opl3 && raw ("oplFourOp") > 0.5f && ! gm;
         const auto user = juce::roundToInt (raw ("opllInstrument")) == 0;
-        const auto gold = raw ("oplGold") > 0.5f;
-        // Atenuados (35 %), como updateInert: con MULTI (GM) el banco pone los operadores, el algoritmo, el feedback y el
-        // paneo; OP3/OP4 y los algoritmos 2-3 solo con 4-OP; los TL del ritmo solo con RHY; el instrumento de usuario del
-        // OPLL / VRC7 solo con el 0; la etapa Gold solo encendida
-        const auto dimmed = [] (bool d) { return d ? 0.35f : 1.0f; };
-        std::array<float, 7> a {};
-        a.fill (1.0f);
-        if (board == isa16)
+        const auto rhythm = opll ? raw ("opllRhythm") > 0.5f : raw ("oplRhythm") > 0.5f && ! gm;
+        const auto state = m | ((int) gm << 3) | ((int) four << 4) | ((int) user << 5) | ((int) rhythm << 6);
+        if (state != shownState || m != current)
         {
-            a[op1] = a[op2] = dimmed (gm);
-            a[op3] = a[op4] = dimmed (! four);
-            a[opl3Shared] = dimmed (gm);
-        }
-        else if (board == msx || board == famicom)
-            a[op1] = a[op2] = dimmed (! user);
-        a[rhythmTl] = dimmed (! rhythm);
-        const auto state = board | (model << 3) | ((int) gm << 6) | ((int) four << 7) | ((int) rhythm << 8) | ((int) user << 9) | ((int) gold << 10);
-        if (board != current || state != shownState)
-        {
-            const auto boardChanged = board != current;
-            current = board;
+            current = m;
             shownState = state;
-            alphas = a;
-            for (size_t i = 0; i < parts.size(); ++i)
-            {
-                parts[i]->setVisible (boards[i] == board);
-                parts[i]->setAlpha (groupAlpha (groups[i]));
-            }
-            if (board == isa16)
-            {
-                for (int n = 2; n < 4; ++n)
-                    if (algTiles[(size_t) n] != nullptr)
-                        algTiles[(size_t) n]->setAlpha (four ? a[opl3Shared] : 0.35f);
-                for (auto* p : goldParts)
-                    p->setAlpha (gold ? 1.0f : 0.35f);
-            }
-            for (auto* w : opl2Waves) // OPL (YM3526): solo el seno
-            {
-                w->dimFrom = model == 0 ? 1 : 99;
-                w->repaint();
-            }
-            if (boardChanged)
-                resized();
+            applyState (m, gm, four, user, rhythm);
             repaint();
         }
-        for (auto& p : parts)
-            if (p->isVisible())
+        for (auto& pl : placed)
+            if (auto* p = dynamic_cast<OplPart*> (pl.comp))
                 p->refresh();
-        // Feedback del OPL3: su valor va en la serigrafía, al lado
-        if (board == isa16 && feedbackValue3 < decos.size())
-        {
-            const auto fb = juce::String (juce::roundToInt (raw ("oplFeedback")));
-            if (decos[feedbackValue3].str != fb)
+        for (auto& op : opParts) // envolvente: se repinta si cambian sus tasas
+            if (const auto k = op.env->key(); k != op.envKey)
             {
-                decos[feedbackValue3].str = fb;
-                repaint (box (130, 410, 60, 24).toNearestInt());
+                op.envKey = k;
+                op.env->repaint();
             }
-        }
     }
 
+    void applyState (int m, bool gm, bool four, bool user, bool rhythm)
+    {
+        const auto opl3 = m == 2, opll = m >= 3, vrc7 = m == 4;
+        // Atenuados (35 %), como updateInert, y velos con el motivo:
+        //  - OP1/OP2: con MULTI (GM) el banco pone los operadores; en el OPLL / VRC7, solo con el instrumento 0 (User)
+        //  - OP3/OP4: solo OPL3 con 4-OP. OP2 del OPLL no tiene TL (su nivel es VOL)
+        //  - ondas: OPL solo el seno, OPL2 las 4 primeras, OPLL / VRC7 las 2 primeras, OPL3 las 8
+        const juce::uint32 waveDims = m == 0 ? 0xfeu : m == 1 ? 0xf0u : opll ? 0xfcu : 0u;
+        for (int i = 0; i < 4; ++i)
+        {
+            auto& op = opParts[(size_t) i];
+            juce::String why1, why2;
+            if (gm)
+            {
+                why1 = "SET BY THE GM BANK";
+                why2 = "MULTI is on";
+            }
+            else if (i >= 2 && ! four)
+            {
+                why1 = "OPL3 4-OP ONLY";
+                why2 = "6 four-operator voices";
+            }
+            else if (opll && ! user)
+            {
+                why1 = "USER INSTRUMENT ONLY";
+                why2 = "choose 0 User";
+            }
+            const auto off = why1.isNotEmpty();
+            op.overlay->line1 = why1;
+            op.overlay->line2 = why2;
+            op.overlay->setVisible (off);
+            op.overlay->repaint();
+            groupAlpha[(size_t) i] = off ? 0.35f : 1.0f;
+            for (auto* c : std::initializer_list<juce::Component*> { op.tl, op.mult, op.ksl, op.wave, op.env, op.envKnobs[0], op.envKnobs[1],
+                                                                     op.envKnobs[2], op.envKnobs[3], op.flags[0], op.flags[1], op.flags[2], op.flags[3] })
+                dim (c, off);
+            if (! off && i == 1 && opll)
+                dim (op.tl, true);
+            op.wave->dims = waveDims;
+            op.wave->repaint();
+            op.tl->repaint(); // la nota (dB o = VOLUME) depende del modelo
+        }
+        // Algoritmo: 4 teselas con 4-OP; si no, FM / AM (el OPLL, siempre FM) y las de 4 operadores atenuadas
+        for (int n = 0; n < 4; ++n)
+        {
+            auto* t = tiles[(size_t) n];
+            t->four = four || n >= 2;
+            t->tileName = four ? juce::String (n) : n == 0 ? juce::String ("FM") : n == 1 ? juce::String ("AM") : juce::String (n);
+            dim (t, gm || (n >= 2 && ! four) || (opll && n == 1));
+            t->repaint();
+        }
+        dim (fourDip, ! opl3 || gm);
+        dim (feedback, gm);
+        // Ritmo: el DIP del modelo; nivel de cada tambor solo en OPL / OPL2 / OPL3 con RHY; la VRC7 no tiene ritmo
+        rhyOpl->setVisible (! opll);
+        rhyOpll->setVisible (opll);
+        dim (rhyOpl, gm);
+        for (auto* d : drums)
+            dim (d, opll || ! rhythm);
+        texts[drumNote].text = opll ? "OPLL drums: fixed levels" : "drum levels: with RHY on";
+        rhythmOverlay->setVisible (vrc7);
+        // ROM: solo OPLL / VRC7; los sonidos de la VRC7 no tienen nombres oficiales (Engines/Opll.h)
+        static const char* ym2413[] = { "User", "Violin", "Guitar", "Piano", "Flute", "Clarinet", "Oboe", "Trumpet", "Organ", "Horn",
+                                        "Synthesizer", "Harpsichord", "Vibraphone", "Synth Bass", "Acoustic Bass", "Electric Guitar" };
+        for (int i = 0; i < 16; ++i)
+            romBox.changeItemText (i + 1, juce::String (i) + " " + (i == 0 || ! vrc7 ? juce::String (ym2413[i]) : "ROM patch " + juce::String (i)));
+        romBox.setSelectedId (juce::roundToInt (raw ("opllInstrument")) + 1, juce::dontSendNotification); // refresca el texto visible
+        romOverlay->setVisible (! opll);
+        dim (volume, ! opll);
+        dim (sustain, ! opll);
+        // Driver: MULTI solo OPL3; salida fija en MONO en los chips mono
+        dim (multiDip, ! opl3);
+        outputJumpers->forced = opl3 ? -1 : 1;
+        outputJumpers->dims = opl3 ? 0u : 1u;
+        outputJumpers->repaint();
+        texts[monoNote].text = opl3 ? juce::String() : juce::String ("mono chip: locked on MONO");
+        static const char* info2[] = { "9 VOICES / MONO / SINE ONLY", "9 VOICES / MONO / 4 WAVES", "18 VOICES (6 x 4-OP) / STEREO",
+                                       "9 VOICES / MONO / 15 ROM SOUNDS", "6 VOICES / MONO / 15 ROM SOUNDS" };
+        texts[infoText].text = juce::String::fromUTF8 (opl3 ? "CLOCK 14.318 MHz \xc2\xb7 FS 49 716 Hz" : "CLOCK 3.58 MHz \xc2\xb7 FS 49 716 Hz");
+        texts[infoText + 1].text = info2[m];
+        // LFO: profundidades fijas en el OPLL; paneo solo OPL3 sin GM; AdLib Gold solo OPL3
+        dim (deepAm, opll);
+        dim (deepVib, opll);
+        dim (pan, ! opl3 || gm);
+        texts[panLabel].group = -1;
+        dim (gold, ! opl3);
+        dim (goldButton, ! opl3);
+    }
+
+    struct OpParts
+    {
+        OplPart* tl = nullptr; OplPart* mult = nullptr; OplPart* ksl = nullptr; OplPart* wave = nullptr;
+        OplEnvView* env = nullptr; int envKey = -1;
+        std::array<OplPart*, 4> envKnobs {}, flags {};
+        OplOverlay* overlay = nullptr;
+    };
+
     KoniSynthProcessor& koni;
-    std::vector<std::unique_ptr<OplPart>> parts;
-    std::vector<Place> places;
-    std::vector<int> boards, groups;
-    std::vector<Deco> decos;
-    std::array<juce::Rectangle<float>, 4> modelAt {};
-    std::array<OplPart*, 4> algTiles {};
-    std::vector<OplPart*> goldParts, opl2Waves;
-    std::array<float, 7> alphas {};
-    size_t feedbackValue3 = ~(size_t) 0;
-    SortableComboBox modelBox;
-    std::unique_ptr<APVTS::ComboBoxAttachment> modelAttachment; // tras modelBox: muere antes
-    std::unique_ptr<ParamMenu> modelMenu;
-    ChipButton operatorsButton;
+    std::vector<std::unique_ptr<juce::Component>> owned;
+    std::vector<Placed> placed;
+    std::vector<Block> blocks;
+    std::vector<Text> texts;
+    std::array<OpParts, 4> opParts {};
+    std::array<OplPart*, 4> tiles {};
+    std::array<OplPart*, 5> drums {};
+    std::array<float, 4> groupAlpha { 1.0f, 1.0f, 1.0f, 1.0f };
+    OplPart* multiDip = nullptr; OplPart* outputJumpers = nullptr; OplPart* fourDip = nullptr; OplPart* feedback = nullptr;
+    OplPart* rhyOpl = nullptr; OplPart* rhyOpll = nullptr; OplPart* volume = nullptr; OplPart* sustain = nullptr;
+    OplPart* deepAm = nullptr; OplPart* deepVib = nullptr; OplPart* pan = nullptr; OplPart* gold = nullptr;
+    OplButton* goldButton = nullptr;
+    OplOverlay* rhythmOverlay = nullptr; OplOverlay* romOverlay = nullptr;
+    size_t infoText = 0, monoNote = 0, drumNote = 0, panLabel = 0, rhythmBlock = 0;
+    SortableComboBox modelBox, romBox;
+    std::unique_ptr<APVTS::ComboBoxAttachment> modelAttachment, romAttachment; // tras los combos: mueren antes
+    std::unique_ptr<ParamMenu> modelMenu, romMenu;
     int current = -1, shownState = -1;
     float sx = 1.0f, sy = 1.0f, s = 1.0f;
 };
