@@ -6,10 +6,11 @@
 //==============================================================================
 // Zona PLAY del teclado (KEYS): arpegiador, secuenciador, Chord Memory y macros de interpretación fuera del rack (antes,
 // bloques PLAY y MACROS del rack: no procesan audio, se tocan).
-// - Baldosas: a la izquierda del teclado acoplado, cuatro de 118 × 100 px (ARP, SEQ, CHORD, MACROS) con LED On (arpOn / seqOn /
-//   chordOn, con su ParamMenu; MACROS no tiene), nombre, flecha, pantalla de fósforo con un resumen y un botón rápido (Latch =
-//   arpLatch / seqLatch; Learn en CHORD; Assign... en MACROS). A su derecha, junto al teclado, las ruedas de pitch y
-//   modulación (PlayWheel, 2 · 30 px). Ancho total: 4 · 118 + 3 · 6 + 6 + 2 · 30 + 4 = 560 px.
+// - Baldosas de 118 × 100 px con LED On (arpOn / seqOn / chordOn, con su ParamMenu; MACROS no tiene), nombre, flecha, pantalla
+//   de fósforo con un resumen y un botón rápido (Latch = arpLatch / seqLatch; Learn en CHORD; Assign... en MACROS). ARP, SEQ y
+//   CHORD a la izquierda del teclado acoplado y, a su derecha, junto al teclado, las ruedas de pitch y modulación (PlayWheel,
+//   2 · 30 px): 3 · 118 + 2 · 6 + 6 + 2 · 30 + 4 = 436 px. MACROS, sola a la derecha del teclado (PlayDock::macroTile,
+//   118 px): lo que se toca con la mano izquierda (ruedas, patrones) a la izquierda y los mandos de interpretación a la derecha.
 // - Capas: clic en la baldosa (fuera de sus botones) abre su capa, un panel que se dibuja POR DELANTE del rack, anclado encima
 //   del teclado y con sombra. El rack no cambia de alto ni de disposición: la capa es un hermano posterior del Viewport del
 //   rack dentro de 'content' (z-order mayor) y sus límites acaban donde empieza el teclado, así que no lo tapa. Se cierra con
@@ -553,18 +554,19 @@ private:
     juce::String lastSource;
 };
 
-// Las cuatro baldosas en fila y, a su derecha (junto al teclado), las ruedas de pitch y modulación: 4 · 118 + 3 · 6 + 6 +
-// 2 · 30 + 4 = 560 px
+// ARP, SEQ y CHORD en fila y, a su derecha (junto al teclado), las ruedas de pitch y modulación: 3 · 118 + 2 · 6 + 6 +
+// 2 · 30 + 4 = 436 px. La baldosa MACROS va aparte, a la derecha del teclado (PlayDock::macroTile)
 class PlayTileStrip : public juce::Component
 {
 public:
     static constexpr int tileWidth = 118, tileGap = 6, wheelWidth = 30, wheelGap = 4;
     static constexpr int wheelsWidth = 2 * wheelWidth + wheelGap;
-    static constexpr int preferredWidth = PlayUi::numKinds * tileWidth + (PlayUi::numKinds - 1) * tileGap + tileGap + wheelsWidth;
+    static constexpr int stripTiles = PlayUi::macros; // ARP, SEQ y CHORD
+    static constexpr int preferredWidth = stripTiles * tileWidth + (stripTiles - 1) * tileGap + tileGap + wheelsWidth;
 
     explicit PlayTileStrip (PlayModel& m) : pitch (m.koni, MidiLearn::wheelPitch), mod (m.koni, MidiLearn::wheelMod)
     {
-        for (int k = 0; k < PlayUi::numKinds; ++k)
+        for (int k = 0; k < stripTiles; ++k)
         {
             tiles[(size_t) k] = std::make_unique<PlayTile> (m, k);
             addAndMakeVisible (*tiles[(size_t) k]);
@@ -580,7 +582,7 @@ public:
         r.removeFromRight (wheelGap);
         pitch.setBounds (r.removeFromRight (wheelWidth));
         r.removeFromRight (tileGap);
-        const auto w = (r.getWidth() - (PlayUi::numKinds - 1) * tileGap) / PlayUi::numKinds;
+        const auto w = (r.getWidth() - (stripTiles - 1) * tileGap) / stripTiles;
         for (auto& t : tiles)
         {
             t->setBounds (r.removeFromLeft (w));
@@ -589,7 +591,7 @@ public:
     }
 
 private:
-    std::array<std::unique_ptr<PlayTile>, PlayUi::numKinds> tiles;
+    std::array<std::unique_ptr<PlayTile>, (size_t) stripTiles> tiles;
     PlayWheel pitch, mod;
 };
 
@@ -1086,7 +1088,7 @@ private:
 class PlayLayer : public juce::Component, private juce::Timer
 {
 public:
-    static constexpr int shortHeight = 128, seqHeight = 260, gap = 6, shadow = 12;
+    static constexpr int shortHeight = 128, seqHeight = 260, gap = 6, shadow = 12, macroCardWidth = 640;
 
     explicit PlayLayer (PlayModel& m) : model (m), arpScreen (m), chordKeys (m), roll (m),
                                         arpCard (m, PlayUi::arp, "Arpeggiator"), seqCard (m, PlayUi::seq, "Sequencer"),
@@ -1180,8 +1182,9 @@ public:
             chordCard.setBounds (row.withTrimmedLeft (row.getWidth() - half));
             local.removeFromBottom (gap);
         }
-        if (model.open[PlayUi::macros]) // MACROS arriba, todo el ancho
-            macroCard.setBounds (local.removeFromBottom (juce::jmin (shortHeight, juce::jmax (0, local.getHeight()))));
+        if (model.open[PlayUi::macros]) // MACROS arriba, a la derecha (sobre su baldosa): 8 perillas
+            macroCard.setBounds (local.removeFromBottom (juce::jmin (shortHeight, juce::jmax (0, local.getHeight())))
+                                      .removeFromRight (juce::jmin (local.getWidth(), macroCardWidth)));
         repaint();
     }
 
@@ -1241,15 +1244,17 @@ private:
 class PlayDock : private juce::Timer
 {
 public:
-    static constexpr int tilesWidth = PlayTileStrip::preferredWidth; // 560 px (baldosas y ruedas)
+    static constexpr int tilesWidth = PlayTileStrip::preferredWidth; // 436 px (baldosas y ruedas, a la izquierda del teclado)
+    static constexpr int macroWidth = PlayTileStrip::tileWidth;      // 118 px (baldosa MACROS, a la derecha del teclado)
 
-    PlayDock (KoniSynthProcessor& p, std::function<void()> openStepsDialog) : model (p), tiles (model), layer (model)
+    PlayDock (KoniSynthProcessor& p, std::function<void()> openStepsDialog) : model (p), tiles (model), macroTile (model, PlayUi::macros), layer (model)
     {
         model.openSteps = std::move (openStepsDialog);
         model.changed = [this]
         {
             layer.place();
             tiles.repaint();
+            macroTile.repaint();
             if (onLayerChanged) onLayerChanged();
         };
         outside.down = [this] (const juce::MouseEvent& e) { clickedSomewhere (e); };
@@ -1280,6 +1285,7 @@ public:
     std::function<void()> onLayerChanged;
     PlayModel model;
     PlayTileStrip tiles;
+    PlayTile macroTile;
     PlayLayer layer;
 
 private:
@@ -1296,7 +1302,7 @@ private:
         if (! model.anyOpen())
             return;
         auto* c = e.eventComponent;
-        if (c == nullptr || c == &layer || layer.isParentOf (c) || c == &tiles || tiles.isParentOf (c))
+        if (c == nullptr || c == &layer || layer.isParentOf (c) || c == &tiles || tiles.isParentOf (c) || c == &macroTile || macroTile.isParentOf (c))
             return;
         if (dynamic_cast<Overlay*> (c) != nullptr || c->findParentComponentOfClass<Overlay>() != nullptr)
             return;

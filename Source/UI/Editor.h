@@ -127,8 +127,8 @@ public:
                                      "Performance (voice, arpeggiator, sequencer), modulation (LFOs) and audio input "
                                      "(input and vocoder). Click to fold or unfold.",
                                      "Effects chain and master. Click to fold or unfold.",
-                                     "On-screen keyboard, with the ARP, SEQ, CHORD and MACROS tiles at its left (their panels open above "
-                                     "the keyboard). Click to fold or unfold; right-click: docked, folded or floating window.",
+                                     "On-screen keyboard, with the ARP, SEQ and CHORD tiles at its left and MACROS at its right (their "
+                                     "panels open above the keyboard). Click to fold or unfold; right-click: docked, folded or floating window.",
                                      "Performance macros: 8 knobs, each moving several parameters at once. Click to fold or unfold." };
         displayTab = std::make_unique<GroupTab> ("DISPLAY", [] {});
         attachDockTab (*displayTab, displayFoldId);
@@ -755,7 +755,7 @@ public:
                                                                  &ampEnvSection })
             rows.addChildComponent (*c);
         rows.addChildComponent (drumKitSection); // panel de los kits de la Drum Machine (DrumKitPanel)
-        for (auto* c : std::initializer_list<juce::Component*> { &keyboard, &playDock.tiles }) // pad: en su sección; styloPad: en styloPanel
+        for (auto* c : std::initializer_list<juce::Component*> { &keyboard, &playDock.tiles, &playDock.macroTile }) // pad: en su sección; styloPad: en styloPanel
             content.addChildComponent (*c);
         rowsView.setViewedComponent (&rows, false);
         rowsView.horizontal = true;                // rack: módulos de izquierda a derecha (layoutRack)
@@ -1490,16 +1490,18 @@ private:
             // Zona PLAY con el teclado: baldosas a su izquierda y capas encima, dentro de su ventana (fitFloatingKeyboard)
             auto& body = floatingKeyboard->body;
             body.addAndMakeVisible (playDock.tiles);
+            body.addAndMakeVisible (playDock.macroTile);
             body.addChildComponent (playDock.layer);
             body.onResize = [this] { layoutFloatingKeyboard(); };
-            floatingKeyboard->setResizeLimits (400 + PlayDock::tilesWidth, 110, 3000, 1000); // alto: capas SEQ + ARP (394 px) + teclado
-            body.setSize (body.getWidth() + PlayDock::tilesWidth, body.getHeight());
+            floatingKeyboard->setResizeLimits (400 + PlayDock::tilesWidth + PlayDock::macroWidth + 6, 110, 3000, 1000); // alto: capas SEQ + ARP (394 px) + teclado
+            body.setSize (body.getWidth() + PlayDock::tilesWidth + PlayDock::macroWidth + 6, body.getHeight());
             fitFloatingKeyboard();
         }
         else if (mode != 2 && floatingKeyboard != nullptr)
         {
             // Vuelven al editor; la capa, justo encima del rack en el orden de dibujo (como en el constructor)
             content.addChildComponent (playDock.tiles);
+            content.addChildComponent (playDock.macroTile);
             content.addChildComponent (playDock.layer, content.getIndexOfChildComponent (&rowsView) + 1);
             floatingKeyboard.reset();
         }
@@ -1519,6 +1521,8 @@ private:
         w.bar.setBounds (r.removeFromBottom (30));
         playDock.tiles.setBounds (r.removeFromLeft (PlayDock::tilesWidth).withSizeKeepingCentre (PlayDock::tilesWidth, juce::jmin (100, r.getHeight())));
         r.removeFromLeft (6);
+        playDock.macroTile.setBounds (r.removeFromRight (PlayDock::macroWidth).withSizeKeepingCentre (PlayDock::macroWidth, juce::jmin (100, r.getHeight())));
+        r.removeFromRight (6);
         w.keys.setBounds (r);
         w.keys.setKeyWidth ((float) r.getWidth() / 52.0f); // ~4 octavas y media visibles
     }
@@ -3085,7 +3089,8 @@ private:
 
         // Keys: teclado acoplado (100 px) con su pie (Transpose y escala, 30 px) debajo; el pie va siempre con el teclado:
         // plegado, se pliega con él; flotante, va en su ventana (KeyboardWindow). Su pestaña, en la barra. A la izquierda del
-        // teclado, las baldosas de PLAY y las ruedas de pitch y mod (436 px, UI/PlayDock.h), que siguen al teclado en los tres modos
+        // teclado, las baldosas de PLAY y las ruedas de pitch y mod (436 px, UI/PlayDock.h); a su derecha, la de MACROS (118 px).
+        // Siguen al teclado en los tres modos
         const auto mode = keyboardMode();
         groupTabs[3]->setVisible (true);
         scaleBar.setVisible (mode == 0);
@@ -3103,6 +3108,9 @@ private:
             playDock.tiles.setVisible (true);
             playDock.tiles.setBounds (band.removeFromLeft (PlayDock::tilesWidth));
             band.removeFromLeft (6);
+            playDock.macroTile.setVisible (true);
+            playDock.macroTile.setBounds (band.removeFromRight (PlayDock::macroWidth));
+            band.removeFromRight (6);
             keyboard.setBounds (band);
             keyboard.setKeyWidth ((float) band.getWidth() / 75.0f); // 128 notas MIDI = 75 teclas blancas: llena el ancho
             r.removeFromBottom (8);
@@ -3165,7 +3173,10 @@ private:
             playDock.setAnchor (juce::Rectangle<int>::leftTopRightBottom (juce::jmax (keysBand.getX(), rowsView.getX()), rowsView.getY(),
                                                                           keysBand.getRight(), rowsView.getBottom()));
         else if (mode == 1)
+        {
             playDock.tiles.setVisible (false);
+            playDock.macroTile.setVisible (false);
+        }
         layoutRack (rackH);
         wavePin.setBounds (waveSection.getWidth() - 44, 3, 20, 18); // en la línea del título, antes del punto de plegar (3 px
                                                                      // abajo: a 0 se salía del marco en algunos skins)
