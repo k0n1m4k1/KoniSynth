@@ -504,7 +504,24 @@ static APVTS::ParameterLayout createLayout()
         NormalisableRange<float> (-5000.0f, 5000.0f,
             [] (float, float, float x) { const auto u = 2.0f * x - 1.0f; return 5000.0f * u * std::abs (u); },          // cuadrática: fino cerca de 0
             [] (float, float, float v) { return 0.5f + 0.5f * std::copysign (std::sqrt (std::abs (v) / 5000.0f), v); }), 0.0f, hertz));
-    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "fshiftBalance", 1 }, "Freq Shift Up/Down", NormalisableRange<float> (-1.0f, 1.0f), 1.0f));
+    // Up/Down: peso de cada banda lateral, (1 ± b) / 2 (Effects/FrequencyShifter.h): +1 = solo la de arriba, 0 = las dos al
+    // 50 %, -1 = solo la de abajo. Se muestra el peso de la que domina ("Up 75 %" = b 0,5); solo cambia el texto
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "fshiftBalance", 1 }, "Freq Shift Up/Down", NormalisableRange<float> (-1.0f, 1.0f), 1.0f,
+        AudioParameterFloatAttributes()
+            .withStringFromValueFunction ([] (float v, int)
+            {
+                const auto pct = roundToInt (50.0f * (1.0f + std::abs (v)));
+                return pct == 50 ? String ("Both") : String (v > 0.0f ? "Up " : "Down ") + String (pct) + " %";
+            })
+            .withValueFromStringFunction ([] (const String& text)
+            {
+                const auto t = text.trim().toLowerCase();
+                if (t.startsWith ("both")) return 0.0f;
+                const auto n = t.retainCharacters ("0123456789.-").getFloatValue();
+                if (t.startsWith ("up"))   return jlimit (0.0f, 1.0f, n / 50.0f - 1.0f);
+                if (t.startsWith ("down")) return jlimit (-1.0f, 0.0f, 1.0f - n / 50.0f);
+                return jlimit (-1.0f, 1.0f, n); // número suelto: el valor del parámetro (-1..1)
+            })));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "fshiftMix", 1 },    "Freq Shift Mix", NormalisableRange<float> (0.0f, 1.0f), 1.0f, percent));
     l.add (std::make_unique<AudioParameterBool>   (ParameterID { "leslieOn", 1 },     "Leslie On", false));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "leslieSpeed", 1 },  "Leslie Speed", StringArray { "Stop", "Chorale", "Tremolo" }, 1));

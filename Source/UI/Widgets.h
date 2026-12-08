@@ -2580,7 +2580,7 @@ struct Section : juce::Component
         // necesitan los controles a su unidad máxima (o su mínimo); la cabecera y los controles quedan a su izquierda
         if (rightBody != nullptr)
         {
-            const auto controlsPx = juce::roundToInt (juce::jmax (controlsWeight() * maxControlUnit, headerPixels() - 34.0f));
+            const auto controlsPx = juce::roundToInt (juce::jmax (controlsWeight() * unitCap, headerPixels() - 34.0f));
             const auto w = juce::jmin (r.getWidth(), juce::jmax (rightBodyMinWidth, r.getWidth() - controlsPx - 8));
             rightBody->setBounds (getLocalBounds().withTrimmedTop (20).withTrimmedBottom (5).withTrimmedRight (5)
                                       .removeFromRight (w));
@@ -2646,7 +2646,7 @@ struct Section : juce::Component
         const juce::ScopeGuard placeModFrame { [this] { layoutModFrame(); } }; // tras colocar los mandos, en cualquier salida
         if (rowBreak > 0) // dos filas partidas por rowBreak, con la misma unidad (la de la fila más ancha)
         {
-            const auto unit = juce::jmin (maxControlUnit, (float) r.getWidth() / juce::jmax (0.01f, controlsWeight()));
+            const auto unit = juce::jmin (unitCap, (float) r.getWidth() / juce::jmax (0.01f, controlsWeight()));
             const auto rowH = r.getHeight() / 2;
             auto line = r.removeFromTop (rowH);
             for (size_t k = 0; k < row.size(); ++k)
@@ -2660,7 +2660,7 @@ struct Section : juce::Component
         // Como mucho maxControlUnit px por unidad: con pocos controles en una sección ancha no se estiran hasta el borde; el
         // hueco queda al final (en las filas llenas la unidad real es ~55-70 px y no cambia nada). Con varias filas
         // (withControlRows), la misma unidad en todas: la de la fila más ancha
-        const auto unit = juce::jmin (maxControlUnit, (float) r.getWidth() / juce::jmax (0.01f, controlsWeight()));
+        const auto unit = juce::jmin (unitCap, (float) r.getWidth() / juce::jmax (0.01f, controlsWeight()));
         const auto perRow = controlsPerRow();
         const auto rowH = r.getHeight() / juce::jmax (1, controlRows);
         if (slotsPerRow > 0)
@@ -2907,13 +2907,22 @@ struct Section : juce::Component
 
     // Unidad máxima de los controles (px por perilla): con pocos controles no se estiran hasta el borde
     static constexpr float maxControlUnit = 110.0f;
+    float unitCap = maxControlUnit;
+
+    // Unidad máxima propia (px por perilla, menos que maxControlUnit): módulos compactos del rack de efectos, con las perillas
+    // en rejilla junto a su pantalla (72-90 px, como en la maqueta User/UI/FX)
+    Section& withControlUnit (float px)
+    {
+        unitCap = juce::jlimit (40.0f, maxControlUnit, px);
+        return *this;
+    }
 
     // Ancho natural en px (márgenes incluidos) con la unidad máxima: lo mayor entre cabecera, cuerpo y controles. layoutRow
     // lo usa cuando todas las secciones de la fila caben así; si no, reparte por layoutWeight
     virtual float naturalWidth() const
     {
         return juce::jmax (headerPixels() + (sideBodyTall ? sidePixels() : 0.0f), (float) bodyMinWidth + 34.0f,
-                           controlsWeight() * maxControlUnit + sidePixels() + rightPixels() + 34.0f, 1.3f * 60.0f);
+                           controlsWeight() * unitCap + sidePixels() + rightPixels() + 34.0f, 1.3f * 60.0f);
     }
     // Ancho del componente lateral (withSideBody) con su separación
     float sidePixels() const { return sideBody != nullptr ? (float) sideBodyWidth + 8.0f : 0.0f; }

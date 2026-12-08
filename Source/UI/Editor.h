@@ -609,24 +609,24 @@ public:
                                      [this] { openAnsPanel(); }).withResetSource (panelParams ([this] { return std::make_unique<AnsPanel> (koni); }))
                   .withKnob (s, "ansSpeed", "Speed").withKnob (s, "ansEmulsion", "Emulsion").withControlRows (2) // en columna
                   .withSideBody (ansRack, AnsRack::preferredWidth); // placa, registros y herramientas; el resto, en Plate...
+        // MOD FX: Phaser y Flanger en 2 × 2 (1U + 1U); Freq Shifter 2U, Shift solo en la primera fila
         flangerSection.withToggle (s, "flangerOn").withExtraToggle (s, "flangerMatrix", "Matrix")
                       .withKnob (s, "flangerRate", "Rate").withKnob (s, "flangerRange", "Range").withKnob (s, "flangerColor", "Color")
-                      .withKnob (s, "flangerMix", "Mix");
+                      .withKnob (s, "flangerMix", "Mix").withControlRows (2).withControlUnit (80);
         fshiftSection.withToggle (s, "fshiftOn")
-                     .withKnob (s, "fshiftHz", "Shift").withKnob (s, "fshiftBalance", "Up/Down").withKnob (s, "fshiftMix", "Mix");
+                     .withKnob (s, "fshiftHz", "Shift").withKnob (s, "fshiftBalance", "Up/Down").withKnob (s, "fshiftMix", "Mix")
+                     .withRowBreak (1).withControlUnit (80);
         leslieSection.withToggle (s, "leslieOn").withCombo (s, "leslieSpeed")
                      .withKnob (s, "leslieDrive", "Drive").withKnob (s, "leslieMix", "Mix");
-        springSection.withToggle (s, "springOn").withKnob (s, "springDecay", "Decay").withKnob (s, "springMix", "Mix");
+        springSection.withToggle (s, "springOn").withKnob (s, "springDecay", "Decay").withKnob (s, "springMix", "Mix")
+                     .withControlRows (2); // 2U estrecho: una perilla sobre otra
         // 3. Entrada, vocoder y modulación
         inputSection.withKnob (s, "inputGain", "Gain").withKnob (s, "inputMonitor", "Monitor");
-        vocoderSection.withToggle (s, "vocoderOn")
-                      .withHeaderButton ("Bands...", "Vocoder settings: filter bank, band envelopes (attack, release) and sibilance.", paramDialog ("Vocoder", [] (ParamPanel& p, APVTS& st)
-                          {
-                              p.add ("Filter Bank").withCombo (st, "vocoderBank");
-                              p.add ("Band Envelopes").withKnob (st, "vocoderAttack", "Attack").withKnob (st, "vocoderRelease", "Release");
-                              p.add ("Consonants").withKnob (st, "vocoderSibilance", "Sibilance");
-                          }))
-                      .withKnob (s, "vocoderMix", "Mix").withKnob (s, "vocoderFormant", "Formant");
+        // Vocoder: todo en el panel (antes, banco, envolventes y sibilancia en el diálogo Bands...): el banco en la cabecera
+        vocoderSection.withToggle (s, "vocoderOn").withCombo (s, "vocoderBank")
+                      .withKnob (s, "vocoderMix", "Mix").withKnob (s, "vocoderFormant", "Formant").withKnob (s, "vocoderSibilance", "Sibilance")
+                      .withKnob (s, "vocoderAttack", "Attack").withKnob (s, "vocoderRelease", "Release")
+                      .withRowBreak (3).withControlUnit (74);
         // Destinos de LFO 1 y LFO 2: cables del panel MOD PATCH (lfoPatchSection), no desplegables
         lfo.withToggle (s, "lfoOn")
            .withBody (lfoView, Section::bodyAboveControls, 0) // forma, alcance en el destino, Depth y Rate arrastrables (UI/ModViews.h)
@@ -643,7 +643,7 @@ public:
         formantSection.withToggle (s, "formantOn").withCombo (s, "formantVoice")
                       .withKnob (s, "formantVowel", "Vowel").withKnob (s, "formantShift", "Shift").withKnob (s, "formantRate", "Morph")
                       .withKnob (s, "formantDepth", "Depth").withKnob (s, "formantMix", "Mix")
-                      .withControlRows (3); // vertical (2U en el rack, grupo COLOR)
+                      .withRowBreak (3).withControlUnit (72); // 1U del grupo COLOR: 3 + 2 perillas
         // Voice MIDI Control: cómo responde el Synth a lo que se toca (modo de voz, glide, rueda, aftertouch, MPE) y cómo reparte
         // las voces (asignación, fase de los osciladores, tolerancias); antes, parte en el diálogo Voice... Un solo desplegable
         // por sección: el modo en la cabecera, las otras tres elecciones como perillas. Canal MIDI, afinación fina, rango de
@@ -661,24 +661,24 @@ public:
         playDock.model.openMacros = [this] { openPerfMacroPanel(); };
 
         // 4–5. Efectos en el orden de la cadena y master
-        // COLOR: Crush, Formant, Tube y EQ, módulos verticales a todo el alto del rack (2U, rackFull), cada display arriba y
-        // los mandos debajo; antes, Tube iba solo en su columna con el hueco de abajo vacío
+        // COLOR: dos columnas 1U + 1U al 50 % (fxColumns), Crush / Tube y Formant / EQ, leídas de arriba abajo en el orden de la
+        // cadena. Todas con la misma forma: pantalla de 160 px a la izquierda y perillas en rejilla de 72 px a la derecha
         crushSection.withToggle (s, "crushOn")
                     .withKnob (s, "crushBits", "Bits").withKnob (s, "crushRate", "Rate").withKnob (s, "crushDrive", "Drive")
-                    .withKnob (s, "crushMix", "Mix").withBody (crushView, Section::bodyTwoThirdsAboveControls, 150).withControlRows (2);
+                    .withKnob (s, "crushMix", "Mix").withSideBody (crushView, fxScreenWidth).withControlRows (2).withControlUnit (72);
         phaserSection.withToggle (s, "phaserOn")
                      .withKnob (s, "phaserRate", "Rate").withKnob (s, "phaserDepth", "Depth")
-                     .withKnob (s, "phaserFeedback", "Color").withKnob (s, "phaserMix", "Mix");
+                     .withKnob (s, "phaserFeedback", "Color").withKnob (s, "phaserMix", "Mix").withControlRows (2).withControlUnit (80);
         tube.withToggle (s, "tubeOn")
-            .withKnob (s, "tubeDrive", "Drive").withKnob (s, "tubeBias", "Bias").withBody (tubeView, Section::bodyHalfAboveControls, 150)
-            .withControlRows (2); // una perilla debajo de otra
+            .withKnob (s, "tubeDrive", "Drive").withKnob (s, "tubeBias", "Bias").withSideBody (tubeView, fxScreenWidth)
+            .withControlRows (2).withControlUnit (72); // una perilla debajo de otra, junto a la curva
         // EQ: en el panel, como el de un ampli (Bass / Mid / Treble); todo lo demás, curva y nodos en EQ Bands...
         eqSection.withToggle (s, "eqOn")
                  .withHeaderButton ("EQ Bands...", "Parametric EQ: low/high cuts, shelves, two mid bands with Q, and the response curve "
                                     "over the live spectrum (drag the nodes).", [this] { openPanel ("Equalizer", std::make_unique<EqPanel> (koni), 1180, 640); }).withResetSource (panelParams ([this] { return std::make_unique<EqPanel> (koni); }))
                  .withKnob (s, "eqLowGain", "Bass").withKnob (s, "eqMid1Gain", "Mid").withKnob (s, "eqHighGain", "Treble")
                  .withKnob (s, "eqOutput", "Output") // en el panel (antes en EQ Bands...)
-                 .withBody (eqMiniCurve, Section::bodyHalfAboveControls, 180).withControlRows (2); // curva arriba (un clic abre EQ Bands...); 2 × 2 perillas
+                 .withSideBody (eqMiniCurve, fxScreenWidth).withRowBreak (3).withControlUnit (72); // curva (un clic abre EQ Bands...); 3 + 1 perillas
         eqMiniCurve.rate = [this] { return koni.getSampleRate(); };
         eqMiniCurve.onClick = [this] { openPanel ("Equalizer", std::make_unique<EqPanel> (koni), 1180, 640); };
         // Ampli: modelo y mandos de un ampli en el panel; Presence, Sag y Output en Cabinet...
@@ -692,46 +692,43 @@ public:
                   .withKnob (s, "ampGain", "Gain").withKnob (s, "ampBass", "Bass").withKnob (s, "ampMid", "Mid").withKnob (s, "ampTreble", "Treble")
                   .withKnob (s, "ampMaster", "Master").withKnob (s, "ampPresence", "Presence").withKnob (s, "ampSag", "Sag").withKnob (s, "ampOutput", "Output")
                   .withKnob (s, "ampValve", "Valve").withKnob (s, "cabType", "Cab Type").withKnob (s, "cabMix", "Cab Mix")
-                  .withControlRows (3);
+                  .withControlRows (4); // 4 filas de 3 en el orden de la señal: previo, tone stack, potencia y pantalla
         // DYNAMICS, todo en el rack (antes, Sidechain... abría un diálogo que repetía el Transient, parte del compresor y el
         // limitador de OUTPUT): primero el Compressor a todo el alto, con su curva de transferencia y su medidor de reducción a
         // la izquierda (editable: codo = Threshold / Makeup, extremo = Ratio) y dos filas de mandos; después Transient (ataque y
         // cola de cada golpe, sin depender del nivel; mandos en columna) y, debajo, Sidechain: qué mueve al compresor, un
         // interruptor (apagado: el propio sonido; Audio In: la entrada de audio, ducking) y el paso alto del detector
         transSection.withToggle (s, "transOn").withKnob (s, "transAttack", "Attack").withKnob (s, "transSustain", "Sustain")
-                    .withControlRows (2);
+                    .withControlRows (2).withControlUnit (72);
         sidechainSection.withExtraToggle (s, "compSource", "Audio In").withKnob (s, "compScHpf", "SC HPF");
         compSection.withToggle (s, "compOn").withCombo (s, "compMode")
                    .withKnob (s, "compThreshold", "Thresh").withKnob (s, "compRatio", "Ratio").withKnob (s, "compKnee", "Knee")
                    .withKnob (s, "compMakeup", "Makeup").withKnob (s, "compAttack", "Attack").withKnob (s, "compRelease", "Release")
-                   .withKnob (s, "compMix", "Mix").withSideBody (compCurve, 240, true).withControlRows (2);
+                   .withKnob (s, "compMix", "Mix").withSideBody (compCurve, fxScreenWidth).withControlRows (4).withControlUnit (80);
         chorusSection.withToggle (s, "chorusOn").withCombo (s, "chorusMode")
                      .withKnob (s, "chorusMix", "Mix").withKnob (s, "chorusDepth", "Depth");
+        // SPACE: Echo, Plate y Spring, tres módulos 2U en el orden del audio (case fxSpace). Los parámetros de los diálogos
+        // Tone/Wow... y Diffusion... vuelven al panel. Echo: tiempo (Time, Sync, Ping-Pong) y Mix arriba; el bucle (Feedback y
+        // su Tone y Wow) debajo
         echo.withToggle (s, "echoOn").withCombo (s, "echoMode")
-            .withHeaderButton ("Tone/Wow...", "Echo settings: ping-pong, tone, wow and tempo sync.", paramDialog ("Echo", [] (ParamPanel& p, APVTS& st)
-                {
-                    p.add ("Echo").withExtraToggle (st, "echoPingPong", "Ping-Pong")
-                                       .withKnob (st, "echoTone", "Tone").withKnob (st, "echoWow", "Wow").withKnob (st, "echoSync", "Sync");
-                }))
-            .withKnob (s, "echoTime", "Time").withKnob (s, "echoFeedback", "Feedback").withKnob (s, "echoMix", "Mix");
+            .withKnob (s, "echoTime", "Time").withKnob (s, "echoSync", "Sync").withKnob (s, "echoPingPong", "Ping-Pong").withKnob (s, "echoMix", "Mix")
+            .withKnob (s, "echoFeedback", "Feedback").withKnob (s, "echoTone", "Tone").withKnob (s, "echoWow", "Wow")
+            .withRowBreak (4).withControlUnit (74);
+        // Plate: Decay, Size y Mix arriba; predelay, difusión, amortiguación, tono, modulación y anchura debajo
         ambient.withToggle (s, "ambientOn").withExtraToggle (s, "reverbFreeze", "Freeze")
-               .withHeaderButton ("Diffusion...", "Plate reverb settings: predelay, diffusion, damping, tone, modulation and width.", paramDialog ("Plate Reverb", [] (ParamPanel& p, APVTS& st)
-                   {
-                       p.add ("Plate Reverb").withKnob (st, "reverbPredelay", "Predelay").withKnob (st, "reverbDiffusion", "Diffusion")
-                                             .withKnob (st, "reverbDamp", "Damp").withKnob (st, "reverbTone", "Tone")
-                                             .withKnob (st, "reverbMod", "Mod").withKnob (st, "reverbWidth", "Width");
-                   }))
-               .withKnob (s, "reverbDecay", "Decay").withKnob (s, "ambientSize", "Size").withKnob (s, "ambientMix", "Mix");
+               .withKnob (s, "reverbDecay", "Decay").withKnob (s, "ambientSize", "Size").withKnob (s, "ambientMix", "Mix")
+               .withKnob (s, "reverbPredelay", "Predelay").withKnob (s, "reverbDiffusion", "Diffusion").withKnob (s, "reverbDamp", "Damp")
+               .withKnob (s, "reverbTone", "Tone").withKnob (s, "reverbMod", "Mod").withKnob (s, "reverbWidth", "Width")
+               .withRowBreak (3).withControlUnit (70);
         mediaSection.withToggle (s, "mediaOn").withCombo (s, "mediaType")
                     .withKnob (s, "mediaAge", "Age").withKnob (s, "mediaNoise", "Noise")
-                    .withKnob (s, "mediaWow", "Wow").withKnob (s, "mediaDrive", "Drive");
+                    .withKnob (s, "mediaWow", "Wow").withKnob (s, "mediaDrive", "Drive").withControlRows (2).withControlUnit (90);
         limiterSection.withToggle (s, "limOn").withCombo (s, "limLookahead")
                       .withKnob (s, "limCeiling", "Ceiling").withKnob (s, "limRelease", "Release");
         // Tempo: el reloj del motor activo, el mismo que muestra y edita el LED del BPM (BpmDisplay::clockParam): Drum Machine,
         // Omnichord y VL-1 tienen el suyo (también en su sección); el resto, el tempo interno (arpegiador, secuenciador, eco y
         // LFO sincronizados). Hay una perilla por reloj y updateInert deja visible solo la del motor elegido
-        master.withExtraToggle (s, "monoOut", "Mono")
-              .withKnob (s, "outputGain", "Gain")
+        master.withKnob (s, "outputGain", "Gain").withKnob (s, "monoOut", "Mono")
               .withKnob (s, "arpBpm", "Tempo").withKnob (s, "drumTempo", "Tempo").withKnob (s, "omniTempo", "Tempo")
               .withKnob (s, "vl1Tempo", "Tempo");
 
@@ -3199,11 +3196,36 @@ private:
     std::vector<RackPlace> rackPlaces;
     static constexpr int rackScrollBar = 14, rackGap = 10;
 
-    // Secciones que ocupan las dos filas (2U) si van solas en su columna
+    // Secciones que ocupan las dos filas (2U) si van solas en su columna (los bloques de efectos tienen columnas propias:
+    // fxColumns)
     bool rackFull (const Section* s) const
     {
-        return s == &gusSection || s == &fm1Section || s == &ansSection || s == &eqSection || s == &ampSection || s == &lfoPatchSection || s == &lfo
-            || s == &lfo2Section || s == &crushSection || s == &formantSection || s == &tube || s == &compSection;
+        return s == &gusSection || s == &fm1Section || s == &ansSection || s == &lfoPatchSection || s == &lfo || s == &lfo2Section;
+    }
+
+    // Ancho de las pantallas de los módulos de efectos (px): el mismo en todos (maqueta User/UI/FX)
+    static constexpr int fxScreenWidth = 160;
+
+    // Columnas de cada bloque de efectos, de la maqueta aprobada (User/UI/FX): 1U + 1U al 50 % o 2U. IN: Input arriba (42 %)
+    // y Vocoder debajo
+    std::vector<RackColumn> fxColumns (size_t b)
+    {
+        const auto half = [] (Section& top, Section& bottom, float split = 0.5f) { return RackColumn { { &top }, { &bottom }, false, split }; };
+        const auto full = [] (Section& s) { return RackColumn { { &s }, {}, true }; };
+        switch (b)
+        {
+            case 0: return { half (crushSection, tube),
+                             half (formantSection, eqSection) };
+            case 1: return { full (ampSection) };
+            case 2: return { half (transSection, sidechainSection), full (compSection) };
+            case 3: return { half (phaserSection, flangerSection), full (fshiftSection) };
+            case 4: return { half (chorusSection, leslieSection) };
+            case 5: return { full (echo), full (ambient), full (springSection) };
+            case mediaBlock: return { full (mediaSection) };
+            case outputBlock: return { half (master, limiterSection) };
+            case inputBlock: return { half (inputSection, vocoderSection, 0.42f) };
+            default: return pairColumns (blocks[b].sections);
+        }
     }
     // Displays que van arriba de su bloque, con la primera sección de mandos debajo
     bool rackDisplay (const Section* s) const
@@ -3247,7 +3269,7 @@ private:
             if (! blockCollapsed (b))
             {
                 RackModule mod;
-                mod.columns = pairColumns (blocks[b].sections);
+                mod.columns = fxColumns (b);
                 mod.tab = blockTabs[b].get();
                 mod.block = (int) b;
                 m.push_back (mod);
