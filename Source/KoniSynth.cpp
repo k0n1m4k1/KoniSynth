@@ -3918,6 +3918,7 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/N64Panel.h"        // panel del motor N64 con el aspecto de la consola (tras ChipPanel)
 #include "UI/Mt32Panel.h"       // panel del motor Roland MT-32 con el frontal del aparato (tras Displays: Mt32Lcd, y ChipPanel)
 #include "UI/OplBoardPanel.h"   // panel del motor OPL: la placa de cada modelo (tras ChipPanel: ChipButton, RackSurface)
+#include "UI/GusPanel.h"        // panel del motor Gravis UltraSound: la tarjeta (tras Displays: GusDisplay)
 #include "UI/DrumKitPanel.h"  // paneles de los kits TR-808, CR-78 y Mini Pops 7 de la Drum Machine
 
 #include "UI/MdPanel.h"

@@ -593,14 +593,10 @@ public:
         // el juego de ROM del panel
         mt32Section.withBody (mt32Panel, 0, 1450);
         mt32Panel.onRoms = [this] { mt32RomMenu(); };
-        gusSection.withCombo (s, "gusModel").withExtraToggle (s, "gusMulti", "Multitimbral")
-                  .withHeaderButton ("Patches...", "The Gravis patch set is not included: put your .PAT files (with Gravis' ULTRAMID.INI, "
-                                     "a timidity.cfg or DEFAULT.CFG) in a folder and choose it here.", [this] { gusPatchMenu(); })
-                  .withList (s, "gusProgram", "Program", 4.0f) // fila de arriba, del ancho de las 4 perillas de abajo
-                  .withKnob (s, "gusMode", "Keys").withKnob (s, "gusRam", "RAM").withKnob (s, "gusVoices", "Voices")
-                  .withKnob (s, "gusPatchBits", "Bits").withKnob (s, "gusLibrary", "Library")
-                  .withRowBreak (1).withRightBody (gusDisplay, 560); // a la derecha, el mapa de voces (4 columnas desde 560 px)
-        gusSection.stretchToFill = true; // el display se queda con el ancho que sobre en la fila
+        // Gravis UltraSound: un solo módulo de 2U con la tarjeta (UI/GusPanel.h, maqueta aprobada: User/GUS/Panel); RAM, modelo,
+        // voces, programa, PATCHES..., puentes del driver y el mapa de voces, dibujados sobre ella
+        gusSection.withBody (gusPanel, 0, 1450);
+        gusPanel.onPatches = [this] { gusPatchMenu(); };
         fm1Section.withHeaderButton ("Load .fwsc...", "Load an M-VAVE FM-1 firmware package (.fwsc): M-VAVE's own or a community one. "
                                      "KoniSynth does not include any. The preset saves which firmware it uses, as with samples.",
                                      [this] { chooseFm1Fwsc(); })
@@ -608,7 +604,6 @@ public:
                   // la pantalla (240 px, a escala 2 si cabe) con los mandos del panel a los lados
                   .withBody (fm1Device, 0, Fm1Device::kLeftMin + Fm1Device::kRightMin + 240 + 40);
         fm1Section.stretchToFill = true; // todo el ancho de la fila: la pantalla llega a todo el alto y sobra para los mandos
-        if (auto* list = gusSection.listFor ("gusProgram")) list->setPhosphor (56); // lista grande, letra de 30 px
         ansSection.withCombo (s, "ansScore").withExtraToggle (s, "ansHold", "Hold")
                   .withHeaderButton ("Plate...", "Open the ANS plate: draw the score (pitch vertically, time horizontally) and set the 20 registers.",
                                      [this] { openAnsPanel(); }).withResetSource (panelParams ([this] { return std::make_unique<AnsPanel> (koni); }))
@@ -1046,7 +1041,7 @@ private:
         });
         m.addItem ("Open patch folder", [] { const auto f = gusPatchFolder(); f.createDirectory(); f.startAsProcess(); });
         m.addItem ("Rescan", [this] { koni.rebuildGus(); });
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&gusSection));
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&gusPanel));
     }
 
     // FM-1: el firmware es un fichero, como el .syx del DX7 (el preset guarda su ruta). Load .fwsc... abre el selector en la
@@ -2040,10 +2035,6 @@ private:
         // Ladder quality solo actúa en los modos ladder; es de la instancia y se puede elegir siempre: atenuación más suave
         filter.setHeaderControlAlpha ((int) v ("filterMode") < VoiceFilters::svfLp ? 1.0f : 0.6f);
         // MT-32: lo atenúa su panel (Mt32Panel::timerCallback)
-        const auto gusMulti = v ("gusMulti") > 0.5f; // Gravis: igual que el MT-32; la Extreme lleva 1 MB fijo (RAM sin efecto)
-        dim (gusSection.knobFor ("gusMode"), gusMulti);
-        dim (gusSection.listFor ("gusProgram"), gusMulti || (int) v ("gusMode") == 1);
-        dim (gusSection.knobFor ("gusRam"), (int) v ("gusModel") == 2);
         // OPL: lo atenúa su placa (OplBoardPanel::timerCallback)
         // Synth.h: sin V.Pan no hay paneo que repartir (Pan Mode está en el diálogo VCA... de Amp Envelope / VCA)
         dim (paramPanel != nullptr ? paramPanel->knobFor ("voicePanMode") : nullptr, std::abs (v ("voicePan")) < 1.0e-4f);
@@ -2146,8 +2137,6 @@ private:
             refreshDx7Voices();
         if (engine == 16)
             refreshFm1Firmwares();
-        if (engine == 15) // Gravis: por qué no suena
-            gusSection.setInfo (koni.hasGusBank() ? juce::String() : juce::String ("no patches: see Patches..."));
         refreshCabIrInfo();
         for (int m = 0; m < PerfMacros::numMacros; ++m) // nombres de las macros (editados en su diálogo o al cargar un preset)
             if (auto* k = macroSection.knob ((size_t) m)) k->name = koni.perfMacros.name (m);
@@ -2367,7 +2356,7 @@ private:
             case 13: return { { 1.0f, { &oplSection }, 0 } };
             case 14: return { { 1.0f, { &mt32Section }, 0 } };
             case 16: return { { 2.4f, { &fm1Section }, 1 } }; // la pantalla del aparato
-            case 15: return { { 2.4f, { &gusSection }, 1 } }; // un bloque alto: dos filas de controles y, a su derecha, el mapa de voces
+            case 15: return { { 1.0f, { &gusSection }, 0 } };
             default: return { { 1.0f, { &ansSection }, 1 } };
         }
     }
@@ -3330,6 +3319,11 @@ private:
                 // OPL: un solo módulo de 2U con la placa del modelo (OplBoardPanel)
                 m.push_back ({ { { { &oplSection }, {}, true } } });
             }
+            else if (engine == 15)
+            {
+                // Gravis UltraSound: un solo módulo de 2U con la tarjeta (GusPanel)
+                m.push_back ({ { { { &gusSection }, {}, true } } });
+            }
             else if (engine == 14)
             {
                 // MT-32: un solo módulo de 2U con el frontal del aparato (Mt32Panel)
@@ -3407,11 +3401,12 @@ private:
                 // el scroll); con ese ancho la pantalla del aparato ocupa todo el alto
                 // DX7: igual, para ganar el hueco de la derecha (rejilla y serigrafía más anchas)
                 // Theremin, Stylophone y Omnichord: igual, su panel y el pad (debajo) al ancho visible de la ventana, sin scroll
-                // VL-1, 8-Bit, Mega Drive, SNES, N64, OPL y MT-32: igual, el panel del aparato al ancho visible (Vl1Panel y ChipPanel colocan con sx / sy y se estiran)
+                // VL-1, 8-Bit, Mega Drive, SNES, N64, OPL, MT-32 y Gravis: igual, el panel del aparato al ancho visible (Vl1Panel y ChipPanel colocan con sx / sy y se estiran)
                 if ((col.full && col.top.size() == 1 && (col.top[0] == &fm1Section || col.top[0] == &fmSection || col.top[0] == &vl1Section
                                                          || col.top[0] == &chipSection || col.top[0] == &mdSection
                                                          || col.top[0] == &snesSection || col.top[0] == &n64Section
-                                                         || col.top[0] == &oplSection || col.top[0] == &mt32Section))
+                                                         || col.top[0] == &oplSection || col.top[0] == &mt32Section
+                                                         || col.top[0] == &gusSection))
                     || (col.top.size() == 1 && (col.top[0] == &thereminSection || col.top[0] == &styloSection || col.top[0] == &omniSection)))
                     w = juce::jmax (w, viewWidth - x);
                 const auto colTopH = col.split > 0.0f ? juce::roundToInt ((float) height * col.split) : topH;
@@ -4218,7 +4213,7 @@ private:
     std::array<unsigned, Params::liveVoices> lastVoiceTick {}; // updateRings: contador de cada voz en el fotograma anterior
     std::array<int, Params::liveVoices> voiceQuiet {};         // fotogramas seguidos sin avanzar
     LfoView lfoView { koni.apvts, false }, lfo2View { koni.apvts, true }; // ídem, LFO 1 y LFO 2
-    GusDisplay gusDisplay { koni }; // antes que gusSection (componente de la sección): se destruye después
+    GusPanel gusPanel { koni }; // antes que gusSection (componente de la sección): se destruye después
     Fm1Device fm1Device { koni }; // antes que fm1Section (cuerpo de la sección): se destruye después
     juce::ComboBox dx7VoiceBox; // igual, antes que fmSection
     juce::ComboBox fm1FirmwareBox; // ídem, antes que fm1Section
