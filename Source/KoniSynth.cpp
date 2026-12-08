@@ -3928,6 +3928,7 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/EqPanel.h"
 #include "UI/MixerPanel.h"
 #include "UI/DynamicsPanel.h"
+#include "UI/FxViews.h"
 #include "UI/MatrixPanel.h"
 
 #include "UI/AnsPanel.h"

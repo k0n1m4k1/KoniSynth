@@ -615,6 +615,7 @@ public:
                       .withKnob (s, "flangerMix", "Mix").withControlRows (2).withControlUnit (80);
         fshiftSection.withToggle (s, "fshiftOn")
                      .withKnob (s, "fshiftHz", "Shift").withKnob (s, "fshiftBalance", "Up/Down").withKnob (s, "fshiftMix", "Mix")
+                     .withBody (fshiftView, Section::bodyAboveControls, 0).withControlRows (2) // espectro arriba
                      .withRowBreak (1).withControlUnit (80);
         leslieSection.withToggle (s, "leslieOn")
                      .withBody (leslieSpeedKeys, 30, leslieSpeedKeys.preferredWidth())
@@ -644,6 +645,7 @@ public:
         formantSection.withToggle (s, "formantOn").withCombo (s, "formantVoice")
                       .withKnob (s, "formantVowel", "Vowel").withKnob (s, "formantShift", "Shift").withKnob (s, "formantRate", "Morph")
                       .withKnob (s, "formantDepth", "Depth").withKnob (s, "formantMix", "Mix")
+                      .withSideBody (formantView, fxScreenWidth) // carta de vocales F1 / F2
                       .withRowBreak (3).withControlUnit (72); // 1U del grupo COLOR: 3 + 2 perillas
         // Voice MIDI Control: cómo responde el Synth a lo que se toca (modo de voz, glide, rueda, aftertouch, MPE) y cómo reparte
         // las voces (asignación, fase de los osciladores, tolerancias); antes, parte en el diálogo Voice... Un solo desplegable
@@ -700,12 +702,14 @@ public:
         // cola de cada golpe, sin depender del nivel; mandos en columna) y, debajo, Sidechain: qué mueve al compresor, un
         // interruptor (apagado: el propio sonido; Audio In: la entrada de audio, ducking) y el paso alto del detector
         transSection.withToggle (s, "transOn").withKnob (s, "transAttack", "Attack").withKnob (s, "transSustain", "Sustain")
-                    .withControlRows (2).withControlUnit (72);
-        sidechainSection.withExtraToggle (s, "compSource", "Audio In").withKnob (s, "compScHpf", "SC HPF");
+                    .withSideBody (transView, fxScreenWidth).withControlRows (2).withControlUnit (72);
+        sidechainSection.withExtraToggle (s, "compSource", "Audio In").withKnob (s, "compScHpf", "SC HPF")
+                        .withSideBody (scHpfView, fxScreenWidth); // respuesta del paso alto del detector y la llave
         compSection.withToggle (s, "compOn").withCombo (s, "compMode")
                    .withKnob (s, "compThreshold", "Thresh").withKnob (s, "compRatio", "Ratio").withKnob (s, "compKnee", "Knee")
                    .withKnob (s, "compMakeup", "Makeup").withKnob (s, "compAttack", "Attack").withKnob (s, "compRelease", "Release")
-                   .withKnob (s, "compMix", "Mix").withSideBody (compCurve, fxScreenWidth).withControlRows (4).withControlUnit (80);
+                   .withKnob (s, "compMix", "Mix").withControlRows (4).withControlUnit (80)
+                   .withSideBody (compStack, fxScreenWidth); // curva de transferencia arriba y VU de aguja de la reducción debajo
         // ENSEMBLE: el modo, en teclas segmentadas sobre las perillas (chorusModeKeys / leslieSpeedKeys), no en la cabecera
         chorusSection.withToggle (s, "chorusOn")
                      .withBody (chorusModeKeys, 30, chorusModeKeys.preferredWidth())
@@ -716,18 +720,22 @@ public:
         echo.withToggle (s, "echoOn").withCombo (s, "echoMode")
             .withKnob (s, "echoTime", "Time").withKnob (s, "echoSync", "Sync").withKnob (s, "echoPingPong", "Ping-Pong").withKnob (s, "echoMix", "Mix")
             .withKnob (s, "echoFeedback", "Feedback").withKnob (s, "echoTone", "Tone").withKnob (s, "echoWow", "Wow")
+            .withBody (echoView, Section::bodyAboveControls, 0).withControlRows (2) // repeticiones arriba
             .withRowBreak (4).withControlUnit (74);
         // Plate: Decay, Size y Mix arriba; predelay, difusión, amortiguación, tono, modulación y anchura debajo
         ambient.withToggle (s, "ambientOn").withExtraToggle (s, "reverbFreeze", "Freeze")
                .withKnob (s, "reverbDecay", "Decay").withKnob (s, "ambientSize", "Size").withKnob (s, "ambientMix", "Mix")
                .withKnob (s, "reverbPredelay", "Predelay").withKnob (s, "reverbDiffusion", "Diffusion").withKnob (s, "reverbDamp", "Damp")
                .withKnob (s, "reverbTone", "Tone").withKnob (s, "reverbMod", "Mod").withKnob (s, "reverbWidth", "Width")
+               .withBody (plateView, Section::bodyAboveControls, 0).withControlRows (2) // cola arriba
                .withRowBreak (3).withControlUnit (70);
         mediaSection.withToggle (s, "mediaOn").withCombo (s, "mediaType")
                     .withKnob (s, "mediaAge", "Age").withKnob (s, "mediaNoise", "Noise")
                     .withKnob (s, "mediaWow", "Wow").withKnob (s, "mediaDrive", "Drive").withControlRows (2).withControlUnit (90);
         limiterSection.withToggle (s, "limOn").withCombo (s, "limLookahead")
                       .withKnob (s, "limCeiling", "Ceiling").withKnob (s, "limRelease", "Release");
+        // Medidores de OUTPUT: pico L / R de la salida y reducción del limitador, a todo el alto junto a Master y Limiter
+        meterSection.withBody (outputMeters, 0, 70);
         // Tempo: el reloj del motor activo, el mismo que muestra y edita el LED del BPM (BpmDisplay::clockParam): Drum Machine,
         // Omnichord y VL-1 tienen el suyo (también en su sección); el resto, el tempo interno (arpegiador, secuenciador, eco y
         // LFO sincronizados). Hay una perilla por reloj y updateInert deja visible solo la del motor elegido
@@ -742,7 +750,7 @@ public:
 
         for (auto* c : { &master, &lfo, &lfoPatchSection, &echo, &ambient, &tube, &eqSection, &crushSection, &phaserSection, &lfo2Section, &formantSection, &chorusSection, &mediaSection, &vocoderSection, &inputSection,
                          &controllerSection, &flangerSection, &fshiftSection, &leslieSection, &springSection,
-                         &transSection, &sidechainSection, &compSection, &limiterSection, &ampSection })
+                         &transSection, &sidechainSection, &compSection, &limiterSection, &meterSection, &ampSection })
             rows.addAndMakeVisible (*c);
         rows.addChildComponent (*sourceTabs);
         rows.addChildComponent (*osc2Tabs);
@@ -2389,7 +2397,7 @@ private:
             // (KoniSynth.cpp): etapa fija, no se reordena con la cadena
             { "MEDIA FX", "foldMedia", "Effects - media: the whole mix recorded on tape, vinyl... after the effects chain and before the "
                                        "master. Its place is fixed.", { &mediaSection }, true, nullptr, true },
-            { "OUTPUT", "foldOutput", "Output: master gain, mono and limiter.", { &master, &limiterSection }, true, nullptr, true },
+            { "OUTPUT", "foldOutput", "Output: master gain, mono, limiter and output meters.", { &master, &limiterSection, &meterSection }, true, nullptr, true },
             // IN: fuente, no etapa. La entrada se lee al empezar cada bloque (Input Gain) y va al canal externo del Polivoks, al
             // vocoder (moduladora), al Monitor (antes de los efectos) y a la llave del compresor: en el rack, antes de ENGINE
             // (rackModules). El arpegiador, el secuenciador, Chord Memory y las macros van en la zona PLAY del teclado
@@ -3225,7 +3233,7 @@ private:
             case 4: return { half (chorusSection, leslieSection) };
             case 5: return { full (echo), full (ambient), full (springSection) };
             case mediaBlock: return { full (mediaSection) };
-            case outputBlock: return { half (master, limiterSection) };
+            case outputBlock: return { half (master, limiterSection), full (meterSection) };
             case inputBlock: return { half (inputSection, vocoderSection, 0.42f) };
             default: return pairColumns (blocks[b].sections);
         }
@@ -4252,6 +4260,17 @@ private:
     // Stop / Chorale / Tremolo), no como desplegable
     SegmentedChoice chorusModeKeys { koni.apvts, "chorusMode", { "I", "II", "I+II", "ENS" } };
     SegmentedChoice leslieSpeedKeys { koni.apvts, "leslieSpeed", { "STOP", "CHORALE", "TREMOLO" } };
+    // Pantallas de los módulos de efectos (UI/FxViews.h)
+    FormantView formantView { koni };
+    TransientView transView { koni };
+    ScHpfView scHpfView { koni };
+    NeedleVu compVu { koni, [this] { return koni.compressor.meterGr.load (std::memory_order_relaxed); } };
+    FxStack compStack { compCurve, compVu, 0.58f };
+    EchoView echoView { koni };
+    PlateView plateView { koni };
+    FshiftView fshiftView { koni };
+    OutputMeters outputMeters { koni };
+    Section meterSection { "Meters" };
     // Voices del VL-1 (cabecera, a la derecha de Poly): slider horizontal de 2 a 16, con su menú (reset, valor, MIDI Learn)
     SlideSwitch noisePathSwitch { koni.apvts, "noisePath", "Pre", "Post" };         // Path de Noise: 0 = Pre, a la izquierda
     SlideSwitch satPosSwitch { koni.apvts, "voiceSatPos", "Pre-filter", "Post-filter", true };     // Position de Saturation: 1 = Pre-filter, a la izquierda
