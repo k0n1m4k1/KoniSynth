@@ -29,7 +29,7 @@ The digits A to T follow the VL-1 sound code (sound, A, D, SL, ST, R, V, T). The
 |---|---|---|
 | Sound menu (header) | VL-1 waveform, digit 1 of the code; each entry shows its digit. Electro 1-3 alternate octaves in time with the tempo. | 0 - Piano, 1 - Fantasy, 2 - Violin, 3 - Flute, 4 - Guitar 1, 5 - Guitar 2, 6 - English Horn, 7 - Electro 1, 8 - Electro 2, 9 - Electro 3 / 0 - Piano |
 | Poly (header, right) | Not on the VL-1, which is monophonic: several notes at once, each a full VL-1 voice with the same sound and envelope, so chords and CHORD sound. Off by default. | Mono, Poly / Mono |
-| Voices (header, right) | How many notes Poly plays at once; beyond that a new note takes over a released one, else the oldest. The level is compensated by the number of voices, 1/√Voices (8 voices: -9 dB; 16: -12 dB; calculated), so full chords don't clip; one note is quieter than in Mono. Dimmed without Poly. | 2-16 / 8 |
+| Voices (header, right) | How many notes Poly plays at once; beyond that a new note takes over a released one, else the oldest. The voices are summed without any level change: one note sounds exactly as in Mono, and a held note keeps its level when others join. Above twice the peak of one note (about -7.5 dBFS), the sum bends softly (tanh) towards four times that peak, like a saturating analog mixer, so full chords don't clip; that rounding adds some harmonics to dense chords at high velocity. Dimmed without Poly. | 2-16 / 8 |
 | Octave | VL-1 octave. | -1, 0, +1 / 0 |
 | Attack | Attack, like digit 2 in the VL-1 code. | 0-9 / 0 |
 | Decay | Decay to the sustain level (digit 3). | 0-9 / 4 |

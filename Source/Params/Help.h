@@ -530,8 +530,8 @@ static juce::String paramHelp (const juce::String& id)
         { "vl1Poly", "Poly: several notes at once (set how many with Voices), each a full VL-1 voice with the same sound and "
                      "envelope, so chords (CHORD) sound. Not on the original, which is monophonic. Off by default (Mono, as the VL-1)." },
         { "vl1Voices", "Voices: how many notes Poly plays at once, 2 to 16; a new note beyond that takes over a released one, "
-                       "else the oldest. The level is compensated by the number of voices (1/sqrt(Voices): 8 voices -9 dB, 16 "
-                       "voices -12 dB), so full chords don't clip; one note is quieter than in Mono. Only with Poly on. Default 8." },
+                       "else the oldest. The voices are summed as in an analog mixer: one note sounds exactly as in Mono, "
+                       "and dense chords at high velocity are rounded off softly instead of clipping. Only with Poly on. Default 8." },
         { "rhythmSync", "Sync (on by default): the rhythm follows the host tempo and position while the host plays, and stops "
                         "when it stops. Off: it runs on its own clock with its Tempo control, as the original instrument. "
                         "Shared by the VL-1, Omnichord and Drum Machine rhythms." },

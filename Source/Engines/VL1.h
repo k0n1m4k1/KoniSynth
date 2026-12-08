@@ -128,6 +128,7 @@ struct VL1
         // Excitación de la etapa de salida por nivel: la que da, en régimen (condensador cargado a vIn), la amplitud medida
         // del nivel. Inversa de la curva estática h(c) = a·c² + b·c + c0 con c = 5·drive - 0,6 (EnvelopeShaper.cpp)
         const auto hMax = shaper (4.4);
+        polyKnee = (float) (2.0 * hMax);
         for (int i = 0; i <= topLevel; ++i)
         {
             if (i == 0) { driveFor[0] = 0.0; continue; }
@@ -257,12 +258,6 @@ struct VL1
             }
             activeVoices = n;
         }
-        // Poly suma voces sin compensar en el aparato (no existe): un acorde de 8 notas a velocidad 127 saturaba (pico 0 dBFS,
-        // medido con KoniBench; una nota, -13,5 dBFS). Ganancia fija según Voices, 1/√n (8: -9,0 dB; 16: -12,0 dB; 2: -3,0 dB;
-        // calculado): la suma de n notas distintas crece como √n en potencia. Fija por número de voces y no por notas sonando,
-        // para que una nota no baje al tocar otra. Rampa de 20 ms al cambiar
-        polyGainTarget = polyOn ? 1.0f / std::sqrt ((float) activeVoices) : 1.0f;
-        polyGainCoef = 1.0f - std::exp (-1.0f / (0.02f * (float) sampleRate));
         // Se calculan las voces en uso más las que acaban su Release fuera de ese número (Poly apagado sin haberlo
         // encendido: solo la 0, como antes de Poly)
         auto numVoices = activeVoices;
@@ -412,14 +407,14 @@ struct VL1
                 y += (float) s;
                 v.advanceWave (tps);
             }
-            // Poly: nivel compensado según Voices (1/√n). Sin Poly no se toca nada (bit a bit igual que el aparato)
-            if (polyGain != 1.0f || polyGainTarget != 1.0f)
-            {
-                polyGain += polyGainCoef * (polyGainTarget - polyGain);
-                if (std::abs (polyGainTarget - polyGain) < 1.0e-6f)
-                    polyGain = polyGainTarget;
-                y *= polyGain;
-            }
+            // Poly: bus de suma que satura con suavidad, como el mezclador de voces de un polifónico analógico. Sin ganancia
+            // variable: una nota (|y| <= hMax) y los acordes que no pasan de 2·hMax quedan intactos, igual que en Mono; por
+            // encima, rodilla tanh hacia 4·hMax (pendiente 1 en la rodilla, sin escalón). Referencias medidas con KoniBench a
+            // velocidad 127: una nota -13,5 dBFS a la salida, 8 notas sin nada 0 dBFS con recorte; 2·hMax ≈ -7,5 dBFS y
+            // 4·hMax ≈ -1,5 dBFS (calculado desde la nota sola). Sin sobremuestreo (latencia 0): por encima de la rodilla
+            // los armónicos añadidos pueden plegarse. Sin Poly no se toca nada (bit a bit igual que el aparato)
+            if (polyOn)
+                y = polyBus (y);
             lp800 += lp800Coef * (melodyGain * y - lp800);
 
             const auto sum = lp800 + rhythmGain * nextDrum();
@@ -561,6 +556,15 @@ private:
     // Curva estática de la etapa de salida (EnvelopeShaper.cpp)
     static constexpr double shA = 0.131033183, shB = 0.246632173, shC = -0.219399434;
     static double shaper (double c) { return shA * c * c + shB * c + shC; }
+    // Bus de Poly: lineal hasta 2·hMax; encima, T + (L - T)·tanh((|y| - T) / (L - T)) con L = 4·hMax (nunca la supera)
+    float polyBus (float y) const
+    {
+        const auto t = polyKnee, l = 2.0f * polyKnee;
+        const auto a = std::abs (y);
+        if (a <= t)
+            return y;
+        return std::copysign (t + (l - t) * std::tanh ((a - t) / (l - t)), y);
+    }
 
     // Tick del reloj propio, atendido en una pasada del bucle
     void ownTick (bool electro, bool synced, const RhythmPattern* user)
@@ -1031,7 +1035,7 @@ private:
     int activeVoices = 1;                // voces en uso: 1 sin Poly; con Poly, vl1Voices
     std::array<Voice, maxVoices> voices = [this] { std::array<Voice, maxVoices> a {}; for (auto& v : a) v.e = this; return a; }();
     juce::uint32 voiceAge = 0;
-    float polyGain = 1.0f, polyGainTarget = 1.0f, polyGainCoef = 0.0f; // compensación de Poly (render)
+    float polyKnee = 1.0f; // rodilla del bus de Poly: 2·hMax, la cima de una voz a nivel máximo (prepare)
     bool polyOn = false;           // Poly del bloque actual (nunca durante la demo)
     // Relojes: tempo (ticks) y pasadas del bucle
     double tickAcc = 0.0, passAcc = 0.0;
