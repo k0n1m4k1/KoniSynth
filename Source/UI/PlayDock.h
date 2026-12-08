@@ -7,7 +7,8 @@
 // Zona PLAY del teclado (KEYS): arpegiador, secuenciador y Chord Memory fuera del rack (antes, bloque PLAY del rack).
 // - Baldosas: a la izquierda del teclado acoplado, tres de 118 × 100 px (ARP, SEQ, CHORD) con LED On (arpOn / seqOn / chordOn,
 //   con su ParamMenu), nombre, flecha, pantalla de fósforo con un resumen y un botón rápido (Latch = arpLatch / seqLatch;
-//   Learn en CHORD). Ancho total: 3 · 118 + 2 · 6 = 366 px.
+//   Learn en CHORD). A su derecha, junto al teclado, las ruedas de pitch y modulación (PlayWheel, 2 · 30 px). Ancho total:
+//   3 · 118 + 2 · 6 + 6 + 2 · 30 + 4 = 436 px.
 // - Capas: clic en la baldosa (fuera de sus botones) abre su capa, un panel que se dibuja POR DELANTE del rack, anclado encima
 //   del teclado y con sombra. El rack no cambia de alto ni de disposición: la capa es un hermano posterior del Viewport del
 //   rack dentro de 'content' (z-order mayor) y sus límites acaban donde empieza el teclado, así que no lo tapa. Se cierra con
@@ -382,24 +383,170 @@ private:
     juce::String shown;
 };
 
-// Las tres baldosas en fila (366 px: 3 · 118 + 2 · 6)
+// Rueda de pitch o de modulación (KEYS): una fuente MIDI más, como la rueda física. Arrastrar en vertical manda pitch bend
+// (0-16383, vuelve al centro al soltar) o CC 1 (0-127, se queda) por KoniSynthProcessor::screenWheel; dibuja el último valor
+// que llegó a los motores (wheelShown: controlador, asignaciones, pantalla y .mid). Clic derecho: MIDI Learn por ámbito
+// (destino MidiLearn::wheelBase + k) y Clear MIDI; doble clic: al centro (pitch) o a 0 (mod)
+class PlayWheel : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
+{
+public:
+    PlayWheel (KoniSynthProcessor& p, int wheel) : koni (p), k (wheel)
+    {
+        setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
+        startTimerHz (30);
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        const auto r = getLocalBounds().toFloat().reduced (0.5f);
+        g.setColour (Skin::c (0xff262c33));
+        g.fillRect (r);
+        const auto learning = koni.midiLearn.learning.load() == MidiLearn::wheelBase + k;
+        g.setColour (learning ? Skin::c (0xffffb000).withAlpha (0.9f) : Skin::white().withAlpha (0.14f));
+        g.drawRect (r, learning ? 1.5f : 1.0f);
+        g.setColour (Skin::white().withAlpha (0.92f));
+        g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
+        g.drawText (k == MidiLearn::wheelPitch ? "PITCH" : "MOD", r.withHeight (16.0f), juce::Justification::centred);
+        // Ranura y rueda: estrías que corren con el valor (la rueda gira ±60° en su recorrido) y una marca clara en el valor
+        const auto slot = wheelArea();
+        g.setColour (juce::Colours::black.withAlpha (0.6f));
+        g.fillRoundedRectangle (slot.expanded (2.0f), 3.0f);
+        juce::ColourGradient body (juce::Colour (0xff15181b), 0.0f, slot.getY(), juce::Colour (0xff15181b), 0.0f, slot.getBottom(), false);
+        body.addColour (0.5, juce::Colour (0xff4a525a)); // cilindro: claro en el centro, oscuro hacia los bordes
+        g.setGradientFill (body);
+        g.fillRoundedRectangle (slot, 2.0f);
+        const auto v = shown();                                   // 0..1
+        const auto angle = (v - 0.5f) * juce::MathConstants<float>::pi * 2.0f / 3.0f;
+        const auto radius = slot.getHeight() * 0.5f;
+        const auto cy = slot.getCentreY();
+        g.setColour (juce::Colours::black.withAlpha (0.45f));
+        for (int i = -12; i <= 12; ++i)
+        {
+            const auto a = angle + (float) i * 0.13f;
+            if (std::abs (a) >= juce::MathConstants<float>::halfPi * 0.97f)
+                continue;
+            const auto y = cy - radius * std::sin (a);
+            g.drawLine (slot.getX() + 2.0f, y, slot.getRight() - 2.0f, y, 1.0f);
+        }
+        const auto my = cy - radius * std::sin (angle);
+        g.setColour (Skin::c (0xffffb000).withAlpha (0.9f));
+        g.fillRect (juce::Rectangle<float> (slot.getX() + 1.0f, my - 1.5f, slot.getWidth() - 2.0f, 3.0f));
+        // Centro del pitch: muesca a los lados de la ranura
+        if (k == MidiLearn::wheelPitch)
+        {
+            g.setColour (Skin::white().withAlpha (0.35f));
+            g.drawLine (slot.getX() - 4.0f, cy, slot.getX() - 1.0f, cy, 1.0f);
+            g.drawLine (slot.getRight() + 1.0f, cy, slot.getRight() + 4.0f, cy, 1.0f);
+        }
+        // Fuente asignada (vacía: la de fábrica, bend / CC 1)
+        const auto src = koni.midiLearn.describeShort (MidiLearn::wheelBase + k);
+        g.setColour (Skin::white().withAlpha (0.55f));
+        g.setFont (juce::FontOptions (9.0f));
+        g.drawText (src.isNotEmpty() ? src : juce::String (k == MidiLearn::wheelPitch ? "PB" : "1"),
+                    r.withTrimmedTop (r.getHeight() - 14.0f), juce::Justification::centred);
+    }
+
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        if (e.mods.isPopupMenu())
+        {
+            juce::PopupMenu m;
+            addMidiLearnItems (m, koni.midiLearn, MidiLearn::wheelBase + k);
+            m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this));
+            return;
+        }
+        dragStart = shown();
+        dragging = true;
+    }
+
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        if (! dragging)
+            return;
+        // Recorrido completo en el alto de la ranura
+        send (juce::jlimit (0.0f, 1.0f, dragStart - (float) e.getDistanceFromDragStartY() / juce::jmax (1.0f, wheelArea().getHeight())));
+    }
+
+    void mouseUp (const juce::MouseEvent&) override
+    {
+        if (dragging && k == MidiLearn::wheelPitch)
+            send (0.5f); // el pitch vuelve al centro, como la rueda con muelle
+        dragging = false;
+    }
+
+    void mouseDoubleClick (const juce::MouseEvent&) override { send (k == MidiLearn::wheelPitch ? 0.5f : 0.0f); }
+
+private:
+    juce::Rectangle<float> wheelArea() const { return getLocalBounds().toFloat().reduced (7.0f, 0.0f).withTrimmedTop (18.0f).withTrimmedBottom (16.0f); }
+
+    float shown() const
+    {
+        if (dragging)
+            return local;
+        const auto v = koni.wheelShown[(size_t) k].load (std::memory_order_relaxed);
+        return k == MidiLearn::wheelPitch ? (float) v / 16383.0f : (float) v / 127.0f;
+    }
+
+    void send (float v01)
+    {
+        local = v01;
+        // Pitch: el centro exacto (8192) en 0,5
+        const auto v = k == MidiLearn::wheelPitch ? (v01 == 0.5f ? 8192 : juce::roundToInt (v01 * 16383.0f)) : juce::roundToInt (v01 * 127.0f);
+        koni.screenWheel[(size_t) k].store (v);
+        repaint();
+    }
+
+    void timerCallback() override
+    {
+        const auto v = koni.wheelShown[(size_t) k].load (std::memory_order_relaxed);
+        const auto learning = koni.midiLearn.learning.load() == MidiLearn::wheelBase + k;
+        const auto src = koni.midiLearn.describe (MidiLearn::wheelBase + k);
+        if (v != lastShown || learning != lastLearning || src != lastSource)
+        {
+            lastShown = v; lastLearning = learning; lastSource = src;
+            setTooltip (juce::String (k == MidiLearn::wheelPitch ? "Pitch wheel" : "Mod wheel")
+                        + ": drag up and down" + (k == MidiLearn::wheelPitch ? " (returns to centre)." : ".")
+                        + " Source: " + (src.isNotEmpty() ? src : juce::String (k == MidiLearn::wheelPitch ? "pitch bend" : "CC 1"))
+                        + (src.isNotEmpty() ? "" : " (default)") + ". Right-click: MIDI Learn another source.");
+            repaint();
+        }
+    }
+
+    KoniSynthProcessor& koni;
+    const int k;
+    bool dragging = false, lastLearning = false;
+    float dragStart = 0.0f, local = 0.0f;
+    int lastShown = -1;
+    juce::String lastSource;
+};
+
+// Las tres baldosas en fila y, a su derecha (junto al teclado), las ruedas de pitch y modulación: 3 · 118 + 2 · 6 + 6 +
+// 2 · 30 + 4 = 436 px
 class PlayTileStrip : public juce::Component
 {
 public:
-    static constexpr int tileWidth = 118, tileGap = 6, preferredWidth = 3 * tileWidth + 2 * tileGap;
+    static constexpr int tileWidth = 118, tileGap = 6, wheelWidth = 30, wheelGap = 4;
+    static constexpr int wheelsWidth = 2 * wheelWidth + wheelGap;
+    static constexpr int preferredWidth = 3 * tileWidth + 2 * tileGap + tileGap + wheelsWidth;
 
-    explicit PlayTileStrip (PlayModel& m)
+    explicit PlayTileStrip (PlayModel& m) : pitch (m.koni, MidiLearn::wheelPitch), mod (m.koni, MidiLearn::wheelMod)
     {
         for (int k = 0; k < PlayUi::numKinds; ++k)
         {
             tiles[(size_t) k] = std::make_unique<PlayTile> (m, k);
             addAndMakeVisible (*tiles[(size_t) k]);
         }
+        addAndMakeVisible (pitch);
+        addAndMakeVisible (mod);
     }
 
     void resized() override
     {
         auto r = getLocalBounds();
+        mod.setBounds (r.removeFromRight (wheelWidth));
+        r.removeFromRight (wheelGap);
+        pitch.setBounds (r.removeFromRight (wheelWidth));
+        r.removeFromRight (tileGap);
         const auto w = (r.getWidth() - 2 * tileGap) / 3;
         for (auto& t : tiles)
         {
@@ -410,6 +557,7 @@ public:
 
 private:
     std::array<std::unique_ptr<PlayTile>, PlayUi::numKinds> tiles;
+    PlayWheel pitch, mod;
 };
 
 //==============================================================================
@@ -1044,7 +1192,7 @@ private:
 class PlayDock : private juce::Timer
 {
 public:
-    static constexpr int tilesWidth = PlayTileStrip::preferredWidth; // 366 px
+    static constexpr int tilesWidth = PlayTileStrip::preferredWidth; // 436 px (baldosas y ruedas)
 
     PlayDock (KoniSynthProcessor& p, std::function<void()> openStepsDialog) : model (p), tiles (model), layer (model)
     {

@@ -11,7 +11,7 @@
 //   cada perilla con su nombre al lado; a su derecha la envolvente y lo que no tiene el aparato (Range, Output, Click), y la
 //   rejilla del altavoz al final con la placa del modelo.
 // Las placas (StylophonePad, del editor) van dentro, abajo y a todo el ancho: el aparato es una sola pieza
-class StylophonePanel : public juce::Component, private juce::Timer
+class StylophonePanel : public juce::Component, public RackSurface, private juce::Timer
 {
 public:
     explicit StylophonePanel (APVTS& s)

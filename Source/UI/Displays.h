@@ -856,8 +856,22 @@ public:
 
     ~Vl1Display() override { processor.setVl1TempoHeld (false); }
 
+    // Solo la pantalla: el panel del VL-1 (UI/Vl1Panel.h) dibuja la botonera y el selector en su sitio del aparato
+    void setLcdOnly (bool on)
+    {
+        lcdOnly = on;
+        for (auto& b : buttons)
+            b.setVisible (! on);
+        resized();
+    }
+
     void resized() override
     {
+        if (lcdOnly)
+        {
+            lcdArea = getLocalBounds();
+            return;
+        }
         auto r = getLocalBounds();
         auto row = r.removeFromBottom (juce::jlimit (26, 40, r.getHeight() / 3)).reduced (4, 2);
         lcdArea = r;
@@ -1126,6 +1140,7 @@ private:
     std::atomic<float>* tempoParam;
     std::array<PanelButton, 10> buttons; // los 9 del panel y ADSR (el selector de sonido)
     juce::Rectangle<int> lcdArea;
+    bool lcdOnly = false;
     int lastTempo = 0, lastTempoShown = 0;
     juce::uint32 tempoUntil = 0;
     std::array<int, 9> cells {};

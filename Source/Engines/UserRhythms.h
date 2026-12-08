@@ -32,7 +32,8 @@ struct Spec
     bool levels;          // suave / normal / acento; sin niveles, todo golpe es 'x'
     bool bass;            // carril de bajo automático (DrumSlot::Bass)
     bool triplets;        // rejilla de 12 pasos a 3 por tiempo (shuffle)
-    bool onePerStep;      // un solo sonido por paso (VL-1: un único generador de ritmo)
+    bool onePerStep;      // VL-1 sin Poly: un solo sonido por paso (un único generador de ritmo). Lo aplican el motor al
+                          // tocar (VL1::hitUserStep) y el editor al dibujar; el fichero guarda todos los golpes
 };
 
 // Carriles nuevos (MT, RD, conga alta apagada / abierta, quijada) cuyas notas GM caían antes en otro carril (47 en HT; 51 y
@@ -249,8 +250,9 @@ inline bool read (const juce::File& file, Rhythm& out, juce::String& error)
     return read (in, file.getFileNameWithoutExtension(), out, error);
 }
 
-// Ajusta un ritmo leído a lo que admite un motor: quita carriles que no tiene, aplana niveles, deja un sonido por paso
-// (el del primer carril: BD, RS, CH) y rechaza el tresillo donde no cabe. Lo quitado se suma a 'ignored'
+// Ajusta un ritmo leído a lo que admite un motor: quita carriles que no tiene, aplana niveles y rechaza el tresillo donde
+// no cabe. Lo quitado se suma a 'ignored'. Los golpes simultáneos del VL-1 se conservan (con Poly suenan juntos; sin Poly,
+// el motor toca el del primer carril: BD, RS, CH)
 inline bool restrict (Rhythm& r, const Spec& s, juce::String& error)
 {
     if (! s.triplets && r.stepsPerBeat == 3) { error = "the triplet (shuffle) grid is not available on this engine"; return false; }
@@ -268,17 +270,6 @@ inline bool restrict (Rhythm& r, const Spec& s, juce::String& error)
             for (auto& c : l) if (c != '.') c = 'x';
         }
     }
-    if (s.onePerStep)
-        for (int i = 0; i < r.numSteps; ++i)
-        {
-            bool taken = false;
-            for (auto& l : r.lanes)
-                if (! l.empty() && l[(size_t) i] != '.')
-                {
-                    if (taken) { l[(size_t) i] = '.'; ++r.ignored; }
-                    taken = true;
-                }
-        }
     if (r.hits() == 0) { error = "no notes this engine can play"; return false; }
     return true;
 }

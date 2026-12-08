@@ -2,7 +2,7 @@
 // compilación; usa las declaraciones previas de KoniSynth.cpp (JUCE, Params, utilidades). No es una cabecera independiente.
 #pragma once
 
-// MIDI learn: fuente MIDI -> destino (índice de parámetro, acción o mando del FM-1). La UI escribe "learning" y cambia
+// MIDI learn: fuente MIDI -> destino (índice de parámetro, acción, mando del FM-1 o rueda de pitch / modulación). La UI escribe "learning" y cambia
 // asignaciones; el hilo de audio lee, aprende y aplica. Sin bloqueos ni memoria en el audio.
 //
 // Fuentes (1.1.0):
@@ -55,6 +55,7 @@ struct MidiLearn
     static int engineScope (int engineIndex) { return juce::isPositiveAndBelow (engineIndex, maxEngines) ? engineIndex + 1 : scopeGlobal; }
     static bool isAction (int target) { return target >= actionBase && target < actionBase + numActions; }
     static bool isFm1 (int target) { return target >= fm1Base && target < fm1Base + fm1Count; }
+    static bool isWheel (int target) { return target >= wheelBase && target < wheelBase + wheelCount; }
     static bool isParam (int target) { return target >= 0 && target < actionBase; }
 
     // Motor actual: lo lee del parámetro "engine" (lo instala el procesador), así la UI ve el ámbito correcto aunque el
@@ -186,11 +187,64 @@ struct MidiLearn
         return found;
     }
 
+    //==========================================================================
+    // Ruedas de pitch y de modulación (1.1.0; KEYS, UI/PlayDock.h): destinos wheelBase + k. No son parámetros: lo asignado a
+    // una rueda se traduce en el flujo MIDI a pitch bend (canal del mensaje) o CC 1, como si se moviera la rueda física, y así
+    // llega igual a todos los motores (también a los que leen el MIDI tal cual: MT-32, GUS, DX7, chips). Fuente de fábrica:
+    // el pitch bend y el CC 1 del controlador; asignar otra fuente a la rueda, o esa fuente a otro destino, la sustituye (el
+    // procesador quita sus mensajes: pitchTaken, modTaken). Se guardan por su id ("wheel:pitch", "wheel:mod")
+    static constexpr int wheelBase = (1 << 21) + 64, wheelPitch = 0, wheelMod = 1, wheelCount = 2; // (tras los del FM-1)
+    static juce::String wheelId (int k) { return k == wheelPitch ? "wheel:pitch" : "wheel:mod"; }
+    static int wheelFromId (const juce::String& id) { return id == "wheel:pitch" ? wheelPitch : id == "wheel:mod" ? wheelMod : -1; }
+    static juce::String wheelName (int k) { return k == wheelPitch ? "Pitch wheel" : "Mod wheel"; }
+    bool wheelAssigned (int k) const { return showing (wheelBase + k).scope >= 0; }
+    // ¿El pitch bend / el CC 1 del controlador dejan de ser la rueda? (asignados a otro destino, u otra fuente a la rueda)
+    bool pitchTaken() const { return bendTaken() || wheelAssigned (wheelPitch); }
+    bool modTaken() const { return ccTaken (1) || wheelAssigned (wheelMod); }
+    // Valor pendiente de una rueda por lo asignado (pitch 0-16383, mod 0-127) y su canal; -1 nada (solo hilo de audio)
+    int takeWheel (int k, int& channel)
+    {
+        channel = wheelChannel[(size_t) k];
+        return std::exchange (wheelOut[(size_t) k], -1);
+    }
+
+    // Asignaciones de fábrica (1.1.0): un control del aparato que sigue a la rueda de modulación (el PEDAL del Polivoks),
+    // como hacen los sintetizadores comerciales. No ocupan ranura ni se guardan. Mandan solo con su motor y si el destino no
+    // tiene una asignación del usuario (preset, motor actual o global): aprender una fuente para él la sustituye. Las aplica
+    // el procesador con el valor final de la rueda (followsModWheel)
+    struct Factory { int engine = -1; int target = -1; };
+    static constexpr int maxFactory = 4;
+    void addFactory (int engineIndex, int target) // al crear el procesador, antes del audio
+    {
+        if (numFactory < maxFactory && isParam (target))
+            factory[(size_t) numFactory++] = { engineIndex, target };
+    }
+    // La de fábrica que manda ahora para un destino; target -1 si no hay
+    Factory factoryShowing (int target) const
+    {
+        if (showing (target).scope >= 0)
+            return {};
+        for (int i = 0; i < numFactory; ++i)
+            if (const auto& f = factory[(size_t) i]; f.target == target && f.engine == currentEngine())
+                return f;
+        return {};
+    }
+    // Destino de fábrica que sigue ahora a la rueda de modulación; -1 si no hay
+    int followsModWheel() const
+    {
+        for (int i = 0; i < numFactory; ++i)
+            if (const auto& f = factory[(size_t) i]; f.engine == currentEngine() && showing (f.target).scope < 0)
+                return f.target;
+        return -1;
+    }
+
     // Texto de la fuente que manda ahora ("CC 7", "CC 1+33", "Bend", "NRPN 1234"); vacío si no hay
     juce::String describe (int target) const
     {
         const auto e = showing (target);
-        return e.scope >= 0 ? sourceText (e) : juce::String();
+        if (e.scope < 0)
+            return factoryShowing (target).target >= 0 ? juce::String ("Mod wheel") : juce::String();
+        return sourceText (e);
     }
 
     static juce::String sourceText (const Entry& e)
@@ -208,7 +262,8 @@ struct MidiLearn
     juce::String describeShort (int target) const
     {
         const auto e = showing (target);
-        if (e.scope < 0) return {};
+        if (e.scope < 0)
+            return factoryShowing (target).target >= 0 ? juce::String ("MW") : juce::String();
         switch (e.kind)
         {
             case Kind::cc:   return juce::String (e.number);
@@ -284,12 +339,15 @@ struct MidiLearn
             if (! globalBend)
                 return;
             const auto v = m.getPitchWheelValue(); // 0-16383
-            // Learn: solo parámetros y con la rueda movida >= 25 % (4096 de 8192) desde el centro
-            if (auto target = learning.load(); isParam (target) && std::abs (v - 8192) >= 2048)
+            msgChannel = m.getChannel();
+            // Learn: solo parámetros (y las ruedas) y con la rueda movida >= 25 % (4096 de 8192) desde el centro
+            if (auto target = learning.load(); (isParam (target) || isWheel (target)) && std::abs (v - 8192) >= 2048)
                 if (const auto t = target; learning.compare_exchange_strong (target, -1))
                     learnAssign ({ 0, Kind::bend, 0, t });
             if (const auto t = bendTarget(); isParam (t))
                 setParam (t, (float) v / 16383.0f, params);
+            else if (isWheel (t))
+                apply (t, (float) v / 16383.0f, v >> 7, params, true);
             return;
         }
         if (! m.isController())
@@ -297,6 +355,7 @@ struct MidiLearn
         const auto c = m.getControllerNumber();
         const auto v = m.getControllerValue();
         const auto ch = (size_t) juce::jlimit (1, 16, m.getChannel()) - 1;
+        msgChannel = (int) ch + 1;
         if (c >= numCc)
         {
             if (learning.load() >= 0)
@@ -390,7 +449,7 @@ struct MidiLearn
         for (size_t ch = 0; ch < 16; ++ch)
             if (const auto t = std::exchange (pendingNrpnTarget[ch], -1); t >= 0)
                 apply (t, nrpnSeenLsb[ch] ? (float) (pendingNrpnValue[ch] << 7) / 16383.0f : (float) pendingNrpnValue[ch] / 127.0f,
-                       pendingNrpnValue[ch], params);
+                       pendingNrpnValue[ch], params, nrpnSeenLsb[ch]);
         if (pairPending >= 0 && --pairBlocks <= 0)
             pairPending = -1;
     }
@@ -506,7 +565,7 @@ private:
         {
             case Kind::cc:   return juce::isPositiveAndBelow (e.number, numCc);
             case Kind::cc14: return juce::isPositiveAndBelow (e.number, 32);
-            case Kind::bend: return e.number == 0 && isParam (e.target);
+            case Kind::bend: return e.number == 0 && (isParam (e.target) || isWheel (e.target));
             case Kind::nrpn: return juce::isPositiveAndBelow (e.number, 16383);
         }
         return false;
@@ -576,6 +635,25 @@ private:
         return -1;
     }
 
+    // ¿Alguna asignación del usuario que manda ahora usa este CC (suelto, MSB o LSB de un par)?
+    bool ccTaken (int c) const
+    {
+        const auto engine = engineScope (currentEngine());
+        bool taken = false;
+        forEachSlotConst ([&] (const Entry& o)
+        {
+            const auto uses = ((o.kind == Kind::cc || o.kind == Kind::cc14) && o.number == c)
+                           || (o.kind == Kind::cc14 && c >= 32 && c < 64 && o.number == c - 32);
+            taken = taken || (uses && rank (o.scope, engine) > 0);
+        });
+        return taken;
+    }
+
+    std::array<Factory, maxFactory> factory {};
+    int numFactory = 0; // (solo se escribe al crear el procesador)
+    std::array<int, wheelCount> wheelOut { -1, -1 }, wheelChannel { 1, 1 }; // (solo hilo de audio)
+    int msgChannel = 1;                                                     // canal del mensaje en curso
+
     int bendTarget() const
     {
         const auto engine = engineScope (currentEngine());
@@ -619,7 +697,7 @@ private:
             pendingNrpnTarget[ch] = -1;
             const auto data = (nrpnMsb[ch] << 7) | v;
             if (t >= 0)
-                apply (t, (float) data / 16383.0f, data >> 7, params);
+                apply (t, (float) data / 16383.0f, data >> 7, params, true);
         }
         else if (isParam (t) && t < params.size()) // 96 / 97: un paso desde el valor actual del parámetro
         {
@@ -638,10 +716,20 @@ private:
             params[index]->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, v01));
     }
 
-    // Aplica a un destino: v01 al parámetro; raw7 (0-127) a acciones (flanco en 64) y mandos del FM-1
-    void apply (int index, float v01, int raw7, const juce::Array<juce::AudioProcessorParameter*>& params)
+    // Aplica a un destino: v01 al parámetro; raw7 (0-127) a acciones (flanco en 64) y mandos del FM-1. Ruedas: mod = raw7;
+    // pitch = v01 en 14 bits si la fuente es de 14 bits (fine), y si es de 7 bits, con el 64 en el centro exacto (8192:
+    // 0-63 -> 0-8064 en pasos de 128, 64-127 -> 8192-16383), como hacen los controladores que mandan el bend en 7 bits
+    void apply (int index, float v01, int raw7, const juce::Array<juce::AudioProcessorParameter*>& params, bool fine = false)
     {
-        if (isFm1 (index))
+        if (isWheel (index))
+        {
+            const auto k = (size_t) (index - wheelBase);
+            wheelOut[k] = k == (size_t) wheelMod ? raw7
+                        : fine ? juce::jlimit (0, 16383, juce::roundToInt (v01 * 16383.0f))
+                        : raw7 < 64 ? raw7 * 128 : 8192 + (raw7 - 64) * 8191 / 63;
+            wheelChannel[k] = msgChannel;
+        }
+        else if (isFm1 (index))
             handleFm1 (index - fm1Base, raw7);
         else if (isAction (index)) // botón de acción: se dispara al cruzar 64 hacia arriba
         {

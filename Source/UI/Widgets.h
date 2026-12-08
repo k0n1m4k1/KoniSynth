@@ -36,6 +36,8 @@ inline void addMidiLearnItems (juce::PopupMenu& menu, MidiLearn& learn, int targ
     if (e.scope >= 0)
         menu.addItem ("Clear MIDI" + suffix + " (" + MidiLearn::sourceText (e) + ", " + MidiLearn::levelName (MidiLearn::levelOf (e.scope)) + ")",
                       [&learn, e] { learn.remove (e); });
+    else if (const auto f = learn.factoryShowing (target); f.target >= 0) // de fábrica: no se borra, se sustituye con Learn
+        menu.addItem ("MIDI" + suffix + ": Mod wheel (default; MIDI Learn replaces it)", false, false, [] {});
     else
         menu.addItem ("Clear MIDI" + suffix, false, false, [] {});
 }
@@ -530,6 +532,15 @@ inline void drawLever (juce::Graphics& g, juce::Rectangle<float> box, bool on, b
         g.fillRect (r);
     }
 }
+
+// Panel de un aparato dibujado a mano (DX7, Polivoks, Omnichord, Stylophone, Theremin, VL-1): su fondo (serigrafía, marcos,
+// caja) no hace nada con un arrastre y ahí se arrastra el rack (SmoothViewport::enableInertDrag), como en el fondo de una
+// sección. inertAt: false donde el propio panel atiende el clic (p. ej. la tabla de algoritmos del DX7)
+struct RackSurface
+{
+    virtual ~RackSurface() = default;
+    virtual bool inertAt (juce::Point<int>) const { return true; }
+};
 
 // Slider de las perillas: solo responde sobre el dial (círculo inscrito + 4 px) o el fader (columna de ±22 px), y sobre su
 // caja de valor; el resto de la celda deja pasar el clic a la perilla (Knob), que no hace nada con él: ahí se arrastra el

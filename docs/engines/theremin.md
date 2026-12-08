@@ -99,9 +99,9 @@ Optional "nicer" setting: **Model = Ideal** (linear tuning, no locking, no field
 
 | Preset | Category | Notes from the preset values |
 |---|---|---|
-| Etheric Theremin | Machines | Physical, Range 3, Lock 10 Hz, LFO vibrato, tape echo and plate reverb |
-| Sci-Fi Saucer | Machines | Physical, very non-linear field (4 cm), wide lock (35 Hz), zero beat at 48 cm, tube, long echo |
-| Electro-Theremin | Machines | Ideal model, pure sine (Tone 0 %), Glide 150 ms |
+| Etheric Theremin | Lead | Physical, Range 3, Lock 10 Hz, LFO vibrato, tape echo and plate reverb |
+| Sci-Fi Saucer | FX | Physical, very non-linear field (4 cm), wide lock (35 Hz), zero beat at 48 cm, tube, long echo |
+| Electro-Theremin | Lead | Ideal model, pure sine (Tone 0 %), Glide 150 ms |
 
 ## Limitations
 

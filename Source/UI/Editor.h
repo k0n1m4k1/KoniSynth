@@ -180,7 +180,7 @@ public:
         {
             auto browser = std::make_unique<PresetBrowser> (koni);
             browser->onClose = [safe = SafePointer<KoniSynthEditor> (this)] { if (safe != nullptr) safe->panel.reset(); };
-            openPanel ("Presets", std::move (browser), 1100, 600);
+            openPanel ("Presets", std::move (browser), 1300, 760); // letra mayor (17 px en la tabla): más ancho y alto
         };
         keyboard.attachPlayRange (koni.apvts.state, [this] { editPlayHint(); });
         keyboard.onFavorite = [this] (int n) { loadFavorite (n); };
@@ -493,23 +493,11 @@ public:
                 }
             };
         thereminSection.withCombo (s, "thereminModel").withBody (thereminPanel, 0, ThereminPanel::minWidth);
-        // Los 8 dígitos del modo ADSR del aparato, en su orden (1 forma de onda, 2 ataque, 3 caída, 4 nivel de sostenido,
-        // 5 tiempo de sostenido, 6 relajación, 7 vibrato, 8 trémolo), con el nombre sin la cifra: el control directo no
-        // necesita la posición en el código, que sigue en la calculadora y en el manual. La forma de onda va en el
-        // desplegable de la cabecera, cada opción con la cifra que lleva en el código (manual, cap. IX: 0 = Piano ... 9 =
-        // Electro-Sound 3)
-        // Poly y Voices (cabecera, a la derecha): opción de KoniSynth, apagada por defecto (el VL-1 es monofónico)
-        vl1VoicesSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 28, 20);
-        vl1VoicesSlider.setTooltip (paramTooltip (s, "vl1Voices"));
-        vl1Section.withCombo (s, "vl1Sound").withExtraToggle (s, "vl1Poly", "Poly")
-                  .withHeaderControl ("Voices", vl1VoicesSlider, 160).withHeaderRight()
-                  .withItemLabels ({ "0 - Piano", "1 - Fantasy", "2 - Violin", "3 - Flute", "4 - Guitar 1", "5 - Guitar 2",
-                                     "6 - English Horn", "7 - Electro 1", "8 - Electro 2", "9 - Electro 3" })
-                  .withKnob (s, "vl1Octave", "Octave")
-                  .withSlider (s, "vl1Attack", "Attack").withSlider (s, "vl1Decay", "Decay")
-                  .withSlider (s, "vl1SustainLevel", "Sustain Level").withSlider (s, "vl1SustainTime", "Sustain Time")
-                  .withSlider (s, "vl1Release", "Release").withKnob (s, "vl1Vibrato", "Vibrato").withKnob (s, "vl1Tremolo", "Tremolo")
-                  .withSideBody (vl1EnvView, 150, true);
+        // Casio VL-1: un solo módulo con el panel del aparato (UI/Vl1Panel.h: pantalla, deslizadores, botonera con su
+        // serigrafía PLAY / CAL, teclas de ritmo y el bloque ADSR; lo añadido, en recuadros discontinuos). Sin cabecera, como
+        // el Polivoks; diseño de 1600 x 470 px, que se estira a lo ancho
+        vl1Section.withBody (vl1Panel, 0, 1450);
+        vl1Panel.onEditRhythms = [this] { openPanel ("VL-1 Rhythm Editor", std::make_unique<RhythmEditor> (koni, UserRhythms::Target::vl1), 1300, 400); };
         // Mandos en el panel de cada aparato (UI/StylophonePanel.h: 1968 / S-1, y el Gen X-2 con la disposición de su panel),
         // con las placas dentro, abajo y a todo el ancho: una sola pieza; FLOAT, a su derecha, como en el Theremin
         styloPanel.setPlates (styloPad);
@@ -686,8 +674,9 @@ public:
         // Polivoks: un solo módulo con el panel del aparato (UI/PolivoksPanel.h: cada mando en su sitio medido, rótulo en inglés
         // y el original ruso debajo; Drift y la tecla RANGE (Original por defecto / Extended), que no están en el aparato, en
         // la columna de СЕТЬ). Sin cabecera: el panel gana sus 28 px de alto y, para no deformarse, un 5,6 % de ancho
-        // (cuerpo de ~497 px de alto en el rack: 1300 x 525 / 497 = 1373 -> 1375)
-        pvSection.withBody (polivoksPanel, 0, 1375);
+        // (cuerpo de ~497 px de alto en el rack: 1300 x 525 / 497 = 1373 -> 1375). La columna de СЕТЬ, ensanchada para RANGE,
+        // DRIFT y el pedal ПЕДАЛЬ, lleva el diseño a 1577,2 px (1375 x 1577,2 / 1428 = 1518,6 -> 1520)
+        pvSection.withBody (polivoksPanel, 0, 1520);
         // Drum Machine con TR-808, CR-78 o Mini Pops 7: un solo módulo con el panel del kit (UI/DrumKitPanel.h; cambia con
         // drumModel). Con TR-606, TR-909 y TR-727, las secciones Drum Kit y Pattern de siempre (drumKitPanelShown)
         drumKitSection.withCombo (s, "drumModel").withExtraToggle (s, "drumVelocity", "Velocity")
@@ -747,24 +736,6 @@ public:
         leslieSection.withToggle (s, "leslieOn").withCombo (s, "leslieSpeed")
                      .withKnob (s, "leslieDrive", "Drive").withKnob (s, "leslieMix", "Mix");
         springSection.withToggle (s, "springOn").withKnob (s, "springDecay", "Decay").withKnob (s, "springMix", "Mix");
-        vl1RhythmSection.withHeaderButton ("Edit Rhythms...", "Open the rhythm editor: draw your own rhythms (User 1-8) with the three VL-1 "
-                                           "sounds (Pock, Peek, Noise; one per step). Each one is a MIDI file you can also edit elsewhere "
-                                           "(channel 10: notes 36, 37, 42).",
-                                           [this] { openPanel ("VL-1 Rhythm Editor", std::make_unique<RhythmEditor> (koni, UserRhythms::Target::vl1), 1300, 400); })
-                        .withCombo (s, "vl1Rhythm").withExtraToggle (s, "rhythmSync", "Sync")
-                        .withHeaderControl ({}, vl1RhythmRunButton, 52)
-                        .withKnob (s, "vl1Tempo", "Tempo").withKnob (s, "vl1Balance", "Balance");
-        // Play/Stop de la caja de ritmos (añadido de KoniSynth): para el ritmo o reanuda el último que sonó
-        vl1RhythmRunButton.setTooltip ("Play/Stop the rhythm (a KoniSynth addition; on the original only RESET stops it). Stop "
-                                       "sets the rhythm to Off; Play resumes the last one that played (March if none). With Sync on "
-                                       "and the host stopped, the rhythm waits for the host to play. Right-click: MIDI Learn.");
-        vl1RhythmRunButton.learn = &koni.midiLearn;
-        vl1RhythmRunButton.action = MidiLearn::actionVl1RhythmRun;
-        vl1RhythmRunButton.setClickingTogglesState (false);
-        vl1RhythmRunButton.onClick = [this] { koni.toggleVl1Rhythm(); };
-        vl1DisplaySection.withBody (vl1Display, 0, 420) // 9 posiciones de 7 segmentos y la botonera del panel debajo
-                         .withHeaderControl ({}, vl1Display.modeSwitch, Vl1Display::modeSwitchWidth); // PLAY <-> CAL
-        vl1DisplaySection.stretchToFill = true; // en el rack, la pantalla toma el ancho que deja la caja de ritmos
         // 3. Entrada, vocoder y modulación
         inputSection.withKnob (s, "inputGain", "Gain").withKnob (s, "inputMonitor", "Monitor");
         vocoderSection.withToggle (s, "vocoderOn")
@@ -901,7 +872,7 @@ public:
         rows.addChildComponent (*osc3Tabs);
         content.addChildComponent (modBar);
         for (auto* c : std::initializer_list<juce::Component*> { &signalStrip, &waveSection, &filter, &complexSection, &noiseSection, &thereminSection,
-                                                                 &vl1Section, &vl1RhythmSection, &vl1DisplaySection, &styloSection, &omniSection,
+                                                                 &vl1Section, &styloSection, &omniSection,
                                                                  &drumSection, &drumPatternSection, &fmSection, &chipSection, &chipDriverSection, &chipStereoSection, &chipVrc6Section, &mdSection, &mdLfoSection, &mdVoiceSection, &mdPsgSection, &snesSection, &snesEnvSection, &snesEchoSection, &n64Section, &n64EnvSection, &n64FxSection, &oplSection, &oplRhythmSection, &oplLfoSection, &opllSection, &mt32Section, &mt32DisplaySection, &gusSection, &fm1Section, &pvSection,
                                                                  &ansSection, &filterEnvSection, &satSection,
                                                                  &ampEnvSection })
@@ -920,11 +891,13 @@ public:
         // Salvo en lo que no hace nada: el fondo del rack, el marco y el título de una sección, la celda de una perilla fuera
         // del dial y los rótulos fijos; ahí,
         // arrastrar desplaza el rack (WheelGate.h, enableInertDrag)
-        rowsView.enableInertDrag (rows, [this] (juce::Component* c)
+        rowsView.enableInertDrag (rows, [this] (juce::Component* c, juce::Point<int> p)
         {
             if (c == &rows || dynamic_cast<Section*> (c) != nullptr || dynamic_cast<juce::GroupComponent*> (c) != nullptr
                 || dynamic_cast<Knob*> (c) != nullptr) // la celda de una perilla fuera del dial y su caja (DialSlider)
                 return true;
+            if (const auto* surface = dynamic_cast<RackSurface*> (c)) // fondo de un panel de aparato (DX7, Polivoks...)
+                return surface->inertAt (p);
             if (auto* l = dynamic_cast<juce::Label*> (c))
                 return ! l->isEditableOnSingleClick() && ! l->isEditableOnDoubleClick() && l->getParentComponent() != nullptr
                     && dynamic_cast<juce::Slider*> (l->getParentComponent()) == nullptr;
@@ -1383,8 +1356,6 @@ private:
         const auto thereminMode = engine == 1, vl1Mode = engine == 2, synthMode = engine == 0;
         thereminSection.setVisible (thereminMode);
         vl1Section.setVisible (vl1Mode);
-        vl1RhythmSection.setVisible (vl1Mode);
-        vl1DisplaySection.setVisible (vl1Mode);
         styloSection.setVisible (engine == 3);
         shownStyloModel = (int) koni.apvts.getRawParameterValue ("styloModel")->load();
         omniSection.setVisible (engine == 4);
@@ -2178,7 +2149,6 @@ private:
         }
         // Ladder quality solo actúa en los modos ladder; es de la instancia y se puede elegir siempre: atenuación más suave
         filter.setHeaderControlAlpha ((int) v ("filterMode") < VoiceFilters::svfLp ? 1.0f : 0.6f);
-        vl1Section.setHeaderControlAlpha (v ("vl1Poly") > 0.5f ? 1.0f : 0.35f); // Voices: solo con Poly
         const auto mt32Multi = v ("mt32Multi") > 0.5f; // MT-32: con Multi el teclado no se enruta; Program solo en Part 1
         dim (mt32Section.knobFor ("mt32Mode"), mt32Multi);
         dim (&mt32Section.comboComponent(), (int) v ("mt32Rom") != 0); // una versión concreta fija el modelo
@@ -2331,13 +2301,6 @@ private:
             refreshDx7Voices();
         if (engine == 16)
             refreshFm1Firmwares();
-        if (engine == 2) // Play/Stop de VL-1 Rhythm: el texto dice lo que hará; inerte en CAL y con la demo (no hace nada)
-        {
-            const juce::String text = koni.isVl1RhythmRunning() ? "Stop" : "Play";
-            if (vl1RhythmRunButton.getButtonText() != text)
-                vl1RhythmRunButton.setButtonText (text);
-            vl1RhythmRunButton.setAlpha (koni.isVl1CalMode() || koni.isVl1DemoPlaying() ? 0.35f : 1.0f);
-        }
         if (engine == 15) // Gravis: por qué no suena
             gusSection.setInfo (koni.hasGusBank() ? juce::String() : juce::String ("no patches: see Patches..."));
         refreshCabIrInfo();
@@ -2542,7 +2505,7 @@ private:
             }
             // Theremin: su panel con el pad y el LFO 1 (vibrato / trémolo) dentro (ThereminPanel)
             case 1:  return { { 1.0f, { &thereminSection }, 1 } };
-            case 2:  return { { 1.0f, { &vl1Section, &vl1RhythmSection, &vl1DisplaySection }, 1 } };
+            case 2:  return { { 1.0f, { &vl1Section }, 0 } };
             case 3:
             {
                 std::vector<RowSpec> r;
@@ -3290,7 +3253,7 @@ private:
 
         // Keys: teclado acoplado (100 px) con su pie (Transpose y escala, 30 px) debajo; el pie va siempre con el teclado:
         // plegado, se pliega con él; flotante, va en su ventana (KeyboardWindow). Su pestaña, en la barra. A la izquierda del
-        // teclado, las baldosas de PLAY (366 px, UI/PlayDock.h), que siguen al teclado en los tres modos
+        // teclado, las baldosas de PLAY y las ruedas de pitch y mod (436 px, UI/PlayDock.h), que siguen al teclado en los tres modos
         const auto mode = keyboardMode();
         groupTabs[3]->setVisible (true);
         scaleBar.setVisible (mode == 0);
@@ -3396,7 +3359,7 @@ private:
     // Displays que van arriba de su bloque, con la primera sección de mandos debajo
     bool rackDisplay (const Section* s) const
     {
-        return s == &mt32DisplaySection || s == &vl1DisplaySection;
+        return s == &mt32DisplaySection;
     }
 
     // Columnas de una lista de secciones en orden: el display primero (arriba) con la sección siguiente debajo; las 2U
@@ -3456,10 +3419,8 @@ private:
             }
             else if (engine == 2)
             {
-                // VL-1, como en el aparato: arriba la pantalla (se queda el ancho sobrante) y a su derecha la caja de ritmos;
-                // debajo, a todo el ancho, el sonido y la envolvente. Antes la caja de ritmos iba sola en su columna con el
-                // hueco de abajo vacío
-                m.push_back ({ { { { &vl1DisplaySection, &vl1RhythmSection }, { &vl1Section } } } });
+                // VL-1: un solo módulo de 2U con el panel del aparato (Vl1Panel)
+                m.push_back ({ { { { &vl1Section }, {}, true } } });
             }
             else if (engine == 6)
             {
@@ -3558,7 +3519,8 @@ private:
                 // el scroll); con ese ancho la pantalla del aparato ocupa todo el alto
                 // DX7: igual, para ganar el hueco de la derecha (rejilla y serigrafía más anchas)
                 // Theremin y Stylophone: igual, su panel y el pad (debajo) al ancho visible de la ventana, sin scroll
-                if ((col.full && col.top.size() == 1 && (col.top[0] == &fm1Section || col.top[0] == &fmSection))
+                // VL-1: igual, el panel del aparato al ancho visible (Vl1Panel coloca con sx / sy y se estira)
+                if ((col.full && col.top.size() == 1 && (col.top[0] == &fm1Section || col.top[0] == &fmSection || col.top[0] == &vl1Section))
                     || (col.top.size() == 1 && (col.top[0] == &thereminSection || col.top[0] == &styloSection)))
                     w = juce::jmax (w, rowsView.getWidth() - x);
                 const auto colTopH = col.split > 0.0f ? juce::roundToInt ((float) height * col.split) : topH;
@@ -3797,7 +3759,6 @@ private:
     std::unique_ptr<PickComboAttachment> engineComboAttachment; // declarado tras engineCombo: muere antes
     std::unique_ptr<ParamMenu> engineMenu;
     MidiActionButton<juce::TextButton> panicButton { "PANIC" };
-    MidiActionButton<juce::TextButton> vl1RhythmRunButton { "Play" }; // Play/Stop de VL-1 Rhythm (texto según el estado, timerCallback)
     TransportPanel transportPanel { koni };
     PresetBar::IconButton undoButton { PresetBar::IconButton::Icon::undo, "Undo" }, redoButton { PresetBar::IconButton::Icon::redo, "Redo" },
                           midiButton { PresetBar::IconButton::Icon::midi, "MIDI" };
@@ -4325,17 +4286,13 @@ private:
     EnvView ampEnvView { koni.apvts, "attack", "decay", "sustain", "release" };
     StageEnvView pitchEnvView { koni.apvts, EngineEnv::synthPitch() };
     // Envolventes de los motores emulados (ModViews.h, EngineEnv)
-    StageEnvView vl1EnvView { koni.apvts, EngineEnv::vl1() },
-                 n64EnvView { koni.apvts, EngineEnv::n64() }, mdPsgEnvView { koni.apvts, EngineEnv::mdPsg() };
+    StageEnvView n64EnvView { koni.apvts, EngineEnv::n64() }, mdPsgEnvView { koni.apvts, EngineEnv::mdPsg() };
     // Curvas de transferencia: saturación por voz (módulo Saturation), Crush y Tube
     ShaperView voiceSatView { koni.apvts, Shapers::voiceSat() }, crushView { koni.apvts, Shapers::crush() }, tubeView { koni.apvts, Shapers::tube() };
     EqCurve eqMiniCurve { koni.apvts, true }; // curva del EQ en su bloque (UI/EqPanel.h)
     TransferCurve compCurve { koni, false };  // curva y medidor del compresor en su bloque (UI/DynamicsPanel.h), sin el limitador
     ParamToggle oplMultiToggle { koni.apvts, "oplGm", "Multitimbral" }; // antes que oplSection (componente de su cabecera)
     // Voices del VL-1 (cabecera, a la derecha de Poly): slider horizontal de 2 a 16, con su menú (reset, valor, MIDI Learn)
-    juce::Slider vl1VoicesSlider { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };
-    APVTS::SliderAttachment vl1VoicesAttachment { koni.apvts, "vl1Voices", vl1VoicesSlider };
-    ParamMenu vl1VoicesMenu { koni.apvts, "vl1Voices", vl1VoicesSlider };
     SlideSwitch oplOutputSwitch { koni.apvts, "oplOutput", "Mono", "Stereo", true }; // 1 = Mono: a la izquierda
     SlideSwitch noisePathSwitch { koni.apvts, "noisePath", "Pre", "Post" };         // Path de Noise: 0 = Pre, a la izquierda
     SlideSwitch satPosSwitch { koni.apvts, "voiceSatPos", "Pre-filter", "Post-filter", true };     // Position de Saturation: 1 = Pre-filter, a la izquierda
@@ -4362,7 +4319,7 @@ private:
     PolivoksPanel polivoksPanel { koni }; // ídem con pvSection
     DrumKitPanel drumKitPanel { koni };   // ídem con drumKitSection
     ParamToggle drumKitCh10Toggle { koni.apvts, "drumCh10", "Ch 10" }; // antes que drumKitSection (componente de su cabecera)
-    Vl1Display vl1Display { koni }; // ídem con vl1DisplaySection
+    Vl1Panel vl1Panel { koni }; // ídem con vl1Section
     DrumStepLeds drumLeds { koni }; // ídem con drumPatternSection
     juce::uint32 shownMt32Names = ~0u; // versión de los nombres de programa mostrados en la lista
     std::vector<std::unique_ptr<FloatWindow>> blockWindows; // tras las secciones y el LED: se destruyen antes que ellos
@@ -4376,7 +4333,7 @@ private:
             formantSection { "Formant" }, ambient { "Plate Reverb" }, tube { "Tube" }, thereminSection { "Theremin" },
             chorusSection { "Chorus" }, mediaSection { "Media" }, complexSection { "Complex Oscillator" },
             osc2Section { "Osc 2" }, osc3Section { "Osc 3" }, osc2WtSection { "Osc 2 Wavetable" }, osc3WtSection { "Osc 3 Wavetable" },
-            osc2SmpSection { "Osc 2 Sample" }, osc3SmpSection { "Osc 3 Sample" }, noiseSection { "Noise" }, vl1Section { "Casio VL-1" }, vl1RhythmSection { "VL-1 Rhythm" },
+            osc2SmpSection { "Osc 2 Sample" }, osc3SmpSection { "Osc 3 Sample" }, noiseSection { "Noise" }, vl1Section { "Casio VL-1" },
             sampleSection { "Sample" }, vocoderSection { "Vocoder" }, inputSection { "Input" },
             filterEnvSection { "Filter Envelope" }, ampEnvSection { "Amp Envelope / VCA" }, controllerSection { "Voice MIDI Control" },
             satSection { "Saturation" },
@@ -4386,7 +4343,7 @@ private:
             fmSection { "Yamaha DX7 (FM 6-Op)" }, chipSection { "8-Bit/DPCM" }, chipDriverSection { "8-Bit/DPCM Driver" }, chipStereoSection { "GB Stereo" }, chipVrc6Section { "Famicom Expansion" },
             pvSection { "Polivoks" }, ansSection { "ANS" },
             mdSection { "Mega Drive" }, mdLfoSection { "MD LFO" }, mdVoiceSection { "MD Voice" }, mdPsgSection { "MD PSG (SN76489)" }, snesSection { "SNES" }, snesEnvSection { "SNES Envelope" },
-            snesEchoSection { "SNES Echo / Output" }, n64Section { "N64" }, n64EnvSection { "N64 Envelope" }, n64FxSection { "N64 Effect" }, oplSection { "OPL" }, oplRhythmSection { "OPL Rhythm / GM" }, oplLfoSection { "OPL LFO / Output" }, opllSection { "OPLL / VRC7" }, mt32Section { "Roland MT-32" }, mt32DisplaySection { "Display" }, gusSection { "Gravis UltraSound" }, fm1Section { "M-VAVE FM-1" }, vl1DisplaySection { "Display" },
+            snesEchoSection { "SNES Echo / Output" }, n64Section { "N64" }, n64EnvSection { "N64 Envelope" }, n64FxSection { "N64 Effect" }, oplSection { "OPL" }, oplRhythmSection { "OPL Rhythm / GM" }, oplLfoSection { "OPL LFO / Output" }, opllSection { "OPLL / VRC7" }, mt32Section { "Roland MT-32" }, mt32DisplaySection { "Display" }, gusSection { "Gravis UltraSound" }, fm1Section { "M-VAVE FM-1" },
             flangerSection { "Flanger" }, fshiftSection { "Freq Shifter" }, leslieSection { "Leslie" }, springSection { "Spring Reverb" }, eqSection { "Equalizer" },
             transSection { "Transient" }, sidechainSection { "Sidechain" }, compSection { "Compressor" }, limiterSection { "Limiter" },
             ampSection { "Amplifier" }, waveSection { "Wave" };

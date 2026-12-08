@@ -13,7 +13,7 @@
 // "Not on the original". Los botones y la placa envían notas por keyboardState con el mapa de teclas del motor
 // (Engines/Omnichord.h: bajo Split, tecla = columna y octava = fila; desde Split, las 13 zonas), así que se comportan igual
 // que el teclado MIDI y muestran también lo que llega por MIDI
-class OmnichordPanel : public juce::Component, private juce::Timer
+class OmnichordPanel : public juce::Component, public RackSurface, private juce::Timer
 {
 public:
     explicit OmnichordPanel (KoniSynthProcessor& p)

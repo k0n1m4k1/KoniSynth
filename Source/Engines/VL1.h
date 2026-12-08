@@ -161,7 +161,7 @@ struct VL1
         electroCounter = 8;
         electroAlt = false;
         rhythm = -1;
-        drumTime = -1;
+        drumTimes.fill (-1);
         lfsr = 0;
         noisePhase = 0.0;
         demoActive = false;
@@ -438,7 +438,7 @@ private:
         rhythm = r;
         beat = 0;
         stepCounter = 1;
-        drumTime = -1;
+        drumTimes.fill (-1);
         beatTicks = -1;            // el primer tick abre el primer pulso
         userSteps = -1;
     }
@@ -580,23 +580,14 @@ private:
         if (! synced && rhythm >= 0 && rhythm < numPatterns && --stepCounter == 0)
         {
             const auto& pat = patterns[rhythm];
-            drum = pat.steps[beat].drum;
+            hitDrum (pat.steps[beat].drum, true);
             stepCounter = pat.steps[beat].ticks;
             beat = (beat + 1) % pat.numSteps;
-            drumTime = 0;
         }
         else if (! synced && user != nullptr && --stepCounter == 0)
         {
-            // Un solo sonido por paso (UserRhythms::restrict); paso vacío: el sonido anterior sigue sonando
             stepCounter = Q;
-            const auto idx = (size_t) (++userSteps % user->numSteps);
-            for (const auto& [slot, lane] : user->lanes)
-                if (lane[idx] != '.')
-                {
-                    drum = slot == DrumSlot::BD ? Pock : slot == DrumSlot::RS ? Peek : Noise;
-                    drumTime = 0;
-                    break;
-                }
+            hitUserStep (*user, (size_t) (++userSteps % user->numSteps));
         }
     }
 
@@ -627,8 +618,7 @@ private:
             for (int k = 0, at = 0; k < pat.numSteps; at += pat.steps[k].ticks, ++k)
                 if (at == pos)
                 {
-                    drum = pat.steps[k].drum;
-                    drumTime = 0;
+                    hitDrum (pat.steps[k].drum, true);
                     beat = (k + 1) % pat.numSteps;
                     stepCounter = pat.steps[k].ticks;
                     break;
@@ -638,15 +628,30 @@ private:
         {
             userSteps = stepDiv (n, Q);
             stepCounter = Q;
-            const auto idx = (size_t) stepMod (userSteps, user->numSteps);
-            for (const auto& [slot, lane] : user->lanes)
-                if (lane[idx] != '.')
-                {
-                    drum = slot == DrumSlot::BD ? Pock : slot == DrumSlot::RS ? Peek : Noise;
-                    drumTime = 0;
-                    break;
-                }
+            hitUserStep (*user, (size_t) stepMod (userSteps, user->numSteps));
         }
+    }
+
+    // Disparo de un sonido del ritmo. exclusive: el aparato tiene un solo generador de ritmo, y un golpe corta al que suene
+    // (ritmos de fábrica siempre; de usuario sin Poly). Sin exclusive (Poly), cada sonido tiene su generador y se suman
+    void hitDrum (Drum d, bool exclusive)
+    {
+        if (exclusive)
+            drumTimes.fill (-1);
+        drumTimes[(size_t) d] = 0;
+    }
+
+    // Paso de un ritmo de usuario. Sin Poly, un sonido por paso como en el aparato: el del primer carril con golpe (Pock >
+    // Peek > Noise; el fichero guarda todos). Con Poly, todos los del paso a la vez. Paso vacío: lo que suena sigue sonando
+    void hitUserStep (const RhythmPattern& user, size_t idx)
+    {
+        for (const auto& [slot, lane] : user.lanes)
+            if (lane[idx] != '.')
+            {
+                hitDrum (slot == DrumSlot::BD ? Pock : slot == DrumSlot::RS ? Peek : Noise, ! polyOn);
+                if (! polyOn)
+                    break;
+            }
     }
 
     enum Stage { Idle, Attack, Hold, Decay, Sustain, Release };
@@ -974,11 +979,24 @@ private:
     //    Peek de la misma grabación). Reloj/2 = 100 kHz lo explica sin cambiar la amplitud (calculado -3,1 dB) y es un
     //    divisor como los de Pock (/256) y Peek (/128): deducción, no medido (con 20 kHz de banda no se distingue de una
     //    amplitud ×0,68). Espectro blanco de 0,76 a 14,4 kHz (±2,5 dB): medido
+    // Suma de los generadores del ritmo (sin Poly suena uno como mucho: hitDrum exclusivo, la suma es ese mismo valor). Con
+    // Poly y golpes simultáneos, la suma pasa por la misma rodilla tanh que las voces (polyBus) con el pico de un golpe (1)
+    // en lugar de hMax: intacta hasta 2, tiende a 4 (supuesto de diseño, como el bus de voces; el aparato no lo tiene)
     float nextDrum()
     {
-        if (drumTime < 0)
-            return 0.0f;
+        auto sum = 0.0f;
+        for (int d = 0; d < 3; ++d)
+            if (drumTimes[(size_t) d] >= 0)
+                sum += drumSample ((Drum) d);
+        if (! polyOn)
+            return sum;
+        const auto a = std::abs (sum);
+        return a <= 2.0f ? sum : std::copysign (2.0f + 2.0f * std::tanh ((a - 2.0f) / 2.0f), sum);
+    }
 
+    float drumSample (Drum drum)
+    {
+        auto& drumTime = drumTimes[(size_t) drum];
         if (drumTime == 0 && drum == Noise)
         {
             lfsr = 0;
@@ -1045,12 +1063,12 @@ private:
     bool hostLocked = false;        // el bloque anterior siguió al host
     int electroCounter = 8;
     bool electroAlt = false;
-    int rhythm = -1, beat = 0, stepCounter = 1, drumTime = -1, beatTicks = -1;
+    int rhythm = -1, beat = 0, stepCounter = 1, beatTicks = -1;
+    std::array<int, 3> drumTimes { -1, -1, -1 }; // muestras desde el golpe de Pock, Peek y Noise; -1 = callado
     long long userSteps = -1;
     std::atomic<long long> stepCount { -1 };
     std::atomic<juce::uint32> shownNotes { 0 };
     std::atomic<int> pulse { -1 };
-    Drum drum = Pock;
     unsigned lfsr = 0;
     double noisePhase = 0.0;
     // Panel (solo hilo de audio salvo los atómicos públicos)

@@ -18,7 +18,7 @@
 // el rango del glide (hojas 16 y 6) y la ley exponencial del control del filtro (hoja 14: V1 КТ315Г con R2 3 kΩ entre base y
 // emisor convierte la corriente sumada en I_set de los К140УД12: ω ∝ I_set, pero I_set ∝ exp(I·R2/VT), 5,98 µA/octava a 27 °C).
 // La frecuencia del integrador sigue lineal con I_set; la ley del control es exponencial. Aplicada al LFO; la envolvente y el
-// pedal siguen en Hz (sus parámetros están en Hz: cambiar la ley queda propuesto, HARDWARE.md §8).
+// pedal (pvPedal) siguen en Hz (sus parámetros están en Hz: cambiar la ley queda propuesto, HARDWARE.md §8).
 // Estimado (sin dato del original): anchos de los dos pulsos (25 % y 10 %; en el aparato los fijan los trimmers R59-R61 y
 // R82-R84 de 22 kΩ, hoja 6, sin valor de ajuste publicado), profundidad del LFO a los VCO y al VCA y de la FM (la escala en
 // µA/octava de los VCO no se puede fijar con las hojas legibles), distorsión de cruce a corriente baja (observada por Kuzmin).
@@ -306,11 +306,12 @@ private:
         envStep (aEnv, inRange (p.pvAAttack->load(), R::attackMin, R::timeMax), inRange (p.pvADecay->load(), R::ampDecayMin, R::timeMax),
                  p.pvASustain->load(), inRange (p.pvARelease->load(), R::releaseMin, R::timeMax), loopA, gate);
 
-        // Corte: mando + envolvente + rueda de modulación (el pedal del original) en Hz, por el LFO en octavas (ley exponencial
-        // del control, kLfoVcfOctaves). Rango original: la envolvente solo abre el filtro (manual p. 12), la profundidad negativa
-        // es del modo Extended
+        // Corte: mando + envolvente + pedal (ПЕДАЛЬ, parámetro pvPedal: por defecto sigue a la rueda de modulación,
+        // asignación de fábrica de MidiLearn que el usuario sustituye con MIDI Learn) en Hz, por el LFO en octavas (ley exponencial del control, kLfoVcfOctaves). +5000 Hz a fondo: estimación (el
+        // recorrido lo fijan trimmers ilegibles en el esquema, HARDWARE.md punto 7). Rango original: la envolvente solo abre el
+        // filtro (manual p. 12), la profundidad negativa es del modo Extended
         const auto envAmount = original ? std::max (0.0f, p.pvEnvAmount->load()) : p.pvEnvAmount->load();
-        cutoffOut = juce::jlimit (20.0, 18000.0, ((double) p.pvCutoff->load() + envAmount * fEnv.level + 5000.0 * p.modWheel.load())
+        cutoffOut = juce::jlimit (20.0, 18000.0, ((double) p.pvCutoff->load() + envAmount * fEnv.level + 5000.0 * p.pvPedal->load())
                                                  * std::exp2 (kLfoVcfOctaves * p.pvLfoVcf->load() * lfoValue));
         ampOut = (float) (aEnv.level * (1.0 + 0.5 * p.pvLfoVca->load() * lfoValue));
 

@@ -39,7 +39,7 @@ struct FloatPadButton : juce::Button
 // VIBRATO / TREMOLO (lfoTarget; Filter no actúa en el Theremin) y abajo RATE y DEPTH, una al lado de la otra. Shape y Sync no se muestran: el Theremin no los lee (Engines/Theremin.h). La rejilla
 // rellena el ancho que sobra. El pad (ThereminPad, del editor) va dentro del frontal, abajo y a todo el ancho entre las
 // tapas: el aparato es una sola pieza
-class ThereminPanel : public juce::Component
+class ThereminPanel : public juce::Component, public RackSurface
 {
 public:
     explicit ThereminPanel (APVTS& s)

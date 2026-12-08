@@ -54,7 +54,7 @@ Lanes per engine:
 |---|---|
 | Drum Machine | The lanes of the selected kit, plus any lane the rhythm already uses. TR-808, CR-78 and Mini Pops 7: Bass Drum, Snare, Rim Shot, Hand Clap, Closed Hat, Open Hat, Cymbal, Cowbell, Low Tom, High Tom, Low Conga, Maracas, Claves, Tambourine, Guiro. TR-606: its 7 instruments. TR-909: its 11 instruments, with Mid Tom and Ride. TR-727: its Latin set (bongos, congas, timbales, agogo, cabasa, maracas, whistles, quijada, Star Chime). Lanes the selected kit cannot play are dimmed (they stay in the file and play with another kit). |
 | Omnichord | Its five drum voices (Bass Drum, Snare, Claves, Closed Hat, Cymbal) and **Bass**, plus any lane the rhythm already uses. Lanes without an Omnichord voice play the nearest one (Rim Shot, Cowbell, Agogo, Tambourine as Claves; Hand Clap as Snare; Open Hat, Maracas, Cabasa, Guiro, Quijada as Hi-hat; Ride, Star Chime as Cymbal); toms, congas, bongos and timbales are silent. |
-| Casio VL-1 | Pock, Peek and Noise. One sound per step: setting one clears the others on that step. |
+| Casio VL-1 | Pock, Peek and Noise. One sound per step, as on the VL-1: setting one clears the others on that step. With Poly on, several sounds can share a step. |
 
 ## File format
 
@@ -123,8 +123,9 @@ Other notes on channel 2 are ignored. As with the factory rhythms, the bass play
 rhythm without bass notes leaves the bass silent while it runs.
 
 **Casio VL-1:** channel 10, notes 36 (Pock), 37 (Peek) and 42 (Noise), one sound per sixteenth (35 and 44 are
-read as Pock and Noise too). If a step has more than
-one, the first of Pock, Peek, Noise is kept. On an empty step the previous sound keeps ringing, as with the factory
+read as Pock and Noise too). A step with more than one keeps them all in the file: with Poly on they sound together,
+each with its own generator; with Poly off only the first of Pock, Peek, Noise sounds, and each hit cuts the previous
+one, as on the VL-1. On an empty step the previous sound keeps ringing, as with the factory
 rhythms. A step lasts 8 ticks of the VL-1 clock (one beat = 32 ticks), so the rhythm follows the VL-1 Tempo.
 
 Notes outside the map, beyond the rhythm's length or on lanes the engine does not have are ignored. A file with no

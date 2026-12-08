@@ -1011,8 +1011,8 @@ int rhythmTest()
                + juce::String ((int) omnichordPatterns().size()) + (bad.isNotEmpty() ? " | " + bad : juce::String()));
     }
 
-    // 6) restrict por motor: la caja de ritmos quita el bajo; el VL-1 deja sus 3 carriles, aplana niveles, un sonido por paso
-    //    (gana BD, luego RS, luego CH) y rechaza el tresillo
+    // 6) restrict por motor: la caja de ritmos quita el bajo; el VL-1 deja sus 3 carriles, aplana niveles, conserva los
+    //    golpes simultáneos (los resuelve el motor según Poly) y rechaza el tresillo
     {
         UserRhythms::Rhythm r; juce::String e;
         r.clear (16, 4);
@@ -1026,9 +1026,10 @@ int rhythmTest()
         check (drumsOk && d.lanes[(size_t) DrumSlot::Bass].empty() && d.ignored == 2, "caja de ritmos: el bajo se ignora (2 notas) " + e);
         auto v = r;
         const auto vlOk = UserRhythms::restrict (v, UserRhythms::spec (UserRhythms::Target::vl1), e);
-        check (vlOk && v.lanes[(size_t) DrumSlot::BD] == "x...x...x...x..." && v.lanes[(size_t) DrumSlot::RS] == "..x............."
-               && v.lanes[(size_t) DrumSlot::CH] == "................" && v.lanes[(size_t) DrumSlot::SD].empty() && v.ignored == 7,
-               "VL-1: 3 carriles, sin niveles, un sonido por paso (BD > RS > CH), 7 notas ignoradas: " + juce::String (v.ignored) + " " + e);
+        // Los golpes simultáneos se conservan: el motor toca uno por paso sin Poly (BD > RS > CH) y todos con Poly
+        check (vlOk && v.lanes[(size_t) DrumSlot::BD] == "x...x...x...x..." && v.lanes[(size_t) DrumSlot::RS] == "x.x............."
+               && v.lanes[(size_t) DrumSlot::CH] == "x.x.x..........." && v.lanes[(size_t) DrumSlot::SD].empty() && v.ignored == 3,
+               "VL-1: 3 carriles, sin niveles, golpes simultáneos conservados, 3 notas ignoradas (SD y bajo): " + juce::String (v.ignored) + " " + e);
         UserRhythms::Rhythm t; t.clear (12, 3); t.lanes[(size_t) DrumSlot::BD] = "x.....x.....";
         e.clear();
         const auto tripletOk = UserRhythms::restrict (t, UserRhythms::spec (UserRhythms::Target::vl1), e);

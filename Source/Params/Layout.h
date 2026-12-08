@@ -812,6 +812,9 @@ static APVTS::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterBool>   (ParameterID { "pvKeyOn", 1 }, "Polivoks Key On", false));
     // ВНЕШ. (manual p. 11): nivel de la entrada externa (ВХОД) en el mezclador, antes del filtro
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "pvExt", 1 },   "Polivoks Mix Aux In", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
+    // ПЕДАЛЬ (manual p. 13, toma trasera): pisarla sube el corte. Parámetro propio para asignarle por MIDI Learn el control
+    // que tenga cada uno (pedal de expresión, rueda...); el recorrido de fábrica no se ha encontrado (HARDWARE.md, punto 7)
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "pvPedal", 1 }, "Polivoks Pedal", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
     // Rango de los mandos. Original (por defecto): РАССТРОЙКА ±25 % = +386 / -498 cents (manual p. 6), ОГИБАЮЩАЯ solo hacia
     // arriba (manual p. 12; SOS 2018), y ЧАСТОТА del LFO, ГЛИССАНДО y los tiempos de las envolventes según el esquema
     // (PolivoksRange). Extended: los rangos amplios de antes (±12 st, ±10000 Hz, 0,1-30 Hz, 0-2 s, 0,5 ms-12 s). Los parámetros

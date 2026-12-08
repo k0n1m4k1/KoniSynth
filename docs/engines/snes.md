@@ -109,7 +109,7 @@ measurement of the hardware.
 | SNES Square Lead | Lead |
 | SNES Bass | Bass |
 | SNES Pizzicato | Strings |
-| SNES Noise Wind | Machines |
+| SNES Noise Wind | Nature |
 
 Choosing SNES from the engine menu loads SNES Echo Strings.
 

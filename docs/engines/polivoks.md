@@ -29,12 +29,12 @@ How the controls work:
 - **Latching keys** (ivory caps): click to press or release. The legend of the active position lights up.
 - Right-click any control for MIDI Learn, Set value and Reset.
 
-**DRIFT** (ДРЕЙФ), in the column of the power switch, is the only control that is not on the instrument's panel: the
+**DRIFT**, in the column of the power switch (next to RANGE), is the only control that is not on the instrument's panel: the
 slow oscillator drift, up to the factory spec of +/-0.5 % in 4 h (about 9 cents); 0-100 % / 30 %.
 
 A blinking dot next to a control's name means its value differs from the loaded preset.
 
-**Range** (the key above DRIFT, at the right edge of the panel: up = Original, down = Extended; not on the original) sets the travel of the knobs whose range on the original is known:
+**Range** (the key left of DRIFT, in the column of the power switch: up = Original, down = Extended; not on the original) sets the travel of the knobs whose range on the original is known:
 
 | Control | Original range (default) | Extended range |
 |---|---|---|
@@ -113,8 +113,11 @@ POWER (СЕТЬ) is drawn only; its lamp is lit while the engine runs.
 - **Mono:** both VCOs play the last key held. Releasing a key returns to the previous held key.
 - **Duo:** with two keys held, the highest goes to VCO1 and the lowest to VCO2. With one key, both play it.
 - **Envelopes retrigger** on every new key (multiple trigger).
-- **Mod wheel** works like the original cutoff pedal: it adds up to +5000 Hz to the cutoff (estimated range).
-- The total cutoff ((knob + envelope + wheel) shifted by the LFO in octaves) can go beyond the knob range, from 20 Hz to
+- **PEDAL (ПЕДАЛЬ)**, below RANGE and DRIFT, is the original's foot pedal: it adds up to +5000 Hz to the cutoff
+  (estimated range). The mod wheel (the one in KEYS, or whatever source it has) drives it by default. It is a normal
+  control: right-click > MIDI Learn and move your expression pedal or any knob to drive it instead; the default gives
+  way as soon as PEDAL has its own source.
+- The total cutoff ((knob + envelope + pedal) shifted by the LFO in octaves) can go beyond the knob range, from 20 Hz to
   18 kHz.
 
 ### Recipes
@@ -176,12 +179,12 @@ Estimated, with no data from the original:
 
 - the widths of the two pulse waveforms (Pulse 1 = 25 %, Pulse 2 = 10 %): on the original they are set by factory trimmers;
 - the depth of FM FROM II (+/-2 octaves) and of LFO MOD to the generators (+/-0.5 octave) and to the amplifier (+/-50 %);
-- the range of the mod wheel as the cutoff pedal (+5000 Hz);
+- the range of PEDAL (+5000 Hz);
 - the amount of crossover distortion;
 - that every new key retriggers the envelopes.
 
 Known differences from the original:
 
 - ATTACK stops at 3 s; the original reaches 5 s.
-- ENV AMOUNT and the mod wheel move the cutoff in Hz. On the original, the envelope also moves it in octaves (up to about
+- ENV AMOUNT and PEDAL move the cutoff in Hz. On the original, the envelope also moves it in octaves (up to about
   10 octaves at the top).

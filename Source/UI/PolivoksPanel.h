@@ -2,13 +2,17 @@
 // cabecera independiente.
 #pragma once
 
+#include "PolivoksType.h"
+
 // Panel del motor Polivoks con la disposición del aparato de 1982 (User/Polivoks/PANEL.md: rótulos de la serigrafía rusa,
 // escalas impresas, posiciones medidas sobre la foto de 1565 x 882 px y colores). Cada mando está en su centro medido; el
 // rótulo principal va en inglés y el original ruso, pequeño, debajo. Del aparato se conservan el orden, los bloques, las
 // escalas y los colores; el tipo de control es el más usable en pantalla: los conmutadores giratorios (DIAPAZON, FORMA,
 // REZHIM del modulador) abren un menú con sus glifos, como el selector de onda del VL-1; las perillas muestran el valor en su
 // unidad mientras se mueven. El diagrama ФНЧ / ПФ serigrafiado se dibuja con el corte y la resonancia actuales y el LED del
-// modulador sigue al LFO.
+// modulador sigue al LFO. Lo que es serigrafía del aparato (rótulos rusos, cifras de las escalas) va con su letra (PvType,
+// PolivoksType.h) y el logo es un SVG trazado sobre una foto (Resources/polivoks/logo.svg); los rótulos en inglés, que no son
+// del aparato, con Bahnschrift. A la derecha del instrumento, el pedal ПЕДАЛЬ (pvPedal), que se asigna por MIDI Learn.
 // Colores (PANEL.md sección 4, valores propuestos: estimación a partir de fotos); no siguen el skin
 namespace PvLook
 {
@@ -16,10 +20,25 @@ namespace PvLook
                               logoInk { 0xffe0e0d6 }, divider { 0xff939991 }, cheek { 0xff1a1a1a }, cap { 0xffddd5b8 },
                               capDown { 0xffb8ae92 }, power { 0xffb03038 }, led { 0xffff3020 }, trace { 0xfff2e6a0 };
 
-    // Tipografía geométrica de rótulos técnicos (Bahnschrift en Windows; en otro sistema, la que JUCE sustituya)
+    // Tipografía de los rótulos en inglés (no son del aparato): Bahnschrift en Windows; en otro sistema, la que JUCE
+    // sustituya. Los de la serigrafía original (ruso, cifras de las escalas) van con PvType
     inline juce::FontOptions font (float px, bool bold = false)
     {
         return juce::FontOptions ("Bahnschrift", px, bold ? juce::Font::bold : juce::Font::plain);
+    }
+    // Altura de letra de PvType para un texto que antes medía px con Bahnschrift (su altura de mayúscula ≈ 0,66 del tamaño)
+    inline float capFor (float px) { return 0.66f * px; }
+
+    // Texto centrado en 'at': con la letra de la serigrafía si la tiene entera; si no, con la fuente del sistema
+    inline void silkText (juce::Graphics& g, const juce::String& t, juce::Point<float> at, float px, bool bold, float maxWidth)
+    {
+        if (PvType::supports (t))
+            PvType::draw (g, t, at, capFor (px), maxWidth);
+        else
+        {
+            g.setFont (font (px, bold));
+            g.drawText (t, juce::Rectangle<float> (maxWidth, px * 1.4f).withCentre (at), juce::Justification::centred, false);
+        }
     }
 
     inline int steps (const juce::RangedAudioParameter& p) { return juce::jmax (2, p.getNumSteps()); }
@@ -74,7 +93,7 @@ namespace PvLook
 // (PHONES, OUTPUT): solo se dibuja, atenuado, con su tooltip
 struct PvControl : juce::Component, public juce::SettableTooltipClient
 {
-    enum class Kind { pot, rotary, key };
+    enum class Kind { pot, rotary, key, pedal };
     enum class Scale { zeroToSix, minMax, bipolar };   // S06, SMM, SBI de PANEL.md sección 2
     struct Position { float angle; juce::String text; PvLook::Glyph glyph = PvLook::Glyph::none; };
 
@@ -105,6 +124,7 @@ struct PvControl : juce::Component, public juce::SettableTooltipClient
         const auto op = inert ? 0.35f : 1.0f;
         if (kind == Kind::pot) paintPot (g, op);
         else if (kind == Kind::rotary) paintRotary (g);
+        else if (kind == Kind::pedal) paintPedal (g);
         else paintKey (g, op);
 
         // Valor distinto del preset cargado: punto del acento a la izquierda del nombre, parpadeando (como Knob)
@@ -166,7 +186,7 @@ struct PvControl : juce::Component, public juce::SettableTooltipClient
         }
         param->beginChangeGesture();
         gesture = true;
-        if (kind == Kind::pot)
+        if (kind == Kind::pot || kind == Kind::pedal)
             showBubble (true);
     }
 
@@ -202,7 +222,7 @@ struct PvControl : juce::Component, public juce::SettableTooltipClient
 
     void mouseDoubleClick (const juce::MouseEvent&) override
     {
-        if (kind == Kind::pot && param != nullptr && menu != nullptr && ! inert)
+        if ((kind == Kind::pot || kind == Kind::pedal) && param != nullptr && menu != nullptr && ! inert)
             menu->askValue (*param, *this);
     }
 
@@ -228,7 +248,6 @@ struct PvControl : juce::Component, public juce::SettableTooltipClient
     juce::String topText, bottomText;           // tecla: rótulos encima y debajo de la tapa
     int pressedIndex = 1;                        // tecla: índice del parámetro con la tapa hundida
     bool inert = false;
-    bool ticksOnly = false;                      // escala sin cifras (DRIFT, en la franja estrecha de СЕТЬ)
     // Recorrido de la perilla en la escala 0..1 del parámetro: valor al principio, a las 12 en punto y al final (lineal a
     // tramos). Vacío = el parámetro entero. Lo usan DETUNE y ENV AMOUNT para el rango Original / Extended
     std::function<std::array<float, 3>()> travel;
@@ -259,9 +278,7 @@ private:
     void text (juce::Graphics& g, juce::Point<float> at, const juce::String& t, float px, bool bold, float alpha) const
     {
         g.setColour (PvLook::silk.withMultipliedAlpha (alpha));
-        g.setFont (PvLook::font (px * s, bold));
-        const auto w = 140.0f * s, h = px * s * 1.4f;
-        g.drawText (t, juce::Rectangle<float> (w, h).withCentre (at), juce::Justification::centred, false);
+        PvLook::silkText (g, t, at, px * s, bold, 140.0f * s);
     }
 
     // Rótulos: el principal en inglés y debajo el original en ruso, más pequeño y atenuado
@@ -315,7 +332,7 @@ private:
         {
             const auto a = -135.0f + 45.0f * (float) i;
             g.drawLine (juce::Line<float> (polar (centre, (potR + 4.0f) * s, a), polar (centre, (potR + 9.0f) * s, a)), 1.0f);
-            if (*labels[row][i] != 0 && ! ticksOnly)
+            if (*labels[row][i] != 0)
                 text (g, polar (centre, (potR + 16.5f) * s, a).translated (0.0f, 0.5f * s), labels[row][i], 10.0f, false, op);
         }
         if (scale == Scale::minMax)
@@ -372,6 +389,47 @@ private:
         g.fillRoundedRectangle (capArea.reduced (2.0f * s).withHeight (5.0f * s), 1.0f);
         if (en.isNotEmpty())
             legends (g, well.getBottom() + (bottomText.isNotEmpty() ? 22.0f : 13.0f) * s, op);
+    }
+
+    // Pedal ПЕДАЛЬ de lado: base de 273 x 52 mm (manual p. 6; aquí 124 x 24 px de diseño) y plataforma con bisagra en el
+    // talón. Suelta (0) la puntera sube 14° (estimación: el ángulo no está documentado); pisada a fondo (1) queda plana
+    void paintPedal (juce::Graphics& g) const
+    {
+        const auto v = param != nullptr ? param->getValue() : 0.0f;
+        const auto c = centre;
+        const auto len = 124.0f * s;
+        const auto heel = c.translated (-0.5f * len + 6.0f * s, 6.0f * s);
+        // Halo de hover / rueda armada, como las perillas
+        const auto body = juce::Rectangle<float> (len, 46.0f * s).withCentre (c.translated (0.0f, -4.0f * s));
+        if (hovered || WheelGate::armed (*this))
+        {
+            g.setColour (PvLook::silk.withAlpha (WheelGate::armed (*this) ? 0.16f : 0.08f));
+            g.fillRoundedRectangle (body.expanded (6.0f * s), 6.0f * s);
+        }
+        // Base: caja de chapa con el frente algo más claro
+        const auto base = juce::Rectangle<float> (len, 14.0f * s).withPosition (c.x - 0.5f * len, heel.y);
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff3a3f3a), base.getX(), base.getY(), juce::Colour (0xff181b18), base.getX(), base.getBottom(), false));
+        g.fillRoundedRectangle (base, 2.0f * s);
+        g.setColour (PvLook::divider.withAlpha (0.5f));
+        g.drawRoundedRectangle (base, 2.0f * s, 1.0f);
+        // Plataforma: goma negra con estrías, girada alrededor del talón
+        const auto angle = juce::degreesToRadians (-14.0f * (1.0f - v));
+        juce::Path plate;
+        plate.addRoundedRectangle (heel.x, heel.y - 9.0f * s, len - 10.0f * s, 9.0f * s, 2.0f * s);
+        const auto rot = juce::AffineTransform::rotation (angle, heel.x, heel.y);
+        g.setColour (juce::Colour (0xff0b0d0b));
+        g.fillPath (plate, rot);
+        g.setColour (juce::Colour (0xff2e332e));
+        for (int i = 1; i < 12; ++i)
+        {
+            const auto x = heel.x + (len - 10.0f * s) * (float) i / 12.0f;
+            g.drawLine (juce::Line<float> (juce::Point<float> (x, heel.y - 8.0f * s).transformedBy (rot),
+                                           juce::Point<float> (x, heel.y - 2.0f * s).transformedBy (rot)), 1.0f);
+        }
+        // Bisagra
+        g.setColour (PvLook::divider);
+        g.fillEllipse (juce::Rectangle<float> (5.0f * s, 5.0f * s).withCentre (heel));
+        legends (g, base.getBottom() + 16.0f * s, 1.0f);
     }
 
     void showChoiceMenu()
@@ -433,7 +491,7 @@ private:
     int dragStartIndex = 0;
 };
 
-class PolivoksPanel : public juce::Component, private juce::Timer
+class PolivoksPanel : public juce::Component, public RackSurface, private juce::Timer
 {
 public:
     explicit PolivoksPanel (KoniSynthProcessor& p) : koni (p)
@@ -552,13 +610,20 @@ public:
         key ("pvALoop", 1330, 335, 1, juce::CharPointer_UTF8 ("\xce\x9b"), juce::CharPointer_UTF8 ("\xce\x9b\xce\x9b"), "", "");
         pot ("pvLfoVca", 1225, 450, S::zeroToSix, "LFO MOD", "\xd0\x9c\xd0\x9e\xd0\x94\xd0\xa3\xd0\x9b\xd0\xaf\xd0\xa6\xd0\x98\xd0\xaf");
         key ("pvKeyOn", 1330, 440, 1, {}, {}, "KEY ON", "\xd0\x92\xd0\x9a\xd0\x9b.");
-        // Columna de СЕТЬ: Drift (no es un mando del aparato: la deriva de los generadores, hasta la especificación de fábrica)
-        pot ("pvDrift", 1422, 200, S::zeroToSix, "DRIFT", "\xd0\x94\xd0\xa0\xd0\x95\xd0\x99\xd0\xa4",
-             "DRIFT: " + paramTooltip (koni.apvts, "pvDrift") + " Not a control of the original panel.")->ticksOnly = true;
-        // Encima de DRIFT, la tecla RANGE (pvRangeMode; tampoco es del aparato, sin rótulo ruso): suelta = Original, hundida =
-        // Extended. Antes era el desplegable de la cabecera de la sección, que restaba 28 px de alto al panel
-        key ("pvRangeMode", 1422, 95, 1, "ORIGINAL", "EXTENDED", "RANGE", "",
+        // Columna de СЕТЬ, ensanchada (x 1388-stripRight): arriba, en fila, la tecla RANGE (pvRangeMode: suelta = Original,
+        // hundida = Extended) y DRIFT (la deriva de los generadores, hasta la especificación de fábrica). Ninguno de los dos
+        // es un mando del aparato: sin rótulo ruso
+        key ("pvRangeMode", 1436, 100, 1, "ORIGINAL", "EXTENDED", "RANGE", "",
              "RANGE: " + paramTooltip (koni.apvts, "pvRangeMode") + " Not a control of the original panel.");
+        pot ("pvDrift", 1540, 105, S::zeroToSix, "DRIFT", "",
+             "DRIFT: " + paramTooltip (koni.apvts, "pvDrift") + " Not a control of the original panel.");
+        // Debajo, ПЕДАЛЬ: accesorio que se enchufa detrás (manual p. 13), como mando para asignarle la rueda (por defecto) o
+        // cualquier controlador
+        add (std::make_unique<PvControl> (koni, "pvPedal", K::pedal, "PEDAL", u ("\xd0\x9f\xd0\x95\xd0\x94\xd0\x90\xd0\x9b\xd0\xac"), juce::String()),
+             1494, 290);
+
+        // Logo ПОЛИВОКС y emblema de Formanta: SVG trazado sobre la foto (tools/make_polivoks_logo.py)
+        logo = juce::Drawable::createFromImageData (BinaryData::logo_svg, BinaryData::logo_svgSize);
 
         startTimerHz (30);
     }
@@ -567,15 +632,16 @@ public:
     {
         // Caja: mejillas de plástico estriado a los lados, panel con marco y divisores metálicos (PANEL.md sección 1)
         g.setColour (PvLook::cheek);
-        g.fillRoundedRectangle (box.toFloat(), 5.0f * s);
+        g.fillRoundedRectangle (juce::Rectangle<float>::leftTopRightBottom (d (0, 0).x, d (0, 0).y, d (instrumentW, designH).x, d (instrumentW, designH).y),
+                                5.0f * s);
         g.setColour (juce::Colour (0xff2a2a2a));
         for (int i = 0; i < 22; ++i)
         {
             const auto y = d (0.0f, 6.0f + 23.0f * (float) i).y;
             g.drawLine (juce::Line<float> (d (2.0f, 0.0f).x, y, d (11.0f, 0.0f).x, y), 3.0f * s);
-            g.drawLine (juce::Line<float> (d (1417.0f, 0.0f).x, y, d (1426.0f, 0.0f).x, y), 3.0f * s);
+            g.drawLine (juce::Line<float> (d (instrumentW - 11.0f, 0.0f).x, y, d (instrumentW - 2.0f, 0.0f).x, y), 3.0f * s);
         }
-        const auto panelArea = juce::Rectangle<float>::leftTopRightBottom (photo (105, 24).x, photo (105, 24).y, photo (1456, 512).x, photo (1456, 512).y);
+        const auto panelArea = juce::Rectangle<float>::leftTopRightBottom (photo (105, 24).x, photo (105, 24).y, photo (stripRight, 512).x, photo (stripRight, 512).y);
         g.setGradientFill (juce::ColourGradient (PvLook::panel, 0.0f, panelArea.getY(), PvLook::panelDark, 0.0f, panelArea.getBottom(), false));
         g.fillRect (panelArea);
         g.setColour (PvLook::divider);
@@ -585,26 +651,15 @@ public:
         vline (355, 24, 512); vline (862, 24, 512); vline (1182, 24, 512); vline (1388, 24, 512); vline (609, 112, 375);
         hline (105, 355, 182); hline (355, 862, 112); hline (355, 862, 375);
 
-        // Logo ПОЛИВОКС con el emblema de la fábrica en su caja
-        const auto logo = juce::Rectangle<float>::leftTopRightBottom (photo (358, 27).x, photo (358, 27).y, photo (859, 109).x, photo (859, 109).y);
+        // Logo ПОЛИВОКС con el emblema de Formanta en su caja: SVG trazado sobre la foto (Resources/polivoks/logo.svg), centrado
+        // con su proporción y un margen del 9 % del alto de la caja
+        const auto logoArea = juce::Rectangle<float>::leftTopRightBottom (photo (358, 27).x, photo (358, 27).y, photo (859, 109).x, photo (859, 109).y);
         g.setColour (PvLook::logoBox);
-        g.fillRect (logo);
-        g.setColour (PvLook::logoInk);
-        g.setFont (PvLook::font (54.0f * s, true).withKerningFactor (0.06f));
-        g.drawText (juce::String (juce::CharPointer_UTF8 ("\xd0\x9f\xd0\x9e\xd0\x9b\xd0\x98\xd0\x92\xd0\x9e\xd0\x9a\xd0\xa1")),
-                    logo.withTrimmedRight (logo.getWidth() * 0.22f), juce::Justification::centred, false);
-        {
-            const auto c = photo (800, 68);
-            const auto r = 22.0f * s;
-            g.drawEllipse (juce::Rectangle<float> (2.0f * r, 2.0f * r).withCentre (c), 4.0f * s);
-            juce::Path sPath; // dos lazos entrelazados (emblema: supuesto, PANEL.md sección 4)
-            sPath.startNewSubPath (c.x - 9.0f * s, c.y - 10.0f * s);
-            sPath.cubicTo (c.x + 6.0f * s, c.y - 16.0f * s, c.x + 10.0f * s, c.y - 2.0f * s, c.x, c.y);
-            sPath.cubicTo (c.x - 10.0f * s, c.y + 2.0f * s, c.x - 6.0f * s, c.y + 16.0f * s, c.x + 9.0f * s, c.y + 10.0f * s);
-            g.strokePath (sPath, juce::PathStrokeType (4.0f * s));
-        }
+        g.fillRect (logoArea);
+        if (logo != nullptr)
+            logo->drawWithin (g, logoArea.reduced (logoArea.getHeight() * 0.09f), juce::RectanglePlacement::centred, 1.0f);
 
-        // Títulos de bloque: inglés y, debajo, el original
+        // Títulos de bloque: inglés y, debajo, el original con la letra de la serigrafía
         const auto title = [&] (float x, float y, const char* en, const char* ru)
         {
             const auto at = photo (x, y);
@@ -612,9 +667,7 @@ public:
             g.setFont (PvLook::font (14.0f * s, true).withKerningFactor (0.12f));
             g.drawText (en, juce::Rectangle<float> (220.0f * s, 16.0f * s).withCentre (at), juce::Justification::centred, false);
             g.setColour (PvLook::silk.withAlpha (0.7f));
-            g.setFont (PvLook::font (9.5f * s).withKerningFactor (0.1f));
-            g.drawText (juce::String (juce::CharPointer_UTF8 (ru)), juce::Rectangle<float> (220.0f * s, 12.0f * s).withCentre (at.translated (0.0f, 13.0f * s)),
-                        juce::Justification::centred, false);
+            PvLook::silkText (g, juce::String (juce::CharPointer_UTF8 (ru)), at.translated (0.0f, 13.0f * s), 9.5f * s, false, 220.0f * s);
         };
         title (230, 40, "MODULATOR", "\xd0\x9c\xd0\x9e\xd0\x94\xd0\xa3\xd0\x9b\xd0\xaf\xd0\xa2\xd0\x9e\xd0\xa0");
         title (482, 130, "GENERATOR I", "\xd0\x93\xd0\x95\xd0\x9d\xd0\x95\xd0\xa0\xd0\x90\xd0\xa2\xd0\x9e\xd0\xa0 I");
@@ -622,7 +675,8 @@ public:
         title (608, 390, "MIXER", "\xd0\x9c\xd0\x98\xd0\x9a\xd0\xa8\xd0\x95\xd0\xa0");
         title (1022, 40, "FILTER", "\xd0\xa4\xd0\x98\xd0\x9b\xd0\xac\xd0\xa2\xd0\xa0");
         title (1285, 40, "AMPLIFIER", "\xd0\xa3\xd0\xa1\xd0\x98\xd0\x9b\xd0\x98\xd0\xa2\xd0\x95\xd0\x9b\xd0\xac");
-        // Rótulo de las dos teclas РЕЖИМ ГЕНЕРАТОРА ОГИБАЮЩЕЙ (Λ suelta = una vez, ΛΛ hundida = repetición)
+        // Rótulo de las dos teclas РЕЖИМ ГЕНЕРАТОРА ОГИБАЮЩЕЙ (Λ suelta = una vez, ΛΛ hundida = repetición): en el aparato, sin
+        // abreviar y en tres líneas (foto de Commons, bloque ФИЛЬТР)
         const auto modeLabel = [&] (float x, float y)
         {
             const auto at = photo (x, y);
@@ -630,9 +684,12 @@ public:
             g.setFont (PvLook::font (11.5f * s, true));
             g.drawText ("ENV MODE", juce::Rectangle<float> (130.0f * s, 14.0f * s).withCentre (at), juce::Justification::centred, false);
             g.setColour (PvLook::silk.withAlpha (0.7f));
-            g.setFont (PvLook::font (9.0f * s));
-            g.drawText (juce::String (juce::CharPointer_UTF8 ("\xd0\xa0\xd0\x95\xd0\x96\xd0\x98\xd0\x9c \xd0\x93\xd0\x95\xd0\x9d. \xd0\x9e\xd0\x93\xd0\x98\xd0\x91.")),
-                        juce::Rectangle<float> (130.0f * s, 11.0f * s).withCentre (at.translated (0.0f, 11.5f * s)), juce::Justification::centred, false);
+            const char* lines[] = { "\xd0\xa0\xd0\x95\xd0\x96\xd0\x98\xd0\x9c",                                              // РЕЖИМ
+                                    "\xd0\x93\xd0\x95\xd0\x9d\xd0\x95\xd0\xa0\xd0\x90\xd0\xa2\xd0\x9e\xd0\xa0\xd0\x90",      // ГЕНЕРАТОРА
+                                    "\xd0\x9e\xd0\x93\xd0\x98\xd0\x91\xd0\x90\xd0\xae\xd0\xa9\xd0\x95\xd0\x99" };            // ОГИБАЮЩЕЙ
+            for (int i = 0; i < 3; ++i)
+                PvLook::silkText (g, juce::String (juce::CharPointer_UTF8 (lines[i])), at.translated (0.0f, (11.5f + 9.5f * (float) i) * s), 9.0f * s,
+                                  false, 130.0f * s);
         };
         modeLabel (1040, 96);
         modeLabel (1250, 331);
@@ -651,18 +708,18 @@ public:
         }
         paintPriceSticker (g);
 
-        // СЕТЬ: piloto encendido (el motor está en marcha) y botón rojo, solo dibujado
+        // СЕТЬ: piloto encendido (el motor está en marcha) y botón rojo, solo dibujado; abajo a la derecha de la columna
         {
-            const auto c = photo (1422, 398);
+            const auto c = photo (1550, 405);
             g.setColour (PvLook::led.withAlpha (0.35f));
             g.fillEllipse (juce::Rectangle<float> (14.0f * s, 14.0f * s).withCentre (c));
             g.setColour (PvLook::led);
             g.fillEllipse (juce::Rectangle<float> (8.0f * s, 8.0f * s).withCentre (c));
             g.setColour (PvLook::power.withAlpha (0.6f));
-            g.fillRoundedRectangle (juce::Rectangle<float> (24.0f * s, 30.0f * s).withCentre (photo (1422, 460)), 2.0f * s);
+            g.fillRoundedRectangle (juce::Rectangle<float> (24.0f * s, 30.0f * s).withCentre (photo (1550, 455)), 2.0f * s);
             g.setColour (PvLook::silk.withAlpha (0.35f));
             g.setFont (PvLook::font (10.0f * s, true));
-            g.drawText ("POWER", juce::Rectangle<float> (60.0f * s, 12.0f * s).withCentre (photo (1422, 500)), juce::Justification::centred, false);
+            g.drawText ("POWER", juce::Rectangle<float> (60.0f * s, 12.0f * s).withCentre (photo (1550, 495)), juce::Justification::centred, false);
         }
     }
 
@@ -677,10 +734,10 @@ public:
         box = getLocalBounds();
         for (auto& [c, at] : controls)
         {
-            const auto pot = c->kind == PvControl::Kind::pot, rot = c->kind == PvControl::Kind::rotary;
-            const auto w = (rot ? 132.0f : pot ? 116.0f : 92.0f) * s;
-            const auto above = (rot ? 56.0f : pot ? 44.0f : 40.0f) * s;
-            const auto below = (rot ? 80.0f : pot ? 88.0f : 70.0f) * s;
+            const auto pot = c->kind == PvControl::Kind::pot, rot = c->kind == PvControl::Kind::rotary, ped = c->kind == PvControl::Kind::pedal;
+            const auto w = (ped ? 150.0f : rot ? 132.0f : pot ? 116.0f : 92.0f) * s;
+            const auto above = (ped ? 60.0f : rot ? 56.0f : pot ? 44.0f : 40.0f) * s;
+            const auto below = (ped ? 70.0f : rot ? 80.0f : pot ? 88.0f : 70.0f) * s;
             const auto centre = photo (at.x, at.y);
             c->s = s;
             c->setBounds (juce::Rectangle<float> (centre.x - w * 0.5f, centre.y - above, w, above + below).toNearestInt());
@@ -689,8 +746,10 @@ public:
         responseArea = juce::Rectangle<float>::leftTopRightBottom (photo (1078, 418).x, photo (1078, 418).y, photo (1172, 495).x, photo (1172, 495).y);
     }
 
-    // Diseño: 1428 x 512 px (panel de 1400 x 506 px de la foto escalada + mejillas de 14 px y bordes de 3 px)
-    static constexpr float designW = 1428.0f, designH = 512.0f;
+    // Diseño: panel de la foto escalada (x 105-1456 px de la foto -> 1400 px) con la columna de СЕТЬ ensanchada hasta
+    // stripRight (1600 px de la foto) para RANGE, DRIFT y ПЕДАЛЬ, más mejillas de 14 px: 28 + 1495 · 1400/1351 = 1577,2 x 512 px
+    static constexpr float stripRight = 1600.0f;
+    static constexpr float instrumentW = 28.0f + (stripRight - 105.0f) * 1400.0f / 1351.0f, designW = instrumentW, designH = 512.0f;
 
 private:
     // Punto de diseño (0..1456, 0..520) a coordenadas del componente
@@ -717,9 +776,11 @@ private:
     void paintPriceSticker (juce::Graphics& g) const
     {
         const auto u = [] (const char* t) { return juce::String (juce::CharPointer_UTF8 (t)); };
-        const auto c = photo (1422, 318);
+        // Abajo a la izquierda de la columna, a 1,45 veces el tamaño que tenía en la franja estrecha (58 x 44 px)
+        const auto c = photo (1448, 440);
         const juce::Graphics::ScopedSaveState state (g);
         g.addTransform (juce::AffineTransform::rotation (juce::degreesToRadians (-7.0f), c.x, c.y));
+        g.addTransform (juce::AffineTransform::scale (1.45f, 1.45f, c.x, c.y));
         const auto paper = juce::Rectangle<float> (58.0f * s, 44.0f * s).withCentre (c);
         g.setColour (juce::Colours::black.withAlpha (0.35f)); // sombra
         g.fillRect (paper.translated (1.5f * s, 2.0f * s));
@@ -783,11 +844,13 @@ private:
         g.fillPath (dashed);
         g.setColour (PvLook::trace);
         g.strokePath (curve (bp), juce::PathStrokeType (1.6f * s));
-        g.setFont (PvLook::font (8.0f * s));
+        // Rótulos ФНЧ (arriba a la izquierda) y ПФ (a la derecha), con la letra de la serigrafía
+        const auto lp = juce::String (juce::CharPointer_UTF8 ("\xd0\xa4\xd0\x9d\xd0\xa7")), bpText = juce::String (juce::CharPointer_UTF8 ("\xd0\x9f\xd0\xa4"));
+        const auto cap = PvLook::capFor (8.0f * s);
         g.setColour (bp ? PvLook::silk.withAlpha (0.4f) : PvLook::trace);
-        g.drawText (juce::String (juce::CharPointer_UTF8 ("\xd0\xa4\xd0\x9d\xd0\xa7")), juce::Rectangle<float> (24.0f * s, 9.0f * s).withPosition (a.getX() + 6.0f * s, a.getY()), juce::Justification::left, false);
+        PvType::draw (g, lp, { a.getX() + 6.0f * s + 0.5f * PvType::width (lp, cap), a.getY() + 4.5f * s }, cap);
         g.setColour (bp ? PvLook::trace : PvLook::silk.withAlpha (0.4f));
-        g.drawText (juce::String (juce::CharPointer_UTF8 ("\xd0\x9f\xd0\xa4")), juce::Rectangle<float> (20.0f * s, 9.0f * s).withPosition (a.getRight() - 20.0f * s, a.getY() + a.getHeight() * 0.45f), juce::Justification::right, false);
+        PvType::draw (g, bpText, { a.getRight() - 0.5f * PvType::width (bpText, cap), a.getY() + a.getHeight() * 0.45f + 4.5f * s }, cap);
     }
 
     void timerCallback() override
@@ -816,4 +879,5 @@ private:
     juce::Point<float> origin;
     juce::Rectangle<int> box;
     juce::Rectangle<float> responseArea;
+    std::unique_ptr<juce::Drawable> logo;
 };

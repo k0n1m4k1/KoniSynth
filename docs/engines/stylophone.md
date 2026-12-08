@@ -134,12 +134,12 @@ Optional "nicer" settings (all off by default): **Tuning = Equal**, **Range = Fu
 
 | Preset | Category | Model / notes from the preset values |
 |---|---|---|
-| Stylophone | Machines | 1968, defaults (speaker) |
-| Stylophone Line Out | Machines | 1968, Line output, Click 15 % |
-| Stylophone S-1 | Machines | S-1, Line output |
-| Gen X-2 Sub Bass | Machines | Gen X-2, -1 and -2, Cutoff 600 Hz, Res 30 %, Decay 0.6 s |
-| Gen X-2 PWM Lead | Machines | Gen X-2, PWM, LFO 3 Hz, Cutoff 4 kHz, delay 280 ms |
-| Gen X-2 Bleeps | Machines | Gen X-2, Pitch 12 st, Decay 0.15 s, square LFO 8 Hz, delay 120 ms |
+| Stylophone | Lead | 1968, defaults (speaker) |
+| Stylophone Line Out | Lead | 1968, Line output, Click 15 % |
+| Stylophone S-1 | Lead | S-1, Line output |
+| Gen X-2 Sub Bass | Bass | Gen X-2, -1 and -2, Cutoff 600 Hz, Res 30 %, Decay 0.6 s |
+| Gen X-2 PWM Lead | Lead | Gen X-2, PWM, LFO 3 Hz, Cutoff 4 kHz, delay 280 ms |
+| Gen X-2 Bleeps | FX | Gen X-2, Pitch 12 st, Decay 0.15 s, square LFO 8 Hz, delay 120 ms |
 
 ## Limitations
 

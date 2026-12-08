@@ -158,7 +158,7 @@ public:
             const auto xml = juce::XmlDocument::parse (f);
             if (xml != nullptr && xml->hasTagName (xmlTag))
             {
-                category = xml->getStringAttribute (categoryAttribute, "Init");
+                category = legacyCategory (xml->getStringAttribute (categoryAttribute, "Init"));
                 hint = xml->getStringAttribute (playHintAttribute);
                 low = xml->getIntAttribute (playLowAttribute, -1);
                 high = xml->getIntAttribute (playHighAttribute, -1);

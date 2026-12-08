@@ -74,5 +74,22 @@ a, _ = render(['--param=vl1Rhythm=5'], 3.0, [], 'rh_vl_fac.wav', 'Casio VL-1')
 b, _ = render(['--param=vl1Rhythm=11'], 3.0, [], 'rh_vl_user.wav', 'Casio VL-1')
 c.check(np.abs(a).max() > 0.01 and np.array_equal(a, b), 'VL-1: User 1 = Rock 1 de fábrica, bit a bit (pico %.3f)' % np.abs(a).max())
 
+# VL-1, golpes simultáneos: User 2 = Pock y Peek en los mismos pasos; User 3 = solo Pock; User 4 = solo Peek. Sin Poly suena
+# uno por paso (Pock gana): igual a User 3 bit a bit. Con Poly suenan los dos: la suma de User 3 y User 4 (dos golpes no
+# pasan de la rodilla, 2 picos: la etapa es lineal; tolerancia por el redondeo de coma flotante)
+both, pock, peek = 'x...x...x...x...', 'x...x...x...x...', 'x...x...x...x...'
+write_midi(os.path.join(TMP, 'Casio VL-1', 'User 2.mid'), 'Chord', 16, 4, lane(both, 10, 36) + lane(both, 10, 37))
+write_midi(os.path.join(TMP, 'Casio VL-1', 'User 3.mid'), 'Pock', 16, 4, lane(pock, 10, 36))
+write_midi(os.path.join(TMP, 'Casio VL-1', 'User 4.mid'), 'Peek', 16, 4, lane(peek, 10, 37))
+m2, _ = render(['--param=vl1Rhythm=12'], 2.0, [], 'rh_vl_ch_mono.wav', 'Casio VL-1')
+m3, _ = render(['--param=vl1Rhythm=13'], 2.0, [], 'rh_vl_pock_mono.wav', 'Casio VL-1')
+c.check(np.abs(m3).max() > 0.01 and np.array_equal(m2, m3), 'VL-1 sin Poly: Pock + Peek en un paso suena solo Pock, bit a bit')
+p2, _ = render(['--param=vl1Rhythm=12', '--param=vl1Poly=1'], 2.0, [], 'rh_vl_ch_poly.wav', 'Casio VL-1')
+p3, _ = render(['--param=vl1Rhythm=13', '--param=vl1Poly=1'], 2.0, [], 'rh_vl_pock_poly.wav', 'Casio VL-1')
+p4, _ = render(['--param=vl1Rhythm=14', '--param=vl1Poly=1'], 2.0, [], 'rh_vl_peek_poly.wav', 'Casio VL-1')
+err = np.abs(p2 - (p3 + p4)).max() / max(np.abs(p2).max(), 1e-12)
+c.check(np.abs(p4).max() > 0.01 and err < 1e-4 and not np.array_equal(p2, p3),
+        'VL-1 con Poly: Pock + Peek en un paso = suma de los dos por separado (error %.1e del pico)' % err)
+
 shutil.rmtree(TMP, ignore_errors=True)
 raise SystemExit(c.summary())

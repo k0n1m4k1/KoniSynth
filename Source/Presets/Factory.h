@@ -29,8 +29,10 @@ struct FactoryPreset
 // Categorías de presets: síntesis de las de Surge XT (carpetas de patches_factory en su repositorio: Basses, Brass,
 // Chords, FX, Keys, Leads, Pads, Percussion, Plucks, Polysynths, Sequences, Vocoder, Winds...) y de Arturia Analog Lab
 // (Bass, Keys, Lead, Pad, Piano, Electric Piano, Organ, Strings, Brass, Drums, Sequence, Vocal, Sound Effects).
-// "Machines" agrupa los motores-instrumento (Theremin, Casio VL-1); "8-Bit" (chips de videoconsola y efectos de juego),
-// "Nature" (animales y fenómenos atmosféricos) y "Vocal" (vocales y coros) son categorías propias de KoniSynth.
+// La categoría es la del sonido, nunca la del motor: un preset del VL-1 o de un chip va a Keys, Lead, Bass... "Video Games"
+// (efectos de sonido de juego: monedas, saltos, láseres), "Nature" (animales y fenómenos atmosféricos) y "Vocal" (vocales y
+// coros) son categorías propias de KoniSynth. 2026-12-08: "Machines" (motores-instrumento) desaparece y "8-Bit" pasa a
+// "Video Games" con solo los efectos de juego (legacyCategory traduce la de los presets de usuario anteriores).
 // Organ, Guitar, Woodwind, Mallets y World (familias de instrumento), Cinematic (aperturas y texturas de cine) e Hybrid
 // (mezclas que no imitan un instrumento acústico concreto), desde la 1.0.1. Los presets guardan la categoría como texto,
 // no como índice: el orden de la lista solo decide el de los menús y se puede insertar en medio
@@ -38,8 +40,15 @@ static const juce::StringArray& presetCategories()
 {
     static const juce::StringArray list { "Init", "Bass", "Lead", "Pad", "Keys", "Organ", "Mallets", "Brass", "Woodwind",
                                           "Strings", "Guitar", "Pluck", "World", "Sequence", "Drums", "FX", "Cinematic",
-                                          "Hybrid", "8-Bit", "Nature", "Vocal", "Vocoder", "Machines" };
+                                          "Hybrid", "Video Games", "Nature", "Vocal", "Vocoder" };
     return list;
+}
+
+// Categoría de un preset de usuario de una versión anterior: "8-Bit" pasó a "Video Games" (2026-12-08). "Machines" no tiene
+// equivalente sonoro: queda como desconocida (la lista la muestra en Init y Save conserva el texto hasta que el usuario elige)
+static juce::String legacyCategory (const juce::String& c)
+{
+    return c == "8-Bit" ? juce::String ("Video Games") : c;
 }
 
 // Nivel, 2026-11-20: outputGain (dB, al final de la cadena) lleva todo el banco a -18 LUFS, sobre el nivel fijo de cada motor
@@ -93,14 +102,14 @@ static const std::vector<FactoryPreset>& factoryPresets()
                           { "echoOn", 1 }, { "echoTime", 450.0f }, { "echoFeedback", 0.85f }, { "echoMix", 0.5f },
                           { "echoTone", 2200.0f }, { "echoWow", 0.8f },
                           { "ambientOn", 1 }, { "ambientSize", 0.8f }, { "ambientMix", 0.35f } }, {}, "Slow chords, C3-C5", 48, 72 },
-        { "Etheric Theremin", "Machines", { { "outputGain", -0.8f }, { "engine", 1 }, { "thereminRange", 3.0f }, { "thereminGlide", 80.0f }, { "thereminTone", 0.2f },
+        { "Etheric Theremin", "Lead", { { "outputGain", -0.8f }, { "engine", 1 }, { "thereminRange", 3.0f }, { "thereminGlide", 80.0f }, { "thereminTone", 0.2f },
                           { "thereminModel", 0 }, { "thereminField", 10.0f }, { "thereminLock", 10.0f }, { "thereminZero", 60.0f },
                           { "drift", 0.3f }, { "lfoOn", 1 }, { "lfoTarget", 0 }, { "lfoRate", 5.8f }, { "lfoDepth", 0.1f },
                           { "echoOn", 1 }, { "echoTime", 420.0f }, { "echoFeedback", 0.35f }, { "echoMix", 0.25f },
                           { "echoTone", 3500.0f }, { "echoWow", 0.3f },
                           { "ambientOn", 1 }, { "ambientSize", 0.75f }, { "ambientMix", 0.35f } }, {}, "Drag on the PAD (X pitch, Y volume) or play C3-C6", 48, 84 },
         // Campo muy no lineal, enganche ancho (gruñido) y batido cero a 48 cm: a la izquierda el tono vuelve a subir
-        { "Sci-Fi Saucer", "Machines", { { "outputGain", -3.1f }, { "engine", 1 }, { "thereminRange", 4.0f }, { "thereminGlide", 300.0f }, { "thereminTone", 0.6f },
+        { "Sci-Fi Saucer", "FX", { { "outputGain", -3.1f }, { "engine", 1 }, { "thereminRange", 4.0f }, { "thereminGlide", 300.0f }, { "thereminTone", 0.6f },
                           { "thereminModel", 0 }, { "thereminField", 4.0f }, { "thereminLock", 35.0f }, { "thereminZero", 48.0f },
                           { "drift", 0.6f }, { "lfoOn", 1 }, { "lfoTarget", 0 }, { "lfoRate", 7.0f }, { "lfoDepth", 0.35f },
                           { "tubeOn", 1 }, { "tubeDrive", 10.0f }, { "tubeBias", 0.4f },
@@ -109,7 +118,7 @@ static const std::vector<FactoryPreset>& factoryPresets()
                           { "ambientOn", 1 }, { "ambientSize", 0.85f }, { "ambientMix", 0.4f } }, {}, "Drag on the PAD or play C3-C7: the hand glides slowly", 48, 96 },
         // Electro-Theremin de Tanner ("Good Vibrations"): seno simple, deslizador con portamento, sin vibrato de mano
         // (Wikipedia "Electro-Theremin"; NPR/WWNO 2013). Modelo Ideal = afinación estable, como el original
-        { "Electro-Theremin", "Machines", { { "outputGain", 4.1f }, { "engine", 1 }, { "thereminModel", 1 }, { "thereminTone", 0.0f }, { "thereminGlide", 150.0f } }, {}, "Slide on the PAD, or play C3-C6 legato", 48, 84 },
+        { "Electro-Theremin", "Lead", { { "outputGain", 4.1f }, { "engine", 1 }, { "thereminModel", 1 }, { "thereminTone", 0.0f }, { "thereminGlide", 150.0f } }, {}, "Slide on the PAD, or play C3-C6 legato", 48, 84 },
         // Metales tipo CS-80: dos capas por voz -> unísono de 2 ligeramente desafinado; filtro que se abre despacio
         { "Neon Brass", "Brass", { { "outputGain", -1.8f }, { "wave", 2 }, { "attack", 0.12f }, { "decay", 0.6f }, { "sustain", 0.75f }, { "release", 0.9f }, { "drift", 0.3f },
                           { "unisonVoices", 2 }, { "unisonDetune", 7.0f }, { "unisonSpread", 0.6f },
@@ -154,70 +163,70 @@ static const std::vector<FactoryPreset>& factoryPresets()
                           { "ambientOn", 1 }, { "ambientSize", 0.7f }, { "ambientMix", 0.3f } }, {}, "Mono melody C3-C4: the whistle sounds 2 octaves higher", 48, 60 },
         // Trio, "Da Da Da" (1982): ritmo Rock-1 + voz Piano del VL-1 (Wikipedia "Casio VL-1"; MusicTech "Rewind").
         // Piano = código 00453200; tempo 0 = 130,9 BPM (la pista mide 132,6 BPM según cs.uwaterloo.ca, Hott Tracks 048)
-        { "Da Da Da (VL-1)", "Machines", { { "outputGain", 0 }, { "engine", 2 }, { "vl1Sound", 0 }, { "vl1Attack", 0 }, { "vl1Decay", 4 }, { "vl1SustainLevel", 5 },
+        { "Da Da Da (VL-1)", "Keys", { { "outputGain", 0 }, { "engine", 2 }, { "vl1Sound", 0 }, { "vl1Attack", 0 }, { "vl1Decay", 4 }, { "vl1SustainLevel", 5 },
                           { "vl1SustainTime", 3 }, { "vl1Release", 2 }, { "vl1Vibrato", 0 }, { "vl1Tremolo", 0 },
                           { "vl1Rhythm", 5 }, { "vl1Tempo", 0 } }, {}, "The rhythm starts by itself; play a simple riff, C4-C5", 60, 72 },
         // Códigos de fábrica del VL-1 (VL1Defs.h): Fantasy 10099630, Violin 23099130
-        { "VL-1 Fantasy", "Machines", { { "outputGain", -2.3f }, { "engine", 2 }, { "vl1Sound", 1 }, { "vl1Attack", 0 }, { "vl1Decay", 0 }, { "vl1SustainLevel", 9 },
+        { "VL-1 Fantasy", "Lead", { { "outputGain", -2.3f }, { "engine", 2 }, { "vl1Sound", 1 }, { "vl1Attack", 0 }, { "vl1Decay", 0 }, { "vl1SustainLevel", 9 },
                           { "vl1SustainTime", 9 }, { "vl1Release", 6 }, { "vl1Vibrato", 3 }, { "vl1Tremolo", 0 } }, {}, "Monophonic melody, C4-C5", 60, 72 },
-        { "VL-1 Violin Bossa", "Machines", { { "outputGain", 1.1f }, { "engine", 2 }, { "vl1Sound", 2 }, { "vl1Attack", 3 }, { "vl1Decay", 0 }, { "vl1SustainLevel", 9 },
+        { "VL-1 Violin Bossa", "Strings", { { "outputGain", 1.1f }, { "engine", 2 }, { "vl1Sound", 2 }, { "vl1Attack", 3 }, { "vl1Decay", 0 }, { "vl1SustainLevel", 9 },
                           { "vl1SustainTime", 9 }, { "vl1Release", 1 }, { "vl1Vibrato", 3 }, { "vl1Tremolo", 0 },
                           { "vl1Rhythm", 7 }, { "vl1Tempo", 2 } }, {}, "The rhythm starts by itself; play a melody, C4-C5", 60, 72 },
         // Sonidos de ROM con su código de fábrica (VL1Defs.h del emulador linuxmao-org; formato de 8 cifras: muzines.co.uk
         // "Casiotone VL1"). Piano sin ritmo = el que carga el selector de motor
-        { "VL-1 Piano", "Machines", { { "outputGain", 0 }, { "engine", 2 }, { "vl1Sound", 0 }, { "vl1Attack", 0 }, { "vl1Decay", 4 }, { "vl1SustainLevel", 5 },
+        { "VL-1 Piano", "Keys", { { "outputGain", 0 }, { "engine", 2 }, { "vl1Sound", 0 }, { "vl1Attack", 0 }, { "vl1Decay", 4 }, { "vl1SustainLevel", 5 },
                           { "vl1SustainTime", 3 }, { "vl1Release", 2 }, { "vl1Vibrato", 0 }, { "vl1Tremolo", 0 } }, {}, "Monophonic melody, C4-C5", 60, 72 },
-        { "VL-1 Flute", "Machines", { { "outputGain", -3.8f }, { "engine", 2 }, { "vl1Sound", 3 }, { "vl1Attack", 3 }, { "vl1Decay", 0 }, { "vl1SustainLevel", 9 },
+        { "VL-1 Flute", "Woodwind", { { "outputGain", -3.8f }, { "engine", 2 }, { "vl1Sound", 3 }, { "vl1Attack", 3 }, { "vl1Decay", 0 }, { "vl1SustainLevel", 9 },
                           { "vl1SustainTime", 9 }, { "vl1Release", 1 }, { "vl1Vibrato", 3 }, { "vl1Tremolo", 0 } }, {}, "Monophonic melody, C4-C5", 60, 72 },
-        { "VL-1 Guitar 1", "Machines", { { "outputGain", 7.1f }, { "engine", 2 }, { "vl1Sound", 4 }, { "vl1Attack", 1 }, { "vl1Decay", 0 }, { "vl1SustainLevel", 7 },
+        { "VL-1 Guitar 1", "Guitar", { { "outputGain", 7.1f }, { "engine", 2 }, { "vl1Sound", 4 }, { "vl1Attack", 1 }, { "vl1Decay", 0 }, { "vl1SustainLevel", 7 },
                           { "vl1SustainTime", 1 }, { "vl1Release", 2 }, { "vl1Vibrato", 0 }, { "vl1Tremolo", 0 } }, {}, "Monophonic melody, C4-C5", 60, 72 },
         // Un preset por forma de onda (cifra 1 del código), con el nombre del sonido en el VL-1. Los de fábrica (los cinco
         // del selector de sonido) van sin prefijo; los programados con un código ADSR, con "VL-1 ADSR". Del manual del VL-1 (cap. IX, "Some examples of ADSR
         // compositions"): English horn 61079130 y Synthe-sounds 70099924 (Electro-Sound 1). Propios, para las formas sin
         // código en el manual (docs/engines): Guitar 2 50343200 (pulsada: caída corta a un sostenido bajo) y Electro 2
         // 80099300 (órgano que salta de octava con el tempo)
-        { "VL-1 ADSR English Horn", "Machines", { { "outputGain", 4.3f }, { "engine", 2 }, { "vl1Sound", 6 }, { "vl1Attack", 1 }, { "vl1Decay", 0 }, { "vl1SustainLevel", 7 },
+        { "VL-1 ADSR English Horn", "Woodwind", { { "outputGain", 4.3f }, { "engine", 2 }, { "vl1Sound", 6 }, { "vl1Attack", 1 }, { "vl1Decay", 0 }, { "vl1SustainLevel", 7 },
                           { "vl1SustainTime", 9 }, { "vl1Release", 1 }, { "vl1Vibrato", 3 }, { "vl1Tremolo", 0 } }, {}, "Monophonic melody, C4-C5", 60, 72 },
-        { "VL-1 ADSR Electro 1", "Machines", { { "outputGain", -1.7f }, { "engine", 2 }, { "vl1Sound", 7 }, { "vl1Attack", 0 }, { "vl1Decay", 0 }, { "vl1SustainLevel", 9 },
+        { "VL-1 ADSR Electro 1", "Lead", { { "outputGain", -1.7f }, { "engine", 2 }, { "vl1Sound", 7 }, { "vl1Attack", 0 }, { "vl1Decay", 0 }, { "vl1SustainLevel", 9 },
                           { "vl1SustainTime", 9 }, { "vl1Release", 9 }, { "vl1Vibrato", 2 }, { "vl1Tremolo", 4 } }, {}, "Hold notes: the octave jumps with the tempo, C4-C5", 60, 72 },
-        { "VL-1 ADSR Guitar 2", "Machines", { { "outputGain", 1.3f }, { "engine", 2 }, { "vl1Sound", 5 }, { "vl1Attack", 0 }, { "vl1Decay", 3 }, { "vl1SustainLevel", 4 },
+        { "VL-1 ADSR Guitar 2", "Guitar", { { "outputGain", 1.3f }, { "engine", 2 }, { "vl1Sound", 5 }, { "vl1Attack", 0 }, { "vl1Decay", 3 }, { "vl1SustainLevel", 4 },
                           { "vl1SustainTime", 3 }, { "vl1Release", 2 }, { "vl1Vibrato", 0 }, { "vl1Tremolo", 0 } }, {}, "Monophonic melody, C4-C5", 60, 72 },
-        { "VL-1 ADSR Electro 2", "Machines", { { "outputGain", -3.2f }, { "engine", 2 }, { "vl1Sound", 8 }, { "vl1Attack", 0 }, { "vl1Decay", 0 }, { "vl1SustainLevel", 9 },
+        { "VL-1 ADSR Electro 2", "Organ", { { "outputGain", -3.2f }, { "engine", 2 }, { "vl1Sound", 8 }, { "vl1Attack", 0 }, { "vl1Decay", 0 }, { "vl1SustainLevel", 9 },
                           { "vl1SustainTime", 9 }, { "vl1Release", 3 }, { "vl1Vibrato", 0 }, { "vl1Tremolo", 0 } }, {}, "Hold notes: the octave jumps with the tempo, C4-C5", 60, 72 },
         // Código de ejemplo del manual: 90099914 (Wikipedia "Casio VL-1")
-        { "VL-1 ADSR Electro 3", "Machines", { { "outputGain", 1.3f }, { "engine", 2 }, { "vl1Sound", 9 }, { "vl1Attack", 0 }, { "vl1Decay", 0 }, { "vl1SustainLevel", 9 },
+        { "VL-1 ADSR Electro 3", "Lead", { { "outputGain", 1.3f }, { "engine", 2 }, { "vl1Sound", 9 }, { "vl1Attack", 0 }, { "vl1Decay", 0 }, { "vl1SustainLevel", 9 },
                           { "vl1SustainTime", 9 }, { "vl1Release", 9 }, { "vl1Vibrato", 1 }, { "vl1Tremolo", 4 } }, {}, "Monophonic melody, C4-C5", 60, 72 },
         // Stylophone 1968 (rango completo: un preset por sonido, no por registro; el vibrato de ≈7 Hz es un interruptor): altavoz y salida de línea
-        { "Stylophone", "Machines", { { "outputGain", 0 }, { "engine", 3 }, { "styloModel", 0 } }, {}, "Drag on the PAD, or play A2-E4 (its 20 keys)", 45, 64 },
-        { "Stylophone Line Out", "Machines", { { "outputGain", -5.5f }, { "engine", 3 }, { "styloModel", 0 }, { "styloOutput", 1 }, { "styloClick", 0.15f } }, {}, "Drag on the PAD, or play A2-E4 (its 20 keys)", 45, 64 },
+        { "Stylophone", "Lead", { { "outputGain", 0 }, { "engine", 3 }, { "styloModel", 0 } }, {}, "Drag on the PAD, or play A2-E4 (its 20 keys)", 45, 64 },
+        { "Stylophone Line Out", "Lead", { { "outputGain", -5.5f }, { "engine", 3 }, { "styloModel", 0 }, { "styloOutput", 1 }, { "styloClick", 0.15f } }, {}, "Drag on the PAD, or play A2-E4 (its 20 keys)", 45, 64 },
         // S-1 (reedición analógica, medida en una unidad real): pulso del 40 %, vibrato de 5,9 Hz; salida de línea plana
-        { "Stylophone S-1", "Machines", { { "outputGain", -3.1f }, { "engine", 3 }, { "styloModel", 1 }, { "styloOutput", 1 } }, {}, "Drag on the PAD, or play A2-E4 (its 20 keys)", 45, 64 },
+        { "Stylophone S-1", "Lead", { { "outputGain", -3.1f }, { "engine", 3 }, { "styloModel", 1 }, { "styloOutput", 1 } }, {}, "Drag on the PAD, or play A2-E4 (its 20 keys)", 45, 64 },
         // Gen X-2 (experimental): sonidos que el manual oficial describe ("punchy bass", "screaming leads", "bleeps and bloops")
-        { "Gen X-2 Sub Bass", "Machines", { { "outputGain", 2.4f }, { "engine", 3 }, { "styloModel", 2 }, { "styloOutput", 1 }, { "genxSub1", 1 }, { "genxSub2", 1 },
+        { "Gen X-2 Sub Bass", "Bass", { { "outputGain", 2.4f }, { "engine", 3 }, { "styloModel", 2 }, { "styloOutput", 1 }, { "genxSub1", 1 }, { "genxSub2", 1 },
                           { "genxCutoff", 600.0f }, { "genxRes", 0.3f }, { "genxDecay", 0.6f } }, {}, "Bass line on the PAD or keys C3-C5 (sub-octaves below)", 48, 72 },
-        { "Gen X-2 PWM Lead", "Machines", { { "outputGain", 1.1f }, { "engine", 3 }, { "styloModel", 2 }, { "styloOutput", 1 }, { "genxPwm", 1 }, { "genxLfoRate", 3.0f },
+        { "Gen X-2 PWM Lead", "Lead", { { "outputGain", 1.1f }, { "engine", 3 }, { "styloModel", 2 }, { "styloOutput", 1 }, { "genxPwm", 1 }, { "genxLfoRate", 3.0f },
                           { "genxCutoff", 4000.0f }, { "genxRes", 0.45f }, { "genxDelay", 1 }, { "genxTime", 280.0f }, { "genxRepeats", 0.45f },
                           { "genxLevel", 0.35f } }, {}, "Melody on the PAD or keys, C3-C5", 48, 72 },
-        { "Gen X-2 Bleeps", "Machines", { { "outputGain", 8.3f }, { "engine", 3 }, { "styloModel", 2 }, { "styloOutput", 1 }, { "genxPitch", 12.0f },
+        { "Gen X-2 Bleeps", "FX", { { "outputGain", 8.3f }, { "engine", 3 }, { "styloModel", 2 }, { "styloOutput", 1 }, { "genxPitch", 12.0f },
                           { "genxDecay", 0.15f }, { "genxCutoff", 6000.0f }, { "genxRes", 0.6f }, { "genxLfoWave", 1 }, { "genxLfoRate", 8.0f },
                           { "genxDelay", 1 }, { "genxTime", 120.0f }, { "genxRepeats", 0.5f } }, {}, "Short taps on the PAD or keys, C3-C5", 48, 72 },
         // Omnichord: ritmo Rock 1 con bajo (el que suena en "Clint Eastwood" según MusicTech), y arpa sola con mucho sustain
-        { "Omnichord Rock 1", "Machines", { { "outputGain", -4.5f }, { "engine", 4 }, { "omniRhythm", 1 }, { "omniTempo", 84.0f }, { "omniSustain", 0.6f } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
-        { "Omnichord Strum", "Machines", { { "outputGain", 2.3f }, { "engine", 4 }, { "omniSustain", 0.9f }, { "omniChordLevel", 0.2f },
+        { "Omnichord Rock 1", "Sequence", { { "outputGain", -4.5f }, { "engine", 4 }, { "omniRhythm", 1 }, { "omniTempo", 84.0f }, { "omniSustain", 0.6f } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
+        { "Omnichord Strum", "Pluck", { { "outputGain", 2.3f }, { "engine", 4 }, { "omniSustain", 0.9f }, { "omniChordLevel", 0.2f },
                           { "ambientOn", 1 }, { "ambientMix", 0.3f } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
-        { "Omnichord Latin", "Machines", { { "outputGain", -5.1f }, { "engine", 4 }, { "omniRhythm", 6 }, { "omniTempo", 112.0f } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
+        { "Omnichord Latin", "Sequence", { { "outputGain", -5.1f }, { "engine", 4 }, { "omniRhythm", 6 }, { "omniTempo", 112.0f } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
         // Ritmos de fábrica del OM-84 (Perfect Circuit, matrixsynth): Disco y Country
-        { "Omnichord Disco", "Machines", { { "outputGain", -5.6f }, { "engine", 4 }, { "omniRhythm", 9 } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
-        { "Omnichord Country", "Machines", { { "outputGain", -2.6f }, { "engine", 4 }, { "omniRhythm", 8 } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
+        { "Omnichord Disco", "Sequence", { { "outputGain", -5.6f }, { "engine", 4 }, { "omniRhythm", 9 } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
+        { "Omnichord Country", "Sequence", { { "outputGain", -2.6f }, { "engine", 4 }, { "omniRhythm", 8 } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
         // Omnichord grabado y ralentizado, "deep jukebox sound" (Eno/Lanois, "Deep Blue Day": Wikipedia "Omnichord"; una fuente)
-        { "Omnichord Deep Jukebox", "Machines", { { "outputGain", 2.1f }, { "engine", 4 }, { "omniHarpOctave", -1 }, { "omniSustain", 1.0f },
+        { "Omnichord Deep Jukebox", "Pluck", { { "outputGain", 2.1f }, { "engine", 4 }, { "omniHarpOctave", -1 }, { "omniSustain", 1.0f },
                           { "ambientOn", 1 }, { "ambientSize", 0.8f }, { "ambientMix", 0.4f } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
         // OM-27 (1981): placa con la cola larga del primer modelo (cursor hasta 3,58 V), y dos de sus seis ritmos con el bajo
-        { "Omnichord 1981 Strum", "Machines", { { "outputGain", 0.2f }, { "engine", 4 }, { "omniModel", 0 }, { "omniSustain", 0.8f },
+        { "Omnichord 1981 Strum", "Pluck", { { "outputGain", 0.2f }, { "engine", 4 }, { "omniModel", 0 }, { "omniSustain", 0.8f },
                           { "omniChordLevel", 0.3f } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
-        { "Omnichord 1981 Rock", "Machines", { { "outputGain", -2.9f }, { "engine", 4 }, { "omniModel", 0 }, { "omniRhythm", 1 }, { "omniTempo", 100.0f } },
+        { "Omnichord 1981 Rock", "Sequence", { { "outputGain", -2.9f }, { "engine", 4 }, { "omniModel", 0 }, { "omniRhythm", 1 }, { "omniTempo", 100.0f } },
                           {}, "Hold a chord key below C4; strum the keys from C4 up" },
-        { "Omnichord 1981 Slow Rock", "Machines", { { "outputGain", -2.2f }, { "engine", 4 }, { "omniModel", 0 }, { "omniRhythm", 3 }, { "omniTempo", 76.0f } },
+        { "Omnichord 1981 Slow Rock", "Sequence", { { "outputGain", -2.2f }, { "engine", 4 }, { "omniModel", 0 }, { "omniRhythm", 3 }, { "omniTempo", 76.0f } },
                           {}, "Hold a chord key below C4; strum the keys from C4 up" },
         // Cajas de ritmos (kits de los service notes de Roland)
         { "808 Electro", "Drums", { { "outputGain", 0 }, { "engine", 5 }, { "drumKit", 2 }, { "drumPattern", 5 }, { "drumTempo", 112.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
@@ -274,47 +283,47 @@ static const std::vector<FactoryPreset>& factoryPresets()
                           { "fm1Coarse", 0 }, { "fm1Level", 99 }, { "fm1Vel", 2 }, { "fm1R2", 60 }, { "fm1L2", 85 }, { "fm1R3", 30 }, { "fm1L3", 70 }, { "fm1R4", 75 },
                           { "fm2Coarse", 1 }, { "fm2Level", 84 }, { "fm2Vel", 5 }, { "fm2R2", 72 }, { "fm2L2", 40 }, { "fm2R3", 40 }, { "fm2L3", 0 }, { "fm2R4", 75 } }, {}, "Bass line, C1-C3", 24, 48 },
         // Motor Chip: el sonido sale del modelo del hardware; los ajustes son los habituales en la música de juegos
-        { "NES Square Lead", "8-Bit", { { "outputGain", 0 }, { "engine", 7 }, { "chipModel", 0 }, { "chipDuty", 1 }, { "chipVolume", 12 },
+        { "NES Square Lead", "Lead", { { "outputGain", 0 }, { "engine", 7 }, { "chipModel", 0 }, { "chipDuty", 1 }, { "chipVolume", 12 },
                           { "chipVibDepth", 25.0f }, { "chipVibRate", 6.0f }, { "chipVibDelay", 12 }, { "chipRelease", 6 } }, {}, "Mono melody, C4-C6", 60, 84 },
         // Mismo lead con reloj PAL (el selector de modelo carga este preset con NES (PAL))
-        { "NES PAL Square Lead", "8-Bit", { { "outputGain", 0 }, { "engine", 7 }, { "chipModel", 1 }, { "chipDuty", 1 }, { "chipVolume", 12 },
+        { "NES PAL Square Lead", "Lead", { { "outputGain", 0 }, { "engine", 7 }, { "chipModel", 1 }, { "chipDuty", 1 }, { "chipVolume", 12 },
                           { "chipVibDepth", 25.0f }, { "chipVibRate", 6.0f }, { "chipVibDelay", 12 }, { "chipRelease", 6 } }, {}, "Mono melody, C4-C6", 60, 84 },
         // Juego NTSC sin adaptar en una NES PAL (AtariAge "Examining NES PAL conversions"; NESdev "Detect TV system")
-        { "NES PAL Unadapted Lead", "8-Bit", { { "outputGain", 0 }, { "engine", 7 }, { "chipModel", 5 }, { "chipDuty", 1 }, { "chipVolume", 12 },
+        { "NES PAL Unadapted Lead", "Lead", { { "outputGain", 0 }, { "engine", 7 }, { "chipModel", 5 }, { "chipDuty", 1 }, { "chipVolume", 12 },
                           { "chipVibDepth", 25.0f }, { "chipVibRate", 6.0f }, { "chipVibDelay", 12 }, { "chipRelease", 6 } }, {}, "Mono melody, C4-C6", 60, 84 },
-        { "NES Thin Pulse", "8-Bit", { { "outputGain", 1.7f }, { "engine", 7 }, { "chipModel", 0 }, { "chipDuty", 0 }, { "chipVolume", 10 } }, {}, "Melody, C4-C6", 60, 84 },
-        { "NES Triangle Bass", "8-Bit", { { "outputGain", 2.3f }, { "engine", 7 }, { "chipModel", 0 }, { "chipVoice", 1 } }, {}, "Bass line, C1-C3", 24, 48 },
-        { "NES Arp Chords", "8-Bit", { { "outputGain", 1.6f }, { "engine", 7 }, { "chipModel", 0 }, { "chipDuty", 2 }, { "chipArp", 1 }, { "chipArpSpeed", 1 } }, {}, "Hold a chord: it plays as a fast arpeggio" },
-        { "NES Decay Pluck", "8-Bit", { { "outputGain", 1.1f }, { "engine", 7 }, { "chipModel", 0 }, { "chipDuty", 1 }, { "chipEnvelope", 1 }, { "chipEnvRate", 3 } }, {}, "Short notes, C3-C5", 48, 72 },
-        { "NES Laser Sweep", "8-Bit", { { "outputGain", -0.5f }, { "engine", 7 }, { "chipModel", 0 }, { "chipDuty", 2 }, { "chipSweep", 3 }, { "chipSweepRate", 1 } }, {}, "Short notes, C4-C6", 60, 84 },
-        { "NES Noise Kit", "8-Bit", { { "outputGain", -4 }, { "engine", 7 }, { "chipModel", 0 }, { "chipVoice", 2 }, { "chipEnvelope", 1 }, { "chipEnvRate", 2 } }, {}, "Keys pick the noise pitch: low = rumble, high = hiss" },
+        { "NES Thin Pulse", "Lead", { { "outputGain", 1.7f }, { "engine", 7 }, { "chipModel", 0 }, { "chipDuty", 0 }, { "chipVolume", 10 } }, {}, "Melody, C4-C6", 60, 84 },
+        { "NES Triangle Bass", "Bass", { { "outputGain", 2.3f }, { "engine", 7 }, { "chipModel", 0 }, { "chipVoice", 1 } }, {}, "Bass line, C1-C3", 24, 48 },
+        { "NES Arp Chords", "Sequence", { { "outputGain", 1.6f }, { "engine", 7 }, { "chipModel", 0 }, { "chipDuty", 2 }, { "chipArp", 1 }, { "chipArpSpeed", 1 } }, {}, "Hold a chord: it plays as a fast arpeggio" },
+        { "NES Decay Pluck", "Pluck", { { "outputGain", 1.1f }, { "engine", 7 }, { "chipModel", 0 }, { "chipDuty", 1 }, { "chipEnvelope", 1 }, { "chipEnvRate", 3 } }, {}, "Short notes, C3-C5", 48, 72 },
+        { "NES Laser Sweep", "Video Games", { { "outputGain", -0.5f }, { "engine", 7 }, { "chipModel", 0 }, { "chipDuty", 2 }, { "chipSweep", 3 }, { "chipSweepRate", 1 } }, {}, "Short notes, C4-C6", 60, 84 },
+        { "NES Noise Kit", "Drums", { { "outputGain", -4 }, { "engine", 7 }, { "chipModel", 0 }, { "chipVoice", 2 }, { "chipEnvelope", 1 }, { "chipEnvRate", 2 } }, {}, "Keys pick the noise pitch: low = rumble, high = hiss" },
         // Ruido en modo corto (93 pasos, metálico: NESdev "2A03", vgmrips "NES APU")
-        { "NES Noise Hi-Hat", "8-Bit", { { "outputGain", 0 }, { "engine", 7 }, { "chipModel", 0 }, { "chipVoice", 2 }, { "chipNoiseMode", 1 }, { "chipEnvelope", 1 }, { "chipEnvRate", 1 } }, {}, "Short notes; keys pick the noise pitch" },
-        { "NES Band (MIDI 1-4)", "8-Bit", { { "outputGain", 1.9f }, { "engine", 7 }, { "chipModel", 0 }, { "chipVoice", 4 }, { "chipDuty", 1 }, { "chipRelease", 4 } }, {}, "MIDI ch 1-4 = pulse 1, pulse 2, triangle, noise" },
-        { "Famicom Poly", "8-Bit", { { "outputGain", -2.6f }, { "engine", 7 }, { "chipModel", 2 }, { "chipVoice", 3 }, { "chipDuty", 2 }, { "chipRelease", 8 } }, {}, "Chords of up to 3 notes, C3-C6", 48, 84 },
-        { "NES DPCM Kit", "8-Bit", { { "outputGain", 7 }, { "engine", 7 }, { "chipModel", 0 }, { "chipVoice", 5 }, { "chipDpcm", 0 } }, {}, "Drum keys: C2 kick, D2 snare, F2-D3 toms, E3 timpani", 35, 57 },
-        { "NES DPCM Slap Bass", "8-Bit", { { "outputGain", 6.4f }, { "engine", 7 }, { "chipModel", 0 }, { "chipVoice", 5 }, { "chipDpcm", 5 } }, {}, "Play G3-C4: lower keys slow the sample (C4 = fastest)", 55, 60 },
-        { "Game Boy Square", "8-Bit", { { "outputGain", -2.3f }, { "engine", 7 }, { "chipModel", 3 }, { "chipDuty", 2 }, { "chipVolume", 12 },
+        { "NES Noise Hi-Hat", "Drums", { { "outputGain", 0 }, { "engine", 7 }, { "chipModel", 0 }, { "chipVoice", 2 }, { "chipNoiseMode", 1 }, { "chipEnvelope", 1 }, { "chipEnvRate", 1 } }, {}, "Short notes; keys pick the noise pitch" },
+        { "NES Band (MIDI 1-4)", "Lead", { { "outputGain", 1.9f }, { "engine", 7 }, { "chipModel", 0 }, { "chipVoice", 4 }, { "chipDuty", 1 }, { "chipRelease", 4 } }, {}, "MIDI ch 1-4 = pulse 1, pulse 2, triangle, noise" },
+        { "Famicom Poly", "Keys", { { "outputGain", -2.6f }, { "engine", 7 }, { "chipModel", 2 }, { "chipVoice", 3 }, { "chipDuty", 2 }, { "chipRelease", 8 } }, {}, "Chords of up to 3 notes, C3-C6", 48, 84 },
+        { "NES DPCM Kit", "Drums", { { "outputGain", 7 }, { "engine", 7 }, { "chipModel", 0 }, { "chipVoice", 5 }, { "chipDpcm", 0 } }, {}, "Drum keys: C2 kick, D2 snare, F2-D3 toms, E3 timpani", 35, 57 },
+        { "NES DPCM Slap Bass", "Bass", { { "outputGain", 6.4f }, { "engine", 7 }, { "chipModel", 0 }, { "chipVoice", 5 }, { "chipDpcm", 5 } }, {}, "Play G3-C4: lower keys slow the sample (C4 = fastest)", 55, 60 },
+        { "Game Boy Square", "Lead", { { "outputGain", -2.3f }, { "engine", 7 }, { "chipModel", 3 }, { "chipDuty", 2 }, { "chipVolume", 12 },
                           { "chipVibDepth", 20.0f }, { "chipVibDelay", 15 } }, {}, "Melody, C4-C6", 60, 84 },
-        { "Game Boy Wave Bass", "8-Bit", { { "outputGain", 1.6f }, { "engine", 7 }, { "chipModel", 3 }, { "chipVoice", 1 }, { "chipWave", 0 } }, {}, "Bass line, C1-C3", 24, 48 },
-        { "Game Boy Boot Wave", "8-Bit", { { "outputGain", -3.9f }, { "engine", 7 }, { "chipModel", 3 }, { "chipVoice", 1 }, { "chipWave", 6 } }, {}, "Melody, C4-C6", 60, 84 },
+        { "Game Boy Wave Bass", "Bass", { { "outputGain", 1.6f }, { "engine", 7 }, { "chipModel", 3 }, { "chipVoice", 1 }, { "chipWave", 0 } }, {}, "Bass line, C1-C3", 24, 48 },
+        { "Game Boy Boot Wave", "Lead", { { "outputGain", -3.9f }, { "engine", 7 }, { "chipModel", 3 }, { "chipVoice", 1 }, { "chipWave", 6 } }, {}, "Melody, C4-C6", 60, 84 },
         // Pulso 1 con sweep de hardware (gbdev "Gameboy sound hardware")
-        { "Game Boy Color Lead", "8-Bit", { { "outputGain", -0.7f }, { "engine", 7 }, { "chipModel", 4 }, { "chipDuty", 3 }, { "chipArp", 1 }, { "chipArpSpeed", 2 } }, {}, "Hold a chord: it plays as a fast arpeggio" },
+        { "Game Boy Color Lead", "Lead", { { "outputGain", -0.7f }, { "engine", 7 }, { "chipModel", 4 }, { "chipDuty", 3 }, { "chipArp", 1 }, { "chipArpSpeed", 2 } }, {}, "Hold a chord: it plays as a fast arpeggio" },
         // Famicom + VRC6 (Konami): sierra con vibrato de driver y poly de 6 voces (2A03 + VRC6), diseño propio
-        { "Famicom VRC6 Saw Lead", "8-Bit", { { "outputGain", -7.3f }, { "engine", 7 }, { "chipModel", 2 }, { "chipExpansion", 1 }, { "chipVoice", 7 },
+        { "Famicom VRC6 Saw Lead", "Lead", { { "outputGain", -7.3f }, { "engine", 7 }, { "chipModel", 2 }, { "chipExpansion", 1 }, { "chipVoice", 7 },
                           { "chipVolume", 15 }, { "chipVibDepth", 20.0f }, { "chipVibRate", 5.5f }, { "chipVibDelay", 10 }, { "chipRelease", 4 } }, {}, "Mono melody, C3-C5", 48, 72 },
-        { "Famicom VRC6 Poly", "8-Bit", { { "outputGain", -2.1f }, { "engine", 7 }, { "chipModel", 2 }, { "chipExpansion", 1 }, { "chipVoice", 8 },
+        { "Famicom VRC6 Poly", "Keys", { { "outputGain", -2.1f }, { "engine", 7 }, { "chipModel", 2 }, { "chipExpansion", 1 }, { "chipVoice", 8 },
                           { "chipVolume", 12 }, { "chipVrc6Duty", 3 }, { "chipRelease", 6 } }, {}, "Chords of up to 6 notes (2A03 + VRC6)" },
         // Macros por frame (Dsp/FrameMacro.h): efectos de sonido e instrumentos de driver, diseñados para KoniSynth
-        { "NES Coin Pickup", "8-Bit", { { "outputGain", -2.2f }, { "engine", 7 }, { "chipModel", 0 }, { "chipVolume", 15 } },
+        { "NES Coin Pickup", "Video Games", { { "outputGain", -2.2f }, { "engine", 7 }, { "chipModel", 0 }, { "chipVolume", 15 } },
                           { { "chipMacros", "vol: 15 15 15 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1 0; arp: 0 0 0 0 5; duty: 1" } }, "A short note, C5-C6", 72, 84 },
-        { "NES Jump", "8-Bit", { { "outputGain", 0.6f }, { "engine", 7 }, { "chipModel", 0 }, { "chipVolume", 15 } },
+        { "NES Jump", "Video Games", { { "outputGain", 0.6f }, { "engine", 7 }, { "chipModel", 0 }, { "chipVolume", 15 } },
                           { { "chipMacros", "vol: 15 15 14 13 12 11 10 9 8 6 4 2 0; pitch: 0 | -8; duty: 2" } }, "A short note, C4-C5", 60, 72 },
-        { "NES Explosion", "8-Bit", { { "outputGain", -3 }, { "engine", 7 }, { "chipModel", 0 }, { "chipVoice", 2 }, { "chipVolume", 15 } },
+        { "NES Explosion", "Video Games", { { "outputGain", -3 }, { "engine", 7 }, { "chipModel", 0 }, { "chipVoice", 2 }, { "chipVolume", 15 } },
                           { { "chipMacros", "vol: 15 15 14 13 12 11 10 9 8 7 6 5 4 3 2 2 1 1 0; arp: 0 -1 -2 -3 -4 -5 -6 -7 -8" } }, "A short low note" },
-        { "NES Echo Lead", "8-Bit", { { "outputGain", 2 }, { "engine", 7 }, { "chipModel", 0 }, { "chipVolume", 15 } },
+        { "NES Echo Lead", "Lead", { { "outputGain", 2 }, { "engine", 7 }, { "chipModel", 0 }, { "chipVolume", 15 } },
                           { { "chipMacros", "vol: 15 12 10 9 8 7 7 6 6 6 / 4 2 1 0; duty: 2 2 1" } }, "Melody, C4-C6", 60, 84 },
-        { "Game Boy Laser", "8-Bit", { { "outputGain", 0.6f }, { "engine", 7 }, { "chipModel", 3 }, { "chipVolume", 15 } },
+        { "Game Boy Laser", "Video Games", { { "outputGain", 0.6f }, { "engine", 7 }, { "chipModel", 3 }, { "chipVolume", 15 } },
                           { { "chipMacros", "vol: 15 15 14 12 10 8 6 4 2 0; pitch: 0 | 6; duty: 2 1 0" } }, "Short notes, C5-C6", 72, 84 },
         // Mega Drive: registros en orden OP1..OP4 del datasheet (plutiedev "YM2612 registers"; DT con signo). Fuentes:
         // Furnace, banco instruments/OPN (README: "free of restrictions... may be used in any project"), .dmp decodificados.
@@ -780,7 +789,7 @@ static const std::vector<FactoryPreset>& factoryPresets()
                           { "stepNote16", 7 }, { "echoOn", 1 }, { "echoSync", 2 }, { "echoFeedback", 0.4f }, { "echoMix", 0.3f },
                           { "ambientOn", 1 }, { "ambientMix", 0.25f }, { "reverbDecay", 4.0f } }, {}, "Press one note (Latch keeps it running)" },
         // ANS: partitura de fábrica "72-Step Scale" (índice 5), la única sin preset
-        { "ANS 72-Step Scale", "Machines", { { "outputGain", 7.7f }, { "engine", 9 }, { "ansScore", 5 }, { "ansSpeed", 12.0f }, { "ansEmulsion", 0.3f } }, {}, "Press C4 to run the plate; other keys transpose it", 60, 60 },
+        { "ANS 72-Step Scale", "Cinematic", { { "outputGain", 7.7f }, { "engine", 9 }, { "ansScore", 5 }, { "ansSpeed", 12.0f }, { "ansEmulsion", 0.3f } }, {}, "Press C4 to run the plate; other keys transpose it", 60, 60 },
         // OPL (YM3812 / YMF262): instrumentos diseñados para KoniSynth con los registros del chip (no son bancos de juegos)
         { "OPL2 E.Piano", "Keys", { { "outputGain", 3.4f }, { "engine", 13 }, { "oplModel", 1 }, { "oplAlgorithm", 0 }, { "oplFeedback", 2 },
                           { "opl1Mult", 1 }, { "opl1Tl", 30 }, { "opl1Ar", 15 }, { "opl1Dr", 5 }, { "opl1Sl", 8 }, { "opl1Rr", 5 }, { "opl1Egt", 0 }, { "opl1Wave", 1 },
@@ -799,7 +808,7 @@ static const std::vector<FactoryPreset>& factoryPresets()
         // OPLL / VRC7: instrumentos de la ROM de cada chip (volcados del silicio; Nuked-OPLL)
         { "OPLL Piano", "Keys", { { "outputGain", -1.2f }, { "engine", 13 }, { "oplModel", 3 }, { "opllInstrument", 3 } }, {}, "Chords and melody, C3-C5", 48, 72 },
         { "OPLL Synth Bass + Drums", "Bass", { { "outputGain", 2.1f }, { "engine", 13 }, { "oplModel", 3 }, { "opllInstrument", 13 }, { "opllRhythm", 1 } }, {}, "Bass on the keys; drums on MIDI channel 10 (GM map)" },
-        { "VRC7 Patch 1", "8-Bit", { { "engine", 13 }, { "oplModel", 4 }, { "opllInstrument", 1 }, { "outputGain", -5.1f } }, {}, "Melody, C4-C6", 60, 84 },
+        { "VRC7 Patch 1", "Lead", { { "engine", 13 }, { "oplModel", 4 }, { "opllInstrument", 1 }, { "outputGain", -5.1f } }, {}, "Melody, C4-C6", 60, 84 },
         // N64: samples propios de KoniSynth a 22 kHz en VADPCM; efectos de libultra con sus ajustes de fábrica. Big Room es el
         // efecto por defecto del reproductor de música de libultra (manual de N64, "Audio Effects")
         { "N64 Big Room Choir", "Pad", { { "outputGain", 1.2f }, { "engine", 12 }, { "n64Source", 4 }, { "n64SourceRate", 4 }, { "n64Attack", 40.0f }, { "n64Release", 700.0f },
@@ -811,7 +820,7 @@ static const std::vector<FactoryPreset>& factoryPresets()
         { "N64 Chorus Square", "Lead", { { "outputGain", -6 }, { "engine", 12 }, { "n64Source", 0 }, { "n64SourceRate", 4 }, { "n64Release", 250.0f }, { "n64Fx", 4 }, { "n64FxMix", 70 } }, {}, "Melody, C4-C6", 60, 84 },
         { "N64 Flange Bass", "Bass", { { "outputGain", -2.3f }, { "engine", 12 }, { "n64Source", 5 }, { "n64SourceRate", 4 }, { "n64Decay", 600.0f }, { "n64DecayVolume", 70 },
                           { "n64Release", 150.0f }, { "n64Fx", 5 }, { "n64FxMix", 45 } }, {}, "Bass line, C1-C3", 24, 48 },
-        { "SNES Noise Wind", "Machines", { { "outputGain", -8.1f }, { "engine", 11 }, { "snesNoise", 1 }, { "snesNoiseRate", 24 }, { "snesAttack", 6 }, { "snesEcho", 1 },
+        { "SNES Noise Wind", "Nature", { { "outputGain", -8.1f }, { "engine", 11 }, { "snesNoise", 1 }, { "snesNoiseRate", 24 }, { "snesAttack", 6 }, { "snesEcho", 1 },
                           { "snesEdl", 7 }, { "snesEfb", 96 }, { "snesEvol", 56 }, { "snesFir", 1 } }, {}, "Hold any note" },
         // Hardbass / donk: goma elástica que se suelta y frena contra una caja de madera hueca (descripción del usuario), ajustado
         // por búsqueda en rejilla contra dos donks reales de Freesound (Chameon "Donk Bass (F)" y phoenixdk "donk.wav", CC0;
@@ -852,11 +861,11 @@ static const std::vector<FactoryPreset>& factoryPresets()
         // LFO S&H sobre el filtro (formas del LFO: Wikipedia "Polivoks", sequencer.de)
         { "Polivoks S&H Filter", "Sequence", { { "outputGain", 0 }, { "engine", 8 }, { "pvLfoWave", 3 }, { "pvLfoRate", 8.0f }, { "pvLfoVcf", 0.5f }, { "pvReso", 0.6f } }, {}, "Hold notes: the filter steps randomly" },
         // ANS: partituras de fábrica (composición propia inspirada en sus usos: Artemiev, Coil)
-        { "ANS Cluster", "Machines", { { "outputGain", 0 }, { "engine", 9 }, { "ansScore", 0 }, { "ansSpeed", 12.0f } }, {}, "Press C4 to run the plate; other keys transpose it", 60, 60 },
-        { "ANS Glissandi", "Machines", { { "outputGain", -3.1f }, { "engine", 9 }, { "ansScore", 1 }, { "ansSpeed", 24.0f }, { "ambientOn", 1 }, { "ambientMix", 0.3f } }, {}, "Press C4 to run the plate; other keys transpose it", 60, 60 },
-        { "ANS Drone", "Machines", { { "outputGain", 5.9f }, { "engine", 9 }, { "ansScore", 2 }, { "ansSpeed", 6.0f }, { "ansHold", 1 } }, {}, "Runs by itself (Hold); keys transpose it (C4 = as written)" },
-        { "ANS Bells", "Machines", { { "outputGain", 0 }, { "engine", 9 }, { "ansScore", 3 }, { "ansSpeed", 24.0f } }, {}, "Press C4 to run the plate; other keys transpose it", 60, 60 },
-        { "ANS Noise Bands", "Machines", { { "outputGain", -2.1f }, { "engine", 9 }, { "ansScore", 4 }, { "ansSpeed", 18.0f } }, {}, "Press C4 to run the plate; other keys transpose it", 60, 60 },
+        { "ANS Cluster", "Cinematic", { { "outputGain", 0 }, { "engine", 9 }, { "ansScore", 0 }, { "ansSpeed", 12.0f } }, {}, "Press C4 to run the plate; other keys transpose it", 60, 60 },
+        { "ANS Glissandi", "Cinematic", { { "outputGain", -3.1f }, { "engine", 9 }, { "ansScore", 1 }, { "ansSpeed", 24.0f }, { "ambientOn", 1 }, { "ambientMix", 0.3f } }, {}, "Press C4 to run the plate; other keys transpose it", 60, 60 },
+        { "ANS Drone", "Pad", { { "outputGain", 5.9f }, { "engine", 9 }, { "ansScore", 2 }, { "ansSpeed", 6.0f }, { "ansHold", 1 } }, {}, "Runs by itself (Hold); keys transpose it (C4 = as written)" },
+        { "ANS Bells", "Mallets", { { "outputGain", 0 }, { "engine", 9 }, { "ansScore", 3 }, { "ansSpeed", 24.0f } }, {}, "Press C4 to run the plate; other keys transpose it", 60, 60 },
+        { "ANS Noise Bands", "FX", { { "outputGain", -2.1f }, { "engine", 9 }, { "ansScore", 4 }, { "ansSpeed", 18.0f } }, {}, "Press C4 to run the plate; other keys transpose it", 60, 60 },
         // Efectos nuevos
         { "Leslie Organ", "Organ", { { "outputGain", -1.1f }, { "engine", 6 }, { "fmMode", 0 }, { "fmAlgorithm", 32 }, { "fm1Level", 99 }, { "fm2Coarse", 2 }, { "fm2Level", 90 },
                           { "fm3Coarse", 3 }, { "fm3Level", 84 }, { "fm4Coarse", 4 }, { "fm4Level", 80 }, { "leslieOn", 1 }, { "leslieSpeed", 1 } }, {}, "Organ chords and riffs, C3-C5", 48, 72 },
@@ -1043,27 +1052,27 @@ static const std::vector<FactoryPreset>& factoryPresets()
         // rangos aleatorios; conversiones calc: f = 3528·(b² + 0,001) Hz, etapa = 2,268·x² s. Los slides lineales de sfxr (D st en T s)
         // se aproximan con la envolvente de tono exponencial: Amount = D, τ = T/2 (falta un 13 % del recorrido al final de T).
         // Crush a 4 bits (Drive +12 dB por defecto) = 16 niveles de volumen de NES/Game Boy.
-        { "8-Bit Power-Up", "8-Bit", { { "wave", 4 }, { "pulseWidth", 0.35f }, { "attack", 0.001f }, { "decay", 0.2f }, { "sustain", 0.5f }, { "release", 0.1f },
+        { "8-Bit Power-Up", "Video Games", { { "wave", 4 }, { "pulseWidth", 0.35f }, { "attack", 0.001f }, { "decay", 0.2f }, { "sustain", 0.5f }, { "release", 0.1f },
                           { "pitchEnvAmount", -15.0f }, { "pitchEnvDecay", 37.0f }, { "arpOn", 1 }, { "arpMode", 0 }, { "arpRate", 3 }, { "arpBpm", 205.0f },
                           { "arpOctaves", 2 }, { "arpGate", 1.0f }, { "outputGain", -6.7f } }, {}, "Press a triad around A4 for ~300 ms", 69, 76 },
             // pulsar una tríada en A4 ~300 ms. sfxr powerup: base 436 Hz, +206 st/s, repetición 73 ms = +15 st por repetición; la tríada
             // arpegiada sustituye a la repetición (cada paso redispara la envolvente de tono)
-        { "8-Bit Hit", "8-Bit", { { "outputGain", -0.1f }, { "wave", 4 }, { "pulseWidth", 0.35f }, { "attack", 0.001f }, { "decay", 0.1f }, { "sustain", 0.0f }, { "release", 0.02f },
+        { "8-Bit Hit", "Video Games", { { "outputGain", -0.1f }, { "wave", 4 }, { "pulseWidth", 0.35f }, { "attack", 0.001f }, { "decay", 0.1f }, { "sustain", 0.0f }, { "release", 0.02f },
                           { "pitchEnvAmount", 48.0f }, { "pitchEnvDecay", 25.0f } }, {}, "Play A1 (the drop starts at A5)", 33, 33 },
             // tocar A1 (empieza en A5). sfxr hitHurt: base 886 Hz, -954 st/s; sfxr baja hasta -92 st, KoniSynth llega a 48
-        { "8-Bit Menu Blip", "8-Bit", { { "outputGain", 0.3f }, { "wave", 4 }, { "pulseWidth", 0.35f }, { "attack", 0.001f }, { "decay", 0.07f }, { "sustain", 0.0f }, { "release", 0.02f } }, {}, "Play C#5", 73, 73 },
+        { "8-Bit Menu Blip", "Video Games", { { "outputGain", 0.3f }, { "wave", 4 }, { "pulseWidth", 0.35f }, { "attack", 0.001f }, { "decay", 0.07f }, { "sustain", 0.0f }, { "release", 0.02f } }, {}, "Play C#5", 73, 73 },
             // tocar C#5. sfxr blipSelect: base 568 Hz, 51 + 23 ms, duty 0,35
-        { "Chip Square Bass", "8-Bit", { { "outputGain", -3.1f }, { "voiceMode", 1 }, { "wave", 4 }, { "attack", 0.001f }, { "decay", 0.15f }, { "sustain", 0.7f }, { "release", 0.03f },
+        { "Chip Square Bass", "Bass", { { "outputGain", -3.1f }, { "voiceMode", 1 }, { "wave", 4 }, { "attack", 0.001f }, { "decay", 0.15f }, { "sustain", 0.7f }, { "release", 0.03f },
                           { "crushOn", 1 }, { "crushBits", 4.0f } }, {}, "Play A1-A3", 33, 57 },
             // A1–A3. NES pulso 50 % (no baja de 54,6 Hz ≈ A1); ADSR estimado
-        { "SID-Style Sync Lead", "8-Bit", { { "outputGain", -4.5f }, { "voiceMode", 2 }, { "glide", 60.0f }, { "wave", 2 }, { "osc1Level", 0.0f }, { "osc2Wave", 2 }, { "osc2Level", 1.0f },
+        { "SID-Style Sync Lead", "Lead", { { "outputGain", -4.5f }, { "voiceMode", 2 }, { "glide", 60.0f }, { "wave", 2 }, { "osc1Level", 0.0f }, { "osc2Wave", 2 }, { "osc2Level", 1.0f },
                           { "osc2Sync", 1 }, { "osc2Octave", 1 }, { "osc2Semi", 7 }, { "attack", 0.002f }, { "decay", 0.204f }, { "sustain", 0.67f },
                           { "release", 0.114f }, { "filterMode", 2 }, { "cutoff", 2000.0f }, { "resonance", 0.5f }, { "filterEnv", 0.3f } }, {}, "Play C4-C5", 60, 72 },
             // C4–C5. SID: sync, LP 12 dB/oct, tabla ADSR A0 = 2 ms, D6 = 204 ms, S 10/15, R4 = 114 ms; corte, resonancia y glide estimados
-        { "SID-Style PWM Bass", "8-Bit", { { "outputGain", 1.7f }, { "voiceMode", 1 }, { "wave", 4 }, { "pwmDepth", 0.3f }, { "lfoRate", 0.8f }, { "attack", 0.002f }, { "decay", 0.168f },
+        { "SID-Style PWM Bass", "Bass", { { "outputGain", 1.7f }, { "voiceMode", 1 }, { "wave", 4 }, { "pwmDepth", 0.3f }, { "lfoRate", 0.8f }, { "attack", 0.002f }, { "decay", 0.168f },
                           { "sustain", 0.5f }, { "release", 0.072f }, { "filterMode", 2 }, { "cutoff", 800.0f }, { "resonance", 0.6f }, { "filterEnv", 0.4f } }, {}, "Play C1-C3", 24, 48 },
             // C1–C3. SID: PW de 12 bits, LP 12 dB, A0 = 2 ms, D5 = 168 ms, R3 = 72 ms; velocidad de PWM y filtro estimados
-        { "SID-Style Ring Bell", "8-Bit", { { "outputGain", -3.5f }, { "wave", 1 }, { "complexOn", 1 }, { "amDepth", 1.0f }, { "modRatio", 3.5f }, { "fmIndex", 0.0f }, { "attack", 0.002f },
+        { "SID-Style Ring Bell", "Mallets", { { "outputGain", -3.5f }, { "wave", 1 }, { "complexOn", 1 }, { "amDepth", 1.0f }, { "modRatio", 3.5f }, { "fmIndex", 0.0f }, { "attack", 0.002f },
                           { "decay", 1.5f }, { "sustain", 0.0f }, { "release", 1.5f } }, {}, "Play C5-C6", 72, 84 },
             // C5–C6. SID: modulación en anillo sobre la triangular, A0 = 2 ms, D = R = 10 -> 1,5 s; relación 3,5 elegida (inarmónica)
         // ---- Nature / Vocal (investigación 2026-10-20). Parches Pd de A. Farnell, "Designing Sound" (github.com/IgorxOcarina/

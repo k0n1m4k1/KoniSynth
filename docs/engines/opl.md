@@ -175,7 +175,7 @@ Optional "nicer" settings: none. The code defines no beautification switch for t
 | OPLL Piano | Keys |
 | OPLL Trumpet | Brass |
 | OPLL Synth Bass + Drums | Bass |
-| VRC7 Patch 1 | 8-Bit |
+| VRC7 Patch 1 | Lead |
 
 Choosing OPL from the engine menu loads OPL2 E.Piano.
 

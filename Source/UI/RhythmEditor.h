@@ -4,7 +4,8 @@
 
 //==============================================================================
 // Editor de ritmos de usuario (banco de ficheros MIDI por motor, Engines/UserRhythms.h): rejilla de carriles × pasos para
-// la caja de ritmos, el Omnichord (con el carril del bajo automático) y el VL-1 (Pock, Peek, Noise: un sonido por paso).
+// la caja de ritmos, el Omnichord (con el carril del bajo automático) y el VL-1 (Pock, Peek, Noise: un sonido por paso;
+// con Poly, varios).
 // Clic: recorre los valores de la celda (normal -> acento -> suave; bajo: raíz -> raíz grave -> quinta -> tercera; VL-1:
 // sí / no); clic derecho: silencio; arrastrar pinta el valor del primer clic. Cada cambio se guarda solo en su fichero
 // (300 ms después del último: lo que suena es lo que hay en la rejilla) y el procesador relee el banco. En la caja de
@@ -267,7 +268,8 @@ private:
     void setCell (int k, int step, char c)
     {
         const auto laneSlot = lanes[(size_t) k].slot;
-        if (rules.onePerStep && c != '.') // VL-1: un sonido por paso, el nuevo sustituye al que hubiera
+        // VL-1 sin Poly: un sonido por paso, el nuevo sustituye al que hubiera; con Poly, varios a la vez (suenan juntos)
+        if (rules.onePerStep && c != '.' && koni.apvts.getRawParameterValue ("vl1Poly")->load() < 0.5f)
             for (const auto& other : lanes)
                 if (other.slot != laneSlot && ! rhythm.lanes[(size_t) other.slot].empty())
                     rhythm.lanes[(size_t) other.slot][(size_t) step] = '.';

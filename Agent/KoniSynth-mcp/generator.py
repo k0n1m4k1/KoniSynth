@@ -44,11 +44,10 @@ STYLES: dict[str, dict[str, Any]] = {
     "brass":   {"category": "Brass", "notes": "C3", "duration": 1.2, "tonal": True},
     "fx":      {"category": "FX", "notes": "C4", "duration": 1.5, "tonal": False},
     "drums":   {"category": "Drums", "notes": "C2", "duration": 0.3, "tail": 0.7, "tonal": False},
-    "chip":    {"category": "8-Bit", "notes": "C4", "duration": 0.8, "tonal": True},
+    "videogames": {"category": "Video Games", "notes": "C4", "duration": 0.8, "tonal": False},
     "sequence": {"category": "Sequence", "notes": "C3", "duration": 2.0, "tonal": False},
     "vocal":   {"category": "Vocal", "notes": "C3", "duration": 1.5, "tonal": True},
     "nature":  {"category": "Nature", "notes": "C4", "duration": 2.0, "tonal": False},
-    "machines": {"category": "Machines", "notes": "C4", "duration": 1.5, "tonal": False},
 }  # Vocoder no: necesita audio de entrada
 # Reglas de estilo para el motor Synth (0): valores en el formato de cada parámetro, elegidos al azar en el rango
 SYNTH_RULES: dict[str, dict[str, tuple[float, float, str]]] = {

@@ -147,7 +147,7 @@ endif()
 
 # Recursos incrustados: el icono de la aplicación para la tarjeta del diálogo About (Resources/KoniSynth-512.png, 512 × 512
 # RGBA, 503 kB) y las fórmulas de Math Models del diálogo Formula... (Resources/formulas, SVG de tools/make_formula_svgs.py,
-# 280 kB). Ningún sample de audio
+# 280 kB) y el logo del Polivoks (Resources/polivoks/logo.svg, de tools/make_polivoks_logo.py, 7 kB). Ningún sample de audio
 juce_add_binary_data(KoniSynthData HEADER_NAME BinaryData.h NAMESPACE BinaryData
     SOURCES Resources/KoniSynth-512.png
             Resources/formulas/noise-burst.svg
@@ -163,7 +163,8 @@ juce_add_binary_data(KoniSynthData HEADER_NAME BinaryData.h NAMESPACE BinaryData
             Resources/formulas/banded.svg
             Resources/formulas/shaker.svg
             Resources/formulas/mallet.svg
-            Resources/formulas/stiff.svg)
+            Resources/formulas/stiff.svg
+            Resources/polivoks/logo.svg)
 
 target_link_libraries(KoniSynth
     PRIVATE KoniSynthData

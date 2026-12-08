@@ -65,7 +65,11 @@ static juce::String paramHelp (const juce::String& id)
         { "pvMix2", "VCO2 level (also drives the filter)." },
         { "pvNoise", "White noise level." },
         { "pvFilterMode", "Filter output: low-pass (12 dB/oct) or band-pass." },
-        { "pvCutoff", "Filter cutoff (no keyboard tracking, as on the original). The mod wheel works like the original cutoff pedal." },
+        { "pvCutoff", "Filter cutoff (no keyboard tracking, as on the original). PEDAL raises it." },
+        { "pvPedal", "PEDAL: the original's foot pedal, which raises the filter cutoff (up to +5000 Hz, an estimate). The mod wheel "
+                     "(KEYS, or your controller's) drives it by default; MIDI Learn (right-click) assigns your expression pedal or any "
+                     "other controller instead. "
+                     "Default 0." },
         { "pvReso", "Filter resonance: rough and unstable, self-oscillates near the top." },
         { "pvEnvAmount", "How far the filter envelope opens the cutoff, 0 to 10000 Hz. Extended range adds negative values. "
                          "Default 3000 Hz." },
@@ -523,7 +527,8 @@ static juce::String paramHelp (const juce::String& id)
                          "sustain; with a low SL it can pulse up from silence. Default: 0." },
         { "vl1Rhythm", "VL-1 rhythm box (Rock 1 is the one from \"Da Da Da\"). Off stops it. User 1-8: your own rhythms (Edit Rhythms...), one MIDI "
                        "file each in the KoniSynth settings folder, rhythms/Casio VL-1/User 1.mid ... User 8.mid: channel 10, notes 36 "
-                       "(Pock), 37 (Peek) and 42 (Noise), one sound per sixteenth. Default: Off." },
+                       "(Pock), 37 (Peek) and 42 (Noise), one sound per sixteenth as on the VL-1 (with Poly on, several at once). "
+                       "Default: Off." },
         { "vl1Tempo", "VL-1 tempo, from -9 to +9 (0 = about 130 BPM, -9 = 81, +9 = 326). With Sync on, the host tempo "
                       "takes over while the host plays." },
         { "vl1Balance", "Balance between melody and rhythm." },

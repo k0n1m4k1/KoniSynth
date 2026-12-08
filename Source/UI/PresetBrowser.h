@@ -23,7 +23,7 @@ public:
         presets.refresh();
 
         search.setTextToShowWhenEmpty ("Search: start of words in name, category or engine (e.g. bass nes)", Skin::white().withAlpha (0.4f));
-        search.setFont (juce::FontOptions (16.0f));
+        search.setFont (juce::FontOptions (18.0f));
         search.onTextChange = [this] { refilter(); };
         search.onReturnKey = [this] { if (! visible.empty()) { if (table.getSelectedRow() < 0) table.selectRow (0); close(); } };
         search.onEscapeKey = [this] { if (search.isEmpty()) close(); else search.clear(), refilter(); };
@@ -33,25 +33,26 @@ public:
 
         filters.owner = this; // antes de setModel: setModel ya pide getNumRows ()
         filterList.setModel (&filters);
-        filterList.setRowHeight (22);
+        filterList.setRowHeight (27);
         filterList.setColour (juce::ListBox::backgroundColourId, Skin::c (0xff1e2329));
         addAndMakeVisible (filterList);
 
         auto& h = table.getHeader();
         h.addColumn (juce::String::fromUTF8 ("\xe2\x98\x85"), colFav, 46, 46, 46, juce::TableHeaderComponent::visible | juce::TableHeaderComponent::sortable);
-        h.addColumn ("Name", colName, 300, 120, 600, juce::TableHeaderComponent::defaultFlags);
-        h.addColumn ("Category", colCategory, 120);
-        h.addColumn ("Engine", colEngine, 200);
-        h.addColumn ("Source", colSource, 80);
+        h.addColumn ("Name", colName, 360, 140, 700, juce::TableHeaderComponent::defaultFlags);
+        h.addColumn ("Category", colCategory, 150);
+        h.addColumn ("Engine", colEngine, 230);
+        h.addColumn ("Source", colSource, 95);
         h.setStretchToFitActive (true);
         h.setSortColumnId (colCategory, true);
         table.setModel (this);
-        table.setRowHeight (24);
+        table.setRowHeight (29);
         table.setColour (juce::ListBox::backgroundColourId, Skin::c (0xff1e2329));
         table.setMultipleSelectionEnabled (false);
         addAndMakeVisible (table);
 
         count.setJustificationType (juce::Justification::centredRight);
+        count.setFont (juce::FontOptions (16.0f));
         count.setColour (juce::Label::textColourId, Skin::white().withAlpha (0.6f));
         addAndMakeVisible (count);
         importButton.setTooltip ("Import user presets: a KoniSynth preset (.xml) or a bank of presets (.zip). The samples, "
@@ -64,8 +65,11 @@ public:
         addAndMakeVisible (exportButton);
         hint.setText (defaultHint(), juce::dontSendNotification);
         hint.setColour (juce::Label::textColourId, Skin::white().withAlpha (0.5f));
+        hint.setFont (juce::FontOptions (15.0f));
         addAndMakeVisible (hint);
 
+        // Abre filtrado por el motor cargado (sus presets, con el actual seleccionado); Any lo quita
+        selection[groupEngine] = juce::String (currentEngine());
         refilter();
         selectCurrent();
     }
@@ -76,18 +80,18 @@ public:
     void resized() override
     {
         auto r = getLocalBounds().reduced (8);
-        auto top = r.removeFromTop (30);
-        count.setBounds (top.removeFromRight (140));
-        exportButton.setBounds (top.removeFromRight (90));
+        auto top = r.removeFromTop (34);
+        count.setBounds (top.removeFromRight (150));
+        exportButton.setBounds (top.removeFromRight (100));
         top.removeFromRight (6);
-        importButton.setBounds (top.removeFromRight (90));
+        importButton.setBounds (top.removeFromRight (100));
         top.removeFromRight (8);
         search.setBounds (top);
         r.removeFromTop (8);
-        auto bottom = r.removeFromBottom (20);
+        auto bottom = r.removeFromBottom (24);
         hint.setBounds (bottom);
         r.removeFromBottom (4);
-        filterList.setBounds (r.removeFromLeft (220));
+        filterList.setBounds (r.removeFromLeft (260));
         r.removeFromLeft (8);
         table.setBounds (r);
     }
@@ -128,7 +132,7 @@ private:
             if (f.heading)
             {
                 g.setColour (Skin::c (0xff42a2c8));
-                g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+                g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
                 g.drawText (f.label.toUpperCase(), 8, 0, w - 16, h, juce::Justification::bottomLeft);
                 return;
             }
@@ -139,7 +143,7 @@ private:
                 g.setColour (Skin::c (0xff42a2c8).withAlpha (0.35f));
                 g.fillRoundedRectangle (juce::Rectangle<float> (4.0f, 1.0f, (float) w - 8.0f, (float) h - 2.0f), 0.0f);
             }
-            // Motor cargado ahora: punto y nombre en ámbar, en negrita (el filtro sigue en Any hasta que se elija)
+            // Motor cargado ahora: punto y nombre en ámbar, en negrita (el navegador abre con su filtro puesto)
             const auto current = f.group == groupEngine && f.value.isNotEmpty() && f.value.getIntValue() == owner->currentEngine();
             if (current)
             {
@@ -147,8 +151,9 @@ private:
                 g.fillEllipse (6.0f, (float) h * 0.5f - 3.0f, 6.0f, 6.0f);
             }
             g.setColour (current ? Skin::c (0xffffc040) : Skin::white().withAlpha (n > 0 || selected ? 0.9f : 0.3f));
-            g.setFont (juce::FontOptions (14.0f, current ? juce::Font::bold : juce::Font::plain));
+            g.setFont (juce::FontOptions (17.0f, current ? juce::Font::bold : juce::Font::plain));
             g.drawText (f.label, 16, 0, w - 60, h, juce::Justification::centredLeft, true);
+            g.setFont (juce::FontOptions (15.0f));
             g.setColour (Skin::white().withAlpha (0.45f));
             g.drawText (juce::String (n), w - 50, 0, 42, h, juce::Justification::centredRight);
         }
@@ -265,14 +270,15 @@ private:
         filterRows.push_back ({ groupSource, "fav", juce::String::fromUTF8 ("\xe2\x98\x85 Favorites"), false });
         filterRows.push_back ({ groupSource, "factory", "Factory", false });
         filterRows.push_back ({ groupSource, "user", "User", false });
-        filterRows.push_back ({ groupCategory, {}, "Category", true });
-        filterRows.push_back ({ groupCategory, {}, "Any", false });
-        for (const auto& c : presetCategories())
-            filterRows.push_back ({ groupCategory, c, c, false });
+        // Engine antes que Category: es el filtro con el que abre (el motor cargado) y queda a la vista sin desplazar
         filterRows.push_back ({ groupEngine, {}, "Engine", true });
         filterRows.push_back ({ groupEngine, {}, "Any", false });
         for (int e = 0; e < engineNames.size(); ++e)
             filterRows.push_back ({ groupEngine, juce::String (e), engineNames[e], false });
+        filterRows.push_back ({ groupCategory, {}, "Category", true });
+        filterRows.push_back ({ groupCategory, {}, "Any", false });
+        for (const auto& c : presetCategories())
+            filterRows.push_back ({ groupCategory, c, c, false });
     }
 
     void refilter()
@@ -360,7 +366,7 @@ private:
         if (row < 0 || row >= (int) visible.size()) return;
         const auto i = visible[(size_t) row];
         const auto& p = presets.getPresets()[i];
-        g.setFont (juce::FontOptions (14.0f));
+        g.setFont (juce::FontOptions (17.0f));
         g.setColour (Skin::white().withAlpha (0.9f));
         switch (col)
         {
@@ -368,11 +374,11 @@ private:
             {
                 const auto pos = i < favPos.size() ? favPos[i] : -1;
                 g.setColour (pos >= 0 ? Skin::c (0xffffc040) : Skin::white().withAlpha (0.2f));
-                g.setFont (juce::FontOptions (16.0f));
+                g.setFont (juce::FontOptions (19.0f));
                 g.drawText (juce::String::fromUTF8 (pos >= 0 ? "\xe2\x98\x85" : "\xe2\x98\x86"), 0, 0, 26, h, juce::Justification::centred);
                 if (pos >= 0 && pos < 9) // número de la tecla 1-9 que lo carga
                 {
-                    g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+                    g.setFont (juce::FontOptions (15.0f, juce::Font::bold));
                     g.drawText (juce::String (pos + 1), 24, 0, w - 26, h, juce::Justification::centredLeft);
                 }
                 break;

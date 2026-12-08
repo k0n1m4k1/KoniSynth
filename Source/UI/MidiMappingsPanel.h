@@ -114,6 +114,8 @@ private:
     {
         if (MidiLearn::isAction (t))
             return MidiLearn::actionName (t - MidiLearn::actionBase);
+        if (MidiLearn::isWheel (t))
+            return MidiLearn::wheelName (t - MidiLearn::wheelBase);
         if (MidiLearn::isFm1 (t))
         {
             const auto k = t - MidiLearn::fm1Base;

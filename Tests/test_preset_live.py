@@ -22,7 +22,7 @@ k4 = os.path.join(PRE, 'zzKoniTest ksl4.xml'); k4l = os.path.join(PRE, 'zzKoniTe
 open(k4, 'w', encoding='utf-8').write('<?xml version="1.0" encoding="UTF-8"?>\n<KoniSynthPreset formatVersion="4" pluginVersion="1.0.0" presetCategory="Keys" engine="13" oplModel="0" opl2Ksl="1" opl1Ksl="2" opl3Ksl="3"/>\n')
 # Formato 5: el SNES usaba la fuente Sample (fichero y región); se pasa a su sample propio
 k5s = os.path.join(PRE, 'zzKoniTest snes5.xml')
-open(k5s, 'w', encoding='utf-8').write('<?xml version="1.0" encoding="UTF-8"?>\n<KoniSynthPreset formatVersion="5" pluginVersion="1.0.0" presetCategory="8-Bit" engine="11" snesSource="6" sampleStart="0.25" sampleRoot="67" samplePath=""/>\n')
+open(k5s, 'w', encoding='utf-8').write('<?xml version="1.0" encoding="UTF-8"?>\n<KoniSynthPreset formatVersion="5" pluginVersion="1.0.0" presetCategory="Video Games" engine="11" snesSource="6" sampleStart="0.25" sampleRoot="67" samplePath=""/>\n')
 # Formato 14: fuentes de la matriz sin Osc 2 / Osc 3 (Noise = 12); en el 15, Noise = 14 y Pitch Bend (11) no cambia
 k14 = os.path.join(PRE, 'zzKoniTest mtx14.xml')
 open(k14, 'w', encoding='utf-8').write('<?xml version="1.0" encoding="UTF-8"?>\n<KoniSynthPreset formatVersion="14" pluginVersion="1.0.0" presetCategory="Lead" engine="0" mtxSrc1="12" mtxDst1="3" mtxAmt1="0.5" mtxSrc2="11" mtxDst2="1" mtxAmt2="0.1"/>\n')

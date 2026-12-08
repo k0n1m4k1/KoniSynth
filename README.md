@@ -181,8 +181,21 @@ both are open.
   **Into Arp** (on by default): the chord goes into the arpeggiator, so one key plays an arpeggiated chord, also on
   monophonic engines. Off: each note of the arpeggio plays as a chord.
 
-With the keyboard in its own window, the tiles and panels go with it (the window grows while a panel is open). With the
-keyboard folded, the tiles fold too.
+### Pitch and mod wheels
+
+Between the tiles and the keyboard sit two wheels, **PITCH** and **MOD**, for every engine. Drag them up and down: PITCH
+springs back to the centre when you let go, MOD stays where you leave it; double-click returns PITCH to the centre and MOD
+to 0. They play exactly like the wheels of a controller (pitch bend and CC 1), so every engine responds to them as it
+does to your hardware: vibrato on Synth, PEDAL on Polivoks, strum zone on Omnichord, MOD routing on the DX7, modulation
+on MT-32 and GUS. They also show what arrives from your controller, from a mapping or from a MIDI file being played.
+
+By default your controller's pitch bend moves PITCH and CC 1 moves MOD (the small label under each wheel: `PB` and `1`).
+To use another control, right-click a wheel, *MIDI Learn* and move it; the default source then stops moving that wheel.
+Mapping the pitch bend or CC 1 to another control also takes it away from its wheel. *Clear MIDI* brings the default
+back.
+
+With the keyboard in its own window, the tiles, wheels and panels go with it (the window grows while a panel is open).
+With the keyboard folded, they fold too.
 
 ### MIDI Learn and MIDI Mappings
 
@@ -197,7 +210,9 @@ wheel or an NRPN control of your controller:
 
 When several levels map the same control, the preset wins, then the engine, then global. Sources: CC 0-119; 14-bit CC
 pairs (CC 0-31 with CC 32-63, detected when the controller sends both, 16384 steps); the pitch wheel (only for
-parameters, and it then stops bending; move it at least a quarter of its throw); NRPN (CC 99/98 with 6/38 and 96/97).
+parameters and the PITCH and MOD wheels, and it then stops bending; move it at least a quarter of its throw); NRPN
+(CC 99/98 with 6/38 and 96/97). Targets: parameters, the transport and PANIC buttons, and the PITCH and MOD wheels of
+KEYS.
 *MIDI → MIDI Mappings...* lists every assignment: change its level, remove it, or save and load the global and engine
 assignments as MIDI presets (KoniSynth/Presets/MIDI), independent of the sound presets.
 

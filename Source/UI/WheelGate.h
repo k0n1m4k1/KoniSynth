@@ -136,8 +136,9 @@ struct SmoothViewport : juce::Viewport
     bool horizontal = false;
     bool wheelScroll = true;
 
-    // Escucha los clics de todo el componente visto (y sus hijos); inert(c): c no hace nada con un arrastre
-    void enableInertDrag (juce::Component& viewed, std::function<bool (juce::Component*)> inert)
+    // Escucha los clics de todo el componente visto (y sus hijos); inert(c, p): c no hace nada con un arrastre en p (coordenadas
+    // de c)
+    void enableInertDrag (juce::Component& viewed, std::function<bool (juce::Component*, juce::Point<int>)> inert)
     {
         pan.owner = this;
         pan.inert = std::move (inert);
@@ -191,7 +192,7 @@ private:
     struct Pan : juce::MouseListener
     {
         SmoothViewport* owner = nullptr;
-        std::function<bool (juce::Component*)> inert;
+        std::function<bool (juce::Component*, juce::Point<int>)> inert;
         bool armed = false, panning = false;
         float startX = 0.0f, startY = 0.0f;
         int startPos = 0;
@@ -203,7 +204,8 @@ private:
         void mouseDown (const juce::MouseEvent& e) override
         {
             armed = panning = false;
-            if (! e.mods.isLeftButtonDown() || e.mods.isAnyModifierKeyDown() || inert == nullptr || ! inert (e.originalComponent))
+            if (! e.mods.isLeftButtonDown() || e.mods.isAnyModifierKeyDown() || inert == nullptr
+                || ! inert (e.originalComponent, e.getEventRelativeTo (e.originalComponent).getPosition()))
                 return;
             armed = true;
             owner->mode = idle; // pulsar detiene la inercia

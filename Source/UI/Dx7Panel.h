@@ -481,7 +481,7 @@ struct Dx7OpTab : juce::Component, public juce::SettableTooltipClient
     std::function<void (int)> onSelect, onToggle;
 };
 
-class Dx7Panel : public juce::Component, private juce::Timer
+class Dx7Panel : public juce::Component, public RackSurface, private juce::Timer
 {
 public:
     explicit Dx7Panel (KoniSynthProcessor& p)
@@ -1009,6 +1009,15 @@ private:
             const juce::ScopedValueSetter<bool> s (syncing, true);
             dataEntry.setValue ((double) Dx7Look::index (*last) / (double) (Dx7Look::steps (*last) - 1), juce::dontSendNotification);
         }
+    }
+
+    // Arrastrar el fondo desplaza el rack (RackSurface), salvo sobre la tabla de algoritmos, que se elige con un clic
+    bool inertAt (juce::Point<int> p) const override
+    {
+        for (const auto& a : algorithms)
+            if (a.getBounds().contains (p))
+                return false;
+        return true;
     }
 
     void mouseDown (const juce::MouseEvent& e) override

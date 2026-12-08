@@ -232,6 +232,8 @@ public:
         agentSession.cancelAgentNotes = [this] { if (agentScheduler != nullptr) agentScheduler->cancel(); };
         tuning.setMtsEnabled (true); // MTS-ESP por defecto: sin maestro (o sin LIBMTS instalada) no cambia nada
         midiLearn.engineParam = apvts.getRawParameterValue ("engine"); // ámbito "este motor" de MIDI learn
+        // Asignaciones de fábrica: el PEDAL del Polivoks (motor 8) sigue a la rueda de modulación, su equivalente claro
+        midiLearn.addFactory (8, apvts.getParameter ("pvPedal")->getParameterIndex());
         actionPoll.tick = [this] { pollActions(); };
         actionPoll.startTimerHz (50);
     }
@@ -790,6 +792,23 @@ public:
         // propio reproductor; y los CC del fichero no deben mover parámetros aprendidos ni aprenderse. JUCE trata el CC 120
         // como All Notes Off con release (juce_Synthesiser.cpp:278), pero "sound off" del controlador debe silenciar ya, colas
         // de efectos incluidas -> panic completo (processBlock parte el bloque en su posición, así que aquí llega al principio)
+        // Ruedas de pitch y modulación (MidiLearn: destinos wheel): lo asignado a una rueda sale como pitch bend o CC 1 en la
+        // muestra de su fuente (wheelScratch); las ruedas de la pantalla (KEYS), al principio del bloque
+        wheelScratch.clear();
+        const auto takeWheels = [this] (int pos)
+        {
+            for (int k = 0; k < MidiLearn::wheelCount; ++k)
+            {
+                int ch = 1;
+                if (const auto v = midiLearn.takeWheel (k, ch); v >= 0)
+                    wheelScratch.addEvent (k == MidiLearn::wheelPitch ? juce::MidiMessage::pitchWheel (ch, v)
+                                                                      : juce::MidiMessage::controllerEvent (ch, 1, v), pos);
+            }
+        };
+        if (const auto v = screenWheel[MidiLearn::wheelPitch].exchange (-1); v >= 0)
+            wheelScratch.addEvent (juce::MidiMessage::pitchWheel (1, v), 0);
+        if (const auto v = screenWheel[MidiLearn::wheelMod].exchange (-1); v >= 0)
+            wheelScratch.addEvent (juce::MidiMessage::controllerEvent (1, 1, v), 0);
         for (const auto metadata : midi)
         {
             if (metadata.numBytes > 3)
@@ -798,31 +817,43 @@ public:
             if (message.isAllSoundOff())
                 panicRequested = true;
             midiLearn.handle (message, getParameters(), isGlobalBend (message));
+            takeWheels (metadata.samplePosition);
         }
         midiLearn.endBlock (getParameters()); // MSB de 14 bits sin su LSB en este bloque
-        // Pitch bend asignado por MIDI learn: deja de doblar el tono. Cada bend global del controlador se cambia por uno
-        // centrado en su canal (así también vuelve al centro el que estaba doblado al asignarlo); antes del .mid del
-        // transporte, cuyo bend sigue sonando
-        if (midiLearn.bendTaken())
-        {
-            bool any = false;
+        takeWheels (juce::jmax (0, numSamples - 1));
+        // Pitch bend del controlador que ya no es la rueda (asignado por MIDI learn a un destino, u otra fuente asignada a la
+        // rueda de pitch): deja de doblar el tono. Cada bend global se cambia por uno centrado en su canal (así también vuelve
+        // al centro el que estaba doblado al asignarlo). CC 1 que ya no es la rueda de modulación: se quita. Después, lo de las
+        // ruedas. Antes del .mid del transporte, cuyos bend y CC 1 siguen sonando
+        // (Bend asignado a un destino: se centra. Solo otra fuente en la rueda de pitch: se quita, sin saltos al centro)
+        const auto bendCentred = midiLearn.bendTaken(), pitchTaken = midiLearn.pitchTaken(), modTaken = midiLearn.modTaken();
+        bool rewrite = ! wheelScratch.isEmpty();
+        if (! rewrite && (pitchTaken || modTaken))
             for (const auto metadata : midi)
-                any = any || (metadata.numBytes <= 3 && isGlobalBend (metadata.getMessage()));
-            if (any)
+                if (metadata.numBytes <= 3)
+                    if (const auto m = metadata.getMessage(); (pitchTaken && isGlobalBend (m)) || (modTaken && m.isControllerOfType (1)))
+                        rewrite = true;
+        if (rewrite)
+        {
+            bendScratch.clear();
+            for (const auto metadata : midi)
             {
-                bendScratch.clear();
-                for (const auto metadata : midi)
+                if (metadata.numBytes <= 3)
                 {
-                    if (metadata.numBytes <= 3)
-                        if (const auto m = metadata.getMessage(); isGlobalBend (m))
-                        {
+                    const auto m = metadata.getMessage();
+                    if (pitchTaken && isGlobalBend (m))
+                    {
+                        if (bendCentred)
                             bendScratch.addEvent (juce::MidiMessage::pitchWheel (m.getChannel(), 8192), metadata.samplePosition);
-                            continue;
-                        }
-                    bendScratch.addEvent (metadata.data, metadata.numBytes, metadata.samplePosition);
+                        continue;
+                    }
+                    if (modTaken && m.isControllerOfType (1))
+                        continue;
                 }
-                midi.swapWith (bendScratch);
+                bendScratch.addEvent (metadata.data, metadata.numBytes, metadata.samplePosition);
             }
+            bendScratch.addEvents (wheelScratch, 0, -1, 0); // tras los del controlador en la misma muestra
+            midi.swapWith (bendScratch);
         }
         // Transporte: eventos del .mid en reproducción (antes de leer bend, rueda y CC) y notas que deja al parar
         sessionTransport.injectMidi (midi, numSamples);
@@ -843,11 +874,19 @@ public:
             {
                 if (! bendAtEvent)
                     params.pitchBend = bendSemitones (message);
+                wheelShown[MidiLearn::wheelPitch].store (message.getPitchWheelValue(), std::memory_order_relaxed);
             }
             else if (message.isControllerOfType (74))
                 params.channelTimbre[(size_t) juce::jlimit (1, 16, message.getChannel()) - 1].store ((float) message.getControllerValue() / 127.0f);
             else if (message.isControllerOfType (1))
+            {
                 params.modWheel = (float) message.getControllerValue() / 127.0f;
+                wheelShown[MidiLearn::wheelMod].store (message.getControllerValue(), std::memory_order_relaxed);
+                // Mando que sigue a la rueda de modulación por asignación de fábrica (el PEDAL del Polivoks), si no tiene otra
+                if (const auto t = midiLearn.followsModWheel(); t >= 0 && t < getParameters().size())
+                    if (auto* prm = getParameters()[t]; std::abs (prm->getValue() - params.modWheel.load()) > 1.0e-6f)
+                        prm->setValueNotifyingHost (params.modWheel.load());
+            }
         }
         perfMacros.apply(); // macros de interpretación: tras el MIDI learn, antes de leer los parámetros del bloque
         if (midiLearn.takeAction (MidiLearn::actionPanic)) // botón PANIC asignado a un CC: en este mismo bloque
@@ -1817,6 +1856,8 @@ public:
             return juce::String ("action:") + MidiLearn::actionId (target - MidiLearn::actionBase);
         if (MidiLearn::isFm1 (target))
             return MidiLearn::fm1Id (target - MidiLearn::fm1Base);
+        if (MidiLearn::isWheel (target))
+            return MidiLearn::wheelId (target - MidiLearn::wheelBase);
         return {};
     }
     int learnTargetFromId (const juce::String& id) const
@@ -1829,6 +1870,8 @@ public:
                     return MidiLearn::actionBase + k;
         if (const auto fk = MidiLearn::fm1FromId (id); fk >= 0)
             return MidiLearn::fm1Base + fk;
+        if (const auto wk = MidiLearn::wheelFromId (id); wk >= 0)
+            return MidiLearn::wheelBase + wk;
         return -1;
     }
     // Fuente guardada; un número suelto es un CC ("74", "1+33": el cc de antes de 1.1.0 y KoniBench --learn)
@@ -2671,6 +2714,12 @@ public:
     // Note-off al cambiar el orden Chord Memory / arpegiador, y el orden del bloque anterior (hilo de audio)
     juce::MidiBuffer orderFlush = [] { juce::MidiBuffer b; b.ensureSize (4096); return b; }();
     juce::MidiBuffer bendScratch = [] { juce::MidiBuffer b; b.ensureSize (4096); return b; }(); // bend asignado por MIDI learn
+    juce::MidiBuffer wheelScratch = [] { juce::MidiBuffer b; b.ensureSize (1024); return b; }(); // lo asignado a las ruedas
+    // Ruedas de pitch y modulación de la pantalla (KEYS, UI/PlayDock.h): screenWheel, el valor a mandar (pitch 0-16383, mod
+    // 0-127; -1 nada; el audio lo recoge al principio del bloque); wheelShown, el último bend global y CC 1 que llegaron a
+    // los motores (controlador, asignaciones, pantalla y .mid), para dibujarlas
+    std::array<std::atomic<int>, MidiLearn::wheelCount> screenWheel { -1, -1 };
+    std::array<std::atomic<int>, MidiLearn::wheelCount> wheelShown { 8192, 0 };
     bool lastChordFirst = true;
     juce::MidiBuffer splitHead = [] { juce::MidiBuffer b; b.ensureSize (4096); return b; }(),  // processBlock partido en un CC 120
                      splitTail = [] { juce::MidiBuffer b; b.ensureSize (4096); return b; }();
@@ -3843,6 +3892,7 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/ThereminPanel.h"  // panel del motor Theremin con la estética del aparato (tras ModViews: LfoView)
 #include "UI/StylophonePanel.h" // paneles 1968 / S-1 / Gen X-2 del motor Stylophone (tras ModViews: StageEnvView)
 #include "UI/OmnichordPanel.h"  // paneles OM-27 / OM-84 del motor Omnichord: botones de acorde, placa y ritmos
+#include "UI/Vl1Panel.h"        // panel del motor Casio VL-1 con la disposición del aparato (tras Displays: Vl1Display)
 #include "UI/DrumKitPanel.h"  // paneles de los kits TR-808, CR-78 y Mini Pops 7 de la Drum Machine
 
 #include "UI/MdPanel.h"

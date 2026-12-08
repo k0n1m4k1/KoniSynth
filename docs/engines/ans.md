@@ -102,12 +102,12 @@ There is no "beautify" switch in this engine. Setting **Emulsion** to 0 % remove
 
 | Preset | Category |
 |---|---|
-| ANS Cluster | Machines |
-| ANS Glissandi | Machines |
-| ANS Drone | Machines |
-| ANS Bells | Machines |
-| ANS Noise Bands | Machines |
-| ANS 72-Step Scale | Machines |
+| ANS Cluster | Cinematic |
+| ANS Glissandi | Cinematic |
+| ANS Drone | Pad |
+| ANS Bells | Mallets |
+| ANS Noise Bands | FX |
+| ANS 72-Step Scale | Cinematic |
 
 The factory scores are KoniSynth's own compositions, inspired by known uses of the ANS (Artemiev, Coil).
 

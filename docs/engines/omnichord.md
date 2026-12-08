@@ -146,15 +146,15 @@ Optional "nicer" settings: none.
 
 | Preset | Category | Notes from the preset values |
 |---|---|---|
-| Omnichord Rock 1 | Machines | Rock 1, 84 BPM, Sustain 60 % |
-| Omnichord Strum | Machines | No rhythm, Sustain 90 %, Chord 20 %, plate reverb (loaded by the Engine menu) |
-| Omnichord Latin | Machines | Latin, 112 BPM |
-| Omnichord Disco | Machines | Disco |
-| Omnichord Country | Machines | Country |
-| Omnichord Deep Jukebox | Machines | Oct -1, Sustain 100 %, large plate reverb |
-| Omnichord 1981 Strum | Machines | OM-27, no rhythm, Sustain 80 %, Chord 30 % |
-| Omnichord 1981 Rock | Machines | OM-27, Rock, 100 BPM |
-| Omnichord 1981 Slow Rock | Machines | OM-27, Slow Rock, 76 BPM |
+| Omnichord Rock 1 | Sequence | Rock 1, 84 BPM, Sustain 60 % |
+| Omnichord Strum | Pluck | No rhythm, Sustain 90 %, Chord 20 %, plate reverb (loaded by the Engine menu) |
+| Omnichord Latin | Sequence | Latin, 112 BPM |
+| Omnichord Disco | Sequence | Disco |
+| Omnichord Country | Sequence | Country |
+| Omnichord Deep Jukebox | Pluck | Oct -1, Sustain 100 %, large plate reverb |
+| Omnichord 1981 Strum | Pluck | OM-27, no rhythm, Sustain 80 %, Chord 30 % |
+| Omnichord 1981 Rock | Sequence | OM-27, Rock, 100 BPM |
+| Omnichord 1981 Slow Rock | Sequence | OM-27, Slow Rock, 76 BPM |
 
 ## Limitations
 

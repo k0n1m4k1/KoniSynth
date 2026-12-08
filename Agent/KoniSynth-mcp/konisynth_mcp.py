@@ -285,7 +285,7 @@ def save_preset(name: str, category: str = "Init", play_hint: str | None = None,
                 play_high: int | None = None, port: int | None = None) -> dict[str, Any]:
     """Save the current sound as a new user preset (fails if a user preset with that name exists). `category` must be one
     of the categories shown by list_presets (Bass, Lead, Pad, Keys, Organ, Mallets, Brass, Woodwind, Strings, Guitar,
-    Pluck, World, Sequence, Drums, FX, Cinematic, Hybrid, 8-Bit, Nature, Vocal, Vocoder, Machines or Init).
+    Pluck, World, Sequence, Drums, FX, Cinematic, Hybrid, Video Games, Nature, Vocal, Vocoder or Init).
     `play_hint`: how to play it, in English, up to 200 characters ("Hold E3; release stops the pattern").
     `play_low`/`play_high`: recommended range as MIDI notes (60 = C4), both or neither. Omitted, the preset keeps the
     hint and range of the current sound (those of the loaded preset)."""
@@ -517,8 +517,8 @@ def _audition_for_generator(notes: str, duration: float, velocity: int, tail: fl
 @mcp.tool(annotations=WRITE)
 def generate(style: str, engine: str = "", count: int = 3, amount: float = 0.35, seed: int | None = None,
              reference_wav: str = "", max_tries: int = 8, port: int | None = None) -> dict[str, Any]:
-    """Generate new sounds with knowledge. `style`: bass, lead, pad, pluck, keys, strings, brass, fx, drums, chip,
-    sequence, vocal, nature, machines. Starts from
+    """Generate new sounds with knowledge. `style`: bass, lead, pad, pluck, keys, strings, brass, fx, drums,
+    videogames, sequence, vocal, nature. Starts from
     a random factory preset of that style (optionally only of `engine`, e.g. "FM", "Mega Drive", "8-Bit/DPCM"), mutates the
     relevant parameters (`amount` 0..1: 0.15 subtle, 0.35 varied, 0.7 wild), auditions each candidate and keeps those
     that pass (not silent, no clipping, pitched if the style needs it, envelope fits the style). With `reference_wav`
