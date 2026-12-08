@@ -1412,7 +1412,7 @@ inline void glyph (juce::Graphics& g, const juce::String& kind, juce::Point<floa
     if (kind == "bits")
     {
         p.startNewSubPath (P (4, 13));
-        for (const auto& [x, y] : std::initializer_list<std::pair<float, float>> { { 4, 10 }, { 14, 10 }, { 14, 7 }, { 24, 7 }, { 24, 4 }, { 34, 4 }, { 34, 1 }, { 48, 1 } })
+        for (const auto& [x, y] : std::initializer_list<std::pair<float, float>> { { 4.0f, 10.0f }, { 14.0f, 10.0f }, { 14.0f, 7.0f }, { 24.0f, 7.0f }, { 24.0f, 4.0f }, { 34.0f, 4.0f }, { 34.0f, 1.0f }, { 48.0f, 1.0f } })
             p.lineTo (P (x, y));
     }
     else if (kind == "formant")
@@ -1519,7 +1519,7 @@ inline void glyph (juce::Graphics& g, const juce::String& kind, juce::Point<floa
     {
         p.addRectangle (X + 10.0f, Y + 3.0f, 34.0f, 9.0f);
         for (const auto& [a, b] : std::initializer_list<std::pair<juce::Point<float>, juce::Point<float>>> {
-                 { { 10, 3 }, { 5, 0 } }, { { 44, 3 }, { 49, 0 } }, { { 10, 12 }, { 5, 14 } }, { { 44, 12 }, { 49, 14 } } })
+                 { { 10.0f, 3.0f }, { 5.0f, 0.0f } }, { { 44.0f, 3.0f }, { 49.0f, 0.0f } }, { { 10.0f, 12.0f }, { 5.0f, 14.0f } }, { { 44.0f, 12.0f }, { 49.0f, 14.0f } } })
         {
             faint.startNewSubPath (P (a.x, a.y)); faint.lineTo (P (b.x, b.y));
         }
