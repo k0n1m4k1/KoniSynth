@@ -351,15 +351,16 @@ public:
         g.setColour (juce::Colour (0xff15170f)); // marco del panel
         g.fillRoundedRectangle (r, 0.0f);
 
-        // LED (rojo, como el BPM) con su rótulo
+        // LED de monitor con su rótulo: verde, como todos los monitores del programa (el rojo es "función encendida"; en el
+        // aparato es rojo)
         auto ledArea = r.removeFromRight (ledW);
         const auto ledD = juce::jlimit (6.0f, 12.0f, r.getHeight() * 0.28f);
         const auto led = juce::Rectangle<float> (ledD, ledD).withCentre ({ ledArea.getX() + ledD, ledArea.getCentreY() });
-        g.setColour (ledOn ? juce::Colour (0xffff2a1a) : juce::Colour (0xff3a0d0a));
+        g.setColour (ledOn ? MonitorLed::on : MonitorLed::off);
         g.fillEllipse (led);
         if (ledOn)
         {
-            g.setColour (juce::Colour (0xffff2a1a).withAlpha (0.25f));
+            g.setColour (MonitorLed::on.withAlpha (0.25f));
             g.fillEllipse (led.expanded (3.0f));
         }
         g.setColour (juce::Colour (0xffc8c8c0));
@@ -711,10 +712,11 @@ private:
 //==============================================================================
 // LED de los 16 botones STEP de la Roland TR-808 (TR-808 Owner's Manual, p. 11): "While the Rhythm is running you will notice
 // that the LED indicators on the STEP buttons flash in sequence from the left to the right of the unit". El manual no describe
-// un LED de tempo (pp. 3-5: solo los STEP y los de variación A/B). Aquí, una fila de LED rojos pequeños con la luz en el
+// un LED de tempo (pp. 3-5: solo los STEP y los de variación A/B). Aquí, una fila de LED pequeños con la luz en el
 // paso que da el motor (DrumMachine::currentLed), separados en grupos de 4 como los colores de los botones; todos apagados
 // sin patrón. Elección de interfaz: también con los kits CR-78 y Mini Pops (el contador de 16 posiciones es el mismo).
-// Colores fijos: no siguen el skin
+// Son monitores (el paso que suena ahora): verdes (MonitorLed, Skin.h) por la norma de la interfaz, aunque en la TR-808
+// son rojos. Colores fijos: no siguen el skin
 class DrumStepLeds : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
 {
 public:
@@ -737,10 +739,10 @@ public:
             const auto led = juce::Rectangle<float> (d, d).withCentre (c);
             if (k == lit)
             {
-                g.setColour (juce::Colour (0xffff2a1a).withAlpha (0.3f));
+                g.setColour (MonitorLed::on.withAlpha (0.3f));
                 g.fillEllipse (led.expanded (2.0f));
             }
-            g.setColour (k == lit ? juce::Colour (0xffff2a1a) : juce::Colour (0xff3a0d0a));
+            g.setColour (k == lit ? MonitorLed::on : MonitorLed::off);
             g.fillEllipse (led);
         }
     }

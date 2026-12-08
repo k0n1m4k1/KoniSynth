@@ -954,11 +954,11 @@ struct DkSteps : juce::Component, public juce::SettableTooltipClient
         if (style == Style::keys808)
             setTooltip ("Step keys. 1st PART / 2nd PART: a click adds or removes a hit of the selected instrument (Shift-click: accent); "
                         "with a 32-step rhythm, 2nd PART shows steps 17-32. PLAY / MANUAL PLAY: keys 1-12 select the first 12 "
-                        "rhythms of the list, as on the 808. CLEAR: a click clears the selected instrument. The white frame is the "
+                        "rhythms of the list, as on the 808. CLEAR: a click clears the selected instrument. The green frame is the "
                         "running step. A factory rhythm is copied to a free User slot before the first edit.");
         else if (style == Style::strip78)
             setTooltip ("Step strip of the selected instrument (KoniSynth addition: the CR-78 writes by tapping). With the switch at "
-                        "MEMORY W/D a click adds or removes a hit (Shift-click: accent). The white frame is the running step. A "
+                        "MEMORY W/D a click adds or removes a hit (Shift-click: accent). The green frame is the running step. A "
                         "factory rhythm is copied to a free User slot before the first edit.");
         else
             setTooltip ("Counter (KoniSynth addition): the 16 positions of the rhythm counter. Lit: the running position; hollow: "
@@ -1064,11 +1064,13 @@ private:
                 g.setColour (juce::Colour (0xffffd0a0));
                 g.drawEllipse (juce::Rectangle<float> (12.0f * s, 12.0f * s).withCentre (ledCentre), 1.4f * s);
             }
-            if (model.runningAt (i, part)) // luz que recorre los pasos: marco blanco y flecha debajo
+            // Luz que recorre los pasos: marco y flecha debajo, verdes (monitor, MonitorLed). El LED rojo de la tecla sigue
+            // siendo el contenido del patrón; el paso en curso no lo tiñe para no mezclar las dos cosas
+            if (model.runningAt (i, part))
             {
-                g.setColour (juce::Colours::white);
+                g.setColour (MonitorLed::on);
                 g.drawRoundedRectangle (key.reduced (1.5f * s), 2.0f * s, 1.5f * s);
-                DkLook::text (g, { key.getCentreX(), 88.0f * sy }, DkLook::utf8 ("\xe2\x96\xb2"), 8.0f, juce::Colours::white, false, 0, s);
+                DkLook::text (g, { key.getCentreX(), 88.0f * sy }, DkLook::utf8 ("\xe2\x96\xb2"), 8.0f, MonitorLed::on, false, 0, s);
             }
         }
         if (! editing) // fuera de 1st / 2nd PART, las teclas no escriben: un velo suave sobre los LED lo indica
@@ -1093,9 +1095,9 @@ private:
                 g.setColour (juce::Colour (0xffffd0a0));
                 g.fillEllipse (juce::Rectangle<float> (2.4f * s, 2.4f * s).withCentre (cellArea.getCentre()));
             }
-            if (model.runningAt (i, part))
+            if (model.runningAt (i, part)) // paso en curso: marco verde (monitor, MonitorLed); la celda roja es el patrón
             {
-                g.setColour (juce::Colours::white);
+                g.setColour (MonitorLed::on);
                 g.drawRoundedRectangle (cellArea.expanded (1.5f * s), 2.0f * s, 1.0f);
             }
         }
@@ -1116,12 +1118,13 @@ private:
                 g.drawEllipse (lamp, 1.2f * s);
                 continue;
             }
+            // Piloto de la posición que suena: monitor, verde (MonitorLed) por la norma de la interfaz
             if (i == pos)
             {
-                g.setColour (juce::Colour (0xffffb21a).withAlpha (0.35f));
+                g.setColour (MonitorLed::on.withAlpha (0.35f));
                 g.fillEllipse (juce::Rectangle<float> (16.0f * s, 16.0f * s).withCentre (c));
             }
-            g.setColour (i == pos ? juce::Colour (0xffffb21a) : juce::Colour (0xff7a6a3a));
+            g.setColour (i == pos ? MonitorLed::on : MonitorLed::off);
             g.fillEllipse (lamp);
             g.setColour (juce::Colour (0xff5a4a20));
             g.drawEllipse (lamp, 0.8f);
@@ -1208,7 +1211,9 @@ protected:
         g.setColour (c);
         g.drawRoundedRectangle (rect (x, y, w, h), radius * s, width * s);
     }
-    void led (juce::Graphics& g, float x, float y, bool on, float radius = 3.0f, juce::Colour c = juce::Colour (0xffff3020)) const
+    // c / offColour: rojo (función) por defecto; los monitores pasan MonitorLed::on / MonitorLed::off (Skin.h)
+    void led (juce::Graphics& g, float x, float y, bool on, float radius = 3.0f, juce::Colour c = juce::Colour (0xffff3020),
+              juce::Colour offColour = juce::Colour (0xff4a2520)) const
     {
         const auto at = d (x, y);
         if (on)
@@ -1216,7 +1221,7 @@ protected:
             g.setColour (c.withAlpha (0.25f));
             g.fillEllipse (juce::Rectangle<float> (2.0f * (radius + 3.0f) * s, 2.0f * (radius + 3.0f) * s).withCentre (at));
         }
-        g.setColour (on ? c : juce::Colour (0xff4a2520));
+        g.setColour (on ? c : offColour);
         g.fillEllipse (juce::Rectangle<float> (2.0f * radius * s, 2.0f * radius * s).withCentre (at));
     }
 
@@ -1820,7 +1825,8 @@ struct Cr78Face : DkFace
         text (g, 640, 196, "OFF", 7.0f, print, false);
         for (int i = 0; i <= 10; ++i)
             DkLook::text (g, polar (830, 162, 40, -135.0f + 27.0f * (float) i).translated (0.0f, 3.0f * s), juce::String (i), 7.0f, print, false, 0, s);
-        led (g, 900, 122, model.beatLit(), 4.0f, juce::Colour (0xffff2a14)); // LED de TEMPO: parpadea con el tiempo
+        // LED de TEMPO: parpadea con el tiempo. Monitor: verde por la norma de la interfaz (MonitorLed), aunque el original es rojo
+        led (g, 900, 122, model.beatLit(), 4.0f, MonitorLed::on, MonitorLed::off);
         line (g, 604, 222, 970, 222, rule, 1.0f);
 
         // CANCEL VOICE (planeado)

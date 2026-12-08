@@ -442,16 +442,18 @@ private:
         const auto half = 0.5f * juce::jmin (46.0f * k, outLabelW);
         return juce::Rectangle<float> (7.0f * k, 7.0f * k).withCentre (at.translated (-half - 7.0f * k, -17.0f * k));
     }
+    // LED de actividad de una salida (late con su LFO): monitor, verde (MonitorLed, Skin.h) por la norma de la interfaz;
+    // el rojo queda para "función encendida"
     static void paintLed (juce::Graphics& g, juce::Rectangle<float> r, float level)
     {
         level = juce::jlimit (0.0f, 1.0f, level);
         g.setColour (Skin::black().withAlpha (0.6f));
         g.fillEllipse (r.expanded (1.0f));
-        g.setColour (juce::Colour (0xff3a0a0a).interpolatedWith (juce::Colour (0xffff3a2a), level));
+        g.setColour (MonitorLed::off.interpolatedWith (MonitorLed::on, level));
         g.fillEllipse (r);
         if (level > 0.05f)
         {
-            g.setColour (juce::Colour (0xffff5040).withAlpha (0.35f * level));
+            g.setColour (MonitorLed::on.withAlpha (0.35f * level));
             g.fillEllipse (r.expanded (2.5f));
         }
     }

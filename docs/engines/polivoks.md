@@ -55,7 +55,7 @@ The envelope and glide times are RC time constants (the time to fall to 37 %), a
 
 | Control | What it does | Range / default |
 |---|---|---|
-| SPEED (ЧАСТОТА) | LFO rate. The red LED next to it follows the LFO, as on the original. | 1.8-28 Hz (Extended: 0.1-30 Hz) / 5 Hz |
+| SPEED (ЧАСТОТА) | LFO rate. The LED next to it follows the LFO, as on the original; it is green (red on the original), like every activity light in KoniSynth. | 1.8-28 Hz (Extended: 0.1-30 Hz) / 5 Hz |
 | MODE (РЕЖИМ) | LFO waveform. Square is positive only (0 to +1), as on the original. Noise is filtered random pulses (about 64-480 Hz) that do not follow SPEED; S&H holds a sample of that noise once per LFO cycle. | Triangle, Square, Noise, S&H / Triangle |
 | PHONES (ТЛФ.) | Headphone level on the original. Dimmed: set the level in your audio device or host. | - |
 | TUNE (НАСТРОЙКА) | Tuning of the whole instrument (adds to the global fine tune). The original's range is at least +/-12 %. | -221..+221 cents / 0 |

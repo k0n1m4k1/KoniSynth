@@ -66,9 +66,11 @@ Patterns: Rock 1, Rock 2, Rock 4, Disco, Funk, Electro, Hip Hop, Synth Pop, Boss
 Tango, Reggae, March, March 6/8, Foxtrot, Waltz, Jazz Waltz, Shuffle, Slow Rock, Swing, Boogie, Rumba, Merengue,
 Habanera, Latin Swing, Hardbass.
 
-Above the knobs, a row of 16 red step lights works like the LEDs of the TR-808 STEP buttons (TR-808 Owner's Manual,
+Above the knobs, a row of 16 green step lights works like the LEDs of the TR-808 STEP buttons (TR-808 Owner's Manual,
 p. 11): while a pattern runs, the light moves across the steps of the measure from left to right. A 12-step measure
-uses lights 1-12; with no pattern running, all are off. The lights do not change colour with the skin.
+uses lights 1-12; with no pattern running, all are off. They are green, not red as on the 808: in KoniSynth every light
+that shows activity (running step, tempo, LFO) is green, and red means a function switched on. The lights do not change
+colour with the skin.
 
 **User rhythms.** User 1-8 are MIDI files (channel 10, General MIDI drum notes, three levels: soft, normal, accent) in
 the KoniSynth settings folder, `rhythms/Drum Machine/User 1.mid` to `User 8.mid`. Draw them with **Edit Rhythms...** (the
@@ -115,7 +117,7 @@ slot, selects that slot and tells you so; if all 8 slots are in use, nothing is 
 | CR-78 | 16-cell strip (a KoniSynth addition: the CR-78 writes by tapping) | With the switch at MEMORY W/D a click adds or removes a hit, Shift-click an accent; CLEAR clears the instrument (MEMORY W/D) or the whole rhythm (ALL) after a confirmation. At PLAY the strip only shows. |
 | Mini Pops 7 | 16 lamps (a KoniSynth addition) | Read only: shows the running position. |
 
-The running step is shown with a light or a frame. Edits are saved to the User rhythm file at once; clearing cannot be
+The running step is shown with a green light or a green frame (the red key lights are the hits of the pattern). Edits are saved to the User rhythm file at once; clearing cannot be
 undone with Undo.
 ## Playing it
 

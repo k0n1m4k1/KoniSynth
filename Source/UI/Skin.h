@@ -481,3 +481,11 @@ inline juce::LookAndFeel_V4::ColourScheme scheme()
     return s;
 }
 } // namespace Skin
+
+// LED de monitor: algo está sonando o pasando ahora (canal de un chip, actividad, MIDI MESSAGE, LFO, tempo, paso). Verde
+// en todo el programa, aunque el aparato original lo tenga rojo: el rojo es "función encendida" (interruptores, LED de
+// casilla). Color fijo, no sigue el skin. Apagado: verde muy oscuro
+namespace MonitorLed
+{
+    inline const juce::Colour on { 0xff3ce05a }, off { 0xff123a1a };
+}

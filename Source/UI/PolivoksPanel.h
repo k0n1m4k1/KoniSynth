@@ -697,13 +697,14 @@ public:
         paintResponse (g);
 
         // LED del modulador sobre la cifra 3 de ЧАСТОТА (PANEL.md: en la foto de 2009 y en el dibujo de la traducción). A
-        // -27 px tocaba la cifra desde que potR pasó a 17: ahora va por encima de la escala
+        // -27 px tocaba la cifra desde que potR pasó a 17: ahora va por encima de la escala. Es un monitor (sigue al LFO):
+        // verde (MonitorLed, Skin.h) por la norma de la interfaz, aunque en el aparato es rojo; el rojo queda para СЕТЬ
         {
             const auto c = lfoLedCentre();
             const auto glow = juce::jlimit (0.0f, 1.0f, 0.5f + 0.5f * lfoShown);
-            g.setColour (PvLook::led.withAlpha (0.35f * glow));
+            g.setColour (MonitorLed::on.withAlpha (0.35f * glow));
             g.fillEllipse (juce::Rectangle<float> (12.0f * s, 12.0f * s).withCentre (c));
-            g.setColour (juce::Colour (0xff3a0c08).interpolatedWith (PvLook::led, glow));
+            g.setColour (MonitorLed::off.interpolatedWith (MonitorLed::on, glow));
             g.fillEllipse (juce::Rectangle<float> (6.4f * s, 6.4f * s).withCentre (c));
         }
         paintPriceSticker (g);
