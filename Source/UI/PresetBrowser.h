@@ -41,7 +41,7 @@ public:
         h.addColumn (juce::String::fromUTF8 ("\xe2\x98\x85"), colFav, 46, 46, 46, juce::TableHeaderComponent::visible | juce::TableHeaderComponent::sortable);
         h.addColumn ("Name", colName, 360, 140, 700, juce::TableHeaderComponent::defaultFlags);
         h.addColumn ("Category", colCategory, 150);
-        h.addColumn ("Engine", colEngine, 230);
+        h.addColumn ("Engine", colEngine, 270);
         h.addColumn ("Source", colSource, 95);
         h.setStretchToFitActive (true);
         h.setSortColumnId (colCategory, true);
@@ -91,7 +91,7 @@ public:
         auto bottom = r.removeFromBottom (24);
         hint.setBounds (bottom);
         r.removeFromBottom (4);
-        filterList.setBounds (r.removeFromLeft (260));
+        filterList.setBounds (r.removeFromLeft (300)); // nombres con el año: "Gravis UltraSound (1992)" a 17 px
         r.removeFromLeft (8);
         table.setBounds (r);
     }
@@ -211,7 +211,8 @@ private:
         return v != nullptr ? juce::roundToInt (v->load()) : -1;
     }
 
-    juce::String engineName (int e) const { return juce::isPositiveAndBelow (e, engineNames.size()) ? engineNames[e] : juce::String ("?"); }
+    // Nombre del motor como en el selector de motor del editor (con el año: engineDisplayName, Widgets.h)
+    juce::String engineName (int e) const { return engineDisplayName (e, engineNames); }
 
     // ¿Pasa el preset i los filtros? skipGroup: grupo que no se mira (para los recuentos por faceta)
     bool passes (size_t i, int skipGroup = -1) const
@@ -274,7 +275,7 @@ private:
         filterRows.push_back ({ groupEngine, {}, "Engine", true });
         filterRows.push_back ({ groupEngine, {}, "Any", false });
         for (int e = 0; e < engineNames.size(); ++e)
-            filterRows.push_back ({ groupEngine, juce::String (e), engineNames[e], false });
+            filterRows.push_back ({ groupEngine, juce::String (e), engineName (e), false });
         filterRows.push_back ({ groupCategory, {}, "Category", true });
         filterRows.push_back ({ groupCategory, {}, "Any", false });
         for (const auto& c : presetCategories())

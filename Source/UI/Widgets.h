@@ -18,6 +18,36 @@ static juce::String paramTooltip (APVTS& s, const juce::String& id)
     return help + "\nDefault: " + def;
 }
 
+// UI: nombre visible del motor k (selector de motor del editor y navegador de presets). Es propio de la UI (el nombre del
+// parámetro, el que ve el DAW, no cambia): fabricante y modelo, el nombre original en ruso de los aparatos soviéticos y el
+// año de salida donde el motor es un aparato concreto. Años: los de los manuales (docs/engines: VL-1 1979, Polivoks 1982,
+// DX7 1983, ANS 1958, Stylophone 1968, Omnichord OM-27 1981, MT-32 1987, UltraSound 1992) y, las consolas, su salida en
+// Japón (Mega Drive 29-10-1988, Super Famicom 21-11-1990, N64 1996: Wikipedia); el Theremin, el año de su invención
+// (1920); OPL, el de su primer chip (YM3526, 1984; cada chip lleva el suyo en oplModel). Sin año: KoniSynth y Drum Machine
+// (varios aparatos): el nombre del parámetro (choices)
+static juce::String engineDisplayName (int k, const juce::StringArray& choices)
+{
+    static const std::map<int, juce::String> shown {
+        { 1, "Theremin (1920)" }, // Lev Termen, Instituto Fisicotécnico de Petrogrado, octubre de 1920 (Wikipedia)
+        { 2, "Casio VL-1 (1979)" },
+        { 8, juce::String::fromUTF8 ("Polivoks (\xd0\x9f\xd0\xbe\xd0\xbb\xd0\xb8\xd0\xb2\xd0\xbe\xd0\xba\xd1\x81, 1982)") }, // Поливокс
+        { 6, "Yamaha DX7 (1983)" },
+        { 9, juce::String::fromUTF8 ("ANS (\xd0\x90\xd0\x9d\xd0\xa1, 1958)") }, // АНС
+        { 3, "Stylophone (1968)" },
+        { 4, "Omnichord (1981)" }, // el primer modelo, OM-27 (Layout.h, omniModel; cada modelo lleva el suyo)
+        { 7, "8-Bit/DPCM (1983)" }, // el primero de sus chips: el 2A03 de la Famicom (Japón, 15-07-1983; Wikipedia); Game Boy 1989
+        { 10, "Mega Drive (1988)" },
+        { 11, "SNES (1990)" },
+        { 12, "N64 (1996)" },
+        { 14, "Roland MT-32 (1987)" },
+        { 15, "Gravis UltraSound (1992)" },
+        { 13, "Yamaha OPL (1984)" }, // el primero de la familia, el YM3526 (Layout.h, oplModel)
+        { 16, "M-VAVE FM-1 (2026)" } }; // presentado a mediados de junio de 2026 (Synth Anatomy, MATRIXSYNTH 27-06-2026)
+    if (const auto it = shown.find (k); it != shown.end())
+        return it->second;
+    return juce::isPositiveAndBelow (k, choices.size()) ? choices[k] : juce::String ("?");
+}
+
 // UI: menú contextual de un parámetro (clic derecho sobre su control): MIDI Learn, Clear MIDI, escribir el valor exacto
 // y restablecer el valor por defecto. Se registra como MouseListener del control (perilla, slider, interruptor o
 // selector). paramSource (opcional): el parámetro se decide al abrir el menú (LED de BPM: el reloj del motor activo)
