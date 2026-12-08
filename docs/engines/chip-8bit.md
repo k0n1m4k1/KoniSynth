@@ -11,61 +11,104 @@ As with every emulated engine in KoniSynth, the defaults reproduce the original 
 ## What you need
 
 Nothing extra. Optional: for **DPCM = User Sample**, this engine's own sample, loaded with the **Sample...** button of the
-8-Bit/DPCM section (separate from the Synth's): a sound file (WAV, AIFF, FLAC, OGG, .sf2) is converted to 1-bit DPCM (Start and
+8-Bit/DPCM panel's DMC block (separate from the Synth's): a sound file (WAV, AIFF, FLAC, OGG, .sf2) is converted to 1-bit DPCM (Start and
 Length choose the part, up to 4081 bytes, about 1 s); a .dmc file (raw NES DPCM bytes) plays as it is.
 
 ## Controls
 
 Select **8-Bit/DPCM** in the Engine menu. Choosing it loads the representative preset of the current chip
-model. The engine shows four sections in one row.
+model. The engine shows one panel, styled after the console chosen with **MODEL**: Famicom (cream and maroon), NES NTSC /
+NES PAL / PAL Unadapted (grey), Game Boy (grey with the green screen) or Game Boy Color (purple). The columns follow the
+chip's channels; controls with no effect on a console family are hidden (NES and Famicom are mono and have no wave
+channel; the Game Boy has no DMC or cartridge sound). LEDs show the channels your keys play (Voice, and on the Game Boy
+its NR51 routing). Dashed boxes mark what is not on the original hardware.
 
-### 8-Bit/DPCM
-
-| Control | What it does | Range / default |
-|---|---|---|
-| Model menu (header) | Sound chip. Choosing one loads its representative preset (see Factory presets). Each item has a tooltip with its clock and filters. | Famicom (2A03, 1983), NES NTSC (2A03, 1985), NES PAL (2A07, 1986), PAL Unadapted (1986), Game Boy (DMG, 1989), GB Color (CGB, 1998) / NES NTSC |
-| Filter (switch) | Console output filter: NES high-pass 90 and 440 Hz + low-pass 14 kHz; Famicom 37 Hz; Game Boy its output capacitor. Off: raw chip. | Off / On / **On** |
-| Voice | Which chip channel your keys play (see Playing it). | Pulse, Triangle / Wave, Noise, Poly, MIDI Channels, DPCM (NES), VRC6 Pulse, VRC6 Saw, Poly + VRC6 / Pulse |
-| Duty | Pulse width of the pulse channels. 25 % and 75 % sound the same. | 12.5, 25, 50, 75 % / 50 % |
-| Volume | Channel volume, 4 bits like the hardware. | 0-15 / 12 |
-| Env | Constant: fixed volume. Decay: the hardware envelope falls 15 to 0. Loop / Rise: NES repeats the decay; Game Boy rises instead. | Constant, Decay, Loop / Rise / Constant |
-| Rate | Hardware envelope period: NES 0-15 (about 240 Hz / (rate+1) per step), Game Boy 1-7 (64 Hz / rate). | 0-15 / 4 |
-| Release | Release after the key is let go, in video frames. 0 = cut at once, like most game music. | 0-60 / 0 |
-| Sweep | Hardware pitch sweep shift; negative = upwards; 0 = off. | -7..+7 / 0 |
-| S.Rate | Hardware sweep period (1 fast ... 7 slow; 0 = off). | 0-7 / 0 |
-| Noise | Noise channel: Long (hiss) or Short (metallic, pitched). Keys choose the noise pitch. | Long, Short / Long |
-| Wave | Game Boy wave table (32 samples of 4 bits). Boot RAM = what the chip holds at power-on (DMG and CGB differ). | Triangle, Saw, Sine, Square, Pulse 25 %, Organ, Boot RAM / Triangle |
-| W.Level | Game Boy wave channel volume. | 100, 50, 25 % / 100 % |
-| DPCM | NES DPCM sample: Kit plays drums from the drum keys; the others play one sample with the key choosing the playback rate. | Kit (keys), Kick, Snare, Tom, Timpani, Slap Bass, User Sample / Kit |
-
-### 8-Bit/DPCM Driver
+### Console (left column)
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Arp menu (header) | Hold a chord on one channel and it plays as a fast arpeggio. | Off, Up, Down / Off |
-| Velocity (switch) | Velocity sets the 4-bit volume (as many drivers do). Off: every note at Volume. | Off / On / **On** |
-| Arp Spd | Arpeggio speed in frames per note (1 = 60 notes per second). | 1-8 / 1 |
-| Vib | Vibrato depth in cents, applied once per frame and rounded to the period register. | 0-100 ct / 0 |
-| Vib Rate | Vibrato speed. | 0.5-15 Hz / 6 Hz |
-| Vib Delay | Frames before the vibrato starts. | 0-60 / 0 |
-| DPCM Loop | Loop the DPCM sample while the key is held (hardware loop flag). | Off / On / Off |
+| MODEL | Sound chip. Choosing one loads its representative preset (see Factory presets) and changes the panel. Each item has a tooltip with its clock and filters. | Famicom (2A03, 1983), NES NTSC (2A03, 1985), NES PAL (2A07, 1986), PAL Unadapted (1986), Game Boy (DMG, 1989), GB Color (CGB, 1998) / NES NTSC |
+| RESET | PANIC: silences everything at once (all notes off and effect tails cleared), as the console's reset silences the chip. Right-click: MIDI Learn. The Game Boy has no reset button (only POWER). | - |
+| CONSOLE FILTER / OUTPUT CAPACITOR (dashed) | Console output filter: NES high-pass 90 and 440 Hz + low-pass 14 kHz; Famicom 37 Hz; Game Boy its output capacitor. Off: raw chip. | Off / On / **On** |
+| KEYS PLAY (VOICE) (dashed) | Which chip channel your keys play (see Playing it). | Pulse, Triangle / Wave, Noise, Poly, MIDI Channels, DPCM (NES), VRC6 Pulse, VRC6 Saw, Poly + VRC6 / Pulse |
 
-Header button **Frame Macros...** opens the macro editor (see Playing it).
+The nameplate shows the chip, its clock, the driver frame rate and the output stage of the chosen model.
 
-### Famicom Expansion
+### Pulse 1 - Pulse 2 (Game Boy: CH1 - CH2)
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Expansion menu (header) | VRC6 (Konami, Akumajou Densetsu): 2 extra pulses and a sawtooth, mixed linearly with the 2A03. Famicom model only. | None, VRC6 (Famicom) / None |
-| Overdrive (switch) | Lets the volume push the saw accumulator rate above 42, where the 8-bit accumulator overflows and the saw breaks into a harsher wave. | Off / On / Off |
-| Duty | VRC6 pulse duty (the 2A03 only has 1/8, 1/4, 1/2, 3/4). | 1/16 to 8/16 / 8/16 |
+| DUTY | Pulse width of the pulse channels, drawn on each button. 25 % and 75 % sound the same. | 12.5, 25, 50, 75 % / 50 % |
+| SWEEP | Hardware pitch sweep shift; negative = upwards; 0 = off. Both pulses on the NES, CH1 only on the Game Boy. | -7..+7 / 0 |
+| S.RATE | Hardware sweep period (1 fast ... 7 slow; 0 = off). | 0-7 / 0 |
 
-### GB Stereo
+### Triangle (NES) / CH3 Wave (Game Boy)
+
+The NES triangle has no controls (32 steps 15 -> 0 -> 15, no volume); the panel draws its staircase. On the Game Boy,
+the green screen shows the wave table the channel plays:
 
 | Control | What it does | Range / default |
 |---|---|---|
-| P1, P2, Wave, Noise | Game Boy NR51 routing of Pulse 1, Pulse 2, Wave and Noise. No effect on NES / Famicom (mono). | Center, Left, Right, Off / Center |
-| Output | Headphones: stereo (NR51). Speaker: the built-in mono speaker (left + right; its frequency response is not modelled). | Headphones (stereo), Speaker (mono) / Headphones |
+| WAVE | Game Boy wave table (32 samples of 4 bits). Boot RAM = what the chip holds at power-on (DMG and CGB differ). | Triangle, Saw, Sine, Square, Pulse 25 %, Organ, Boot RAM / Triangle |
+| LEVEL % | Game Boy wave channel volume (NR32). | 100, 50, 25 % / 100 % |
+
+### Noise (Game Boy: CH4)
+
+| Control | What it does | Range / default |
+|---|---|---|
+| MODE | Long (hiss) or Short (metallic, pitched). Keys choose the noise period. | Long, Short / Long |
+
+### DMC (NES and Famicom)
+
+| Control | What it does | Range / default |
+|---|---|---|
+| SAMPLE | NES DPCM sample: Kit plays drums from the drum keys; the others play one sample with the key choosing the playback rate. | Kit (keys), Kick, Snare, Tom, Timpani, Slap Bass, User Sample / Kit |
+| LOOP | Loop the DPCM sample while the key is held (hardware loop flag). | Off / On / Off |
+| SAMPLE... (dashed) | Opens this engine's own user sample for SAMPLE = User Sample (see What you need). | - |
+
+### Stereo NR51 (Game Boy)
+
+| Control | What it does | Range / default |
+|---|---|---|
+| CH1 PULSE, CH2 PULSE, CH3 WAVE, CH4 NOISE | Game Boy NR51 routing of each channel. | Center, Left, Right, Off / Center |
+
+### Volume - Envelope
+
+| Control | What it does | Range / default |
+|---|---|---|
+| VOLUME | Channel volume, 4 bits like the hardware. | 0-15 / 12 |
+| ENVELOPE | Constant: fixed volume. Decay: the hardware envelope falls 15 to 0. Loop (NES) repeats the decay; Rise (Game Boy) rises instead. | Constant, Decay, Loop / Rise / Constant |
+| RATE | Hardware envelope period: NES 0-15 (about 240 Hz / (rate+1) per step), Game Boy 1-7 (64 Hz / rate). | 0-15 / 4 |
+
+### Sound driver - per frame (dashed: the game's software, not the chip)
+
+| Control | What it does | Range / default |
+|---|---|---|
+| ARP | Hold a chord on one channel and it plays as a fast arpeggio. | Off, Up, Down / Off |
+| ARP SPD | Arpeggio speed in frames per note (1 = 60 notes per second). | 1-8 / 1 |
+| FRAME MACROS... | Opens the macro editor (see Playing it). | - |
+| VIB | Vibrato depth in cents, applied once per frame and rounded to the period register. | 0-100 ct / 0 |
+| VIB RATE | Vibrato speed. | 0.5-15 Hz / 6 Hz |
+| VIB DELAY | Frames before the vibrato starts. | 0-60 / 0 |
+| RELEASE | Release after the key is let go, in video frames. 0 = cut at once, like most game music. | 0-60 / 0 |
+| VELOCITY | Velocity sets the 4-bit volume (as many drivers do). Off: every note at Volume. | Off / On / **On** |
+
+### Cartridge - Konami VRC6 (NES and Famicom)
+
+Sounds only with MODEL = Famicom: on the NES models the cartridge is dimmed, as the NES has no expansion audio. Its LEDs
+show the VRC6 channels your keys play.
+
+| Control | What it does | Range / default |
+|---|---|---|
+| EXPANSION | VRC6 (Konami, Akumajou Densetsu): 2 extra pulses and a sawtooth, mixed linearly with the 2A03. | None, VRC6 (Famicom) / None |
+| PULSE DUTY | VRC6 pulse duty (the 2A03 only has 1/8, 1/4, 1/2, 3/4). | 1/16 to 8/16 / 8/16 |
+| SAW OVERDRIVE (A > 42) (dashed) | Lets the volume push the saw accumulator rate above 42, where the 8-bit accumulator overflows and the saw breaks into a harsher wave. | Off / On / Off |
+
+### Speaker - Phones (Game Boy)
+
+| Control | What it does | Range / default |
+|---|---|---|
+| OUTPUT | Headphones: stereo (NR51). Speaker: the built-in mono speaker (left + right; its frequency response is not modelled). | Headphones (stereo), Speaker (mono) / Headphones |
 
 ## Playing it
 
@@ -130,12 +173,12 @@ Arpeggio `0 0 0 0 5`, Duty `1`.
 - **VRC6** (nesdev, checked against Mesen2): 12-bit pulse periods (down to 27.3 Hz), duty (D+1)/16, 8-bit saw
   accumulator; mixed outside the 2A03's non-linear mixer at 0 dB.
 
-Optional settings that change the original behaviour: **Filter** off (raw chip, no console output filter) and
-**Velocity** off. The VRC6 overflow quirk is opt-in through **Overdrive**.
+Optional settings that change the original behaviour: **CONSOLE FILTER** off (raw chip, no console output filter) and
+**VELOCITY** off. The VRC6 overflow quirk is opt-in through **SAW OVERDRIVE**.
 
 ## Factory presets
 
-All in category **8-Bit**. The Model menu loads the preset in brackets.
+All in category **8-Bit**. MODEL loads the preset in brackets.
 
 NES Square Lead (NES NTSC), NES PAL Square Lead (NES PAL), NES PAL Unadapted Lead (PAL Unadapted), Famicom Poly
 (Famicom), Game Boy Square (Game Boy DMG), Game Boy Color Lead (GB Color), NES Thin Pulse, NES Triangle Bass, NES Arp
@@ -145,7 +188,7 @@ NES Coin Pickup, NES Jump, NES Explosion, NES Echo Lead, Game Boy Laser.
 
 ## Limitations
 
-- The NES / Famicom are mono: GB Stereo has no effect there.
+- The NES / Famicom are mono: the panel hides the NR51 routing there.
 - The Game Boy speaker's frequency response is not modelled.
 - VRC6 works only with Model = Famicom. Other expansion chips (VRC7, N163, FDS) are not emulated.
 - The NES output filters follow nesdev (blargg's measurements); NSFPlay and Mesen2 use different values or none: the

@@ -457,7 +457,7 @@ private:
             case 13: buildOpl (v, glyph, begin, end, chip, switched, opList, withBar); break;
             case 14: // MT-32: partes -> reverb -> DAC
                 chip (on ("mt32Multi") ? juce::String ("Parts 1-8 + Rhythm")
-                                       : (on ("mt32Mode") ? juce::String ("Rhythm Part") : "Part 1: " + text ("mt32Program")),
+                                       : (on ("mt32Mode") ? juce::String ("Rhythm Part") : "Part " + text ("mt32Part") + ": " + text ("mt32Program")),
                       -1, "mt32Mode", "LA synthesis: the parts that play (Multitimbral: all parts by MIDI channel).");
                 glyph (arrow);
                 switched ("Reverb", "mt32Reverb", "mt32Reverb", "The MT-32's own reverb.");

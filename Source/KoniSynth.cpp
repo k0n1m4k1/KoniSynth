@@ -515,6 +515,22 @@ public:
     bool hasWavetable (int which) const { bool has = false; tableSlot (which).withCurrent ([&has] (const WavetableData* w) { has = w != nullptr; }); return has; }
     bool hasSample (int which) const { bool has = false; slotFor (which).withCurrent ([&has] (const SampleData* s) { has = s != nullptr; }); return has; }
 
+    // LED de monitor de los paneles de consola: canales del motor que han sonado desde la última lectura (la pone a 0).
+    // 8-Bit: bits de ChipEngine::emitMix. Sin bloquear: un entero atómico que escribe el hilo de audio
+    int takeChipActivity() { return chipEngine.takeActivity(); }
+    // Ídem para un LED de actividad de todo el motor (Mega Drive, N64): cuenta los bloques en que su salida, antes de los
+    // efectos, pasó de -80 dBFS. Contador y no bandera: cada panel guarda el último valor visto, así varios paneles (con
+    // temporizador aunque estén ocultos) no se quitan el aviso entre ellos
+    juce::uint32 engineSoundCount() const { return engineSound.load (std::memory_order_relaxed); }
+
+    // Hilo de audio: tras el render del motor, antes de los efectos (la cola de un eco no enciende el LED de la consola)
+    void markEngineSound (const juce::AudioBuffer<float>& b)
+    {
+        if (b.getMagnitude (0, b.getNumSamples()) > 1.0e-4f) // -80 dBFS
+            engineSound.fetch_add (1, std::memory_order_relaxed);
+    }
+    std::atomic<juce::uint32> engineSound { 0 };
+
     juce::String getSampleInfo (int which = sourceSample) const
     {
         const juce::ScopedLock sl (sampleInfoLock);
@@ -1159,6 +1175,7 @@ public:
             n64Engine.render (buffer, midi, params, n64SampleSlot.current.load (std::memory_order_acquire),
                               n64FactorySlot.current.load (std::memory_order_acquire), n64UserSlot.current.load (std::memory_order_acquire),
                               isNonRealtime(), (int) params.n64SampleRoot->load());
+            markEngineSound (buffer);
         }
         else if (snesOn)
         {
@@ -1181,6 +1198,7 @@ public:
             mdEngine.render (buffer, midi, params, mdSampleSlot.current.load (std::memory_order_acquire),
                              mdDacSlot.current.load (std::memory_order_acquire), isNonRealtime(), (int) params.mdSampleRoot->load(),
                              mdMacroSlot.current.load (std::memory_order_acquire));
+            markEngineSound (buffer);
         }
         else if (ansOn)
         {
@@ -3893,6 +3911,10 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/StylophonePanel.h" // paneles 1968 / S-1 / Gen X-2 del motor Stylophone (tras ModViews: StageEnvView)
 #include "UI/OmnichordPanel.h"  // paneles OM-27 / OM-84 del motor Omnichord: botones de acorde, placa y ritmos
 #include "UI/Vl1Panel.h"        // panel del motor Casio VL-1 con la disposición del aparato (tras Displays: Vl1Display)
+#include "UI/ChipPanel.h"       // panel del motor 8-Bit/DPCM con el aspecto de cada consola (tras Vl1Panel: VlLook)
+#include "UI/MegaDrivePanel.h"
+#include "UI/SnesPanel.h"
+#include "UI/N64Panel.h"  // panel del motor Mega Drive con el aspecto de la consola (tras ChipPanel: ChipControl)
 #include "UI/DrumKitPanel.h"  // paneles de los kits TR-808, CR-78 y Mini Pops 7 de la Drum Machine
 
 #include "UI/MdPanel.h"

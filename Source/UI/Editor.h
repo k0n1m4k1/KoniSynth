@@ -531,80 +531,30 @@ public:
                 koni.chooseFm1 (fm1BoxFiles[id - 1]);
         };
         refreshDx7Voices();
-        // Datos de cada chip: NESdev (CPU, 2A03, APU Mixer), Pan Docs (Specifications, Audio details), AtariAge (ports PAL)
-        chipSection.withHeaderButton ("Sample...", "This engine's own user sample for DPCM = User Sample: load a sound (WAV, AIFF, FLAC, OGG, "
-                                      ".sf2) to convert to 1-bit DPCM, or a .dmc file to play as it is.",
-                                      [this] { openSamplePanel (KoniSynthProcessor::dpcmSample); }).withResetSource (panelParams ([this] { return std::make_unique<SamplePanel> (koni, SampleIds::of (KoniSynthProcessor::dpcmSample), [] {}); }))
-                   .withPickCombo (s, "chipModel", [this] (int model) { loadRepresentative (7, model); })
-                   .withItemTooltips ({
-                       "Ricoh RP2A03, US NES. CPU 1.789773 MHz. 2 pulse channels (12.5/25/50/75 % duty), triangle, noise (long "
-                       "32767-step or metallic 93-step mode) and 1-bit DPCM. Output filters: high-pass 90 Hz + 440 Hz, low-pass 14 kHz "
-                       "(thinner bass than the Famicom). Sound driver at 60.10 Hz.",
-                       "Ricoh RP2A07, European NES. CPU 1.662607 MHz, with its own noise, DPCM and frame-counter tables. Same "
-                       "channels and filters as the NTSC NES. Sound driver at 50.01 Hz: vibrato, arpeggios and envelopes run 17 % "
-                       "slower. Notes are retuned to the PAL clock (unadapted Japanese ports played ~17 % slower and lower).",
-                       "Ricoh RP2A03, Japanese Famicom: same chip as the NTSC NES. Only a 37 Hz high-pass filter, so the bass is "
-                       "fuller. Expansion sound: VRC6 here (Expansion = VRC6); VRC7 in the OPL engine; N163 and FDS are not emulated.",
-                       "DMG-CPU (Sharp, SM83 core), original Game Boy. Clock 4.194304 MHz. Pulse 1 with hardware sweep, pulse 2 "
-                       "(12.5/25/50/75 %), 32-sample 4-bit wave channel (the crunchy bass) and noise. Output capacitor: soft high-pass "
-                       "(charge factor 0.999958 per cycle).",
-                       "CPU CGB (Sharp, SM83 core), Game Boy Color. Same 4 sound channels and output capacitor (0.999958 per cycle) "
-                       "as the DMG; the stronger CGB value from an early draft has no measurements and is not used.",
-                       "Ricoh RP2A07 playing a Japanese/US game that was not adapted for Europe: the game writes pitch values made "
-                       "for the 1.789773 MHz NTSC clock, so on the 1.662607 MHz PAL chip everything sounds 127.6 cents (~1.3 "
-                       "semitones) lower, and its 50.01 Hz driver makes vibrato and arpeggios ~17 % slower. The classic sound of "
-                       "many early PAL releases." })
-                   // Desplegable por año (Layout.h): Famicom 1983, NES NTSC 1985, NES PAL 1986, PAL Unadapted 1986 (junto a la
-                   // NES PAL), Game Boy 1989, GB Color 1998. El índice del parámetro (presets, automatización) no cambia
-                   .withItemOrder ({ 2, 0, 1, 5, 3, 4 })
-                   .withExtraToggle (s, "chipFilter", "Filter")
-                   .withKnob (s, "chipVoice", "Voice").withKnob (s, "chipDuty", "Duty").withKnob (s, "chipVolume", "Volume")
-                   .withKnob (s, "chipEnvelope", "Env").withKnob (s, "chipEnvRate", "Rate").withKnob (s, "chipRelease", "Release")
-                   .withKnob (s, "chipSweep", "Sweep").withKnob (s, "chipSweepRate", "S.Rate").withKnob (s, "chipNoiseMode", "Noise")
-                   .withKnob (s, "chipWave", "Wave").withKnob (s, "chipWaveLevel", "W.Level").withKnob (s, "chipDpcm", "DPCM");
-        chipDriverSection.withHeaderButton ("Frame Macros...", "Per-frame macros (volume, arpeggio, pitch, duty), as in FamiTracker and Furnace: "
-                                            "sound effects and instruments that change every video frame.", [this] { openChipMacros(); })
-                         .withCombo (s, "chipArp").withExtraToggle (s, "chipVelocity", "Velocity")
-                         .withKnob (s, "chipArpSpeed", "Arp Spd").withKnob (s, "chipVibDepth", "Vib").withKnob (s, "chipVibRate", "Vib Rate")
-                         .withKnob (s, "chipVibDelay", "Vib Delay").withKnob (s, "chipDpcmLoop", "DPCM Loop");
-        // Datos de cada modelo: Nuked-OPN2 (ladder), Genesis Plus GX y ajustes del Mega Sg (filtro), Wikipedia "Yamaha YM2612"
-        mdSection.withCombo (s, "mdModel")
-                 .withItemTooltips ({
-                     "Discrete Yamaha YM2612 (first Mega Drive / Genesis boards). FM at 53,267 Hz (master clock / 1008). Its 9-bit DAC "
-                     "outputs each channel 1 cycle in 4 and the sign the rest: a jump of ~1.6 % of full scale at every zero crossing "
-                     "(the 'ladder effect') that adds grit to quiet notes. Analog output low-pass ~3.4 kHz.",
-                     "Yamaha YM3438 (OPN2C) core inside the later ASIC: no ladder effect and a cleaner low end; some early games "
-                     "that relied on the ladder sound quieter. Same ~3.4 kHz FM low-pass as the emulators' Model 2 setting.",
-                     "YM3438 core without the analog low-pass filter: the raw digital output, brighter than any real console." })
-                 .withHeaderButton ("Operators...", "Open the Mega Drive editor: the 4 operators with the YM2612's own registers.", [this] { openMdPanel(); }).withResetSource (panelParams ([this] { return std::make_unique<MdPanel> (koni); }))
-                 .withKnob (s, "mdAlgorithm", "Algorithm").withKnob (s, "mdFeedback", "Feedback");
-        for (int op = 1; op <= 4; ++op)
-            mdSection.withKnob (s, "md" + juce::String (op) + "Tl", "OP" + juce::String (op) + " TL");
-        snesSection.withHeaderButton ("Sample...", "This engine's own user sample for Source = User Sample: load a sound (WAV, AIFF, FLAC, "
-                                      "OGG, .sf2) to encode to BRR, or a .brr / .spc file to play as it is.",
-                                      [this] { openSamplePanel (KoniSynthProcessor::snesSample); }).withResetSource (panelParams ([this] { return std::make_unique<SamplePanel> (koni, SampleIds::of (KoniSynthProcessor::snesSample), [] {}); }))
-                   .withHeaderButton ("Frame Macros...", "Experimental per-frame macros (60.10 Hz): volume, arpeggio, pitch and noise per voice. "
-                                      "Nintendo's N-SPC driver stepped by tempo ticks, not video frames.", [this] { openSnesMacros(); })
-                   .withCombo (s, "snesSource").withExtraToggle (s, "snesNoise", "Noise")
-                   .withKnob (s, "snesNoiseRate", "Noise Rate").withKnob (s, "snesInterp", "Interp").withKnob (s, "snesUserRate", "User Rate")
-                   .withKnob (s, "snesVolume", "Volume");
-        snesEnvSection.withCombo (s, "snesEnvMode").withExtraToggle (s, "snesVelocity", "Velocity")
-                      .withSlider (s, "snesAttack", "A").withSlider (s, "snesDecay", "D").withSlider (s, "snesSustainLevel", "SL")
-                      .withSlider (s, "snesSustainRate", "SR").withKnob (s, "snesGainRate", "Gain Rate").withKnob (s, "snesDirectGain", "Direct");
-        snesEchoSection.withToggle (s, "snesEcho").withCombo (s, "snesFir").withExtraToggle (s, "snesFilter", "Filter")
-                       .withKnob (s, "snesEdl", "EDL").withKnob (s, "snesEfb", "EFB").withKnob (s, "snesEvol", "EVOL").withKnob (s, "snesMainVolume", "Main")
-                       .withKnob (s, "snesPan", "Pan").withKnob (s, "snesSpread", "Spread").withKnob (s, "snesOutput", "Output")
-                       .withKnob (s, "snesDac", "DAC");
-        n64Section.withHeaderButton ("Sample...", "This engine's own user sample for Source = User Sample: load a sound (WAV, AIFF, FLAC, "
-                                     "OGG, .sf2) to encode to VADPCM.", [this] { openSamplePanel (KoniSynthProcessor::n64Sample); }).withResetSource (panelParams ([this] { return std::make_unique<SamplePanel> (koni, SampleIds::of (KoniSynthProcessor::n64Sample), [] {}); }))
-                  .withCombo (s, "n64Source").withExtraToggle (s, "n64Adpcm", "VADPCM")
-                  .withKnob (s, "n64SourceRate", "Src Rate").withKnob (s, "n64OutputRate", "Out Rate").withKnob (s, "n64Volume", "Volume")
-                  .withKnob (s, "n64Pan", "Pan").withKnob (s, "n64Spread", "Spread");
-        n64EnvSection.withExtraToggle (s, "n64Velocity", "Velocity")
-                     .withKnob (s, "n64Attack", "Attack").withKnob (s, "n64Decay", "Decay").withKnob (s, "n64Release", "Release")
-                     .withKnob (s, "n64AttackVolume", "A Vol").withKnob (s, "n64DecayVolume", "D Vol")
-                     .withSideBody (n64EnvView, 150, true);
-        n64FxSection.withCombo (s, "n64Fx").withKnob (s, "n64FxMix", "Mix").withKnob (s, "n64Dac", "DAC");
+        // 8-Bit/DPCM: un solo módulo con el panel de la consola elegida (UI/ChipPanel.h: Famicom, NES, Game Boy o Game Boy
+        // Color, con los canales del chip en columnas; el driver del juego, en recuadro discontinuo). Sin cabecera, como el
+        // VL-1; diseño de 1600 x 470 px, que se estira a lo ancho. Sample... (DPCM de usuario) y Frame Macros..., en el panel
+        chipSection.withBody (chipPanel, 0, 1450)
+                   .withResetSource (panelParams ([this] { return std::make_unique<SamplePanel> (koni, SampleIds::of (KoniSynthProcessor::dpcmSample), [] {}); }));
+        chipPanel.onModelPicked = [this] (int model) { loadRepresentative (7, model); };
+        chipPanel.onSample = [this] { openSamplePanel (KoniSynthProcessor::dpcmSample); };
+        chipPanel.onMacros = [this] { openChipMacros(); };
+        // Mega Drive: un solo módulo de 2U con el panel de la consola (UI/MegaDrivePanel.h, maqueta aprobada: User/Mega Drive/Panel); el diálogo Operators... (MdPanel) se conserva: mismo editor en una ventana aparte
+        mdSection.withBody (megaDrivePanel, 0, 1450)
+                 .withResetSource (panelParams ([this] { return std::make_unique<SamplePanel> (koni, SampleIds::of (KoniSynthProcessor::mdSample), [] {}); }));
+        megaDrivePanel.onSample = [this] { openSamplePanel (KoniSynthProcessor::mdSample); };
+        megaDrivePanel.onMacros = [this] { openMdMacros(); };
+        megaDrivePanel.onOperators = [this] { openMdPanel(); };
+        // SNES: un solo módulo de 2U con el panel de la Super Famicom (UI/SnesPanel.h, maqueta aprobada: User/SNES/Panel); EJECT = Sample...
+        snesSection.withBody (snesPanel, 0, 1450)
+                   .withResetSource (panelParams ([this] { return std::make_unique<SamplePanel> (koni, SampleIds::of (KoniSynthProcessor::snesSample), [] {}); }));
+        snesPanel.onSample = [this] { openSamplePanel (KoniSynthProcessor::snesSample); };
+        snesPanel.onMacros = [this] { openSnesMacros(); };
+        // N64: un solo módulo de 2U con el panel de la consola (UI/N64Panel.h, maqueta aprobada: User/N64/Panel); Sample... en la
+        // bahía de expansión
+        n64Section.withBody (n64Panel, 0, 1450)
+                  .withResetSource (panelParams ([this] { return std::make_unique<SamplePanel> (koni, SampleIds::of (KoniSynthProcessor::n64Sample), [] {}); }));
+        n64Panel.onSample = [this] { openSamplePanel (KoniSynthProcessor::n64Sample); };
         oplSection.withCombo (s, "oplModel") // 4-Op, en Operators...
                   // Desplegable por año del chip (Layout.h): OPL 1984, OPL2 1985, OPLL 1986, OPL3 1990, VRC7 1991. El índice del
                   // parámetro (presets, automatización) no cambia
@@ -632,24 +582,6 @@ public:
                      .withKnob (s, "oplDeepTremolo", "Deep AM").withKnob (s, "oplDeepVibrato", "Deep VIB")
                      .withHeaderControl ({}, oplOutputSwitch, oplOutputSwitch.preferredWidth()) // Mono <-> Stereo
                      .withKnob (s, "oplPan", "Pan");
-        mdLfoSection.withCombo (s, "mdLfo").withExtraToggle (s, "mdVelocity", "Velocity")
-                    .withKnob (s, "mdPms", "PMS").withKnob (s, "mdAms", "AMS").withKnob (s, "mdPan", "Pan")
-                    .withKnob (s, "mdOutput", "Output");
-        mdVoiceSection.withHeaderButton ("Sample...", "This engine's own sample for Voice = DAC: load a sound (WAV, AIFF, FLAC, OGG, .sf2); "
-                                         "it is converted to the 8-bit DAC at the DAC Rate.", [this] { openSamplePanel (KoniSynthProcessor::mdSample); }).withResetSource (panelParams ([this] { return std::make_unique<SamplePanel> (koni, SampleIds::of (KoniSynthProcessor::mdSample), [] {}); }))
-                      .withHeaderButton ("Frame Macros...", "Per-frame macros of the sound driver (59.92 Hz): volume, arpeggio and pitch "
-                                         "for FM and PSG, and the PSG noise type.", [this] { openMdMacros(); })
-                      .withCombo (s, "mdVoice")
-                      .withKnob (s, "mdDacRate", "DAC Rate").withKnob (s, "mdCh3Op1", "Ch3 OP1").withKnob (s, "mdCh3Op2", "Ch3 OP2")
-                      .withKnob (s, "mdCh3Op3", "Ch3 OP3");
-        mdPsgSection.withCombo (s, "mdPsgNoise")
-                    .withKnob (s, "mdPsgNoiseRate", "N.Rate").withSlider (s, "mdPsgAttack", "A").withSlider (s, "mdPsgDecay", "D")
-                    .withSlider (s, "mdPsgSustain", "S").withSlider (s, "mdPsgRelease", "R")
-                    .withSideBody (mdPsgEnvView, 150, true);
-        chipVrc6Section.withCombo (s, "chipExpansion").withExtraToggle (s, "chipVrc6Overdrive", "Overdrive")
-                       .withKnob (s, "chipVrc6Duty", "Duty");
-        chipStereoSection.withKnob (s, "chipPan1", "P1").withKnob (s, "chipPan2", "P2").withKnob (s, "chipPan3", "Wave")
-                         .withKnob (s, "chipPan4", "Noise").withKnob (s, "chipOutput", "Output");
         // Polivoks: un solo módulo con el panel del aparato (UI/PolivoksPanel.h: cada mando en su sitio medido, rótulo en inglés
         // y el original ruso debajo; Drift y la tecla RANGE (Original por defecto / Extended), que no están en el aparato, en
         // la columna de СЕТЬ). Sin cabecera: el panel gana sus 28 px de alto y, para no deformarse, un 5,6 % de ancho
@@ -682,7 +614,8 @@ public:
                            p.add ("MIDI Queue").withKnob (st, "mt32Queue", "Events"); // 4 posiciones: conmutador por pasos
                            p.add ("MIDI Delay").withKnob (st, "mt32MidiDelay", "Cable");
                        }))
-                   .withKnob (s, "mt32Mode", "Keys").withList (s, "mt32Program", "Program", 3.0f).withKnob (s, "mt32Reverb", "Reverb")
+                   .withKnob (s, "mt32Mode", "Keys").withKnob (s, "mt32Part", "Part").withList (s, "mt32Program", "Program", 3.0f)
+                   .withKnob (s, "mt32PartVolume", "Volume").withKnob (s, "mt32MasterVolume", "Master").withKnob (s, "mt32Reverb", "Reverb")
                    .withKnob (s, "mt32Dac", "DAC").withKnob (s, "mt32Rom", "ROM"); // 5 y 13 posiciones: conmutador por pasos (Knob con detents)
         gusSection.withCombo (s, "gusModel").withExtraToggle (s, "gusMulti", "Multitimbral")
                   .withHeaderButton ("Patches...", "The Gravis patch set is not included: put your .PAT files (with Gravis' ULTRAMID.INI, "
@@ -852,7 +785,7 @@ public:
         content.addChildComponent (modBar);
         for (auto* c : std::initializer_list<juce::Component*> { &signalStrip, &waveSection, &filter, &complexSection, &noiseSection, &thereminSection,
                                                                  &vl1Section, &styloSection, &omniSection,
-                                                                 &drumSection, &drumPatternSection, &fmSection, &chipSection, &chipDriverSection, &chipStereoSection, &chipVrc6Section, &mdSection, &mdLfoSection, &mdVoiceSection, &mdPsgSection, &snesSection, &snesEnvSection, &snesEchoSection, &n64Section, &n64EnvSection, &n64FxSection, &oplSection, &oplRhythmSection, &oplLfoSection, &opllSection, &mt32Section, &mt32DisplaySection, &gusSection, &fm1Section, &pvSection,
+                                                                 &drumSection, &drumPatternSection, &fmSection, &chipSection, &mdSection, &snesSection, &n64Section, &oplSection, &oplRhythmSection, &oplLfoSection, &opllSection, &mt32Section, &mt32DisplaySection, &gusSection, &fm1Section, &pvSection,
                                                                  &ansSection, &filterEnvSection, &satSection,
                                                                  &ampEnvSection })
             rows.addChildComponent (*c);
@@ -883,6 +816,24 @@ public:
             return false;
         });
         content.addAndMakeVisible (rowsView);
+        // Ventana flotante del motor: el mismo rack con scroll horizontal (barra; arrastre en lo que no hace nada)
+        engineFloatView.setViewedComponent (&engineFloatRows, false);
+        engineFloatView.horizontal = true;
+        engineFloatView.wheelScroll = false;
+        engineFloatView.setScrollBarsShown (false, true);
+        engineFloatView.setScrollBarThickness (rackScrollBar);
+        engineFloatView.setScrollOnDragMode (juce::Viewport::ScrollOnDragMode::never);
+        engineFloatView.enableInertDrag (engineFloatRows, [this] (juce::Component* c, juce::Point<int> p)
+        {
+            if (c == &engineFloatRows || dynamic_cast<Section*> (c) != nullptr || dynamic_cast<juce::GroupComponent*> (c) != nullptr
+                || dynamic_cast<Knob*> (c) != nullptr)
+                return true;
+            if (const auto* surface = dynamic_cast<RackSurface*> (c))
+                return surface->inertAt (p);
+            return false;
+        });
+        engineFloatBody.addAndMakeVisible (engineFloatView);
+        engineFloatBody.onResize = [this] { layoutEngineFloat(); };
         // Capas de PLAY justo por encima del rack en el orden de dibujo: por delante de él y por detrás de lo que se añade
         // después (diálogos, avisos). No se traen al frente: un diálogo abierto (PanelDialog) queda encima
         content.addChildComponent (playDock.layer);
@@ -1016,12 +967,12 @@ private:
     {
         if (engineIndex == 7)
         {
-            static const char* chip[] = { "NES Square Lead", "NES PAL Square Lead", "Famicom Poly", "Game Boy Square", "Game Boy Color Lead",
+            static const char* chip[] = { "NES Square Lead", "NES PAL Square Lead", "Famicom VRC6 Poly", "Game Boy Square", "Game Boy Color Lead",
                                           "NES PAL Unadapted Lead" };
             return chip[juce::jlimit (0, 5, chipModel)];
         }
         // VL-1: el piano, sin ritmo (un preset con ritmo lo arranca al cargarlo: al elegir el motor no debe sonar nada solo)
-        static const char* names[] = { "Init", "Etheric Theremin", "VL-1 Piano", "Stylophone", "Omnichord Strum", "808 Kit",
+        static const char* names[] = { "Init", "Etheric Theremin", "VL-1 Piano", "Stylophone", "Omnichord 1981 Strum", "808 Kit",
                                        "DX7 E.Piano 1", "", "Polivoks Scream", "ANS Glissandi", "MD Electric Slap Bass", "SNES Echo Strings", "N64 Big Room Choir",
                                        "OPL2 E.Piano", "MT-32 Piano 1", "GUS Piano", "FM-1 Firmware" };
         return juce::isPositiveAndBelow (engineIndex, (int) std::size (names)) ? names[engineIndex] : "";
@@ -1031,7 +982,7 @@ private:
     void loadRepresentative (int engineIndex, int chipModel)
     {
         if (engineIndex == 7 && chipModel < 0)
-            chipModel = juce::roundToInt (koni.apvts.getParameter ("chipModel")->convertFrom0to1 (koni.apvts.getParameter ("chipModel")->getValue()));
+            chipModel = 2; // elegido el motor desde el selector: Famicom con VRC6 en Poly (Famicom VRC6 Poly)
         const auto index = koni.presetManager.factoryIndex (representativePreset (engineIndex, chipModel));
         if (index >= 0)
             koni.presetManager.load (index);
@@ -1342,19 +1293,11 @@ private:
         drumPatternSection.setVisible (engine == 5);
         fmSection.setVisible (engine == 6);
         chipSection.setVisible (engine == 7);
-        chipDriverSection.setVisible (engine == 7);
-        chipStereoSection.setVisible (engine == 7);
-        chipVrc6Section.setVisible (engine == 7);
         pvSection.setVisible (engine == 8);
         ansSection.setVisible (engine == 9);
         mdSection.setVisible (engine == 10);
-        mdLfoSection.setVisible (engine == 10);
-        mdVoiceSection.setVisible (engine == 10);
-        mdPsgSection.setVisible (engine == 10);
-        for (auto* c : { &snesSection, &snesEnvSection, &snesEchoSection })
-            c->setVisible (engine == 11);
-        for (auto* c : { &n64Section, &n64EnvSection, &n64FxSection })
-            c->setVisible (engine == 12);
+        snesSection.setVisible (engine == 11);
+        n64Section.setVisible (engine == 12);
         const auto opllModel = (int) koni.apvts.getRawParameterValue ("oplModel")->load() >= 3; // oplModel: OPL, OPL2, OPL3, OPLL, VRC7
         oplSection.setVisible (engine == 13);
         oplLfoSection.setVisible (engine == 13);
@@ -2128,10 +2071,12 @@ private:
         }
         // Ladder quality solo actúa en los modos ladder; es de la instancia y se puede elegir siempre: atenuación más suave
         filter.setHeaderControlAlpha ((int) v ("filterMode") < VoiceFilters::svfLp ? 1.0f : 0.6f);
-        const auto mt32Multi = v ("mt32Multi") > 0.5f; // MT-32: con Multi el teclado no se enruta; Program solo en Part 1
+        const auto mt32Multi = v ("mt32Multi") > 0.5f; // MT-32: con Multi el teclado no se enruta; Program solo en Part
         dim (mt32Section.knobFor ("mt32Mode"), mt32Multi);
         dim (&mt32Section.comboComponent(), (int) v ("mt32Rom") != 0); // una versión concreta fija el modelo
         dim (mt32Section.listFor ("mt32Program"), mt32Multi || (int) v ("mt32Mode") == 1);
+        dim (mt32Section.knobFor ("mt32Part"), mt32Multi || (int) v ("mt32Mode") == 1);
+        dim (mt32Section.knobFor ("mt32PartVolume"), mt32Multi); // con Rhythm actúa sobre la parte de ritmo
         const auto gusMulti = v ("gusMulti") > 0.5f; // Gravis: igual que el MT-32; la Extreme lleva 1 MB fijo (RAM sin efecto)
         dim (gusSection.knobFor ("gusMode"), gusMulti);
         dim (gusSection.listFor ("gusProgram"), gusMulti || (int) v ("gusMode") == 1);
@@ -2474,7 +2419,7 @@ private:
             {
                 const auto fixedBars = synthBarsFixed();
                 std::vector<RowSpec> r;
-                if (! fixedBars) r.push_back ({ 0.39f, { &signalStrip }, 0 }); // tira SIGNAL (~64 px)
+                if (! stripFixed()) r.push_back ({ 0.39f, { &signalStrip }, 0 }); // tira SIGNAL (~64 px)
                 if (! fixedBars) r.push_back ({ 0.21f, { &modBar }, 0 }); // barra MOD: fichas de las fuentes (~35 px)
                 r.push_back ({ 1.85f, { &waveSection, sourceTabs.get() }, 0 });
                 r.push_back ({ 1.35f, { osc2Tabs.get(), osc3Tabs.get(), &noiseSection, &complexSection }, 0 });
@@ -2495,11 +2440,11 @@ private:
             case 4:  return { { 2.0f, { &omniSection }, 1 } };
             case 5:  return { { 1.0f, { &drumSection, &drumPatternSection }, 1 } };
             case 6:  return { { 1.0f, { &fmSection }, 1 } }; // LFO y pantalla van dentro del panel del DX7
-            case 7:  return { { 1.0f, { &chipSection, &chipDriverSection, &chipVrc6Section, &chipStereoSection }, 1 } };
+            case 7:  return { { 1.0f, { &chipSection }, 0 } };
             case 8:  return { { 1.0f, { &pvSection }, 0 } };
-            case 10: return { { 1.0f, { &mdSection, &mdLfoSection }, 1 }, { 1.0f, { &mdVoiceSection, &mdPsgSection }, 0 } };
-            case 11: return { { 1.0f, { &snesSection, &snesEnvSection, &snesEchoSection }, 3 } }; // fuente -> envolvente -> eco/salida
-            case 12: return { { 1.0f, { &n64Section, &n64EnvSection, &n64FxSection }, 3 } };       // fuente -> envolvente -> efecto
+            case 10: return { { 1.0f, { &mdSection }, 0 } };
+            case 11: return { { 1.0f, { &snesSection }, 0 } };
+            case 12: return { { 1.0f, { &n64Section }, 0 } };
             case 13: if ((int) koni.apvts.getRawParameterValue ("oplModel")->load() >= 3)
                          return { { 1.0f, { &oplSection, &opllSection, &oplLfoSection }, 1 } };
                      return { { 1.0f, { &oplSection, &oplRhythmSection, &oplLfoSection }, 1 } };
@@ -2715,12 +2660,13 @@ private:
     static constexpr const char* displayFoldId = "foldDisplay";
     static constexpr const char* engineFoldId = "foldEngine";
     bool engineCollapsed() const { return dockMode (engineFoldId) != 0; }
-    // ENGINE acoplado: la tira SIGNAL (todos los motores) queda fija sobre el área con scroll; en el Synth, también la barra
-    // de fuentes de la matriz
-    bool stripFixed() const { return dockMode (engineFoldId) == 0; }
+    // ENGINE acoplado o flotante: la tira SIGNAL (todos los motores) queda fija en la ventana principal, sobre el área con
+    // scroll (flotante: no va a la ventana del motor). Plegado: es una fila del motor y no se ve
+    bool stripFixed() const { return dockMode (engineFoldId) != 1; }
     // Wave fijado a la izquierda del rack (botón Pin de su cabecera): solo con el Synth y ENGINE acoplado
     bool wavePinned() const { return engine == 0 && dockMode (engineFoldId) == 0 && (bool) koni.apvts.state.getProperty ("wavePinned", false); }
-    bool synthBarsFixed() const { return engine == 0 && stripFixed(); }
+    // Barra MOD del Synth: fija en la principal con ENGINE acoplado; flotante, va arriba de la ventana del motor (alto fijo)
+    bool synthBarsFixed() const { return engine == 0 && dockMode (engineFoldId) == 0; }
 
     // Mando del parámetro id (el que lleva su ParamMenu, paramIdTag) dentro de c, fuera de la tira SIGNAL; solo los visibles
     juce::Component* findParamControl (juce::Component& c, const juce::String& id)
@@ -2931,27 +2877,18 @@ private:
         }
         if (wantEngine && engineWindow == nullptr)
         {
-            std::vector<std::vector<std::pair<juce::Component*, float>>> winRows;
-            std::vector<float> rowWeights; // el mismo reparto de alto que en el panel (tira de señal 0,24, display 1,85...)
-            float maxUnits = 0.0f, totalWeight = 0.0f;
-            for (const auto& row : rowsNow)
-            {
-                winRows.emplace_back();
-                rowWeights.push_back (row.weight);
-                totalWeight += row.weight;
-                float units = 0.0f;
-                for (auto* sec : row.sections)
-                    if (sec != nullptr) { winRows.back().push_back ({ sec, sec->layoutWeight() }); units += sec->layoutWeight(); sec->setVisible (true); }
-                maxUnits = juce::jmax (maxUnits, units);
-            }
-            engineWindow = std::make_unique<FloatWindow> ("KoniSynth ENGINE", std::move (winRows), juce::jmin (1600, juce::roundToInt (maxUnits * 60.0f) + 12), // tope: nace como mucho del ancho del editor
-                                                          juce::roundToInt (165.0f * totalWeight), lookAndFeel, [this] { closeFloat (engineFoldId); },
-                                                          std::move (rowWeights)); // 165 px por unidad de peso: minLineHeight del panel
+            for (auto* sec : engineSecs)
+                if (sec != &modBar) // la barra MOD la cuelga layoutEngineFloat encima del rack
+                    engineFloatRows.addChildComponent (sec);
+            // Nace con el tamaño del rack de la principal (más la barra MOD del Synth); tope 1600 px de ancho
+            const auto w = juce::jlimit (480, 1600, rowsView.getWidth() > 0 ? rowsView.getWidth() : 1400);
+            const auto h = juce::jlimit (300, 1000, (rowsView.getHeight() > 0 ? rowsView.getHeight() : 520) + (engine == 0 ? 38 : 0));
+            engineWindow = std::make_unique<FloatWindow> ("KoniSynth ENGINE", std::vector<std::pair<juce::Component*, float>> { { &engineFloatBody, 1.0f } },
+                                                          w, h, lookAndFeel, [this] { closeFloat (engineFoldId); });
             if (engineWindowPos.x != 0 || engineWindowPos.y != 0)
                 engineWindow->setTopLeftPosition (engineWindowPos);
-            if (engine == 0) // el complejo, con el ancho de las pestañas de Osc 1 también en la ventana
-                engineWindow->setAfterLayout ([this] { alignComplex(); });
             engineWindowSecs = engineSecs;
+            layoutEngineFloat();
         }
 
         const auto wantBpm = dockMode (bpmFoldId) == 2;
@@ -3379,6 +3316,28 @@ private:
         std::vector<RackModule> m;
         if (! engineCollapsed())
         {
+            m = engineModules();
+            if (! m.empty())
+                m.front().tab = groupTabs[0].get();
+        }
+        for (const auto b : blockOrder())
+        {
+            if (blockCollapsed (b))
+                continue;
+            RackModule mod;
+            mod.columns = pairColumns (blocks[b].sections);
+            mod.tab = blockTabs[b].get();
+            mod.block = (int) b;
+            m.push_back (mod);
+        }
+        return m;
+    }
+
+    // Módulos del motor actual (sin pestaña): el rack principal y la ventana flotante del motor usan los mismos
+    std::vector<RackModule> engineModules()
+    {
+        std::vector<RackModule> m;
+        {
             if (engine == 0)
             {
                 // OSCILLATOR 1: Wave a la izquierda (2U) y, a su derecha, Osc 1 (pestañas) con el Complex debajo; después Osc 2,
@@ -3406,6 +3365,26 @@ private:
             {
                 // VL-1: un solo módulo de 2U con el panel del aparato (Vl1Panel)
                 m.push_back ({ { { { &vl1Section }, {}, true } } });
+            }
+            else if (engine == 7)
+            {
+                // 8-Bit/DPCM: un solo módulo de 2U con el panel de la consola (ChipPanel)
+                m.push_back ({ { { { &chipSection }, {}, true } } });
+            }
+            else if (engine == 10)
+            {
+                // Mega Drive: un solo módulo de 2U con el panel de la consola (MegaDrivePanel)
+                m.push_back ({ { { { &mdSection }, {}, true } } });
+            }
+            else if (engine == 11)
+            {
+                // SNES: un solo módulo de 2U con el panel de la consola (SnesPanel)
+                m.push_back ({ { { { &snesSection }, {}, true } } });
+            }
+            else if (engine == 12)
+            {
+                // N64: un solo módulo de 2U con el panel de la consola (N64Panel)
+                m.push_back ({ { { { &n64Section }, {}, true } } });
             }
             else if (engine == 6)
             {
@@ -3447,18 +3426,6 @@ private:
                 else
                     m.push_back ({ pairColumns (first) });
             }
-            if (! m.empty())
-                m.front().tab = groupTabs[0].get();
-        }
-        for (const auto b : blockOrder())
-        {
-            if (blockCollapsed (b))
-                continue;
-            RackModule mod;
-            mod.columns = pairColumns (blocks[b].sections);
-            mod.tab = blockTabs[b].get();
-            mod.block = (int) b;
-            m.push_back (mod);
         }
         return m;
     }
@@ -3472,14 +3439,28 @@ private:
             for (const auto& row : engineRows()) // engineRows: también la tira SIGNAL (sin fijar, es una fila del motor)
                 for (auto* sec : row.sections) if (sec != nullptr) sec->setVisible (false);
 
-        setOscJoined (false); // solo en el rack, con el Complex bajo Osc 1 (no en la ventana flotante)
-        setLfoJoined (false); // ídem, LFO 1 y LFO 2 sobre el patch
+        if (! engineCollapsed()) // con ENGINE flotante, las uniones las pone su ventana (layoutEngineFloat)
+        {
+            setOscJoined (false); // con el Complex bajo Osc 1
+            setLfoJoined (false); // LFO 1 y LFO 2 sobre el patch
+        }
+        rackPlaces = placeRack (rows, rackModules(), height, rowsView.getWidth());
+        const auto right = rackPlaces.empty() ? 0 : rackPlaces.back().bounds.getRight();
+        rows.setSize (juce::jmax (right, rowsView.getWidth()), height);
+        if (engineWindow != nullptr) // los módulos del motor pueden cambiar sin cambiar sus secciones (p. ej. el kit)
+            layoutEngineFloat();
+    }
+
+    // Coloca los módulos de izquierda a derecha en host (el contenido de un Viewport horizontal de ancho visible viewWidth),
+    // con el alto height; devuelve dónde quedó cada módulo
+    std::vector<RackPlace> placeRack (juce::Component& host, const std::vector<RackModule>& mods, int height, int viewWidth)
+    {
+        std::vector<RackPlace> places;
         const auto topH = juce::roundToInt ((float) height * 0.58f);
         const auto natural = [] (const std::vector<Section*>& v) { float w = 0.0f; for (auto* s : v) w += s->naturalWidth(); return w; };
-        rackPlaces.clear();
         int x = 0;
         bool prevFlush = false;
-        for (auto& mod : rackModules())
+        for (const auto& mod : mods)
         {
             if (x > 0 && ! (mod.flush && prevFlush))
                 x += rackGap;
@@ -3488,7 +3469,7 @@ private:
             const auto start = x;
             if (auto* tab = static_cast<GroupTab*> (mod.tab))
             {
-                reparent (rows, *tab);
+                reparent (host, *tab);
                 tab->setFolded (false);
                 tab->setFloating (false);
                 tab->setVisible (true);
@@ -3503,11 +3484,13 @@ private:
                 // FM-1: su columna llega hasta el borde derecho de lo visible (los bloques de efectos siguen a su derecha, con
                 // el scroll); con ese ancho la pantalla del aparato ocupa todo el alto
                 // DX7: igual, para ganar el hueco de la derecha (rejilla y serigrafía más anchas)
-                // Theremin y Stylophone: igual, su panel y el pad (debajo) al ancho visible de la ventana, sin scroll
-                // VL-1: igual, el panel del aparato al ancho visible (Vl1Panel coloca con sx / sy y se estira)
-                if ((col.full && col.top.size() == 1 && (col.top[0] == &fm1Section || col.top[0] == &fmSection || col.top[0] == &vl1Section))
-                    || (col.top.size() == 1 && (col.top[0] == &thereminSection || col.top[0] == &styloSection)))
-                    w = juce::jmax (w, rowsView.getWidth() - x);
+                // Theremin, Stylophone y Omnichord: igual, su panel y el pad (debajo) al ancho visible de la ventana, sin scroll
+                // VL-1, 8-Bit, Mega Drive, SNES y N64: igual, el panel del aparato al ancho visible (Vl1Panel y ChipPanel colocan con sx / sy y se estiran)
+                if ((col.full && col.top.size() == 1 && (col.top[0] == &fm1Section || col.top[0] == &fmSection || col.top[0] == &vl1Section
+                                                         || col.top[0] == &chipSection || col.top[0] == &mdSection
+                                                         || col.top[0] == &snesSection || col.top[0] == &n64Section))
+                    || (col.top.size() == 1 && (col.top[0] == &thereminSection || col.top[0] == &styloSection || col.top[0] == &omniSection)))
+                    w = juce::jmax (w, viewWidth - x);
                 const auto colTopH = col.split > 0.0f ? juce::roundToInt ((float) height * col.split) : topH;
                 placeRackRow ({ x, 0, w, col.full ? height : colTopH }, col.top, inset);
                 if (! col.full && ! col.bottom.empty())
@@ -3535,9 +3518,32 @@ private:
                 place.sections.insert (place.sections.end(), col.bottom.begin(), col.bottom.end());
             }
             place.bounds = { start, 0, x - start, height };
-            rackPlaces.push_back (place);
+            places.push_back (place);
         }
-        rows.setSize (juce::jmax (x, rowsView.getWidth()), height);
+        return places;
+    }
+
+    // ENGINE flotante: el mismo rack que en la principal (engineModules, sin la tira SIGNAL), con scroll horizontal; en el
+    // Synth, la barra MOD arriba con su alto fijo (34 px, como acoplada)
+    void layoutEngineFloat()
+    {
+        auto r = engineFloatBody.getLocalBounds();
+        if (r.isEmpty())
+            return;
+        if (engine == 0)
+        {
+            reparent (engineFloatBody, modBar);
+            modBar.setVisible (true);
+            modBar.setBounds (r.removeFromTop (34).reduced (7, 1));
+            r.removeFromTop (4);
+        }
+        engineFloatView.setBounds (r);
+        const auto height = juce::jmax (60, r.getHeight() - rackScrollBar - 2);
+        setOscJoined (false);
+        setLfoJoined (false);
+        const auto places = placeRack (engineFloatRows, engineModules(), height, r.getWidth());
+        const auto right = places.empty() ? 0 : places.back().bounds.getRight();
+        engineFloatRows.setSize (juce::jmax (right, r.getWidth()), height);
     }
 
     // Unión de marcos (Widgets.h, drawGroupComponentOutline): pone o quita la propiedad de cada canto y repinta si cambia
@@ -4271,7 +4277,7 @@ private:
     EnvView ampEnvView { koni.apvts, "attack", "decay", "sustain", "release" };
     StageEnvView pitchEnvView { koni.apvts, EngineEnv::synthPitch() };
     // Envolventes de los motores emulados (ModViews.h, EngineEnv)
-    StageEnvView n64EnvView { koni.apvts, EngineEnv::n64() }, mdPsgEnvView { koni.apvts, EngineEnv::mdPsg() };
+
     // Curvas de transferencia: saturación por voz (módulo Saturation), Crush y Tube
     ShaperView voiceSatView { koni.apvts, Shapers::voiceSat() }, crushView { koni.apvts, Shapers::crush() }, tubeView { koni.apvts, Shapers::tube() };
     EqCurve eqMiniCurve { koni.apvts, true }; // curva del EQ en su bloque (UI/EqPanel.h)
@@ -4305,11 +4311,24 @@ private:
     DrumKitPanel drumKitPanel { koni };   // ídem con drumKitSection
     ParamToggle drumKitCh10Toggle { koni.apvts, "drumCh10", "Ch 10" }; // antes que drumKitSection (componente de su cabecera)
     Vl1Panel vl1Panel { koni }; // ídem con vl1Section
+    ChipPanel chipPanel { koni }; // ídem con chipSection
+    MegaDrivePanel megaDrivePanel { koni }; // ídem con mdSection
+    SnesPanel snesPanel { koni };           // ídem con snesSection
+    N64Panel n64Panel { koni };             // ídem con n64Section
     DrumStepLeds drumLeds { koni }; // ídem con drumPatternSection
     juce::uint32 shownMt32Names = ~0u; // versión de los nombres de programa mostrados en la lista
     std::vector<std::unique_ptr<FloatWindow>> blockWindows; // tras las secciones y el LED: se destruyen antes que ellos
     std::vector<std::unique_ptr<PanelWindow>> panelWindows; // diálogos desacoplados (floatPanel); se cierran con el editor
     std::unique_ptr<MidiMusicPlayer> midiPlayer;               // reproductor flotante (UI/MidiMusicPlayer.h); se cierra con el editor
+    // Contenido de la ventana flotante del motor: barra MOD (Synth) + rack con scroll horizontal (layoutEngineFloat)
+    struct EngineFloatBody : juce::Component
+    {
+        std::function<void()> onResize;
+        void resized() override { if (onResize) onResize(); }
+    };
+    EngineFloatBody engineFloatBody;
+    SmoothViewport engineFloatView;
+    juce::Component engineFloatRows;
     std::unique_ptr<FloatWindow> bpmWindow, engineWindow;
     std::vector<Section*> engineWindowSecs; // secciones que tiene la ventana del motor (para detectar cambio de motor)
     juce::Point<int> engineWindowPos;
@@ -4325,10 +4344,10 @@ private:
             stringSection { "Math Model" }, wavetableSection { "Wavetable" },
             macroSection { "Macros" }, styloSection { "Stylophone" }, omniSection { "Omnichord" },
             drumSection { "Drum Kit" }, drumPatternSection { "Pattern" },
-            fmSection { "Yamaha DX7 (FM 6-Op)" }, chipSection { "8-Bit/DPCM" }, chipDriverSection { "8-Bit/DPCM Driver" }, chipStereoSection { "GB Stereo" }, chipVrc6Section { "Famicom Expansion" },
+            fmSection { "Yamaha DX7 (FM 6-Op)" }, chipSection { "8-Bit/DPCM" },
             pvSection { "Polivoks" }, ansSection { "ANS" },
-            mdSection { "Mega Drive" }, mdLfoSection { "MD LFO" }, mdVoiceSection { "MD Voice" }, mdPsgSection { "MD PSG (SN76489)" }, snesSection { "SNES" }, snesEnvSection { "SNES Envelope" },
-            snesEchoSection { "SNES Echo / Output" }, n64Section { "N64" }, n64EnvSection { "N64 Envelope" }, n64FxSection { "N64 Effect" }, oplSection { "OPL" }, oplRhythmSection { "OPL Rhythm / GM" }, oplLfoSection { "OPL LFO / Output" }, opllSection { "OPLL / VRC7" }, mt32Section { "Roland MT-32" }, mt32DisplaySection { "Display" }, gusSection { "Gravis UltraSound" }, fm1Section { "M-VAVE FM-1" },
+            mdSection { "Mega Drive" }, snesSection { "SNES" },
+            n64Section { "N64" }, oplSection { "OPL" }, oplRhythmSection { "OPL Rhythm / GM" }, oplLfoSection { "OPL LFO / Output" }, opllSection { "OPLL / VRC7" }, mt32Section { "Roland MT-32" }, mt32DisplaySection { "Display" }, gusSection { "Gravis UltraSound" }, fm1Section { "M-VAVE FM-1" },
             flangerSection { "Flanger" }, fshiftSection { "Freq Shifter" }, leslieSection { "Leslie" }, springSection { "Spring Reverb" }, eqSection { "Equalizer" },
             transSection { "Transient" }, sidechainSection { "Sidechain" }, compSection { "Compressor" }, limiterSection { "Limiter" },
             ampSection { "Amplifier" }, waveSection { "Wave" };

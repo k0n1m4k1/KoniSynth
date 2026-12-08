@@ -2165,6 +2165,11 @@ struct SortableComboBox : juce::ComboBox
     bool alphabetical = false;
     juce::StringArray itemTooltips; // por índice de item; vacío = sin tooltips por opción
     std::vector<int> displayOrder;  // orden del desplegable (índices de item); vacío = el de los items
+    // Opciones que se ofrecen y su texto en el desplegable según el estado (p. ej. las del chip elegido). Los items no se quitan
+    // del combo: el attachment traduce índice <-> valor con todos ellos
+    std::function<bool (int)> itemVisible;
+    std::function<juce::String (int)> itemText;
+    std::function<void (int)> onPick; // el usuario eligió el item (índice) en el desplegable, antes de aplicarlo
 
     juce::String getTooltip() override
     {
@@ -2192,7 +2197,7 @@ struct SortableComboBox : juce::ComboBox
 
     void showPopup() override
     {
-        if (! alphabetical && itemTooltips.isEmpty() && displayOrder.empty())
+        if (! alphabetical && itemTooltips.isEmpty() && displayOrder.empty() && itemVisible == nullptr && itemText == nullptr && onPick == nullptr)
         {
             juce::ComboBox::showPopup();
             return;
@@ -2221,11 +2226,14 @@ struct SortableComboBox : juce::ComboBox
         juce::PopupMenu m;
         for (const auto i : order)
         {
+            if (itemVisible != nullptr && ! itemVisible (i))
+                continue;
             const auto ticked = getItemId (i) == getSelectedId();
+            const auto shownText = itemText != nullptr ? itemText (i) : getItemText (i);
             if (juce::isPositiveAndBelow (i, itemTooltips.size()) && itemTooltips[i].isNotEmpty())
-                m.addCustomItem (getItemId (i), std::make_unique<TooltipItem> (getItemText (i), itemTooltips[i], ticked), nullptr, getItemText (i));
+                m.addCustomItem (getItemId (i), std::make_unique<TooltipItem> (shownText, itemTooltips[i], ticked), nullptr, shownText);
             else
-                m.addItem (getItemId (i), getItemText (i), true, ticked);
+                m.addItem (getItemId (i), shownText, true, ticked);
         }
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMinimumWidth (getWidth())
                                                    .withItemThatMustBeVisible (getSelectedId()),
@@ -2236,6 +2244,8 @@ struct SortableComboBox : juce::ComboBox
                              // hidePopup() limpia ComboBox::menuActive (lo activa showPopupIfNotActive). Sin esto, tras el
                              // primer despliegue el combo ignoraba clics y rueda hasta reiniciar (juce_ComboBox.cpp:495, 604)
                              safe->hidePopup();
+                             if (id != 0 && safe->onPick != nullptr)
+                                 safe->onPick (safe->indexOfItemId (id));
                              if (id != 0)
                                  safe->setSelectedId (id);
                          });
