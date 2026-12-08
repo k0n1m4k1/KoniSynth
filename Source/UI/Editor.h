@@ -616,8 +616,9 @@ public:
         fshiftSection.withToggle (s, "fshiftOn")
                      .withKnob (s, "fshiftHz", "Shift").withKnob (s, "fshiftBalance", "Up/Down").withKnob (s, "fshiftMix", "Mix")
                      .withRowBreak (1).withControlUnit (80);
-        leslieSection.withToggle (s, "leslieOn").withCombo (s, "leslieSpeed")
-                     .withKnob (s, "leslieDrive", "Drive").withKnob (s, "leslieMix", "Mix");
+        leslieSection.withToggle (s, "leslieOn")
+                     .withBody (leslieSpeedKeys, 30, leslieSpeedKeys.preferredWidth())
+                     .withKnob (s, "leslieDrive", "Drive").withKnob (s, "leslieMix", "Mix").withControlUnit (90);
         springSection.withToggle (s, "springOn").withKnob (s, "springDecay", "Decay").withKnob (s, "springMix", "Mix")
                      .withControlRows (2); // 2U estrecho: una perilla sobre otra
         // 3. Entrada, vocoder y modulación
@@ -705,8 +706,10 @@ public:
                    .withKnob (s, "compThreshold", "Thresh").withKnob (s, "compRatio", "Ratio").withKnob (s, "compKnee", "Knee")
                    .withKnob (s, "compMakeup", "Makeup").withKnob (s, "compAttack", "Attack").withKnob (s, "compRelease", "Release")
                    .withKnob (s, "compMix", "Mix").withSideBody (compCurve, fxScreenWidth).withControlRows (4).withControlUnit (80);
-        chorusSection.withToggle (s, "chorusOn").withCombo (s, "chorusMode")
-                     .withKnob (s, "chorusMix", "Mix").withKnob (s, "chorusDepth", "Depth");
+        // ENSEMBLE: el modo, en teclas segmentadas sobre las perillas (chorusModeKeys / leslieSpeedKeys), no en la cabecera
+        chorusSection.withToggle (s, "chorusOn")
+                     .withBody (chorusModeKeys, 30, chorusModeKeys.preferredWidth())
+                     .withKnob (s, "chorusMix", "Mix").withKnob (s, "chorusDepth", "Depth").withControlUnit (90);
         // SPACE: Echo, Plate y Spring, tres módulos 2U en el orden del audio (case fxSpace). Los parámetros de los diálogos
         // Tone/Wow... y Diffusion... vuelven al panel. Echo: tiempo (Time, Sync, Ping-Pong) y Mix arriba; el bucle (Feedback y
         // su Tone y Wow) debajo
@@ -4245,6 +4248,10 @@ private:
     ShaperView voiceSatView { koni.apvts, Shapers::voiceSat() }, crushView { koni.apvts, Shapers::crush() }, tubeView { koni.apvts, Shapers::tube() };
     EqCurve eqMiniCurve { koni.apvts, true }; // curva del EQ en su bloque (UI/EqPanel.h)
     TransferCurve compCurve { koni, false };  // curva y medidor del compresor en su bloque (UI/DynamicsPanel.h), sin el limitador
+    // ENSEMBLE: modo del chorus y velocidad del Leslie como teclas en el panel (Juno-60: Chorus I / II; Leslie: conmutador
+    // Stop / Chorale / Tremolo), no como desplegable
+    SegmentedChoice chorusModeKeys { koni.apvts, "chorusMode", { "I", "II", "I+II", "ENS" } };
+    SegmentedChoice leslieSpeedKeys { koni.apvts, "leslieSpeed", { "STOP", "CHORALE", "TREMOLO" } };
     // Voices del VL-1 (cabecera, a la derecha de Poly): slider horizontal de 2 a 16, con su menú (reset, valor, MIDI Learn)
     SlideSwitch noisePathSwitch { koni.apvts, "noisePath", "Pre", "Post" };         // Path de Noise: 0 = Pre, a la izquierda
     SlideSwitch satPosSwitch { koni.apvts, "voiceSatPos", "Pre-filter", "Post-filter", true };     // Position de Saturation: 1 = Pre-filter, a la izquierda

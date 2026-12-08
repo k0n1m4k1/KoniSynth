@@ -2280,6 +2280,83 @@ struct PickComboAttachment
     juce::ParameterAttachment attachment;
 };
 
+// Selector segmentado de un parámetro de elección (2-6 opciones): una fila de teclas que se excluyen entre sí, como los
+// botones Chorus I / II del Juno-60 o el conmutador de velocidad de un Leslie. Un clic elige; la elegida va hundida, con su
+// LED rojo encendido (función activa). Clic derecho: el menú de siempre (MIDI Learn, Set value, Reset). Rótulos cortos propios
+// (labels) o, si no se dan, el texto de cada opción
+struct SegmentedChoice : juce::Component, juce::SettableTooltipClient
+{
+    SegmentedChoice (APVTS& s, const juce::String& id, juce::StringArray shortLabels = {})
+        : param (dynamic_cast<juce::AudioParameterChoice*> (s.getParameter (id))),
+          attachment (*s.getParameter (id), [this] (float v) { selected = juce::roundToInt (v); repaint(); }),
+          menu (s, id, *this)
+    {
+        jassert (param != nullptr);
+        labels = shortLabels.isEmpty() && param != nullptr ? param->choices : shortLabels;
+        jassert (param == nullptr || labels.size() == param->choices.size());
+        setTooltip (paramTooltip (s, id));
+        attachment.sendInitialUpdate();
+    }
+
+    // Ancho que necesita: el rótulo más largo en cada tecla (13 pt, negrita) y 14 px de margen, mínimo 44 px por tecla
+    int preferredWidth() const
+    {
+        const juce::Font f (juce::FontOptions (12.0f, juce::Font::bold));
+        float widest = 0.0f;
+        for (const auto& t : labels)
+            widest = juce::jmax (widest, juce::GlyphArrangement::getStringWidth (f, t));
+        return labels.size() * juce::jmax (44, juce::roundToInt (widest) + 18);
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        const auto n = juce::jmax (1, labels.size());
+        const auto r = getLocalBounds().toFloat().reduced (0.5f);
+        const auto w = r.getWidth() / (float) n;
+        g.setColour (juce::Colours::black.withAlpha (0.55f)); // ranura del panel donde van las teclas
+        g.fillRoundedRectangle (r, 4.0f);
+        for (int k = 0; k < n; ++k)
+        {
+            const auto on = k == selected;
+            auto key = juce::Rectangle<float> (r.getX() + w * (float) k, r.getY(), w, r.getHeight()).reduced (1.5f);
+            if (on) key = key.translated (0.0f, 1.0f); // hundida
+            juce::ColourGradient body (Skin::c (on ? 0xff3a4048 : 0xff4a5059), key.getX(), key.getY(),
+                                       Skin::c (on ? 0xff2c3138 : 0xff353a41), key.getX(), key.getBottom(), false);
+            g.setGradientFill (body);
+            g.fillRoundedRectangle (key, 3.0f);
+            g.setColour (Skin::white().withAlpha (on ? 0.06f : 0.16f)); // filo de luz arriba
+            g.drawLine (key.getX() + 3.0f, key.getY() + 0.8f, key.getRight() - 3.0f, key.getY() + 0.8f, 1.0f);
+            // LED: rojo encendido en la elegida, apagado en las demás
+            const auto led = juce::Rectangle<float> (5.0f, 5.0f).withCentre ({ key.getX() + 8.0f, key.getCentreY() });
+            g.setColour (on ? juce::Colour (0xffff3b2f) : juce::Colour (0xff4a1d1a));
+            g.fillEllipse (led);
+            if (on)
+            {
+                g.setColour (juce::Colour (0xffff3b2f).withAlpha (0.25f));
+                g.fillEllipse (led.expanded (2.5f));
+            }
+            g.setColour (Skin::white().withAlpha (on ? 0.95f : 0.62f));
+            g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+            g.drawFittedText (labels[k], key.withTrimmedLeft (13.0f).toNearestInt(), juce::Justification::centred, 1, 0.75f);
+        }
+    }
+
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        if (e.mods.isPopupMenu() || ! getLocalBounds().contains (e.getPosition()) || labels.isEmpty())
+            return;
+        const auto k = juce::jlimit (0, labels.size() - 1, (int) ((float) e.x * (float) labels.size() / (float) juce::jmax (1, getWidth())));
+        if (k != selected)
+            attachment.setValueAsCompleteGesture ((float) k);
+    }
+
+    juce::AudioParameterChoice* param;
+    juce::StringArray labels;
+    int selected = 0;
+    juce::ParameterAttachment attachment;
+    ParamMenu menu;
+};
+
 struct Section : juce::Component
 {
     explicit Section (const juce::String& title)
