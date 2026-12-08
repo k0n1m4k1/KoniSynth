@@ -523,3 +523,17 @@ private:
     float level[2] = { -120.0f, -120.0f }, hold[2] = { -120.0f, -120.0f }, gr = 0.0f;
     juce::uint32 holdAt[2] = { 0, 0 };
 };
+
+//==============================================================================
+// Dibujo decorativo grande (FxDeco, Widgets.h) en el hueco de un módulo: tanque de muelles en Spring, casete en Media
+struct FxDecor : juce::Component
+{
+    enum class Kind { springTank, cassette };
+    explicit FxDecor (Kind k) : kind (k) { setInterceptsMouseClicks (false, false); }
+    void paint (juce::Graphics& g) override
+    {
+        const auto r = getLocalBounds().toFloat();
+        kind == Kind::springTank ? FxDeco::springTank (g, r) : FxDeco::cassette (g, r);
+    }
+    const Kind kind;
+};

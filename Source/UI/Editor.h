@@ -621,6 +621,7 @@ public:
                      .withBody (leslieSpeedKeys, 30, leslieSpeedKeys.preferredWidth())
                      .withKnob (s, "leslieDrive", "Drive").withKnob (s, "leslieMix", "Mix").withControlUnit (90);
         springSection.withToggle (s, "springOn").withKnob (s, "springDecay", "Decay").withKnob (s, "springMix", "Mix")
+                     .withBody (springTankDecor, Section::bodyAboveControls, 0) // el tanque de muelles, dibujado arriba
                      .withControlRows (2); // 2U estrecho: una perilla sobre otra
         // 3. Entrada, vocoder y modulación
         inputSection.withKnob (s, "inputGain", "Gain").withKnob (s, "inputMonitor", "Monitor");
@@ -731,7 +732,8 @@ public:
                .withRowBreak (3).withControlUnit (70);
         mediaSection.withToggle (s, "mediaOn").withCombo (s, "mediaType")
                     .withKnob (s, "mediaAge", "Age").withKnob (s, "mediaNoise", "Noise")
-                    .withKnob (s, "mediaWow", "Wow").withKnob (s, "mediaDrive", "Drive").withControlRows (2).withControlUnit (90);
+                    .withKnob (s, "mediaWow", "Wow").withKnob (s, "mediaDrive", "Drive").withControlRows (2).withControlUnit (90)
+                    .withBody (cassetteDecor, Section::bodyAboveControls, 0); // una casete dibujada arriba
         limiterSection.withToggle (s, "limOn").withCombo (s, "limLookahead")
                       .withKnob (s, "limCeiling", "Ceiling").withKnob (s, "limRelease", "Release");
         // Medidores de OUTPUT: pico L / R de la salida y reducción del limitador, a todo el alto junto a Master y Limiter
@@ -752,6 +754,15 @@ public:
                          &controllerSection, &flangerSection, &fshiftSection, &leslieSection, &springSection,
                          &transSection, &sidechainSection, &compSection, &limiterSection, &meterSection, &ampSection })
             rows.addAndMakeVisible (*c);
+        // Glifo de cada módulo de efectos en la banda del título (FxDeco::glyph, Widgets.h): dibujo de línea fina de lo que es
+        for (const auto& [sec, kind] : std::initializer_list<std::pair<Section*, const char*>> {
+                 { &crushSection, "bits" }, { &formantSection, "formant" }, { &tube, "valve" }, { &eqSection, "eqsl" },
+                 { &ampSection, "valve2" }, { &transSection, "spike" }, { &sidechainSection, "key" }, { &compSection, "needle" },
+                 { &phaserSection, "phase" }, { &flangerSection, "comb" }, { &fshiftSection, "shift" }, { &chorusSection, "chorus" },
+                 { &leslieSection, "rotor" }, { &echo, "reels" }, { &ambient, "plate" }, { &springSection, "coil" },
+                 { &mediaSection, "cassette" }, { &master, "fader" }, { &limiterSection, "brick" }, { &meterSection, "meters" },
+                 { &inputSection, "jack" }, { &vocoderSection, "mic" } })
+            sec->withGlyph (kind);
         rows.addChildComponent (*sourceTabs);
         rows.addChildComponent (*osc2Tabs);
         rows.addChildComponent (*osc3Tabs);
@@ -4271,6 +4282,7 @@ private:
     FshiftView fshiftView { koni };
     OutputMeters outputMeters { koni };
     Section meterSection { "Meters" };
+    FxDecor springTankDecor { FxDecor::Kind::springTank }, cassetteDecor { FxDecor::Kind::cassette };
     // Voices del VL-1 (cabecera, a la derecha de Poly): slider horizontal de 2 a 16, con su menú (reset, valor, MIDI Learn)
     SlideSwitch noisePathSwitch { koni.apvts, "noisePath", "Pre", "Post" };         // Path de Noise: 0 = Pre, a la izquierda
     SlideSwitch satPosSwitch { koni.apvts, "voiceSatPos", "Pre-filter", "Post-filter", true };     // Position de Saturation: 1 = Pre-filter, a la izquierda

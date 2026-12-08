@@ -1388,6 +1388,247 @@ private:
     int lock = -1;
 };
 
+// Decoración de los módulos de efectos (maqueta User/UI/FX v2): dibujo de línea fina de 1 px en el tono del texto del skin,
+// sin marcas ni logotipos. glyph: icono de 54 × 14 px en la banda del título (Section::withGlyph); springTank y cassette:
+// dibujos grandes donde el módulo tiene sitio (FxDecor, UI/FxViews.h)
+namespace FxDeco
+{
+inline juce::Colour ink() { return Skin::white().withAlpha (0.42f); }
+
+inline void glyph (juce::Graphics& g, const juce::String& kind, juce::Point<float> o)
+{
+    const juce::PathStrokeType thin (1.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+    const auto X = o.x, Y = o.y;
+    const auto P = [X, Y] (float x, float y) { return juce::Point<float> (X + x, Y + y); };
+    juce::Path p, faint; // faint: trazos secundarios, a media intensidad
+    const auto wave = [&] (juce::Path& dst, float phase, float amp, float period, float yOff)
+    {
+        for (int i = 0; i <= 50; i += 2)
+        {
+            const auto q = P (2.0f + (float) i, 7.0f + yOff - amp * std::sin ((float) i / period + phase));
+            i == 0 ? dst.startNewSubPath (q) : dst.lineTo (q);
+        }
+    };
+    if (kind == "bits")
+    {
+        p.startNewSubPath (P (4, 13));
+        for (const auto& [x, y] : std::initializer_list<std::pair<float, float>> { { 4, 10 }, { 14, 10 }, { 14, 7 }, { 24, 7 }, { 24, 4 }, { 34, 4 }, { 34, 1 }, { 48, 1 } })
+            p.lineTo (P (x, y));
+    }
+    else if (kind == "formant")
+    {
+        p.startNewSubPath (P (2, 13));
+        p.quadraticTo (P (10, -4), P (16, 11));
+        p.quadraticTo (P (24, -1), P (30, 11));
+        p.quadraticTo (P (38, 4), P (52, 13));
+    }
+    else if (kind == "valve" || kind == "valve2")
+    {
+        for (int k = 0; k < (kind == "valve" ? 1 : 2); ++k)
+        {
+            const auto vx = 22.0f + 16.0f * (float) k;
+            p.startNewSubPath (P (vx, 13));
+            p.lineTo (P (vx, 4));
+            p.quadraticTo (P (vx, 0), P (vx + 5, 0));
+            p.quadraticTo (P (vx + 10, 0), P (vx + 10, 4));
+            p.lineTo (P (vx + 10, 13));
+            p.closeSubPath();
+            faint.startNewSubPath (P (vx + 3, 11)); faint.lineTo (P (vx + 3, 5));
+            faint.startNewSubPath (P (vx + 7, 11)); faint.lineTo (P (vx + 7, 5));
+            faint.startNewSubPath (P (vx + 2, 8));  faint.lineTo (P (vx + 8, 8));
+            p.startNewSubPath (P (vx - 2, 13)); p.lineTo (P (vx + 12, 13));
+        }
+    }
+    else if (kind == "eqsl")
+    {
+        const float caps[5] = { 9, 5, 7, 4, 8 };
+        for (int k = 0; k < 5; ++k)
+        {
+            const auto fx = 8.0f + 9.0f * (float) k;
+            faint.startNewSubPath (P (fx, 1)); faint.lineTo (P (fx, 13));
+            p.addRectangle (X + fx - 3.0f, Y + caps[k] - 1.5f, 6.0f, 3.0f);
+        }
+    }
+    else if (kind == "spike")
+    {
+        p.startNewSubPath (P (2, 13)); p.lineTo (P (12, 13)); p.lineTo (P (14, 1));
+        p.quadraticTo (P (18, 11), P (30, 12)); p.lineTo (P (52, 13));
+    }
+    else if (kind == "key")
+    {
+        p.addEllipse (X + 7.0f, Y + 2.0f, 10.0f, 10.0f);
+        p.startNewSubPath (P (17, 7)); p.lineTo (P (44, 7));
+        p.startNewSubPath (P (36, 7)); p.lineTo (P (36, 11));
+        p.startNewSubPath (P (41, 7)); p.lineTo (P (41, 12));
+    }
+    else if (kind == "needle")
+    {
+        p.addCentredArc (X + 28.0f, Y + 21.0f, 18.0f, 18.0f, 0.0f, -0.87f, 0.87f, true);
+        p.startNewSubPath (P (28, 14)); p.lineTo (P (36, 3));
+        for (int k = 0; k < 5; ++k)
+        {
+            const auto a = juce::degreesToRadians (-50.0f + 25.0f * (float) k);
+            faint.startNewSubPath (P (28.0f + 18.0f * std::sin (a), 21.0f - 18.0f * std::cos (a)));
+            faint.lineTo (P (28.0f + 15.0f * std::sin (a), 21.0f - 15.0f * std::cos (a)));
+        }
+    }
+    else if (kind == "phase")
+    {
+        wave (p, 0.0f, 5.0f, 7.0f, 0.0f);
+        wave (faint, 1.6f, 5.0f, 7.0f, 0.0f);
+    }
+    else if (kind == "comb")
+    {
+        for (int k = 0; k < 9; ++k)
+        {
+            const auto h = 3.0f + 9.0f * std::abs (std::sin ((float) k * 0.7f));
+            p.startNewSubPath (P (4.0f + 5.5f * (float) k, 13)); p.lineTo (P (4.0f + 5.5f * (float) k, 13.0f - h));
+        }
+    }
+    else if (kind == "shift")
+    {
+        p.startNewSubPath (P (8, 13));  p.lineTo (P (8, 3));
+        p.startNewSubPath (P (30, 13)); p.lineTo (P (30, 3));
+        p.startNewSubPath (P (12, 7));  p.lineTo (P (26, 7));
+        p.startNewSubPath (P (22, 4));  p.lineTo (P (26, 7)); p.lineTo (P (22, 10));
+    }
+    else if (kind == "chorus")
+    {
+        wave (p, 0.0f, 4.0f, 6.0f, 0.0f);
+        wave (faint, 0.88f, 4.0f, 6.0f, 0.66f);
+        wave (faint, 1.76f, 4.0f, 6.0f, 1.32f);
+    }
+    else if (kind == "rotor") // bocina doble sobre el eje y tambor debajo (silueta genérica de un altavoz giratorio)
+    {
+        p.startNewSubPath (P (27, 1)); p.lineTo (P (27, 13));
+        p.addTriangle (P (27, 4), P (8, 2), P (8, 7));
+        p.addTriangle (P (27, 4), P (46, 2), P (46, 7));
+        p.addEllipse (X + 16.0f, Y + 8.5f, 22.0f, 5.0f);
+    }
+    else if (kind == "reels")
+    {
+        for (const auto cx : { 13.0f, 41.0f })
+        {
+            p.addEllipse (X + cx - 6.0f, Y + 1.0f, 12.0f, 12.0f);
+            p.addEllipse (X + cx - 1.5f, Y + 5.5f, 3.0f, 3.0f);
+        }
+        p.startNewSubPath (P (13, 13)); p.lineTo (P (41, 13));
+        p.addRectangle (X + 24.0f, Y + 10.0f, 6.0f, 4.0f);
+    }
+    else if (kind == "plate")
+    {
+        p.addRectangle (X + 10.0f, Y + 3.0f, 34.0f, 9.0f);
+        for (const auto& [a, b] : std::initializer_list<std::pair<juce::Point<float>, juce::Point<float>>> {
+                 { { 10, 3 }, { 5, 0 } }, { { 44, 3 }, { 49, 0 } }, { { 10, 12 }, { 5, 14 } }, { { 44, 12 }, { 49, 14 } } })
+        {
+            faint.startNewSubPath (P (a.x, a.y)); faint.lineTo (P (b.x, b.y));
+        }
+    }
+    else if (kind == "coil")
+    {
+        for (int i = 0; i <= 92; ++i)
+        {
+            const auto q = P (4.0f + 0.5f * (float) i, 7.0f - 5.0f * std::sin ((float) i * 0.55f));
+            i == 0 ? p.startNewSubPath (q) : p.lineTo (q);
+        }
+    }
+    else if (kind == "cassette")
+    {
+        p.addRoundedRectangle (X + 8.0f, Y + 1.0f, 38.0f, 12.0f, 1.5f);
+        p.addEllipse (X + 16.5f, Y + 3.5f, 5.0f, 5.0f);
+        p.addEllipse (X + 32.5f, Y + 3.5f, 5.0f, 5.0f);
+        p.startNewSubPath (P (15, 13)); p.lineTo (P (18, 10)); p.lineTo (P (36, 10)); p.lineTo (P (39, 13));
+    }
+    else if (kind == "fader")
+    {
+        p.startNewSubPath (P (12, 7)); p.lineTo (P (46, 7));
+        p.addRectangle (X + 30.0f, Y + 2.0f, 5.0f, 10.0f);
+    }
+    else if (kind == "brick")
+    {
+        for (int r = 0; r < 3; ++r)
+            for (int k = 0; k < 4; ++k)
+                faint.addRectangle (X + 8.0f + 10.0f * (float) k + (r % 2 != 0 ? 5.0f : 0.0f), Y + 1.0f + 4.3f * (float) r, 10.0f, 4.3f);
+    }
+    else if (kind == "jack")
+    {
+        p.addEllipse (X + 21.0f, Y + 1.0f, 12.0f, 12.0f);
+        p.addEllipse (X + 24.5f, Y + 4.5f, 5.0f, 5.0f);
+    }
+    else if (kind == "mic")
+    {
+        p.addRoundedRectangle (X + 23.0f, Y, 8.0f, 9.0f, 4.0f);
+        p.startNewSubPath (P (20, 6)); p.quadraticTo (P (20, 12), P (27, 12)); p.quadraticTo (P (34, 12), P (34, 6));
+        p.startNewSubPath (P (27, 12)); p.lineTo (P (27, 14));
+    }
+    else if (kind == "meters")
+    {
+        for (int k = 0; k < 3; ++k)
+        {
+            p.addRectangle (X + 16.0f + 9.0f * (float) k, Y + 1.0f, 6.0f, 12.0f);
+            const auto lvl = 4.0f + 3.0f * (float) k;
+            faint.addRectangle (X + 17.5f + 9.0f * (float) k, Y + lvl, 3.0f, 12.0f - lvl);
+        }
+    }
+    g.setColour (ink().withMultipliedAlpha (0.55f));
+    g.strokePath (faint, thin);
+    g.setColour (ink());
+    g.strokePath (p, thin);
+}
+
+// Tanque de muelles visto desde arriba: caja, dos muelles en hélice y sus transductores a los lados
+inline void springTank (juce::Graphics& g, juce::Rectangle<float> r)
+{
+    const juce::PathStrokeType thin (1.0f);
+    const auto box = r.reduced (4.0f, 8.0f);
+    juce::Path p;
+    p.addRoundedRectangle (box, 3.0f);
+    for (int k = 0; k < 2; ++k)
+    {
+        const auto y = box.getY() + box.getHeight() * (k == 0 ? 0.36f : 0.64f);
+        p.addRectangle (box.getX() + 6.0f, y - 6.0f, 10.0f, 12.0f);
+        p.addRectangle (box.getRight() - 16.0f, y - 6.0f, 10.0f, 12.0f);
+        const auto x0 = box.getX() + 18.0f, x1 = box.getRight() - 18.0f;
+        const auto turns = juce::jmax (6, juce::roundToInt ((x1 - x0) / 5.0f));
+        for (int i = 0; i <= turns * 6; ++i)
+        {
+            const auto q = juce::Point<float> (x0 + (x1 - x0) * (float) i / (float) (turns * 6),
+                                               y - 5.0f * std::sin ((float) i * juce::MathConstants<float>::pi / 3.0f + (float) k));
+            i == 0 ? p.startNewSubPath (q) : p.lineTo (q);
+        }
+    }
+    g.setColour (ink());
+    g.strokePath (p, thin);
+}
+
+// Casete de frente: carcasa, ventana, ruedas de los carretes y la boca del cabezal (genérica, sin rótulos de marca)
+inline void cassette (juce::Graphics& g, juce::Rectangle<float> r)
+{
+    const juce::PathStrokeType thin (1.0f);
+    const auto cw = juce::jmin (r.getWidth() - 16.0f, (r.getHeight() - 8.0f) / 0.63f);
+    const auto c = juce::Rectangle<float> (cw, cw * 0.63f).withCentre (r.getCentre());
+    juce::Path p, faint;
+    p.addRoundedRectangle (c, 5.0f);
+    faint.addRoundedRectangle (c.getX() + c.getWidth() * 0.08f, c.getY() + c.getHeight() * 0.1f, c.getWidth() * 0.84f, c.getHeight() * 0.5f, 3.0f);
+    p.addRoundedRectangle (c.getX() + c.getWidth() * 0.28f, c.getY() + c.getHeight() * 0.22f, c.getWidth() * 0.44f, c.getHeight() * 0.26f, 3.0f);
+    for (const auto fx : { 0.36f, 0.64f })
+    {
+        const auto rr = c.getHeight() * 0.08f;
+        p.addEllipse (c.getX() + c.getWidth() * fx - rr, c.getY() + c.getHeight() * 0.35f - rr, 2.0f * rr, 2.0f * rr);
+    }
+    p.startNewSubPath (c.getX() + c.getWidth() * 0.2f, c.getBottom());
+    p.lineTo (c.getX() + c.getWidth() * 0.26f, c.getY() + c.getHeight() * 0.78f);
+    p.lineTo (c.getX() + c.getWidth() * 0.74f, c.getY() + c.getHeight() * 0.78f);
+    p.lineTo (c.getX() + c.getWidth() * 0.8f, c.getBottom());
+    for (const auto fx : { 0.33f, 0.67f })
+        faint.addEllipse (c.getX() + c.getWidth() * fx - 2.5f, c.getY() + c.getHeight() * 0.89f - 2.5f, 5.0f, 5.0f);
+    g.setColour (ink().withMultipliedAlpha (0.55f));
+    g.strokePath (faint, thin);
+    g.setColour (ink());
+    g.strokePath (p, thin);
+}
+} // namespace FxDeco
+
 // UI: aspecto. Interruptores con LED rojo (encendido: rojo con halo; apagado: granate oscuro).
 struct KoniLookAndFeel : juce::LookAndFeel_V4
 {
@@ -1968,6 +2209,14 @@ struct KoniLookAndFeel : juce::LookAndFeel_V4
             g.setColour (group.findColour (juce::GroupComponent::textColourId).withAlpha (group.isEnabled() ? 0.95f : 0.45f));
             g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
             g.drawText (text, card.withHeight (19.0f).withTrimmedLeft (19.0f).toNearestInt(), juce::Justification::centredLeft, true);
+        }
+        // Glifo del módulo (Section::withGlyph) en la banda del título, antes del tornillo de la derecha, si cabe tras el título
+        if (owner != nullptr && owner->getProperties().contains ("fxGlyph"))
+        {
+            const auto titleW = juce::GlyphArrangement::getStringWidth (juce::Font (juce::FontOptions (14.0f, juce::Font::bold)), text);
+            const auto x = card.getRight() - 9.5f - 12.0f - 54.0f;
+            if (x > card.getX() + 19.0f + titleW + 12.0f)
+                FxDeco::glyph (g, owner->getProperties()["fxGlyph"].toString(), { x, card.getY() + 2.5f });
         }
     }
 
@@ -2613,6 +2862,13 @@ struct Section : juce::Component
 
     // Interruptor extra y control de cabecera a la derecha de la cabecera (el resto sigue a la izquierda)
     Section& withHeaderRight() { headerRight = true; return *this; }
+
+    // Glifo decorativo en la banda del título (FxDeco::glyph: "bits", "valve", "reels"...); lo dibuja el marco si cabe
+    Section& withGlyph (const char* kind)
+    {
+        getProperties().set ("fxGlyph", kind);
+        return *this;
+    }
 
     // Atenúa el selector de cabecera y su etiqueta sin desactivarlos (sigue respondiendo a los clics)
     void setHeaderControlAlpha (float alpha)
