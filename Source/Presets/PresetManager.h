@@ -226,6 +226,13 @@ public:
         return -1;
     }
 
+    // Motor cargado ahora (índice del parámetro "engine"): el selector de la barra filtra por él
+    int currentEngine() const
+    {
+        const auto* v = apvts.getRawParameterValue ("engine");
+        return v != nullptr ? juce::roundToInt (v->load()) : 0;
+    }
+
     int currentIndex() const
     {
         const auto name = apvts.state.getProperty (nameProp).toString();
@@ -366,10 +373,11 @@ public:
     // vacía = Soft Key, Engines/SynthData.h)
     // y la memoria del FM-1 ("fm1Memory", Base64: lo que su firmware guardó con SAVE; Engines/Fm1.h)
     // y el acorde aprendido de Chord Memory ("chordLearned": intervalos separados por comas; Midi/ChordMemory.h)
-    static const std::array<const char*, 12>& textProperties()
+    // y las asignaciones de MIDI learn del preset ("midiMap": "param=src;...", KoniSynthProcessor::syncPresetLearn)
+    static const std::array<const char*, 13>& textProperties()
     {
-        static const std::array<const char*, 12> list { "chipMacros", "mdMacros", "snesMacros", "perfMacros", "perfMacroNames", "dx7Voice", "fxOrder",
-                                                        "modalRecipe", "dx7Bank", "fm1Firmware", "fm1Memory", "chordLearned" };
+        static const std::array<const char*, 13> list { "chipMacros", "mdMacros", "snesMacros", "perfMacros", "perfMacroNames", "dx7Voice", "fxOrder",
+                                                        "modalRecipe", "dx7Bank", "fm1Firmware", "fm1Memory", "chordLearned", "midiMap" };
         return list;
     }
 

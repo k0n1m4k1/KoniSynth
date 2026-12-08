@@ -34,7 +34,12 @@ tremolo), and the **Pad** at the bottom of the same panel, across the full width
 | Drift | Same parameter as Drift in the Synth's Osc 1 tab: slow random detuning. | 0-100 % / 20 % |
 
 The pad writes two more parameters, **Theremin Pitch** (X, default 50 %) and **Theremin Volume** (Y, default 0 %). They
-are automatable; the pad sends them as gestures, so the DAW can record them as automation.
+are automatable; the pad sends them as gestures, so the DAW can record them as automation. Right-click the pad to MIDI
+Learn each axis on its own (for example a fader for pitch and an expression pedal for volume), or to clear it. For a
+fine pitch, use a 14-bit source: a CC pair (CC 0-31 with CC 32-63), the pitch wheel or an NRPN, 16384 steps instead of
+128 (with 5 octaves of Range, one 7-bit step is 47 cents in Ideal mode; one 14-bit step, 0.37 cents; calculated). **FLOAT**,
+the vertical button at the right of the pad, also opens the pad in its own resizable window; the one in the panel keeps
+working. Click it again, or close the window, to close it.
 
 ### LFO (LFO 1)
 

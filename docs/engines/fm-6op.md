@@ -1,6 +1,6 @@
-# FM 6-Op (DX7)
+# Yamaha DX7 (FM 6-Op)
 
-FM 6-Op (DX7) is a six-operator FM engine modelled on the Yamaha DX7, with the DX7's 32 algorithms and its parameter ranges
+Yamaha DX7 (FM 6-Op) is a six-operator FM engine modelled on the Yamaha DX7, with the DX7's 32 algorithms and its parameter ranges
 (0-99 levels and rates, detune -7..+7, keyboard level scaling curves). In the default **DX7** mode it reproduces the
 original chip arithmetic: log-sine and exponential ROMs, 12-bit phase, the 49,096 Hz internal rate and the
 floating-point 12-bit DAC. It loads DX7 SysEx voices and banks. Use it for electric pianos, bells, FM basses, brass and
@@ -15,7 +15,7 @@ Nothing extra. Optional: Yamaha DX7 SysEx files (`.syx`) if you want to load ori
 
 ## Controls
 
-Select **FM 6-Op (DX7)** in the Engine menu. Choosing it from that menu loads the preset **DX7 E.Piano 1**. The engine
+Select **Yamaha DX7 (FM 6-Op)** in the Engine menu. Choosing it from that menu loads the preset **DX7 E.Piano 1**. The engine
 shows one module laid out like the front panel of the 1983 DX7: same order, groups, legends and colours, so a DX7 player
 finds everything where it was. What changes is how you edit: every one of the 32 membrane keys is a value you change in
 place, instead of pressing the key and moving DATA ENTRY.

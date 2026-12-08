@@ -816,7 +816,8 @@ public:
             { down + "TEMPO", "%", "TEMPO down (PLAY): tempo -1, down to -9. Holding it makes the vibrato a notch faster, like the "
                                    "VL-1. Percent (CAL)." },
             { "RHYTHM", {}, "RHYTHM (PLAY): then press a key 0-9 on the keyboard to start a rhythm (0 = March ... 9 = Beguine); "
-                            "that key does not sound." },
+                            "that key does not sound. RESET stops it, as on the VL-1. With a rhythm playing, RHYTHM also stops it "
+                            "(a KoniSynth addition); Play in the VL-1 Rhythm header resumes it." },
             { "ML-C", "MC", "ML-C: only used for recording on the VL-1 (not available here). MC (CAL): clears the memory." },
             { "MUSIC", "MR", "MUSIC (PLAY): plays the VL-1 demo (German Folk Song, 4 times, tempo set to 4); press again or "
                              "RESET to stop it. MR (CAL): recalls the memory." },
@@ -1902,13 +1903,8 @@ private:
     // Menú contextual de un mando del panel (MidiLearn::fm1Base + k): MIDI Learn, Clear MIDI y, si tiene, Reset
     void learnMenu (int k, juce::Component* target, std::function<void()> reset)
     {
-        auto& learn = processor.midiLearn;
-        const auto index = MidiLearn::fm1Base + k;
-        const auto cc = learn.ccFor (index);
         juce::PopupMenu m;
-        m.addItem ("MIDI Learn", [&learn, index] { learn.learning = index; });
-        m.addItem (cc >= 0 ? "Clear MIDI (CC " + juce::String (cc) + ")" : juce::String ("Clear MIDI"), cc >= 0, false,
-                   [&learn, index] { learn.clear (index); });
+        addMidiLearnItems (m, processor.midiLearn, MidiLearn::fm1Base + k);
         if (reset)
         {
             m.addSeparator();

@@ -23,8 +23,9 @@ public:
             }
         };
 
-        combo.setTooltip ("Presets: factory sounds and your own, grouped by category. A \"*\" after the name means "
-                          "unsaved changes; choosing the same preset again discards them.");
+        combo.setTooltip ("Presets of the current engine: factory sounds and your own, grouped by category. A \"*\" after the "
+                          "name means unsaved changes; choosing the same preset again discards them. Presets of every engine: "
+                          "the preset browser (magnifier).");
         filterCombo.addItem ("All", 1);
         for (int i = 0; i < presetCategories().size(); ++i)
             filterCombo.addItem (presetCategories()[i], i + 2);
@@ -35,8 +36,8 @@ public:
         saveAsButton.setTooltip ("Save As: save the current settings as a new user preset.");
         renameButton.setTooltip ("Rename the current user preset.");
         deleteButton.setTooltip ("Delete the current user preset.");
-        prevButton.setTooltip ("Previous preset (in the list order, within the category filter).");
-        nextButton.setTooltip ("Next preset (in the list order, within the category filter).");
+        prevButton.setTooltip ("Previous preset of the current engine (in the list order, within the category filter).");
+        nextButton.setTooltip ("Next preset of the current engine (in the list order, within the category filter).");
         browseButton.setTooltip ("Preset browser: search, filter by category, engine or favorites, and listen with the arrow keys.");
         prevButton.onClick = [this] { step (-1); };
         nextButton.onClick = [this] { step (1); };
@@ -86,15 +87,25 @@ public:
     static int preferredWidth() { return 4 * 40 + 150 + 56 + comboWidth; }
 
 private:
-    void timerCallback() override { refreshDisplay(); }
-
-    void rebuild()
+    void timerCallback() override
     {
-        presets.refresh();
+        if (presets.currentEngine() != shownEngine) // cambio de motor (selector, preset, host, agente): su lista, sin releer
+            rebuild (false);                        // el disco (lo cargado no cambia los ficheros)
+        else
+            refreshDisplay();
+    }
+
+    // rescan: vuelve a leer los presets de usuario del disco (PresetManager::refresh); sin él, solo rellena la lista
+    void rebuild (bool rescan = true)
+    {
+        if (rescan)
+            presets.refresh();
         combo.clear (juce::dontSendNotification);
 
-        // Una sección por categoría (en el orden de presetCategories): primero los de fábrica y después los de usuario, que
-        // llevan "(U)" tras el nombre. El filtro deja una
+        // Solo los presets del motor actual (todos los motores: el navegador). Una sección por categoría (en el orden de
+        // presetCategories): primero los de fábrica y después los de usuario, que llevan "(U)" tras el nombre. El filtro de
+        // categoría deja una
+        shownEngine = presets.currentEngine();
         const auto filter = filterCombo.getSelectedId() <= 1 ? juce::String() : filterCombo.getText();
         const auto& list = presets.getPresets();
         for (const auto& category : presetCategories())
@@ -107,7 +118,7 @@ private:
                 // Orden alfabético dentro de cada grupo (natural: "Pad 2" antes que "Pad 10"); el id sigue siendo el índice
                 std::vector<size_t> group;
                 for (size_t i = 0; i < list.size(); ++i)
-                    if (list[i].factory == factory && list[i].category == category)
+                    if (list[i].factory == factory && list[i].category == category && list[i].engine == shownEngine)
                         group.push_back (i);
                 std::stable_sort (group.begin(), group.end(), [&list] (size_t a, size_t b)
                                   { return list[a].name.compareNatural (list[b].name) < 0; });
@@ -403,6 +414,6 @@ private:
                prevButton { IconButton::Icon::prev, "Previous preset" }, nextButton { IconButton::Icon::next, "Next preset" },
                browseButton { IconButton::Icon::browse, "Browse presets" };
     std::unique_ptr<Overlay> overlay;
-    int lastIndex = -2, lastAnnounced = -1;
+    int lastIndex = -2, lastAnnounced = -1, shownEngine = -1;
     bool lastDirty = false;
 };

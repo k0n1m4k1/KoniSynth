@@ -1,5 +1,6 @@
 // Asistente Controller Setup: recorre los controles asignables de un perfil (Midi/Controllers) y pide moverlos uno a uno;
-// cada movimiento se asigna con el MIDI Learn de siempre (mismo almacenamiento, mismo aviso de CC 120-127 del editor).
+// cada movimiento se asigna con el MIDI Learn de siempre (mismo almacenamiento, mismo aviso de CC 120-127 del editor), en
+// el nivel global: el mapa del aparato vale para todos los motores (un preset o un motor pueden tener el suyo encima).
 // Se incluye desde KoniSynth.cpp (mismo TU), tras los demás paneles.
 #pragma once
 
@@ -28,14 +29,14 @@ public:
         }
         start.setTooltip ("Start: move each control when it is highlighted. Its MIDI CC is learned and assigned to the parameter shown.");
         skip.setTooltip ("Skip this control (keeps its current assignment).");
-        clear.setTooltip ("Remove the MIDI assignments of the parameters in this list.");
+        clear.setTooltip ("Remove the global MIDI assignments of the parameters in this list.");
         start.onClick = [this] { step = 0; arm(); };
         skip.onClick = [this] { if (step >= 0) { ++step; arm(); } };
         clear.onClick = [this]
         {
             stopLearning();
             step = -1;
-            for (auto& r : rows) koni.midiLearn.clear (r->paramIndex);
+            for (auto& r : rows) koni.midiLearn.removeTarget (MidiLearn::scopeGlobal, r->paramIndex);
         };
         for (auto* b : { &start, &skip, &clear })
             addAndMakeVisible (*b);
@@ -89,7 +90,7 @@ private:
     void arm()
     {
         if (juce::isPositiveAndBelow (step, (int) rows.size()))
-            koni.midiLearn.learning.store (rows[(size_t) step]->paramIndex);
+            koni.midiLearn.startLearn (rows[(size_t) step]->paramIndex, MidiLearn::levelGlobal);
         else
             stopLearning();
         repaint();
@@ -115,8 +116,8 @@ private:
         }
         for (auto& r : rows)
         {
-            const auto cc = koni.midiLearn.ccFor (r->paramIndex);
-            r->cc.setText (cc >= 0 ? "CC " + juce::String (cc) : "-", juce::dontSendNotification);
+            const auto e = koni.midiLearn.find (MidiLearn::scopeGlobal, r->paramIndex);
+            r->cc.setText (e.scope >= 0 ? MidiLearn::sourceText (e) : juce::String ("-"), juce::dontSendNotification);
         }
         const auto text = juce::isPositiveAndBelow (step, (int) rows.size()) ? "Move " + rows[(size_t) step]->control.getText() + " on the controller..."
                         : step >= (int) rows.size() ? juce::String ("Done. Assignments are saved with the plugin state.")

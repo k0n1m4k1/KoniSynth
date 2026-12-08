@@ -918,7 +918,7 @@ public:
                        .withKnob (st, "arpRate", "Rate").withKnob (st, "arpOctaves", "Octaves").withKnob (st, "arpGate", "Gate")
                        .withKnob (st, "arpOneShot", "1-Shot").withRightBody (arpScreen, 240);
         // Chord Memory (Midi/ChordMemory.h): Learn toma las teclas pulsadas (y pasa el tipo a Learned)
-        chordCard.section.withToggle (st, "chordOn").withCombo (st, "chordType")
+        chordCard.section.withToggle (st, "chordOn").withCombo (st, "chordType").withExtraToggle (st, "chordIntoArp", "Into Arp")
                          .withHeaderButton ("Learn chord", PlayTile::learnTip, [&m] { PlayUi::learnChord (m.koni); })
                          .withKnob (st, "chordInversion", "Inversion").withKnob (st, "chordOctave", "Octave")
                          .withRightBody (chordKeys, 240);

@@ -2,7 +2,10 @@
 // compilación; usa las declaraciones previas de KoniSynth.cpp (JUCE, Params, utilidades). No es una cabecera independiente.
 #pragma once
 
-// Casio VL-1 (VL-Tone, 1979; chip NEC D1867G): voz monofónica + caja de ritmos.
+#include <span> // Poly: las voces en uso (polyNoteOn)
+
+// Casio VL-1 (VL-Tone, 1979; chip NEC D1867G): voz monofónica + caja de ritmos. Poly (vl1Poly, apagado por defecto) es
+// una opción de KoniSynth: hasta maxVoices voces como la del chip (struct Voice), con el mismo sonido y envolvente.
 // Base: emulador de PolyValens (2006, CC0/MIT, github.com/linuxmao-org/VL1-emulator): patrones de onda (Wave.cpp), etapa de
 // salida (EnvelopeShaper.cpp: RC de carga 600 Ω / descarga 33 kΩ con 3,3 µF y curva cuadrática medida), ritmos (Rhythm.cpp,
 // Noise.cpp). Corregido con medidas propias (2026-12, scripts en el scratchpad de la sesión; fuentes: muestras DI de un VL-1
@@ -138,10 +141,17 @@ struct VL1
     void reset()
     {
         numHeld = 0;
-        stage = Idle;
-        level = 0;
-        envTimer = 0.0;
-        cap = 0.0;
+        for (auto& v : voices)
+        {
+            v.stage = Idle;
+            v.level = 0;
+            v.envTimer = 0.0;
+            v.cap = 0.0;
+            v.tPos = 0.0;
+            v.high = false;
+            v.sinceEdge = 1.0e9;
+            v.note = -1;
+        }
         lp800 = lp65 = 0.0f;
         tickAcc = 0.0;
         passAcc = 0.0;
@@ -153,9 +163,6 @@ struct VL1
         drumTime = -1;
         lfsr = 0;
         noisePhase = 0.0;
-        tPos = 0.0;
-        high = false;
-        sinceEdge = 1.0e9;
         demoActive = false;
         pickedRhythm = -1;
         shownNotes.store (0, std::memory_order_relaxed);
@@ -227,6 +234,44 @@ struct VL1
             demoPlaying.store (false, std::memory_order_relaxed);
             return;
         }
+
+        // Poly (opción de KoniSynth, el aparato es monofónico); nunca en la demo. Al cambiar, las notas sonando se sueltan con
+        // su Release (sin corte seco) y ya no reciben notas
+        if (const auto poly = p.vl1Poly->load() > 0.5f && ! demoActive; poly != polyOn)
+        {
+            polyOn = poly;
+            numHeld = 0;
+            for (auto& v : voices)
+            {
+                v.gateOff();
+                v.note = -1;
+            }
+        }
+        // Voices: las que usa Poly; al bajarlo, las que sobran se sueltan con su Release
+        if (const auto n = polyOn ? juce::jlimit (2, maxVoices, (int) p.vl1Voices->load()) : 1; n != activeVoices)
+        {
+            for (auto k = (size_t) n; k < voices.size(); ++k)
+            {
+                voices[k].gateOff();
+                voices[k].note = -1;
+            }
+            activeVoices = n;
+        }
+        // Poly suma voces sin compensar en el aparato (no existe): un acorde de 8 notas a velocidad 127 saturaba (pico 0 dBFS,
+        // medido con KoniBench; una nota, -13,5 dBFS). Ganancia fija según Voices, 1/√n (8: -9,0 dB; 16: -12,0 dB; 2: -3,0 dB;
+        // calculado): la suma de n notas distintas crece como √n en potencia. Fija por número de voces y no por notas sonando,
+        // para que una nota no baje al tocar otra. Rampa de 20 ms al cambiar
+        polyGainTarget = polyOn ? 1.0f / std::sqrt ((float) activeVoices) : 1.0f;
+        polyGainCoef = 1.0f - std::exp (-1.0f / (0.02f * (float) sampleRate));
+        // Se calculan las voces en uso más las que acaban su Release fuera de ese número (Poly apagado sin haberlo
+        // encendido: solo la 0, como antes de Poly)
+        auto numVoices = activeVoices;
+        for (auto k = maxVoices - 1; k >= numVoices; --k)
+            if (voices[(size_t) k].stage != Idle)
+            {
+                numVoices = k + 1;
+                break;
+            }
 
         // Sonido y envolvente: los de la demo mientras suena (sus cambios de programa), si no los parámetros
         if (demoActive)
@@ -308,11 +353,12 @@ struct VL1
                 for (; pendingTicks > 0; --pendingTicks)
                     ownTick (electroOn, synced, user);
                 passIndex = (passIndex + 1) & 15;
-                if (passIndex < 14 && stage != Idle && vib > 0)   // qué 2 pasadas descansan: supuesto (las dos últimas)
-                {
-                    ++vibStep;
-                    rebuildWave (false);
-                }
+                for (int k = 0; k < numVoices; ++k)
+                    if (auto& v = voices[(size_t) k]; passIndex < 14 && v.stage != Idle && vib > 0) // qué 2 pasadas descansan: supuesto (las dos últimas)
+                    {
+                        ++v.vibStep;
+                        v.rebuildWave (false);
+                    }
                 // Trémolo: un paso del registro interno por pasada (descansa en las mismas que el vibrato: supuesto; medidos
                 // los escalones de 12-13 ms y el periodo), solo en el sostenido. Baja T códigos, sube T, y así, con topes en 0
                 // y 15: el periodo son 2T pasadas activas (2T·16/14 pasadas: 204 ms con T7 y V0; medido en el código
@@ -322,38 +368,57 @@ struct VL1
                 // (I = 10) baja a 1 = silencio y vuelve a 10 = L6 (medido 0,43-0,45; L6 = 0,41). Con SL9 el valle queda en
                 // L(11 - T): medido valle/cresta 0,73 (T2; L9 = 0,75), 0,585 (T4), 0,40 (T6), 0,28 (T8), 0,17 (T9), un nivel
                 // por encima de la ley desde T4 (sin explicar: pasadas de descanso o el filtro de salida)
-                if (passIndex < 14 && tremRunning && stage == Sustain && trem > 0)
-                {
-                    tremReg = juce::jlimit (0, regTop, tremReg + tremDir);
-                    if (++tremCount >= trem) { tremCount = 0; tremDir = -tremDir; }
-                    level = std::max (0, tremReg - regMute);
-                }
+                for (int k = 0; k < numVoices; ++k)
+                    if (auto& v = voices[(size_t) k]; passIndex < 14 && v.tremRunning && v.stage == Sustain && trem > 0)
+                    {
+                        v.tremReg = juce::jlimit (0, regTop, v.tremReg + v.tremDir);
+                        if (++v.tremCount >= trem) { v.tremCount = 0; v.tremDir = -v.tremDir; }
+                        v.level = std::max (0, v.tremReg - regMute);
+                    }
             }
 
-            // Melodía
+            // Melodía: suma de las voces (una sin Poly). El bend se suaviza una vez por muestra, si alguna voz suena
             float y = 0.0f;
-            stepEnvelope();
-            if (stage != Idle)
+            auto bent = false;
+            double bendRatio = 1.0;
+            for (int k = 0; k < numVoices; ++k)
             {
-                bendSmoothed += bendCoef * (p.pitchBend.load() - bendSmoothed);
+                auto& v = voices[(size_t) k];
+                v.stepEnvelope();
+                if (v.stage == Idle)
+                    continue;
+                if (! bent)
+                {
+                    bendSmoothed += bendCoef * (p.pitchBend.load() - bendSmoothed);
+                    bendRatio = std::exp2 (bendSmoothed / 12.0);
+                    bent = true;
+                }
                 const auto c = electroAlt ? (octIdx + 1) % 3 : octIdx;
-                const auto tps = clockHz * keyRatio * std::exp2 (bendSmoothed / 12.0) / prescale[c] / sampleRate; // ticks por muestra
+                const auto tps = clockHz * v.keyRatio * bendRatio / prescale[c] / sampleRate; // ticks por muestra
 
-                const auto drive = driveFor[(size_t) level];
-                const auto vIn = high ? 5.0 * drive - 0.6 : -0.6;
-                cap = vIn > cap ? vIn + (cap - vIn) * chargeCoef : cap * dischargeCoef;
-                const auto h = drive > 1.0e-15 ? std::max (0.0, shaper (cap)) : 0.0;
+                const auto drive = driveFor[(size_t) v.level];
+                const auto vIn = v.high ? 5.0 * drive - 0.6 : -0.6;
+                v.cap = vIn > v.cap ? vIn + (v.cap - vIn) * chargeCoef : v.cap * dischargeCoef;
+                const auto h = drive > 1.0e-15 ? std::max (0.0, shaper (v.cap)) : 0.0;
 
                 // Onda de pasos con corrección polyBLEP de 2 puntos en cada flanco (sin latencia): tras el último flanco
                 // (sinceEdge muestras) y antes del siguiente (toNext / tps muestras)
-                auto s = high ? h : 0.0;
-                if (sinceEdge < 1.0)
-                    s -= 0.5 * lastSign * h * (1.0 - sinceEdge) * (1.0 - sinceEdge);
-                const auto u = toNext / tps;
+                auto s = v.high ? h : 0.0;
+                if (v.sinceEdge < 1.0)
+                    s -= 0.5 * v.lastSign * h * (1.0 - v.sinceEdge) * (1.0 - v.sinceEdge);
+                const auto u = v.toNext / tps;
                 if (u < 1.0)
-                    s += 0.5 * (edgeUp[(size_t) nextEdge] ? 1.0 : -1.0) * h * (1.0 - u) * (1.0 - u);
-                y = (float) s;
-                advanceWave (tps);
+                    s += 0.5 * (v.edgeUp[(size_t) v.nextEdge] ? 1.0 : -1.0) * h * (1.0 - u) * (1.0 - u);
+                y += (float) s;
+                v.advanceWave (tps);
+            }
+            // Poly: nivel compensado según Voices (1/√n). Sin Poly no se toca nada (bit a bit igual que el aparato)
+            if (polyGain != 1.0f || polyGainTarget != 1.0f)
+            {
+                polyGain += polyGainCoef * (polyGainTarget - polyGain);
+                if (std::abs (polyGainTarget - polyGain) < 1.0e-6f)
+                    polyGain = polyGainTarget;
+                y *= polyGain;
             }
             lp800 += lp800Coef * (melodyGain * y - lp800);
 
@@ -413,7 +478,8 @@ private:
         if (waveIdx != waveIndex)
         {
             waveIndex = waveIdx;
-            if (stage != Idle) rebuildWave (false);
+            for (auto& v : voices)
+                if (v.stage != Idle) v.rebuildWave (false);
         }
         electroOn = sound >= 7;
         if (! electroOn)
@@ -424,9 +490,13 @@ private:
     void silence()
     {
         numHeld = 0;
-        stage = Idle;
-        level = 0;
-        releasePending = false;
+        for (auto& v : voices)
+        {
+            v.stage = Idle;
+            v.level = 0;
+            v.releasePending = false;
+            v.note = -1;
+        }
         setRhythm (-1);
         pickedRhythm = -1;
         rhythmArmed.store (false);
@@ -465,12 +535,12 @@ private:
             const auto& e = VL1Demo::events[demoPos];
             switch (e.kind)
             {
-                case VL1Demo::On:   startNote (e.value); demoNote = e.value; showNote (e.value); break;
-                case VL1Demo::Off:  if (e.value == demoNote) gateOff(); break;
+                case VL1Demo::On:   voices[0].startNote (e.value); demoNote = e.value; showNote (e.value); break; // demo: monofónica
+                case VL1Demo::Off:  if (e.value == demoNote) voices[0].gateOff(); break;
                 case VL1Demo::Prog: applyDemoPreset (e.value); break;
                 case VL1Demo::Rhy:  setRhythm (e.value); break;
                 case VL1Demo::RhyMid: setRhythmAt (e.value, 32); break;
-                case VL1Demo::End:  gateOff(); setRhythm (-1); demoActive = false; break;
+                case VL1Demo::End:  voices[0].gateOff(); setRhythm (-1); demoActive = false; break;
             }
         }
         ++demoTick;
@@ -578,7 +648,8 @@ private:
     enum Stage { Idle, Attack, Hold, Decay, Sustain, Release };
     struct Digits { int a = 0, d = 0, sl = 9, st = 9, r = 0; };
 
-    // Monofónico con prioridad a la última nota; al soltarla vuelve a la anterior aún pulsada (legato, sin reinicio de fase)
+    // Monofónico con prioridad a la última nota; al soltarla vuelve a la anterior aún pulsada (legato, sin reinicio de fase).
+    // Con Poly (polyOn), una voz por tecla (polyNoteOn)
     // Durante la demo el teclado no hace nada (VL1.cpp HandleKey). Tras RHYTHM, una tecla 0-9 elige el ritmo (manual, cap. VI:
     // March 0 ... Beguine 9, el orden de patterns) y no suena; otra tecla anula la elección y suena (supuesto)
     void handleMidi (const juce::MidiMessage& m)
@@ -600,27 +671,68 @@ private:
                     return;
                 }
             }
+            if (polyOn)
+            {
+                polyNoteOn (m.getNoteNumber());
+                showNote (m.getNoteNumber());
+                return;
+            }
             removeHeld (m.getNoteNumber());
             if (numHeld < (int) held.size())
                 held[(size_t) numHeld++] = m.getNoteNumber();
-            startNote (m.getNoteNumber());
+            voices[0].startNote (m.getNoteNumber());
             showNote (m.getNoteNumber());
         }
         else if (m.isNoteOff())
         {
+            if (polyOn)
+            {
+                for (auto& v : voices)
+                    if (v.note == m.getNoteNumber())
+                    {
+                        v.gateOff();
+                        v.note = -1;
+                    }
+                return;
+            }
             const auto wasLast = numHeld > 0 && held[(size_t) numHeld - 1] == m.getNoteNumber();
             removeHeld (m.getNoteNumber());
             if (wasLast)
             {
-                if (numHeld > 0) startNote (held[(size_t) numHeld - 1]);
-                else gateOff();
+                if (numHeld > 0) voices[0].startNote (held[(size_t) numHeld - 1]);
+                else voices[0].gateOff();
             }
         }
         else if (m.isAllNotesOff() || m.isAllSoundOff())
         {
             numHeld = 0;
-            gateOff();
+            for (auto& v : voices)
+            {
+                v.gateOff();
+                v.note = -1;
+            }
         }
+    }
+
+    // Poly: una voz por tecla. Tecla ya sonando: esa misma voz (como el legato del aparato, sin reiniciar la fase); si no,
+    // una voz en silencio; si no hay, la que lleva más tiempo (robo). Las voces comparten sonido, dígitos, V y T
+    // Solo las activeVoices primeras (Voices)
+    void polyNoteOn (int note)
+    {
+        const auto used = std::span<Voice> (voices.data(), (size_t) activeVoices);
+        Voice* target = nullptr;
+        for (auto& v : used)
+            if (v.note == note) { target = &v; break; }
+        if (target == nullptr)
+            for (auto& v : used)
+                if (v.stage == Idle && v.note < 0) { target = &v; break; }
+        for (const auto released : { true, false }) // robo: antes una voz ya soltada (en relajación), luego cualquiera
+            if (target == nullptr)
+                for (auto& v : used)
+                    if ((! released || v.note < 0) && (target == nullptr || v.age < target->age)) target = &v;
+        target->note = note;
+        target->age = ++voiceAge;
+        target->startNote (note);
     }
 
     void removeHeld (int note)
@@ -632,192 +744,219 @@ private:
         numHeld = j;
     }
 
-    // Tecla: G3 (MIDI 55) = posición 0 en Middle. Fuera de las 29 teclas del aparato (extensión): la tecla de la misma clase
-    // dentro del teclado, desplazada por octavas exactas (multiplica el ritmo de ticks)
-    void startNote (int note)
+    // Voz del chip: envolvente, oscilador de pasos y etapa de salida (condensador). El aparato tiene una sola (voices[0]);
+    // con Poly (opción de KoniSynth, apagada por defecto) hay maxVoices iguales. Lo común (sonido, dígitos, V, T) es de VL1
+    struct Voice
     {
-        auto pos = note - 55;
-        auto octMul = 1.0;
-        while (pos < 0)  { pos += 12; octMul *= 0.5; }
-        while (pos > 28) { pos -= 12; octMul *= 2.0; }
-        keyN = ntab[pos];
-        keyRatio = KoniTuning::ratio (note) * octMul;
-        vibStep = 0; // el triángulo arranca en 0 con cada nota (supuesto: la fase al pulsar no está medida)
-        tremRunning = false; // trémolo: espera al sostenido de esta nota
-        const auto fromSilence = stage == Idle;
-        if (fromSilence)
-            cap = 0.0;
-        rebuildWave (fromSilence); // Voice.cpp: la fase solo se reinicia si la voz estaba en silencio
-        releasePending = false;
-        if (digits.a == 0)
-        {
-            level = topLevel;
-            attackDone();
-        }
-        else
-        {
-            level = 0; // nivel de partida del ataque: supuesto (el emulador usa una tabla attackBegin no medida)
-            stage = Attack;
-            envTimer = attackStep (digits.a) * sampleRate;
-        }
-    }
+        VL1* e = nullptr;
+        Stage stage = Idle;
+        int level = 0;
+        double envTimer = 0.0;
+        bool releasePending = false;
+        // Oscilador de pasos
+        int keyN = 382, vibStep = 0;
+        double keyRatio = 1.0;
+        std::array<int, 17> stepStart {};
+        std::array<int, 16> edgeTick {};
+        std::array<bool, 16> edgeUp {};
+        int numEdges = 0, nextEdge = 0, cycleTicks = 0;
+        double tPos = 0.0, toNext = 1.0, sinceEdge = 1.0e9, lastSign = 1.0;
+        bool high = false;
+        double cap = 0.0;
+        bool tremRunning = false;      // el trémolo corre desde que la nota llega al sostenido
+        int tremReg = 0, tremDir = -1, tremCount = 0; // registro interno del sostenido (0-15), sentido y pasos en ese sentido
+        int susLeft = 0;               // escalones de sostenido que quedan (ST < 9)
+        // Poly: nota que la ocupa (-1 ninguna) y orden de llegada (se roba la más antigua)
+        int note = -1;
+        juce::uint32 age = 0;
 
-    // N efectivo (vibrato incluido) -> pasos de la onda. restart: desde el paso 0; si no, conserva el paso actual y su avance
-    // (el hardware recargaría el contador en algún punto del paso: supuesto)
-    void rebuildWave (bool restart)
-    {
-        auto n = keyN;
-        if (vib > 0 && vibStep > 0)
+        // Tecla: G3 (MIDI 55) = posición 0 en Middle. Fuera de las 29 teclas del aparato (extensión): la tecla de la misma clase
+        // dentro del teclado, desplazada por octavas exactas (multiplica el ritmo de ticks)
+        void startNote (int midiNote)
         {
-            // Triángulo entero de periodo 4V pasos: 0, -1 .. -V, .. 0, .. +V, .. 0 (primero hacia N menor = más agudo)
-            const auto r = vibStep % (4 * vib);
-            const auto kp = r <= vib ? -r : r <= 3 * vib ? r - 2 * vib : 4 * vib - r;
-            const auto k = keyN < 256 ? (kp < 0 ? -((-kp + 1) >> 1) : (kp + 1) >> 1) : kp; // a la mitad, redondeo hacia fuera
-            const auto m = keyN - 1;
-            n = (m & ~0xF) + juce::jlimit (0, 15, (m & 0xF) + k) + 1; // nibble bajo con saturación, sin acarreo
-        }
-        const auto& w = waves[waveIndex];
-        const auto nw = w.down ? 2 * n : n;
-
-        // Paso y avance actuales en la disposición anterior
-        int curStep = 0;
-        double offset = 0.0;
-        if (! restart && cycleTicks > 0)
-        {
-            while (curStep < 15 && tPos >= stepStart[(size_t) curStep + 1]) ++curStep;
-            offset = tPos - stepStart[(size_t) curStep];
-        }
-
-        cycleTicks = nw;
-        stepStart[0] = 0;
-        for (int i = 0; i < 16; ++i)
-            stepStart[(size_t) i + 1] = stepStart[(size_t) i] + (nw + i) / 16;
-        numEdges = 0;
-        for (int i = 0; i < 16; ++i)
-        {
-            const auto cur = ((w.bits >> i) & 1) != 0, prev = ((w.bits >> ((i + 15) & 15)) & 1) != 0;
-            if (cur != prev)
+            auto pos = midiNote - 55;
+            auto octMul = 1.0;
+            while (pos < 0)  { pos += 12; octMul *= 0.5; }
+            while (pos > 28) { pos -= 12; octMul *= 2.0; }
+            keyN = ntab[pos];
+            keyRatio = KoniTuning::ratio (midiNote) * octMul;
+            vibStep = 0; // el triángulo arranca en 0 con cada nota (supuesto: la fase al pulsar no está medida)
+            tremRunning = false; // trémolo: espera al sostenido de esta nota
+            const auto fromSilence = stage == Idle;
+            if (fromSilence)
+                cap = 0.0;
+            rebuildWave (fromSilence); // Voice.cpp: la fase solo se reinicia si la voz estaba en silencio
+            releasePending = false;
+            if (e->digits.a == 0)
             {
-                edgeTick[(size_t) numEdges] = stepStart[(size_t) i];
-                edgeUp[(size_t) numEdges] = cur;
-                ++numEdges;
+                level = topLevel;
+                attackDone();
+            }
+            else
+            {
+                level = 0; // nivel de partida del ataque: supuesto (el emulador usa una tabla attackBegin no medida)
+                stage = Attack;
+                envTimer = attackStep (e->digits.a) * e->sampleRate;
             }
         }
 
-        const auto len = (double) (stepStart[(size_t) curStep + 1] - stepStart[(size_t) curStep]);
-        tPos = stepStart[(size_t) curStep] + std::min (offset, len - 1.0e-9);
-        high = ((w.bits >> curStep) & 1) != 0;
-        if (restart)
-            sinceEdge = 1.0e9; // arranca desde silencio: sin corrección del primer flanco
-        nextEdge = 0;
-        while (nextEdge < numEdges && edgeTick[(size_t) nextEdge] <= tPos) ++nextEdge;
-        if (nextEdge == numEdges)
+        // N efectivo (vibrato incluido) -> pasos de la onda. restart: desde el paso 0; si no, conserva el paso actual y su avance
+        // (el hardware recargaría el contador en algún punto del paso: supuesto)
+        void rebuildWave (bool restart)
         {
-            nextEdge = 0;
-            toNext = edgeTick[0] + cycleTicks - tPos;
-        }
-        else
-            toNext = edgeTick[(size_t) nextEdge] - tPos;
-    }
+            auto n = keyN;
+            if (e->vib > 0 && vibStep > 0)
+            {
+                // Triángulo entero de periodo 4V pasos: 0, -1 .. -V, .. 0, .. +V, .. 0 (primero hacia N menor = más agudo)
+                const auto r = vibStep % (4 * e->vib);
+                const auto kp = r <= e->vib ? -r : r <= 3 * e->vib ? r - 2 * e->vib : 4 * e->vib - r;
+                const auto k = keyN < 256 ? (kp < 0 ? -((-kp + 1) >> 1) : (kp + 1) >> 1) : kp; // a la mitad, redondeo hacia fuera
+                const auto m = keyN - 1;
+                n = (m & ~0xF) + juce::jlimit (0, 15, (m & 0xF) + k) + 1; // nibble bajo con saturación, sin acarreo
+            }
+            const auto& w = waves[e->waveIndex];
+            const auto nw = w.down ? 2 * n : n;
 
-    void advanceWave (double tps)
-    {
-        auto rem = tps;
-        auto crossed = false;
-        while (rem >= toNext)
-        {
-            rem -= toNext;
-            const auto j = nextEdge;
-            high = edgeUp[(size_t) j];
-            lastSign = high ? 1.0 : -1.0;
-            tPos = edgeTick[(size_t) j];
-            sinceEdge = rem / tps;
-            crossed = true;
-            nextEdge = (j + 1) % numEdges;
-            toNext = edgeTick[(size_t) nextEdge] - edgeTick[(size_t) j];
-            if (toNext <= 0.0) toNext += cycleTicks;
-        }
-        toNext -= rem;
-        tPos += rem;
-        if (tPos >= cycleTicks) tPos -= cycleTicks;
-        if (! crossed) sinceEdge += 1.0;
-    }
+            // Paso y avance actuales en la disposición anterior
+            int curStep = 0;
+            double offset = 0.0;
+            if (! restart && cycleTicks > 0)
+            {
+                while (curStep < 15 && tPos >= stepStart[(size_t) curStep + 1]) ++curStep;
+                offset = tPos - stepStart[(size_t) curStep];
+            }
 
-    void gateOff()
-    {
-        if (stage == Attack)
-            releasePending = true; // ADSR.cpp: el ataque siempre termina (supuesto, no medido)
-        else if (stage != Idle)
-            startRelease();
-    }
-
-    void attackDone()
-    {
-        if (releasePending)    startRelease();
-        else if (digits.d > 0) { stage = Decay; envTimer = decayStep (digits.d) * sampleRate; if (level <= sustainIndex (digits.sl)) startSustain(); }
-        else                   { stage = Hold; envTimer = (0.01276 + 0.000165 * vib) * sampleRate; } // una pasada (decayZeroHold)
-    }
-
-    void startSustain()
-    {
-        level = std::min (level, sustainIndex (digits.sl));
-        // ST 0: corte al llegar al sostenido (medido). Nivel 0 (SL 0-2): la nota acaba, salvo con trémolo y ST 9, que la
-        // mantiene sonando a ráfagas desde silencio (Syntherjack, código 10029009). Con ST < 9 los escalones del
-        // sostenido son los de su nivel audible: con nivel 0 acaba (supuesto)
-        susLeft = level;
-        if (digits.st == 0 || (level <= 0 && (tremDepth <= 0 || digits.st < 9))) { level = 0; stage = Idle; return; }
-        stage = Sustain;
-        envTimer = digits.st >= 9 ? -1.0 : sustainStep (digits.st) * sampleRate;
-        tremReg = level > 0 ? level + regMute : sustainReg[juce::jlimit (0, 9, digits.sl)];
-        tremDir = -1; // baja primero (medido en dos aparatos: la primera rampa del sostenido es de bajada)
-        tremCount = 0;
-        tremRunning = true;
-    }
-
-    void startRelease()
-    {
-        if (digits.r == 0 || level <= 0) { level = 0; stage = Idle; return; }
-        stage = Release;
-        envTimer = releaseStep (digits.r) * sampleRate;
-    }
-
-    // Un escalón cada envTimer muestras; envTimer < 0: plano (ST 9)
-    void stepEnvelope()
-    {
-        if (stage == Idle || envTimer < 0.0 || (envTimer -= 1.0) > 0.0)
-            return;
-        switch (stage)
-        {
-            case Attack:
-                if (++level >= topLevel) { level = topLevel; attackDone(); }
-                else envTimer += attackStep (digits.a) * sampleRate;
-                break;
-            case Hold:
-                startSustain();
-                break;
-            case Decay:
-                if (--level <= sustainIndex (digits.sl)) startSustain();
-                else envTimer += decayStep (digits.d) * sampleRate;
-                break;
-            case Sustain:
-                // ST < 9: el sostenido baja un código del registro por escalón (el mismo que mueve el trémolo: supuesto) y
-                // dura los escalones de su nivel audible, como sin trémolo
-                if (--susLeft <= 0) { level = 0; stage = Idle; }
-                else
+            cycleTicks = nw;
+            stepStart[0] = 0;
+            for (int i = 0; i < 16; ++i)
+                stepStart[(size_t) i + 1] = stepStart[(size_t) i] + (nw + i) / 16;
+            numEdges = 0;
+            for (int i = 0; i < 16; ++i)
+            {
+                const auto cur = ((w.bits >> i) & 1) != 0, prev = ((w.bits >> ((i + 15) & 15)) & 1) != 0;
+                if (cur != prev)
                 {
-                    tremReg = std::max (0, tremReg - 1);
-                    level = std::max (0, tremReg - regMute);
-                    envTimer += sustainStep (digits.st) * sampleRate;
+                    edgeTick[(size_t) numEdges] = stepStart[(size_t) i];
+                    edgeUp[(size_t) numEdges] = cur;
+                    ++numEdges;
                 }
-                break;
-            case Release:
-                if (--level <= 0) { level = 0; stage = Idle; }
-                else envTimer += releaseStep (digits.r) * sampleRate;
-                break;
-            case Idle:
-                break;
+            }
+
+            const auto len = (double) (stepStart[(size_t) curStep + 1] - stepStart[(size_t) curStep]);
+            tPos = stepStart[(size_t) curStep] + std::min (offset, len - 1.0e-9);
+            high = ((w.bits >> curStep) & 1) != 0;
+            if (restart)
+                sinceEdge = 1.0e9; // arranca desde silencio: sin corrección del primer flanco
+            nextEdge = 0;
+            while (nextEdge < numEdges && edgeTick[(size_t) nextEdge] <= tPos) ++nextEdge;
+            if (nextEdge == numEdges)
+            {
+                nextEdge = 0;
+                toNext = edgeTick[0] + cycleTicks - tPos;
+            }
+            else
+                toNext = edgeTick[(size_t) nextEdge] - tPos;
         }
-    }
+
+        void advanceWave (double tps)
+        {
+            auto rem = tps;
+            auto crossed = false;
+            while (rem >= toNext)
+            {
+                rem -= toNext;
+                const auto j = nextEdge;
+                high = edgeUp[(size_t) j];
+                lastSign = high ? 1.0 : -1.0;
+                tPos = edgeTick[(size_t) j];
+                sinceEdge = rem / tps;
+                crossed = true;
+                nextEdge = (j + 1) % numEdges;
+                toNext = edgeTick[(size_t) nextEdge] - edgeTick[(size_t) j];
+                if (toNext <= 0.0) toNext += cycleTicks;
+            }
+            toNext -= rem;
+            tPos += rem;
+            if (tPos >= cycleTicks) tPos -= cycleTicks;
+            if (! crossed) sinceEdge += 1.0;
+        }
+
+        void gateOff()
+        {
+            if (stage == Attack)
+                releasePending = true; // ADSR.cpp: el ataque siempre termina (supuesto, no medido)
+            else if (stage != Idle)
+                startRelease();
+        }
+
+        void attackDone()
+        {
+            if (releasePending)    startRelease();
+            else if (e->digits.d > 0) { stage = Decay; envTimer = decayStep (e->digits.d) * e->sampleRate; if (level <= sustainIndex (e->digits.sl)) startSustain(); }
+            else                   { stage = Hold; envTimer = (0.01276 + 0.000165 * e->vib) * e->sampleRate; } // una pasada (decayZeroHold)
+        }
+
+        void startSustain()
+        {
+            level = std::min (level, sustainIndex (e->digits.sl));
+            // ST 0: corte al llegar al sostenido (medido). Nivel 0 (SL 0-2): la nota acaba, salvo con trémolo y ST 9, que la
+            // mantiene sonando a ráfagas desde silencio (Syntherjack, código 10029009). Con ST < 9 los escalones del
+            // sostenido son los de su nivel audible: con nivel 0 acaba (supuesto)
+            susLeft = level;
+            if (e->digits.st == 0 || (level <= 0 && (e->tremDepth <= 0 || e->digits.st < 9))) { level = 0; stage = Idle; return; }
+            stage = Sustain;
+            envTimer = e->digits.st >= 9 ? -1.0 : sustainStep (e->digits.st) * e->sampleRate;
+            tremReg = level > 0 ? level + regMute : sustainReg[juce::jlimit (0, 9, e->digits.sl)];
+            tremDir = -1; // baja primero (medido en dos aparatos: la primera rampa del sostenido es de bajada)
+            tremCount = 0;
+            tremRunning = true;
+        }
+
+        void startRelease()
+        {
+            if (e->digits.r == 0 || level <= 0) { level = 0; stage = Idle; return; }
+            stage = Release;
+            envTimer = releaseStep (e->digits.r) * e->sampleRate;
+        }
+
+        // Un escalón cada envTimer muestras; envTimer < 0: plano (ST 9)
+        void stepEnvelope()
+        {
+            if (stage == Idle || envTimer < 0.0 || (envTimer -= 1.0) > 0.0)
+                return;
+            switch (stage)
+            {
+                case Attack:
+                    if (++level >= topLevel) { level = topLevel; attackDone(); }
+                    else envTimer += attackStep (e->digits.a) * e->sampleRate;
+                    break;
+                case Hold:
+                    startSustain();
+                    break;
+                case Decay:
+                    if (--level <= sustainIndex (e->digits.sl)) startSustain();
+                    else envTimer += decayStep (e->digits.d) * e->sampleRate;
+                    break;
+                case Sustain:
+                    // ST < 9: el sostenido baja un código del registro por escalón (el mismo que mueve el trémolo: supuesto) y
+                    // dura los escalones de su nivel audible, como sin trémolo
+                    if (--susLeft <= 0) { level = 0; stage = Idle; }
+                    else
+                    {
+                        tremReg = std::max (0, tremReg - 1);
+                        level = std::max (0, tremReg - regMute);
+                        envTimer += sustainStep (e->digits.st) * e->sampleRate;
+                    }
+                    break;
+                case Release:
+                    if (--level <= 0) { level = 0; stage = Idle; }
+                    else envTimer += releaseStep (e->digits.r) * e->sampleRate;
+                    break;
+                case Idle:
+                    break;
+            }
+        }
+    };
 
     // Pock: cuadrada 0/1 a reloj/256 (781,25 Hz), 30 periodos, nivel -1/15 cada 2 periodos; Peek: reloj/128 (1562,5 Hz).
     // Medido en la salida de línea de nKg4pfCLgnE: 780,1 y 1559,0 Hz (reloj de esa unidad 199,7 kHz), 15 niveles lineales.
@@ -886,24 +1025,14 @@ private:
     std::array<int, 16> held {};
     int numHeld = 0;
     Digits digits;
-    Stage stage = Idle;
-    int level = 0;
-    double envTimer = 0.0;
-    bool releasePending = false;
-    // Oscilador de pasos
-    int waveIndex = 0, keyN = 382, vib = 0, vibStep = 0;
-    double keyRatio = 1.0;
-    std::array<int, 17> stepStart {};
-    std::array<int, 16> edgeTick {};
-    std::array<bool, 16> edgeUp {};
-    int numEdges = 0, nextEdge = 0, cycleTicks = 0;
-    double tPos = 0.0, toNext = 1.0, sinceEdge = 1.0e9, lastSign = 1.0;
-    bool high = false;
-    double cap = 0.0;
-    bool tremRunning = false;      // el trémolo corre desde que la nota llega al sostenido
-    int tremReg = 0, tremDir = -1, tremCount = 0; // registro interno del sostenido (0-15), sentido y pasos en ese sentido
+    int waveIndex = 0, vib = 0;    // forma de onda y V vigentes (comunes a las voces)
     int tremDepth = 0;             // T vigente (lo lee startSustain)
-    int susLeft = 0;               // escalones de sostenido que quedan (ST < 9)
+    static constexpr int maxVoices = 16; // Poly: tope del parámetro vl1Voices (opción de KoniSynth; el aparato tiene una)
+    int activeVoices = 1;                // voces en uso: 1 sin Poly; con Poly, vl1Voices
+    std::array<Voice, maxVoices> voices = [this] { std::array<Voice, maxVoices> a {}; for (auto& v : a) v.e = this; return a; }();
+    juce::uint32 voiceAge = 0;
+    float polyGain = 1.0f, polyGainTarget = 1.0f, polyGainCoef = 0.0f; // compensación de Poly (render)
+    bool polyOn = false;           // Poly del bloque actual (nunca durante la demo)
     // Relojes: tempo (ticks) y pasadas del bucle
     double tickAcc = 0.0, passAcc = 0.0;
     int passIndex = 0, pendingTicks = 0;

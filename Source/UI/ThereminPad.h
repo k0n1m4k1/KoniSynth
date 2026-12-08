@@ -11,7 +11,8 @@ class ThereminPad : public juce::Component
 {
 public:
     explicit ThereminPad (APVTS& s)
-        : pitch  (*s.getParameter ("thereminPitch"),  [this] (float v) { pitchValue = v;  repaint(); }),
+        : state (s),
+          pitch  (*s.getParameter ("thereminPitch"),  [this] (float v) { pitchValue = v;  repaint(); }),
           volume (*s.getParameter ("thereminVolume"), [this] (float v) { volumeValue = v; repaint(); }),
           range  (*s.getParameter ("thereminRange"),  [this] (float v) { rangeValue = v;  repaint(); }),
           model  (*s.getParameter ("thereminModel"),  [this] (float v) { physical = v < 0.5f; repaint(); }),
@@ -124,8 +125,8 @@ public:
         if (! held && volumeValue <= 0.0f)
         {
             g.setColour (juce::Colours::white.withAlpha (0.35f));
-            g.drawText (physical ? "Click & drag: X = hand distance (antenna on the right), Y = volume"
-                                 : "Click & drag: X = pitch, Y = volume",
+            g.drawText (physical ? "Click & drag: X = hand distance (antenna on the right), Y = volume. Right-click: MIDI Learn"
+                                 : "Click & drag: X = pitch, Y = volume. Right-click: MIDI Learn",
                         r, juce::Justification::centred);
             return;
         }
@@ -136,25 +137,46 @@ public:
         g.fillEllipse (juce::Rectangle<float> (14.0f, 14.0f).withCentre (c));
     }
 
+    // Destruido con el ratón pulsado (la copia flotante se cierra si cambia el motor por el host, el agente o MIDI): suelta
+    // como mouseUp, para no dejar un gesto abierto ni el theremin sonando sin mano
+    ~ThereminPad() override { release(); }
+
     void mouseDown (const juce::MouseEvent& e) override
     {
+        if (e.mods.isPopupMenu())
+            return showLearnMenu (e.getScreenPosition());
         held = true;
         pitch.beginGesture();
         volume.beginGesture();
         update (e);
     }
 
-    void mouseDrag (const juce::MouseEvent& e) override { update (e); }
+    void mouseDrag (const juce::MouseEvent& e) override { if (held) update (e); }
 
-    void mouseUp (const juce::MouseEvent&) override
+    void mouseUp (const juce::MouseEvent&) override { release(); }
+
+private:
+    void release()
     {
+        if (! held)
+            return; // clic derecho (menú): no hubo gesto
         held = false;
         volume.setValueAsPartOfGesture (0.0f);
         pitch.endGesture();
         volume.endGesture();
     }
 
-private:
+    // Clic derecho: MIDI Learn y Clear MIDI de cada eje por separado (X = Theremin Pitch, Y = Theremin Volume), para tocar
+    // con dos mandos del controlador (p. ej. un fader para el tono y el pedal de expresión para el volumen)
+    void showLearnMenu (juce::Point<int> screenPos) // el menú sale donde se hizo clic
+    {
+        auto& learn = dynamic_cast<KoniSynthProcessor&> (state.processor).midiLearn;
+        juce::PopupMenu m;
+        for (auto [id, name] : { std::pair<const char*, const char*> { "thereminPitch", "Pitch (X)" }, { "thereminVolume", "Volume (Y)" } })
+            addMidiLearnItems (m, learn, state.getParameter (id)->getParameterIndex(), name);
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (juce::Rectangle<int> (1, 1).withPosition (screenPos)));
+    }
+
     void update (const juce::MouseEvent& e)
     {
         const auto x = juce::jlimit (0.0f, 1.0f, e.position.x / (float) getWidth());
@@ -166,5 +188,6 @@ private:
     float pitchValue = 0.5f, volumeValue = 0.0f, rangeValue = 3.0f, fieldValue = 10.0f, lockValue = 12.0f, zeroValue = 60.0f;
     bool physical = true, held = false;
     ThereminField field;
+    APVTS& state; // antes de los attachments: orden de inicialización
     juce::ParameterAttachment pitch, volume, range, model, fieldP, lock, zero;
 };

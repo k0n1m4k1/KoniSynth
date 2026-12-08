@@ -20,4 +20,40 @@ c.check(rms(x, fs, 1.35, 1.5) > -40, 'CC 127 -> 100 sin flanco: no repite (%.1f 
 c.check(rms(x, fs, 1.8, 2.0) < -120, 'CC 0 -> 127: PANIC otra vez (%.1f dB)' % rms(x, fs, 1.8, 2.0))
 y, _ = render(BASE + CCS, 2.2, NOTES, 'learn.wav')
 c.check(rms(y, fs, 0.6, 0.9) > -40, 'sin asignar, el CC no hace nada (%.1f dB)' % rms(y, fs, 0.6, 0.9))
+
+# Niveles (1.1.0): una asignación de otro motor no cuenta; la del motor actual sí; la del preset ("midiMap") manda sobre
+# la global
+z, _ = render(BASE + CCS + ['--learn=20:action:panic@5'], 2.2, NOTES, 'learn_scope.wav')
+c.check(rms(z, fs, 0.6, 0.9) > -40, 'asignada a otro motor (Drum Machine): no hace nada (%.1f dB)' % rms(z, fs, 0.6, 0.9))
+z, _ = render(BASE + CCS + ['--learn=20:action:panic@0'], 2.2, NOTES, 'learn_scope.wav')
+c.check(rms(z, fs, 0.6, 0.9) < -120, 'asignada al motor actual: PANIC (%.1f dB)' % rms(z, fs, 0.6, 0.9))
+z, _ = render(BASE + CCS + ['--learn=20:action:panic', '--prop=midiMap=filterDrive=cc20'], 2.2, NOTES, 'learn_scope.wav')
+c.check(rms(z, fs, 0.6, 0.9) > -40, 'la del preset manda sobre la global: sin PANIC (%.1f dB)' % rms(z, fs, 0.6, 0.9))
+z, _ = render(BASE + CCS + ['--prop=midiMap=action:panic=cc20'], 2.2, NOTES, 'learn_scope.wav')
+c.check(rms(z, fs, 0.6, 0.9) < -120, 'asignada en el preset: PANIC (%.1f dB)' % rms(z, fs, 0.6, 0.9))
+
+# Par de 14 bits (CC 1 + 33) en Gain (outputGain, -30..+24 dB en pasos de 0,1 dB). MSB 64: 8192/16383 -> -3,0 dB; con LSB
+# 127: 8319/16383 -> -2,58 -> -2,6 dB (calculado): +0,4 dB. Solo el MSB = LSB 0 (MIDI 1.0)
+LONG = ['60:0:1.0:100']
+def gain_with(ccs, name):
+    x, fs = render(['Sustain=100%', '--learn=1+33:outputGain'] + ccs, 1.0, LONG, name)
+    return rms(x, fs, 0.5, 0.95)
+g0 = gain_with(['cc:0.0:1:64:1', 'cc:0.001:33:0:1'], 'learn14a.wav')
+g1 = gain_with(['cc:0.0:1:64:1', 'cc:0.001:33:127:1'], 'learn14b.wav')
+g7 = gain_with(['cc:0.0:1:64:1'], 'learn14c.wav')
+c.check(abs((g1 - g0) - 0.4) < 0.05, 'par 1+33: el LSB afina (+%.3f dB; esperado +0,4)' % (g1 - g0))
+c.check(abs(g7 - g0) < 0.01, 'solo MSB = LSB 0 (%.3f dB de diferencia)' % (g7 - g0))
+
+# Pitch bend asignado: deja de doblar el tono (pico del espectro igual que sin bend)
+def peak_hz(x, fs):
+    seg = x[int(0.4 * fs):int(0.9 * fs)]
+    spec = np.abs(np.fft.rfft(seg * np.hanning(len(seg))))
+    return np.fft.rfftfreq(len(seg), 1 / fs)[np.argmax(spec)]
+BEND = ['pb:0.0:-4096:1']
+plain, fs = render(['Sustain=100%'], 1.0, LONG, 'learn_pb0.wav')
+bent, _ = render(['Sustain=100%'] + BEND, 1.0, LONG, 'learn_pb1.wav')
+taken, _ = render(['Sustain=100%', '--learn=bend:outputGain'] + BEND, 1.0, LONG, 'learn_pb2.wav') # (solo nivel: mismo timbre)
+f0, f1, f2 = peak_hz(plain, fs), peak_hz(bent, fs), peak_hz(taken, fs)
+c.check(f1 < f0 * 0.97, 'sin asignar, el bend dobla el tono (%.1f -> %.1f Hz)' % (f0, f1))
+c.check(abs(f2 / f0 - 1) < 0.005, 'asignado: el tono no se dobla (%.1f Hz frente a %.1f)' % (f2, f0))
 sys.exit(c.summary())

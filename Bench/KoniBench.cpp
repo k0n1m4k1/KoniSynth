@@ -181,7 +181,9 @@ int render (juce::AudioPluginInstance& plugin, int argc, char** argv)
         else if (arg.startsWith ("--param=")) // parámetro por su ID y valor real (como en los presets de fábrica)
             props.push_back ({ "param:" + arg.fromFirstOccurrenceOf ("=", false, false).upToFirstOccurrenceOf ("=", false, false),
                                arg.fromFirstOccurrenceOf ("=", false, false).fromFirstOccurrenceOf ("=", false, false) });
-        else if (arg.startsWith ("--learn=")) // --learn=<cc>:<ID de parámetro o action:panic|record|stop|play>: MIDI learn en el estado
+        // --learn=<fuente>:<ID de parámetro o action:...>[@<motor>]: MIDI learn en el estado. Fuente: "74" (CC), "1+33" (par de
+        // 14 bits), "bend", "nrpn1234"; @<motor>: índice del motor (sin él, global)
+        else if (arg.startsWith ("--learn="))
             props.push_back ({ "learn:" + arg.fromFirstOccurrenceOf ("=", false, false).upToFirstOccurrenceOf (":", false, false),
                                arg.fromFirstOccurrenceOf ("=", false, false).fromFirstOccurrenceOf (":", false, false) });
         else if (arg.startsWith ("--prop="))
@@ -230,8 +232,10 @@ int render (juce::AudioPluginInstance& plugin, int argc, char** argv)
                         auto* learnXml = xml->getChildByName ("MIDILEARN");
                         if (learnXml == nullptr) learnXml = xml->createNewChildElement ("MIDILEARN");
                         auto* map = learnXml->createNewChildElement ("MAP");
-                        map->setAttribute ("cc", name.substring (6).getIntValue());
-                        map->setAttribute ("param", value);
+                        map->setAttribute ("src", name.substring (6));
+                        map->setAttribute ("param", value.upToFirstOccurrenceOf ("@", false, false));
+                        if (value.containsChar ('@'))
+                            map->setAttribute ("engine", value.fromFirstOccurrenceOf ("@", false, false).getIntValue());
                     }
                     else if (name.startsWith ("param:"))
                     {
@@ -1916,7 +1920,7 @@ int main (int argc, char** argv)
         { "9. Drum Machine 808 Electro", { { "Engine", 0.0f, "Drum Machine" }, { "Drum Pattern", 0.0f, "Electro" } }, 0 },
         { "9b. Mini Pops Slow Rock + Rock 1", { { "Engine", 0.0f, "Drum Machine" }, { "Drum Kit", 0.0f, "Mini Pops 7 (1966)" }, { "Drum Pattern", 0.0f, "Slow Rock" },
                                                 { "Drum Pattern 2", 0.0f, "Rock 1" } }, 0 },
-        { "10. FM 6-Op alg 32, 6 op, 8 notas", { { "Engine", 0.0f, "FM 6-Op (DX7)" }, { "FM Algorithm", 1.0f }, { "FM OP2 Level", 0.9f },
+        { "10. FM 6-Op alg 32, 6 op, 8 notas", { { "Engine", 0.0f, "Yamaha DX7 (FM 6-Op)" }, { "FM Algorithm", 1.0f }, { "FM OP2 Level", 0.9f },
                                                  { "FM OP3 Level", 0.9f }, { "FM OP4 Level", 0.9f }, { "FM OP5 Level", 0.9f },
                                                  { "FM OP6 Level", 0.9f } }, 8 },
         { "11. 8-Bit/DPCM NES Poly, arpegio y vibrato", { { "Engine", 0.0f, "8-Bit/DPCM" }, { "8-Bit/DPCM Voice", 0.0f, "Poly" }, { "8-Bit/DPCM Arpeggio", 0.5f },

@@ -6,7 +6,7 @@
 [![M8ven Score](https://m8ven.ai/badge/mcp/k0n1m4k1-konisynth-knlbk4?v=1c9d31871080c40a85dd776478b0d476)](https://m8ven.ai/mcp/k0n1m4k1-konisynth-knlbk4?s=readme)
 
 **Open-source synth lab with firmware-accurate emulations of the Yamaha DX7, Gravis UltraSound, Roland MT-32 & others.** Seventeen engines for the sounds of the 60s to the 90s in one free plugin: **VST3**, **CLAP** and **standalone**, on
-**Windows** and **Linux**. macOS (Apple Silicon) with **Audio Unit** for Logic Pro is prepared but not tested yet: see
+**Windows** and **Linux**. macOS (Apple Silicon) with **Audio Unit** for Logic Pro builds and works from source: see
 [macOS](#macos).
 
 https://github.com/user-attachments/assets/bc25f214-fb35-41e4-b6d6-8f8946c0178c
@@ -35,7 +35,7 @@ https://github.com/user-attachments/assets/bc25f214-fb35-41e4-b6d6-8f8946c0178c
 | Stylophone | The 1968 stylus organ (20 keys), the S-1 reissue and the experimental Gen X-2, with a gold-plate pad | [stylophone.md](docs/engines/stylophone.md) |
 | Omnichord | Suzuki Omnichord OM-27 and OM-84, modelled from their schematics: chord buttons, strum plate and rhythms | [omnichord.md](docs/engines/omnichord.md) |
 | Drum Machine | Mini Pops 7, CR-78 and TR-808 voices with patterns and step lights; TR-606, TR-909 and TR-727 in progress (selectable, silent for now) | [drum-machine.md](docs/engines/drum-machine.md) |
-| FM 6-Op (DX7) | Yamaha DX7 (OPS chip arithmetic): 32 algorithms, pitch envelope, firmware pitch bend, display; loads DX7 SysEx banks | [fm-6op.md](docs/engines/fm-6op.md) |
+| Yamaha DX7 (FM 6-Op) | Six-operator FM with the OPS chip arithmetic: 32 algorithms, pitch envelope, firmware pitch bend, display; loads DX7 SysEx banks | [fm-6op.md](docs/engines/fm-6op.md) |
 | 8-Bit/DPCM | 2A03 (NTSC/PAL), Famicom with VRC6, Game Boy / Color, with frame macros | [chip-8bit.md](docs/engines/chip-8bit.md) |
 | Polivoks | The Soviet Polivoks synthesizer | [polivoks.md](docs/engines/polivoks.md) |
 | ANS | The photoelectronic ANS synthesizer: draw the score | [ans.md](docs/engines/ans.md) |
@@ -45,7 +45,7 @@ https://github.com/user-attachments/assets/bc25f214-fb35-41e4-b6d6-8f8946c0178c
 | OPL | YM3526 (OPL), YM3812 (OPL2), YMF262 (OPL3, with the AdLib Gold surround and tone stage), YM2413 (OPLL) and Konami VRC7; rhythm mode and General MIDI | [opl.md](docs/engines/opl.md) |
 | Roland MT-32 | MT-32 / CM-32L through Munt, with **your own ROMs**; its LCD and named patch list | [mt32.md](docs/engines/mt32.md) |
 | Gravis UltraSound | GF1 wavetable chip (Classic, MAX, Extreme) with **your own patches**: output rate set by the active voices, logarithmic volume ramps, card memory | [gravis-ultrasound.md](docs/engines/gravis-ultrasound.md) |
-| M-VAVE FM-1 | Runs the FM-1's own `.fwsc` firmware on an emulated CPU, with its 240 x 240 screen; **bring your own firmware** (stock or community), none is included | (manual pending) |
+| M-VAVE FM-1 | Runs the FM-1's own `.fwsc` firmware on an emulated CPU, with its 240 x 240 screen; **bring your own firmware** (stock or community), none is included; it starts with *None* until you choose one in *Firmware* | (manual pending) |
 
 ## Features
 
@@ -133,8 +133,9 @@ Built on Ubuntu 24.04; needs glibc 2.38 or newer. Runtime libraries: `libasound2
 
 ### macOS
 
-No binaries yet, and not tested on a Mac. The source is prepared to build **AU** (Logic Pro, GarageBand), **VST3**,
-**CLAP** and the standalone app on Apple Silicon or Intel, macOS 11 or newer:
+Built from source and working on an Apple Silicon Mac (M5) as an **Audio Unit** in Logic Pro 13, tested by an external
+tester (December 2026). No macOS binaries are published yet: build them yourself. The source builds **AU** (Logic Pro,
+GarageBand), **VST3**, **CLAP** and the standalone app on Apple Silicon or Intel, macOS 11 or newer:
 
 - **Without AI:** run `tools/build-macos.sh --check` to see what is missing, then `tools/build-macos.sh`. It asks before
   installing or copying anything, signs the plugins for local use, runs `auval` and writes a report you can attach to an
@@ -177,9 +178,28 @@ both are open.
   resets to the key. Steps beyond ±12 semitones show an arrow at the edge. Under each step: its On LED and TIE.
   **Edit Steps...** opens the full step editor (keyboard entry, copy and paste, slider view).
 - **CHORD:** chord type, Learn, Inversion and Octave, and the chord drawn on small keys (from the key you hold, or C4).
+  **Into Arp** (on by default): the chord goes into the arpeggiator, so one key plays an arpeggiated chord, also on
+  monophonic engines. Off: each note of the arpeggio plays as a chord.
 
 With the keyboard in its own window, the tiles and panels go with it (the window grows while a panel is open). With the
 keyboard folded, the tiles fold too.
+
+### MIDI Learn and MIDI Mappings
+
+Right-click a control, then *MIDI Learn* and the level of the assignment, then move a knob, fader, button, the pitch
+wheel or an NRPN control of your controller:
+
+| Level | Acts | Saved |
+|---|---|---|
+| This preset | while that preset is loaded | with the preset (save it) and the project |
+| This engine | with that engine | with the project and in MIDI presets |
+| All engines (global) | always | with the project and in MIDI presets |
+
+When several levels map the same control, the preset wins, then the engine, then global. Sources: CC 0-119; 14-bit CC
+pairs (CC 0-31 with CC 32-63, detected when the controller sends both, 16384 steps); the pitch wheel (only for
+parameters, and it then stops bending; move it at least a quarter of its throw); NRPN (CC 99/98 with 6/38 and 96/97).
+*MIDI → MIDI Mappings...* lists every assignment: change its level, remove it, or save and load the global and engine
+assignments as MIDI presets (KoniSynth/Presets/MIDI), independent of the sound presets.
 
 ## Agent control (MCP)
 
@@ -210,7 +230,7 @@ any of the three.
 | `test_regression.py` | Bit-exact renders of 12 engines with a fixed seed against stored hashes |
 | `test_filters.py` | Filter responses and slopes, ladder self-oscillation, stability and quality modes, Clean Drive |
 | `test_voice.py` | Per-voice saturation, analog VCA, microtuning, plucked string, Osc 2 wavetable and sample, effects order |
-| `test_midi_learn.py` | MIDI Learn of parameters and actions stored in the state |
+| `test_midi_learn.py` | MIDI Learn of parameters and actions stored in the state: levels (engine, preset over global), 14-bit CC pairs, pitch bend as a source |
 | `test_clap.py` | clap-validator (when `CLAP_VALIDATOR` points to it) |
 | `test_mt32.py` | MT-32 without valid ROMs is silent and safe; with `KONI_MT32_ROMS_REAL` it checks that it sounds |
 | `test_gus.py` | Gravis UltraSound with synthetic patches: patch reader, GF1 pitch, output rate by active voices, vibrato |

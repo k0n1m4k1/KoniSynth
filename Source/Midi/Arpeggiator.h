@@ -34,6 +34,15 @@ struct Arpeggiator
         wasOn = false;
     }
 
+    // Suelta la nota del arpegio (note-off en dest, muestra 0) y olvida teclas y latch. Para cambiar el orden con Chord Memory
+    // (chordIntoArp) sin notas colgadas: las teclas guardadas pueden venir del acorde y su note-off ya no llegaría
+    void releaseAll (juce::MidiBuffer& dest)
+    {
+        if (sounding >= 0)
+            dest.addEvent (juce::MidiMessage::noteOff (1, sounding), 0);
+        reset();
+    }
+
     struct HostTime { std::optional<double> bpm, ppq; bool playing = false; };
 
     void process (juce::MidiBuffer& midi, int numSamples, const Params& p, const HostTime& host)

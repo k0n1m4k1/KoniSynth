@@ -9,7 +9,7 @@ this file is the procedure. Do not copy those documents into your answers: follo
 |---|---|
 | Windows x64 | Built and tested (MSVC, Visual Studio 2022) |
 | Linux x86-64 | Built and tested (Ubuntu 24.04, GCC 13.3) |
-| macOS | **Never built.** Prepared without a Mac. You may be the first: report what you find |
+| macOS | Built and working on Apple silicon (M5, Logic Pro 13, Audio Unit), by an external tester. Intel Macs and the other formats not reported yet: report what you find |
 
 ## Rules, on every platform
 
@@ -200,7 +200,8 @@ A binary built on Ubuntu 24.04 needs glibc 2.38 or later on the machine that run
 ## macOS (Apple silicon or Intel)
 
 Reference: [docs/BUILDING-macos.md](docs/BUILDING-macos.md). It adds the Audio Unit (`KoniSynth_AU`) for Logic Pro,
-GarageBand and MainStage. **Nothing here has run on a Mac yet**; treat every step as a first attempt.
+GarageBand and MainStage. It has been built and run on an Apple silicon Mac (Logic Pro 13, Audio Unit); the development
+machines are Windows and Linux, so a step may still fail on another Mac: report it.
 
 **1. Check.** The script does the whole diagnosis and changes nothing with `--check`:
 

@@ -21,6 +21,25 @@ static juce::String paramTooltip (APVTS& s, const juce::String& id)
 // UI: menú contextual de un parámetro (clic derecho sobre su control): MIDI Learn, Clear MIDI, escribir el valor exacto
 // y restablecer el valor por defecto. Se registra como MouseListener del control (perilla, slider, interruptor o
 // selector). paramSource (opcional): el parámetro se decide al abrir el menú (LED de BPM: el reloj del motor activo)
+// Entradas de MIDI learn de un destino (parámetro, acción o mando del FM-1), las mismas en todos los menús: MIDI Learn con
+// el nivel de la asignación (este preset, este motor o todos; al tocar manda la del preset, luego la del motor, luego la
+// global) y Clear MIDI de la que manda ahora. what: qué mando, si el menú tiene varios ("Pitch (X)")
+inline void addMidiLearnItems (juce::PopupMenu& menu, MidiLearn& learn, int target, const juce::String& what = {})
+{
+    const auto suffix = what.isNotEmpty() ? " " + what : juce::String();
+    juce::PopupMenu levels;
+    levels.addItem ("This preset (saved with it)", [&learn, target] { learn.startLearn (target, MidiLearn::levelPreset); });
+    levels.addItem ("This engine", [&learn, target] { learn.startLearn (target, MidiLearn::levelEngine); });
+    levels.addItem ("All engines (global)", [&learn, target] { learn.startLearn (target, MidiLearn::levelGlobal); });
+    menu.addSubMenu ("MIDI Learn" + suffix, levels);
+    const auto e = learn.showing (target);
+    if (e.scope >= 0)
+        menu.addItem ("Clear MIDI" + suffix + " (" + MidiLearn::sourceText (e) + ", " + MidiLearn::levelName (MidiLearn::levelOf (e.scope)) + ")",
+                      [&learn, e] { learn.remove (e); });
+    else
+        menu.addItem ("Clear MIDI" + suffix, false, false, [] {});
+}
+
 // Botón de acción con MIDI learn (PANIC, REC, STOP, PLAY): clic derecho = MIDI Learn / Clear MIDI, con las mismas
 // palabras que el menú de los parámetros; mientras espera un CC, marco ámbar (lo repinta quien observa 'learning')
 template <typename ButtonType>
@@ -36,11 +55,8 @@ struct MidiActionButton : ButtonType
     {
         if (! e.mods.isPopupMenu() || learn == nullptr || action < 0)
             return ButtonType::mouseDown (e);
-        const auto index = MidiLearn::actionBase + action;
-        const auto cc = learn->ccFor (index);
         juce::PopupMenu m;
-        m.addItem ("MIDI Learn", [l = learn, index] { l->learning = index; });
-        m.addItem (cc >= 0 ? "Clear MIDI (CC " + juce::String (cc) + ")" : juce::String ("Clear MIDI"), cc >= 0, false, [l = learn, index] { l->clear (index); });
+        addMidiLearnItems (m, *learn, MidiLearn::actionBase + action);
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this));
     }
 
@@ -89,11 +105,8 @@ struct ParamMenu : juce::MouseListener
         if (! e.mods.isPopupMenu() || param == nullptr)
             return;
 
-        const auto index = param->getParameterIndex();
-        const auto cc = learn.ccFor (index);
         juce::PopupMenu menu;
-        menu.addItem (1, "MIDI Learn");
-        menu.addItem (2, cc >= 0 ? "Clear MIDI (CC " + juce::String (cc) + ")" : juce::String ("Clear MIDI"), cc >= 0);
+        addMidiLearnItems (menu, learn, param->getParameterIndex()); // (elementos con acción: el resultado llega como -1)
         menu.addSeparator();
         // Valor exacto según el tipo: con etiquetas (selector, LFO Shape, MIDI Ch "Omni"...) = submenú con cada opción;
         // numérico = campo con número, unidad y rango; interruptor = nada (un clic ya lo cambia)
@@ -142,7 +155,7 @@ struct ParamMenu : juce::MouseListener
                 menu.addItem (210, "Remove from " + koni.perfMacros.name (current));
         }
         menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (component.getComponent()),
-            [this, p = param, l = &learn, index, safe = component, modSlots] (int result)
+            [this, p = param, safe = component, modSlots] (int result)
             {
                 if (safe == nullptr)
                     return;
@@ -163,10 +176,6 @@ struct ParamMenu : juce::MouseListener
                 }
                 else if (result == 4)
                     askValue (*p, *safe);
-                else if (result == 1)
-                    l->learning = index;
-                else if (result == 2)
-                    l->clear (index);
                 else if (result == 3)
                 {
                     p->beginChangeGesture();
@@ -629,8 +638,8 @@ struct Knob : juce::Component, public juce::DragAndDropTarget, private juce::Tim
         juce::String text = name;
         if (learn.learning.load() == paramIndex)
             text = "Learn...";
-        else if (const auto cc = learn.ccFor (paramIndex); cc >= 0)
-            text << " [" << cc << "]";
+        else if (const auto src = learn.describeShort (paramIndex); src.isNotEmpty())
+            text << " [" << src << "]";
 
         if (label.getText() != text)
             label.setText (text, juce::dontSendNotification);
@@ -1178,8 +1187,8 @@ struct ListControl : juce::Component, private juce::Timer
         juce::String text = name;
         if (learn.learning.load() == paramIndex)
             text = "Learn...";
-        else if (const auto cc = learn.ccFor (paramIndex); cc >= 0)
-            text << " [" << cc << "]";
+        else if (const auto src = learn.describeShort (paramIndex); src.isNotEmpty())
+            text << " [" << src << "]";
         if (label.getText() != text)
             label.setText (text, juce::dontSendNotification);
     }
@@ -2474,6 +2483,9 @@ struct Section : juce::Component
         return *this;
     }
 
+    // Interruptor extra y control de cabecera a la derecha de la cabecera (el resto sigue a la izquierda)
+    Section& withHeaderRight() { headerRight = true; return *this; }
+
     // Atenúa el selector de cabecera y su etiqueta sin desactivarlos (sigue respondiendo a los clics)
     void setHeaderControlAlpha (float alpha)
     {
@@ -2537,11 +2549,20 @@ struct Section : juce::Component
         {
             auto header = r.removeFromTop (24);
             if (toggle.isVisible()) toggle.setBounds (header.removeFromLeft (60));
+            if (headerRight) // interruptor extra y control de cabecera pegados al borde derecho (withHeaderRight)
+            {
+                if (headerControl != nullptr)
+                {
+                    headerControl->setBounds (header.removeFromRight (headerControlWidth).withTrimmedLeft (4));
+                    headerLabel.setBounds (header.removeFromRight (headerLabelWidth()));
+                }
+                if (extraToggle.isVisible()) extraToggle.setBounds (header.removeFromRight (extraToggleWidth()).withTrimmedLeft (10));
+            }
             if (combo.isVisible())  combo.setBounds (header.removeFromLeft (comboHeaderWidth (header.getWidth())));
-            if (extraToggle.isVisible()) extraToggle.setBounds (header.removeFromLeft (extraToggleWidth()).withTrimmedLeft (10));
+            if (extraToggle.isVisible() && ! headerRight) extraToggle.setBounds (header.removeFromLeft (extraToggleWidth()).withTrimmedLeft (10));
             for (auto& b : headerButtons)
                 b->setBounds (header.removeFromLeft (buttonWidth (*b)).withTrimmedLeft (6));
-            if (headerControl != nullptr)
+            if (headerControl != nullptr && ! headerRight)
             {
                 headerLabel.setBounds (header.removeFromLeft (headerLabelWidth()));
                 headerControl->setBounds (header.removeFromLeft (headerControlWidth).withTrimmedLeft (4));
@@ -2905,6 +2926,7 @@ private:
     juce::Label headerLabel;                // etiqueta del selector de cabecera (withHeaderControl)
     juce::Component* headerControl = nullptr; // propiedad del editor
     int headerControlWidth = 0;
+    bool headerRight = false; // withHeaderRight
     juce::Label info;
     std::vector<std::unique_ptr<Knob>> knobs;
     std::vector<std::unique_ptr<ListControl>> lists;

@@ -139,8 +139,15 @@ private:
                 g.setColour (Skin::c (0xff42a2c8).withAlpha (0.35f));
                 g.fillRoundedRectangle (juce::Rectangle<float> (4.0f, 1.0f, (float) w - 8.0f, (float) h - 2.0f), 0.0f);
             }
-            g.setColour (Skin::white().withAlpha (n > 0 || selected ? 0.9f : 0.3f));
-            g.setFont (juce::FontOptions (14.0f));
+            // Motor cargado ahora: punto y nombre en ámbar, en negrita (el filtro sigue en Any hasta que se elija)
+            const auto current = f.group == groupEngine && f.value.isNotEmpty() && f.value.getIntValue() == owner->currentEngine();
+            if (current)
+            {
+                g.setColour (Skin::c (0xffffc040));
+                g.fillEllipse (6.0f, (float) h * 0.5f - 3.0f, 6.0f, 6.0f);
+            }
+            g.setColour (current ? Skin::c (0xffffc040) : Skin::white().withAlpha (n > 0 || selected ? 0.9f : 0.3f));
+            g.setFont (juce::FontOptions (14.0f, current ? juce::Font::bold : juce::Font::plain));
             g.drawText (f.label, 16, 0, w - 60, h, juce::Justification::centredLeft, true);
             g.setColour (Skin::white().withAlpha (0.45f));
             g.drawText (juce::String (n), w - 50, 0, 42, h, juce::Justification::centredRight);
@@ -190,6 +197,13 @@ private:
         for (size_t i = 0; i < std::size (from); ++i)
             t = t.replace (juce::String::fromUTF8 (from[i]), to[i]);
         return t;
+    }
+
+    // Índice del motor cargado ahora (parámetro "engine"); -1 si no se encuentra
+    int currentEngine() const
+    {
+        const auto* v = processor.apvts.getRawParameterValue ("engine");
+        return v != nullptr ? juce::roundToInt (v->load()) : -1;
     }
 
     juce::String engineName (int e) const { return juce::isPositiveAndBelow (e, engineNames.size()) ? engineNames[e] : juce::String ("?"); }
@@ -598,6 +612,7 @@ private:
     void selectedRowsChanged (int row) override
     {
         if (quiet || row < 0 || row >= (int) visible.size()) return;
+        filterList.repaint(); // el motor marcado sigue al preset cargado (se pinta después de cargarlo)
         if (auto r = presets.load ((int) visible[(size_t) row]); r.failed())
             hint.setText (r.getErrorMessage(), juce::dontSendNotification);
         else if (presets.lastLoadNote.isNotEmpty())

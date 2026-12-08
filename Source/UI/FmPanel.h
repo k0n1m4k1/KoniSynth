@@ -126,7 +126,7 @@ private:
     };
 
     KoniSynthProcessor& koni;
-    Section header { "FM 6-Op (DX7)" }, voice { "Voice" }, pitchEg { "Pitch EG" };
+    Section header { "Yamaha DX7 (FM 6-Op)" }, voice { "Voice" }, pitchEg { "Pitch EG" };
     juce::Label diagram;
     AlgorithmDiagram algorithm; // cajas y conexiones del algoritmo (UI/AlgorithmDiagram.h)
     std::array<Column, 6> columns;

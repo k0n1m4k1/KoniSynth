@@ -231,6 +231,7 @@ public:
         agentSession.stopRecording = [this] { return sessionTransport.stopRecording(); };
         agentSession.cancelAgentNotes = [this] { if (agentScheduler != nullptr) agentScheduler->cancel(); };
         tuning.setMtsEnabled (true); // MTS-ESP por defecto: sin maestro (o sin LIBMTS instalada) no cambia nada
+        midiLearn.engineParam = apvts.getRawParameterValue ("engine"); // ámbito "este motor" de MIDI learn
         actionPoll.tick = [this] { pollActions(); };
         actionPoll.startTimerHz (50);
     }
@@ -317,9 +318,10 @@ public:
     void setMt32Folder (const juce::File& folder) { setMt32RomFolder (folder); rebuildMt32(); }
 
     // FM-1 (hilo de mensajes). El firmware es un fichero del usuario, como un sample o el .syx del DX7: su ruta va en la
-    // propiedad de estado "fm1Firmware" (preset y proyecto). Sin ella (presets de fábrica), el primero de la carpeta de
-    // firmwares en orden alfabético; si la del preset falta o no se lee, aviso (Locate... / Ignore) y el motor queda sin
-    // firmware. Un intento al elegir el motor; Rescan lo repite, y el temporizador si la propiedad cambia (preset, proyecto)
+    // propiedad de estado "fm1Firmware" (preset y proyecto). Sin ella (presets de fábrica, None) no arranca ninguno: nada
+    // suena solo al elegir el motor o un preset (antes, el último que arrancó o el primero de la carpeta). Si la del preset
+    // falta o no se lee, aviso (Locate... / Ignore) y el motor queda sin firmware. Un intento al elegir el motor; Rescan lo
+    // repite, y el temporizador si la propiedad cambia (preset, proyecto)
     void startFm1()
     {
         const juce::ScopedLock loadLock (engineLoadLock);
@@ -339,21 +341,13 @@ public:
                 return;
             }
         }
-        else if (const auto last = fm1LastFirmware(); last.existsAsFile())
-            file = last; // (el preset no trae firmware: el último que arrancó, ajuste global)
-        else
-        {
-            auto all = folder.findChildFiles (juce::File::findFiles, true, "*.fwsc");
-            all.sort();
-            file = all.isEmpty() ? juce::File() : all[0];
-        }
         juce::String status;
         if (! file.existsAsFile())
-            status = "No firmware: put your FM-1 .fwsc files in " + folder.getFullPathName();
+            status = folder.findChildFiles (juce::File::findFiles, true, "*.fwsc").isEmpty()
+                         ? "No firmware: put your FM-1 .fwsc files in " + folder.getFullPathName()
+                         : juce::String ("No firmware: choose one in Firmware");
         else if (! fm1Engine.start (file, status, fm1StartedMemory))
             status = file.getFileName() + ": " + status;
-        else if (file != fm1LastFirmware())
-            setFm1LastFirmware (file);
         const juce::ScopedLock sl (sampleInfoLock);
         fm1StartError = status;
     }
@@ -403,12 +397,13 @@ public:
         all.sort();
         return all;
     }
-    juce::File fm1Loaded() const { return fm1Engine.loadedFile(); }
+    juce::File fm1Loaded() const { return fm1Engine.isLive() ? fm1Engine.loadedFile() : juce::File(); } // vacío: None o parado
     // elegir un firmware (menú o Locate): su ruta entra en el estado (preset y proyecto) y arranca
+    // file vacío = None: para el aparato y el preset queda sin firmware
     void chooseFm1 (const juce::File& file)
     {
         apvts.state.setProperty (fm1MemoryProp, juce::String(), nullptr); // (la memoria era del otro: este trae la suya)
-        apvts.state.setProperty (fm1FirmwareProp, file.getFullPathName(), nullptr);
+        apvts.state.setProperty (fm1FirmwareProp, file == juce::File() ? juce::String() : file.getFullPathName(), nullptr);
         rescanFm1();
     }
 
@@ -802,7 +797,32 @@ public:
             const auto message = metadata.getMessage();
             if (message.isAllSoundOff())
                 panicRequested = true;
-            midiLearn.handle (message, getParameters());
+            midiLearn.handle (message, getParameters(), isGlobalBend (message));
+        }
+        midiLearn.endBlock (getParameters()); // MSB de 14 bits sin su LSB en este bloque
+        // Pitch bend asignado por MIDI learn: deja de doblar el tono. Cada bend global del controlador se cambia por uno
+        // centrado en su canal (así también vuelve al centro el que estaba doblado al asignarlo); antes del .mid del
+        // transporte, cuyo bend sigue sonando
+        if (midiLearn.bendTaken())
+        {
+            bool any = false;
+            for (const auto metadata : midi)
+                any = any || (metadata.numBytes <= 3 && isGlobalBend (metadata.getMessage()));
+            if (any)
+            {
+                bendScratch.clear();
+                for (const auto metadata : midi)
+                {
+                    if (metadata.numBytes <= 3)
+                        if (const auto m = metadata.getMessage(); isGlobalBend (m))
+                        {
+                            bendScratch.addEvent (juce::MidiMessage::pitchWheel (m.getChannel(), 8192), metadata.samplePosition);
+                            continue;
+                        }
+                    bendScratch.addEvent (metadata.data, metadata.numBytes, metadata.samplePosition);
+                }
+                midi.swapWith (bendScratch);
+            }
         }
         // Transporte: eventos del .mid en reproducción (antes de leer bend, rueda y CC) y notas que deja al parar
         sessionTransport.injectMidi (midi, numSamples);
@@ -931,11 +951,37 @@ public:
                 transport = { host.bpm, host.ppq, host.playing };
             chordMemory.trackInput (midi); // teclas pulsadas, para Learn
             sequencer.process (midi, numSamples, params, host); // si está activo, sustituye las notas antes que el arpegiador
-            if (params.seqOn->load() < 0.5f)
+            // Chord Memory: tras el secuenciador (cada paso, un acorde). Con el arpegiador, antes (chordIntoArp: el acorde se
+            // arpegia) o después (cada nota del arpegio, un acorde)
+            const auto arpRuns = params.seqOn->load() < 0.5f;
+            const auto chordFirst = arpRuns && params.chordIntoArp->load() > 0.5f;
+            // Cambio de orden (Into Arp, Seq o un preset) con notas sonando: las teclas que recuerdan Chord Memory y el
+            // arpegiador cambian de origen y sus note-off ya no llegarían. Se sueltan todas (al motor, en la muestra 0, antes
+            // de lo que traiga el bloque) y se olvidan las teclas pulsadas: para seguir, se vuelven a pulsar
+            if (chordFirst != lastChordFirst)
+            {
+                orderFlush.clear();
+                chordMemory.releaseAll (orderFlush);
+                arp.releaseAll (orderFlush);
+                lastChordFirst = chordFirst;
+            }
+            const auto chord = [&]
+            {
+                chordMemory.process (midi, params.chordOn->load() > 0.5f, (int) params.chordType->load(),
+                                     (int) params.chordInversion->load(), (int) params.chordOctave->load());
+            };
+            if (chordFirst)
+                chord();
+            if (arpRuns)
                 arp.process (midi, numSamples, params, host);
-            // Chord Memory: tras el secuenciador y el arpegiador (cada paso o nota del arpegio, un acorde)
-            chordMemory.process (midi, params.chordOn->load() > 0.5f, (int) params.chordType->load(),
-                                 (int) params.chordInversion->load(), (int) params.chordOctave->load());
+            if (! chordFirst)
+                chord();
+            if (! orderFlush.isEmpty())
+            {
+                orderFlush.addEvents (midi, 0, -1, 0); // mismo instante: tras los note-off
+                midi.swapWith (orderFlush);
+                orderFlush.clear();
+            }
         }
 
         // Motor: Synth (voces), Theremin, Casio VL-1 o Stylophone; al cambiar de motor se cortan las notas para que no queden congeladas
@@ -1728,31 +1774,8 @@ public:
                     if (v != original)
                         e->setAttribute ("value", (double) v);
                 }
-            // Asignaciones de MIDI learn por ID de parámetro (estable aunque cambie el orden de los parámetros)
-            auto* learnXml = xml->createNewChildElement ("MIDILEARN");
-            const auto& allParams = getParameters();
-            for (int cc = 0; cc < 120; ++cc)
-            {
-                const auto index = midiLearn.ccToParam[(size_t) cc].load();
-                if (auto* p = index >= 0 && index < allParams.size() ? dynamic_cast<juce::AudioProcessorParameterWithID*> (allParams[index]) : nullptr)
-                {
-                    auto* map = learnXml->createNewChildElement ("MAP");
-                    map->setAttribute ("cc", cc);
-                    map->setAttribute ("param", p->paramID);
-                }
-                else if (index >= MidiLearn::actionBase && index < MidiLearn::actionBase + MidiLearn::numActions)
-                {
-                    auto* map = learnXml->createNewChildElement ("MAP");
-                    map->setAttribute ("cc", cc);
-                    map->setAttribute ("param", juce::String ("action:") + MidiLearn::actionId (index - MidiLearn::actionBase));
-                }
-                else if (index >= MidiLearn::fm1Base && index < MidiLearn::fm1Base + MidiLearn::fm1Count)
-                {
-                    auto* map = learnXml->createNewChildElement ("MAP");
-                    map->setAttribute ("cc", cc);
-                    map->setAttribute ("param", MidiLearn::fm1Id (index - MidiLearn::fm1Base));
-                }
-            }
+            // Asignaciones de MIDI learn globales y por motor (las del preset van en su propiedad "midiMap")
+            writeLearnMaps (*xml->createNewChildElement ("MIDILEARN"), false);
             // KSL de los operadores OPL en dB/oct (PresetManager::swapOplKsl) y sample propio de los motores de consola
             // (PresetManager::engineSamples): un estado sin estas marcas es anterior
             xml->setAttribute (kslDbAttribute, 1);
@@ -1780,6 +1803,130 @@ public:
     static constexpr const char* osc1PitchDestAttribute = "osc1PitchDest";
     static constexpr const char* layerMakeupAttribute = "layerMakeup";
     static constexpr const char* styloS1Attribute = "styloS1";
+    //==============================================================================
+    // MIDI learn: destino <-> id estable (parámetro por su ID, "action:<id>", "fm1:...") y asignaciones <-> XML / texto.
+    // Un MAP lleva param (destino), src ("cc74", "cc1+33", "bend", "nrpn1234"; sin src, el cc de antes de 1.1.0) y engine
+    // (índice del motor; sin él, global). Los de versiones anteriores solo traen cc y param: globales, como sonaban
+    juce::String learnTargetId (int target) const
+    {
+        const auto& all = getParameters();
+        if (MidiLearn::isParam (target))
+            if (auto* p = target < all.size() ? dynamic_cast<juce::AudioProcessorParameterWithID*> (all[target]) : nullptr)
+                return p->paramID;
+        if (MidiLearn::isAction (target))
+            return juce::String ("action:") + MidiLearn::actionId (target - MidiLearn::actionBase);
+        if (MidiLearn::isFm1 (target))
+            return MidiLearn::fm1Id (target - MidiLearn::fm1Base);
+        return {};
+    }
+    int learnTargetFromId (const juce::String& id) const
+    {
+        if (auto* p = dynamic_cast<juce::RangedAudioParameter*> (apvts.getParameter (id)))
+            return p->getParameterIndex();
+        if (id.startsWith ("action:"))
+            for (int k = 0; k < MidiLearn::numActions; ++k)
+                if (id.fromFirstOccurrenceOf (":", false, false) == MidiLearn::actionId (k))
+                    return MidiLearn::actionBase + k;
+        if (const auto fk = MidiLearn::fm1FromId (id); fk >= 0)
+            return MidiLearn::fm1Base + fk;
+        return -1;
+    }
+    // Fuente guardada; un número suelto es un CC ("74", "1+33": el cc de antes de 1.1.0 y KoniBench --learn)
+    static std::optional<MidiLearn::Entry> learnSource (const juce::String& text)
+    {
+        auto s = text.trim();
+        if (s.isNotEmpty() && juce::CharacterFunctions::isDigit (s[0]))
+            s = "cc" + s;
+        return MidiLearn::parseSource (s);
+    }
+    // Asignaciones en orden fijo (ámbito, tipo, número, destino): el mismo estado da los mismos bytes (clap-validator)
+    std::vector<MidiLearn::Entry> sortedLearnEntries() const
+    {
+        auto list = midiLearn.entries();
+        std::sort (list.begin(), list.end(), [] (const MidiLearn::Entry& a, const MidiLearn::Entry& b)
+                   { return std::tie (a.scope, a.kind, a.number, a.target) < std::tie (b.scope, b.kind, b.number, b.target); });
+        return list;
+    }
+    // Escribe los MAP de las asignaciones globales y de motor (onlyScope >= 0: solo ese ámbito). Las del preset, nunca: van
+    // en su propiedad. Para el estado del proyecto y los presets MIDI (ventana MIDI Mappings)
+    void writeLearnMaps (juce::XmlElement& parent, int onlyScope = -1) const
+    {
+        for (const auto& e : sortedLearnEntries())
+        {
+            if (e.scope == MidiLearn::scopePreset || (onlyScope >= 0 && e.scope != onlyScope))
+                continue;
+            const auto id = learnTargetId (e.target);
+            if (id.isEmpty())
+                continue;
+            auto* map = parent.createNewChildElement ("MAP");
+            if (e.kind == MidiLearn::Kind::cc)
+                map->setAttribute ("cc", e.number); // lo leen las versiones anteriores
+            map->setAttribute ("src", MidiLearn::sourceId (e));
+            map->setAttribute ("param", id);
+            if (e.scope != MidiLearn::scopeGlobal)
+                map->setAttribute ("engine", e.scope - 1);
+        }
+    }
+    // Añade los MAP de parent (no borra nada antes); los que no se entienden se saltan. Devuelve cuántos no cupieron
+    int readLearnMaps (const juce::XmlElement& parent)
+    {
+        int full = 0;
+        for (auto* map : parent.getChildWithTagNameIterator ("MAP"))
+        {
+            auto e = learnSource (map->hasAttribute ("src") ? map->getStringAttribute ("src") : map->getStringAttribute ("cc"));
+            const auto target = learnTargetFromId (map->getStringAttribute ("param"));
+            if (! e.has_value() || target < 0)
+                continue;
+            e->target = target;
+            e->scope = MidiLearn::engineScope (map->getIntAttribute ("engine", -1));
+            if (! midiLearn.assign (*e))
+                ++full;
+        }
+        return full;
+    }
+    // Asignaciones del preset <-> su propiedad "midiMap" ("param=src;param=src"). Hilo de mensajes (pollActions)
+    static constexpr const char* presetLearnProp = "midiMap";
+    juce::String presetLearnText() const
+    {
+        juce::StringArray parts;
+        for (const auto& e : sortedLearnEntries())
+            if (e.scope == MidiLearn::scopePreset)
+                if (const auto id = learnTargetId (e.target); id.isNotEmpty())
+                    parts.add (id + "=" + MidiLearn::sourceId (e));
+        return parts.joinIntoString (";");
+    }
+    void applyPresetLearnText (const juce::String& text)
+    {
+        midiLearn.clearScope (MidiLearn::scopePreset);
+        for (const auto& part : juce::StringArray::fromTokens (text, ";", ""))
+        {
+            auto e = learnSource (part.fromLastOccurrenceOf ("=", false, false));
+            const auto target = learnTargetFromId (part.upToLastOccurrenceOf ("=", false, false));
+            if (! e.has_value() || target < 0)
+                continue;
+            e->target = target;
+            e->scope = MidiLearn::scopePreset;
+            midiLearn.assign (*e);
+        }
+    }
+    // Sincroniza la propiedad y las asignaciones del preset: si la propiedad cambió (preset o proyecto cargado, deshacer),
+    // manda ella; si cambió una asignación del preset (Learn, Clear, ventana), se escribe en la propiedad (marca el "*")
+    void syncPresetLearn()
+    {
+        const auto prop = apvts.state.getProperty (presetLearnProp).toString();
+        if (prop != shownPresetLearn)
+        {
+            shownPresetLearn = prop;
+            applyPresetLearnText (prop);
+            midiLearn.presetChanged = false;
+        }
+        else if (midiLearn.presetChanged.exchange (false))
+        {
+            shownPresetLearn = presetLearnText();
+            apvts.state.setProperty (presetLearnProp, shownPresetLearn, nullptr);
+        }
+    }
+    juce::String shownPresetLearn; // último "midiMap" aplicado o escrito (hilo de mensajes)
 
     // Grupos de la cadena de efectos (bloques COLOR..SPACE del editor), en su orden de siempre
     enum FxGroup { fxColor = 0, fxAmp, fxDynamics, fxModFx, fxEnsemble, fxSpace, numFxGroups };
@@ -1823,21 +1970,8 @@ public:
             {
                 if (auto* learnXml = xml->getChildByName ("MIDILEARN"))
                 {
-                    midiLearn.clearAll();
-                    for (auto* map : learnXml->getChildIterator())
-                    {
-                        const auto cc = map->getIntAttribute ("cc", -1);
-                        if (cc < 0 || cc >= 120) continue;
-                        const auto id = map->getStringAttribute ("param");
-                        if (auto* p = dynamic_cast<juce::RangedAudioParameter*> (apvts.getParameter (id)))
-                            midiLearn.assign (cc, p->getParameterIndex());
-                        else if (id.startsWith ("action:"))
-                            for (int k = 0; k < MidiLearn::numActions; ++k)
-                                if (id.fromFirstOccurrenceOf (":", false, false) == MidiLearn::actionId (k))
-                                    midiLearn.assign (cc, MidiLearn::actionBase + k);
-                        else if (const auto fk = MidiLearn::fm1FromId (id); fk >= 0)
-                            midiLearn.assign (cc, MidiLearn::fm1Base + fk);
-                    }
+                    midiLearn.clearAllButPreset();
+                    readLearnMaps (*learnXml);
                     xml->removeChildElement (learnXml, true); // no debe entrar en el ValueTree de parámetros
                 }
 
@@ -2058,6 +2192,7 @@ public:
                         }
 
                 apvts.replaceState (juce::ValueTree::fromXml (*xml));
+                syncPresetLearn(); // asignaciones del preset ("midiMap"): ya, sin esperar al sondeo (render sin bucle de mensajes)
                 presetManager.invalidateSnapshot();
                 perfMacros.update();
                 syncRandomState();
@@ -2411,9 +2546,22 @@ public:
                 setPlain ("vl1Tempo", (float) juce::jlimit (-9, 9, t));
                 break;
             }
+            // RHYTHM: en el aparato solo arma la elección (RHYTHM + tecla 0-9) y el ritmo se para con RESET (manual, cap. VI),
+            // que además borra la elección. Añadido de KoniSynth: con un ritmo en marcha, RHYTHM lo para (vl1Rhythm = Off, el
+            // selector lo enseña) sin armar nada; las teclas siguen sonando como notas. Play/Stop (toggleVl1Rhythm) lo reanuda
             case VL1Calculator::keyRhythm:
-                if (! demoOn) vl1.rhythmArmed = true;
+            {
+                if (demoOn) break;
+                if (const auto running = juce::roundToInt (params.vl1Rhythm->load()); running > 0)
+                {
+                    vl1LastRhythm = running;
+                    setPlain ("vl1Rhythm", 0.0f);
+                    vl1.rhythmArmed = false;
+                }
+                else
+                    vl1.rhythmArmed = true; // como el aparato: espera la tecla, sin límite de tiempo
                 break;
+            }
             default:
                 break;
         }
@@ -2467,6 +2615,28 @@ public:
     }
     bool isVl1DemoPlaying() const { return vl1.demoPlaying.load() || vl1.demoRequest.load() > 0; }
     bool isVl1RhythmArmed() const { return vl1.rhythmArmed.load(); }
+    // Play/Stop de la caja de ritmos del VL-1 (añadido de KoniSynth; el aparato no tiene ese botón): con un ritmo en marcha
+    // lo para (vl1Rhythm = Off); si no, arranca el último que sonó en esta instancia (March, el primero, si ninguno). Hilo de
+    // mensajes (botón de la cabecera de VL-1 Rhythm y su MIDI learn, desde pollActions)
+    void toggleVl1Rhythm()
+    {
+        if (isVl1DemoPlaying() || vl1.calMode.load())
+            return;
+        auto* prm = apvts.getParameter ("vl1Rhythm");
+        if (prm == nullptr)
+            return;
+        const auto running = juce::roundToInt (params.vl1Rhythm->load());
+        if (running > 0)
+            vl1LastRhythm = running;
+        vl1.rhythmArmed = false;
+        prm->beginChangeGesture();
+        prm->setValueNotifyingHost (prm->convertTo0to1 (running > 0 ? 0.0f : (float) juce::jmax (1, vl1LastRhythm.load())));
+        prm->endChangeGesture();
+    }
+    bool isVl1RhythmRunning() const { return juce::roundToInt (params.vl1Rhythm->load()) > 0; }
+    // Último ritmo que sonó (valor de vl1Rhythm; 0 = ninguno), para Play/Stop. Atómico: vl1PlayKey corre en el hilo de
+    // mensajes (pantalla, teclado del ordenador) y en el de audio (botón asignado por MIDI learn)
+    std::atomic<int> vl1LastRhythm { 0 };
     int getVl1TempoShown() const { return vl1.tempoShown.load(); }
     void setVl1TempoHeld (bool held) { vl1.tempoHeld = held; }
     const VL1Calculator& getVl1Calc() const { return vl1Calc; }
@@ -2498,6 +2668,10 @@ public:
     SessionTransport sessionTransport; // REC / STOP / PLAY (Transport/SessionTransport.h); inactivo hasta pulsar
     juce::MidiBuffer keyboardScratch = [] { juce::MidiBuffer b; b.ensureSize (4096); return b; }(); // teclado en pantalla al practicar
     juce::MidiBuffer midiFilterScratch = [] { juce::MidiBuffer b; b.ensureSize (4096); return b; }(); // filtros de canal y de CC 120-127
+    // Note-off al cambiar el orden Chord Memory / arpegiador, y el orden del bloque anterior (hilo de audio)
+    juce::MidiBuffer orderFlush = [] { juce::MidiBuffer b; b.ensureSize (4096); return b; }();
+    juce::MidiBuffer bendScratch = [] { juce::MidiBuffer b; b.ensureSize (4096); return b; }(); // bend asignado por MIDI learn
+    bool lastChordFirst = true;
     juce::MidiBuffer splitHead = [] { juce::MidiBuffer b; b.ensureSize (4096); return b; }(),  // processBlock partido en un CC 120
                      splitTail = [] { juce::MidiBuffer b; b.ensureSize (4096); return b; }();
     // Volumen del MIDI Music Player (ganancia lineal, 0-1). Solo mientras el reproductor está abierto: al abrirlo toma el
@@ -2538,6 +2712,12 @@ public:
         if (const auto r = vl1.rhythmPicked.exchange (-1); r >= 0)
             if (auto* prm = apvts.getParameter ("vl1Rhythm"))
                 prm->setValueNotifyingHost (prm->convertTo0to1 ((float) (r + 1)));
+        if (midiLearn.takeAction (MidiLearn::actionVl1RhythmRun))
+            toggleVl1Rhythm();
+        syncPresetLearn(); // asignaciones de MIDI learn del preset <-> su propiedad "midiMap"
+        // Play reanuda el último ritmo que sonó (elegido con el selector, RHYTHM + tecla o un preset)
+        if (const auto running = juce::roundToInt (params.vl1Rhythm->load()); running > 0)
+            vl1LastRhythm = running;
         // mandos del panel del FM-1 asignados a un CC (MidiLearn::handleFm1): al aparato
         for (int k = 0; k < 14; ++k)
             if (const auto down = midiLearn.fm1KeyState[(size_t) k].exchange (-1); down >= 0)
@@ -3678,6 +3858,7 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 
 #include "UI/SettingsPanel.h"
 #include "UI/ControllerSetupPanel.h"
+#include "UI/MidiMappingsPanel.h"
 #include "UI/ScaleBar.h"
 
 #include "UI/AgentCard.h"

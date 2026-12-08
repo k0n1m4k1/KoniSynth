@@ -166,7 +166,7 @@ static APVTS::ParameterLayout createLayout()
 
     // Motor de sonido (excluyentes). Sustituye a thereminOn: estados (setStateInformation) y presets de usuario
     // (PresetManager::targetValues) antiguos se migran
-    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "engine", 1 }, "Engine", StringArray { "KoniSynth", "Theremin", "Casio VL-1", "Stylophone", "Omnichord", "Drum Machine", "FM 6-Op (DX7)", "8-Bit/DPCM", "Polivoks", "ANS", "Mega Drive", "SNES", "N64", "OPL (AdLib / Sound Blaster)", "Roland MT-32", "Gravis UltraSound", "M-VAVE FM-1" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "engine", 1 }, "Engine", StringArray { "KoniSynth", "Theremin", "Casio VL-1", "Stylophone", "Omnichord", "Drum Machine", "Yamaha DX7 (FM 6-Op)", "8-Bit/DPCM", "Polivoks", "ANS", "Mega Drive", "SNES", "N64", "OPL (AdLib / Sound Blaster)", "Roland MT-32", "Gravis UltraSound", "M-VAVE FM-1" }, 0));
 
     // Oscilador + envolvente. Drift: deriva 1/f por voz, común y de Osc 2 (modelo y cifras: Synth.h, comentario de updateDrift)
     // Tri-Saw (triángulo/sierra del Minimoog) y después las mezclas Saw+Pulse, Saw+Tri, Tri+Pulse, Saw+Tri+Pulse (Prophet-5) y
@@ -378,6 +378,9 @@ static APVTS::ParameterLayout createLayout()
     }
     l.add (std::make_unique<AudioParameterInt>    (ParameterID { "vl1Tempo", 1 },   "VL-1 Tempo", -9, 9, 0));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "vl1Balance", 1 }, "VL-1 Balance", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    // Poly: opción de KoniSynth (el VL-1 es monofónico), apagada por defecto: hasta VL1::maxVoices voces iguales
+    l.add (std::make_unique<AudioParameterBool>   (ParameterID { "vl1Poly", 1 },    "VL-1 Poly", false, twoModes ("Mono", "Poly")));
+    l.add (std::make_unique<AudioParameterInt>    (ParameterID { "vl1Voices", 1 },  "VL-1 Voices", 2, 16, 8)); // con Poly
     // Ritmos de los motores emulados (VL-1, Omnichord, Drum Machine): encendido, siguen el tempo y la posición del host mientras
     // reproduce; apagado, su propio reloj (su perilla Tempo), como el aparato aunque haya host
     l.add (std::make_unique<AudioParameterBool>   (ParameterID { "rhythmSync", 1 }, "Rhythm Sync", true));
@@ -670,6 +673,9 @@ static APVTS::ParameterLayout createLayout()
         "Major", "Minor", "Sus2", "Sus4", "Dim", "Aug", "7", "Maj7", "m7", "m7b5", "Dim7", "9", "Maj9", "m9" }, 3));
     l.add (std::make_unique<AudioParameterInt>    (ParameterID { "chordInversion", 1 }, "Chord Inversion", 0, 3, 0));
     l.add (std::make_unique<AudioParameterInt>    (ParameterID { "chordOctave", 1 }, "Chord Octave", -2, 2, 0));
+    // Orden con el arpegiador: encendido (por defecto), el acorde entra al arpegiador (una tecla = un acorde arpegiado; sirve
+    // también a los motores monofónicos); apagado, cada nota del arpegio suena como acorde. Con el secuenciador, siempre después
+    l.add (std::make_unique<AudioParameterBool>   (ParameterID { "chordIntoArp", 1 }, "Chord Into Arp", true));
     l.add (std::make_unique<AudioParameterBool>   (ParameterID { "arpOn", 1 },      "Arp On", false));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "arpMode", 1 },    "Arp Mode", StringArray { "Up", "Down", "Up/Down", "Random", "As Played" }, 0));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "arpRate", 1 },    "Arp Rate", StringArray { "1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32" }, 3));

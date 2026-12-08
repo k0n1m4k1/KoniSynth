@@ -68,7 +68,8 @@ The display shows the attack-decay envelope that moves the pitch and the filter,
 
 ## Playing it
 
-**Plates.** They sit at the bottom of the panel, across the full width. Play it with the mouse like the
+**Plates.** They sit at the bottom of the panel, across the full width; **FLOAT**, the vertical button at their right, also
+opens them in their own resizable window (the panel ones keep working). Play it with the mouse like the
 stylus: press to touch a plate, drag to slide from plate to plate (with the click of each contact), release to lift the
 stylus. 1968 and S-1: 20 plates from the lowest note of the register, 12 naturals with the 8 sharps over their upper
 half, between their naturals, like the reissue (no source shows a different layout on the original); the S-1 plates

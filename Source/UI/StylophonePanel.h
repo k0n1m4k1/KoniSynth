@@ -46,7 +46,7 @@ public:
             genx.back()->labelLeft = true;
             genx.back()->labelLeftWidth = 62;
         }
-        for (auto* c : std::initializer_list<juce::Component*> { &vibrato, &octave, &strip, &pwm, &sub1, &sub2, &wave, &delayOn, &envView })
+        for (auto* c : std::initializer_list<juce::Component*> { &vibrato, &octave, &strip, &pwm, &sub1, &sub2, &wave, &delayOn, &envView, &floatButton })
             addChildComponent (*c);
         for (auto* sw : { &octave, &strip, &pwm, &sub1, &sub2, &wave, &delayOn })
         {
@@ -59,6 +59,7 @@ public:
     }
 
     static constexpr int minWidth = 1180;
+    FloatPadButton floatButton; // a la derecha de las placas (lo conecta el editor)
 
     // Placas del editor (StylophonePad): abajo, a todo el ancho, sin separación con los mandos
     void setPlates (StylophonePad& p)
@@ -82,7 +83,13 @@ public:
         const auto platesH = plates != nullptr ? juce::jlimit (170, 280, getHeight() * 42 / 100) : 0;
         controlsArea = getLocalBounds().withTrimmedBottom (platesH);
         if (plates != nullptr)
-            plates->setBounds (getLocalBounds().removeFromBottom (platesH));
+        {
+            // FLOAT: franja vertical de 40 px a la derecha de las placas, a su altura
+            auto bottom = getLocalBounds().removeFromBottom (platesH);
+            floatButton.setBounds (bottom.removeFromRight (40).reduced (2, 8));
+            plates->setBounds (bottom);
+        }
+        floatButton.setVisible (plates != nullptr);
         for (auto& k : common) k->setVisible (false);
         for (auto& k : genx) k->setVisible (model == 2);
         for (auto* c : std::initializer_list<juce::Component*> { &octave, &strip, &pwm, &sub1, &sub2, &wave, &delayOn, &envView })

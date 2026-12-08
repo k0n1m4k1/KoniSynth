@@ -65,10 +65,10 @@ Install: `KoniSynth.vst3` into `~/.vst3/`, `KoniSynth.clap` into `~/.clap/`. A b
 newer (measured with objdump); build on an older distribution (or in a container) to support older systems. MTS-ESP microtuning loads
 `/usr/local/lib/libMTS.so` if it is installed.
 
-## macOS, not built yet
+## macOS
 
-There is no macOS build yet: it requires a Mac (Apple's SDK may only be used on Apple hardware), and nothing below has
-been tried on one. The full guide is [BUILDING-macos.md](BUILDING-macos.md): requirements, signing, installing,
+Built and working on Apple silicon (M5, Audio Unit in Logic Pro 13, by an external tester); no macOS binaries are
+published yet. Building requires a Mac (Apple's SDK may only be used on Apple hardware). The full guide is [BUILDING-macos.md](BUILDING-macos.md): requirements, signing, installing,
 validation with `auval`, rescanning in Logic Pro, what is not verified and what to report.
 
 ```

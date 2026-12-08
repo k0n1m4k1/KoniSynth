@@ -49,7 +49,7 @@ static juce::String paramHelp (const juce::String& id)
         { "mdOutput", "Mega Drive output. Stereo: Model 1 headphone jack or Model 2 AV. Mono: Model 1 AV and RF outputs, as most people heard it on a TV." },
         { "snesOutput", "SNES output. Stereo: AV (multi-out). Mono: RF to the TV aerial input." },
         { "chipOutput", "Game Boy output. Headphones: stereo (NR51 panning). Speaker: the built-in mono speaker (left + right; its frequency response is not modelled). No effect on the NES, which is mono." },
-        { "engine", "Sound engine: KoniSynth (polyphonic, the original engine), Theremin (XY pad), Casio VL-1 (monophonic + rhythm box), Stylophone (monophonic, 20 keys), Omnichord (chords + strum plate + rhythm), Drum Machine (TR-808 / CR-78 / Mini Pops kits), FM 6-Op (DX7) (six-operator FM after the Yamaha DX7), 8-Bit (NES / Famicom and Game Boy sound chips), Polivoks (Soviet duophonic synth), ANS (photoelectronic synthesizer: 720 sine tones drawn on a glass plate), Mega Drive (Sega YM2612 FM chip, 6 voices), SNES (Sony S-DSP: 8 BRR sample voices with Gaussian interpolation and FIR echo), N64 (libultra: VADPCM samples, RSP resampler, Nintendo's reverbs), OPL (AdLib / Sound Blaster: YM3812, YMF262, YM2413 and VRC7) or Roland MT-32 (LA synthesis via Munt, with your own ROMs). Choosing one from this menu loads its most representative preset." },
+        { "engine", "Sound engine: KoniSynth (polyphonic, the original engine), Theremin (XY pad), Casio VL-1 (monophonic + rhythm box), Stylophone (monophonic, 20 keys), Omnichord (chords + strum plate + rhythm), Drum Machine (TR-808 / CR-78 / Mini Pops kits), Yamaha DX7 (FM 6-Op) (six-operator FM after the Yamaha DX7), 8-Bit (NES / Famicom and Game Boy sound chips), Polivoks (Soviet duophonic synth), ANS (photoelectronic synthesizer: 720 sine tones drawn on a glass plate), Mega Drive (Sega YM2612 FM chip, 6 voices), SNES (Sony S-DSP: 8 BRR sample voices with Gaussian interpolation and FIR echo), N64 (libultra: VADPCM samples, RSP resampler, Nintendo's reverbs), OPL (AdLib / Sound Blaster: YM3812, YMF262, YM2413 and VRC7) or Roland MT-32 (LA synthesis via Munt, with your own ROMs). Choosing one from this menu loads its most representative preset." },
         { "pvVoice", "Polivoks voice mode: Mono, or Duo (lowest key to VCO2, highest to VCO1, as on the original)." },
         { "pvWave1", "Polivoks VCO1 waveform." },
         { "pvRange1", "VCO1 range, 32' (lowest) to 2', one octave per step. Glide acts only on VCO1, as on the original." },
@@ -527,6 +527,11 @@ static juce::String paramHelp (const juce::String& id)
         { "vl1Tempo", "VL-1 tempo, from -9 to +9 (0 = about 130 BPM, -9 = 81, +9 = 326). With Sync on, the host tempo "
                       "takes over while the host plays." },
         { "vl1Balance", "Balance between melody and rhythm." },
+        { "vl1Poly", "Poly: several notes at once (set how many with Voices), each a full VL-1 voice with the same sound and "
+                     "envelope, so chords (CHORD) sound. Not on the original, which is monophonic. Off by default (Mono, as the VL-1)." },
+        { "vl1Voices", "Voices: how many notes Poly plays at once, 2 to 16; a new note beyond that takes over a released one, "
+                       "else the oldest. The level is compensated by the number of voices (1/sqrt(Voices): 8 voices -9 dB, 16 "
+                       "voices -12 dB), so full chords don't clip; one note is quieter than in Mono. Only with Poly on. Default 8." },
         { "rhythmSync", "Sync (on by default): the rhythm follows the host tempo and position while the host plays, and stops "
                         "when it stops. Off: it runs on its own clock with its Tempo control, as the original instrument. "
                         "Shared by the VL-1, Omnichord and Drum Machine rhythms." },
@@ -628,7 +633,10 @@ static juce::String paramHelp (const juce::String& id)
         { "scaleRound", "Where a note outside the scale goes in Round mode: Nearest (the closer scale note; half way between two, "
                         "the lower one), Down or Up." },
         { "chordOn", "Chord Memory: every key plays a whole chord, moved to that key (the classic one-finger chord of 80s polysynths "
-                     "and house stabs). Works with every engine, after the sequencer and the arpeggiator." },
+                     "and house stabs). Works with every engine, after the sequencer; with the arpeggiator, see Into Arp." },
+        { "chordIntoArp", "Into Arp: the chord goes into the arpeggiator, so one key plays an arpeggiated chord (also with "
+                          "monophonic engines such as the VL-1). Off: the arpeggiator runs first and each of its notes plays a "
+                          "whole chord. With the sequencer the chord always comes after it. Default on." },
         { "chordType", "The chord each key plays. Learned: hold a chord on your keyboard and press Learn (saved with the preset). "
                        "Or a ready chord: octave, fifth, triads, sevenths and ninths. Default Major." },
         { "chordInversion", "Inversion of the chord: 1 moves its lowest note up an octave, 2 the two lowest, 3 the three lowest. Default 0." },

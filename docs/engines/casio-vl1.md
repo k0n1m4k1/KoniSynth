@@ -14,7 +14,7 @@ Nothing extra.
 
 ## Controls
 
-Select **Casio VL-1** in the Engine menu. Choosing it from that menu loads the preset **Da Da Da (VL-1)**. The engine shows
+Select **Casio VL-1** in the Engine menu. Choosing it from that menu loads the preset **VL-1 Piano** (no rhythm, so nothing plays by itself; **Da Da Da (VL-1)** starts its rhythm when you load it). The engine shows
 three sections: **Casio VL-1**, **VL-1 Rhythm** and **Display**.
 
 ### Casio VL-1
@@ -28,14 +28,16 @@ The digits A to T follow the VL-1 sound code (sound, A, D, SL, ST, R, V, T). The
 | Control | What it does | Range / default |
 |---|---|---|
 | Sound menu (header) | VL-1 waveform, digit 1 of the code; each entry shows its digit. Electro 1-3 alternate octaves in time with the tempo. | 0 - Piano, 1 - Fantasy, 2 - Violin, 3 - Flute, 4 - Guitar 1, 5 - Guitar 2, 6 - English Horn, 7 - Electro 1, 8 - Electro 2, 9 - Electro 3 / 0 - Piano |
+| Poly (header, right) | Not on the VL-1, which is monophonic: several notes at once, each a full VL-1 voice with the same sound and envelope, so chords and CHORD sound. Off by default. | Mono, Poly / Mono |
+| Voices (header, right) | How many notes Poly plays at once; beyond that a new note takes over a released one, else the oldest. The level is compensated by the number of voices, 1/√Voices (8 voices: -9 dB; 16: -12 dB; calculated), so full chords don't clip; one note is quieter than in Mono. Dimmed without Poly. | 2-16 / 8 |
 | Octave | VL-1 octave. | -1, 0, +1 / 0 |
-| A | Attack, like the digit in the VL-1 code. | 0-9 / 0 |
-| D | Decay to the sustain level. | 0-9 / 4 |
-| SL | Sustain level, on the VL-1's 11-step scale: SL 0-2 = 0 (the note dies at the end of the decay), 3 = 2, 4 = 4, 5 = 6, 6 = 8, 7 = 9, 8 = 10 (estimated), 9 = 11 (full). | 0-9 / 5 |
-| ST | How long the sustain lasts; 9 = forever. | 0-9 / 3 |
-| R | Release after you let go. | 0-9 / 2 |
-| V | Vibrato: 0 = off; 1 fast and subtle ... 9 slow and deep. | 0-9 / 0 |
-| T | Tremolo: 0 = off; 1 fast and shallow ... 9 slow and deep (a triangle of T steps down and T up on the VL-1's internal level register). It starts when the note reaches its sustain; with SL 0-2 and ST 9 it pulses up from silence, as on the VL-1. | 0-9 / 0 |
+| Attack | Attack, like digit 2 in the VL-1 code. | 0-9 / 0 |
+| Decay | Decay to the sustain level (digit 3). | 0-9 / 4 |
+| Sustain Level | Sustain level (digit 4), on the VL-1's 11-step scale: SL 0-2 = 0 (the note dies at the end of the decay), 3 = 2, 4 = 4, 5 = 6, 6 = 8, 7 = 9, 8 = 10 (estimated), 9 = 11 (full). | 0-9 / 5 |
+| Sustain Time | How long the sustain lasts (digit 5); 9 = forever. | 0-9 / 3 |
+| Release | Release after you let go (digit 6). | 0-9 / 2 |
+| Vibrato | Vibrato (digit 7): 0 = off; 1 fast and subtle ... 9 slow and deep. | 0-9 / 0 |
+| Tremolo | Tremolo (digit 8): 0 = off; 1 fast and shallow ... 9 slow and deep (a triangle of T steps down and T up on the VL-1's internal level register). It starts when the note reaches its sustain; with SL 0-2 and ST 9 it pulses up from silence, as on the VL-1. | 0-9 / 0 |
 
 Suggested codes, one per waveform, each with its source; Guitar 2 and Electro 2 have no published code and are
 KoniSynth's suggestions. Each one is also a factory preset: the five sounds of the VL-1 sound selector are named after
@@ -60,6 +62,7 @@ the sound (`VL-1 Piano`), the ones programmed with an ADSR code start with `VL-1
 |---|---|---|
 | Edit Rhythms... (header) | Opens the rhythm editor for your own rhythms, User 1-8, with the three VL-1 sounds (see [User rhythms](../user-rhythms.md)). | - |
 | Rhythm menu (header) | VL-1 rhythm box (Rock 1 is the one from "Da Da Da"). Off stops it. User 1-8 are your own rhythms (an empty slot plays nothing). | Off, March, Waltz, 4 Beat, Swing, Rock 1, Rock 2, Bossanova, Samba, Rhumba, Beguine, User 1-8 / Off |
+| Play / Stop (header) | Stops the rhythm, or resumes the last one that played (March if none). A KoniSynth addition: on the VL-1 only RESET stops the rhythm. With Sync on and the host stopped, the rhythm waits for the host. Right-click: MIDI Learn. | - |
 | Tempo | VL-1 tempo; 0 = about 131 BPM. | -9 to +9 / 0 |
 | Balance | Balance between melody and rhythm. | 0-100 % / 50 % |
 
@@ -84,7 +87,7 @@ Each button carries both labels, the one for the current mode lit; right-click f
 | DEL / C | - (recording, not available) | Clears the number being entered or the error |
 | ▲TEMPO / √ | Tempo +1. Held: vibrato and tremolo a notch faster, as on the VL-1 | Square root |
 | ▼TEMPO / % | Tempo -1. Held: as above | Percent |
-| RHYTHM | Then a key 0-9 starts that rhythm (0 March ... 9 Beguine); that key does not sound | - |
+| RHYTHM | Then a key 0-9 starts that rhythm (0 March ... 9 Beguine); that key does not sound. With a rhythm playing, it stops it (the Rhythm menu shows Off) and the keys keep playing notes; **Play** in the VL-1 Rhythm header resumes it. On the VL-1 only RESET stops the rhythm: stopping with RHYTHM is a KoniSynth addition | - |
 | ML-C / MC | - (recording, not available) | Clears the memory |
 | MUSIC / MR | Plays the demo; press again or RESET to stop | Recalls the memory |
 | AUTO PLAY / M− | - (recording, not available) | Subtracts the result from the memory |

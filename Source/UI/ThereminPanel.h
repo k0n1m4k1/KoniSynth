@@ -2,6 +2,35 @@
 #pragma once
 
 //==============================================================================
+// Botón lateral FLOAT (Theremin y Stylophone): franja vertical junto al pad con el rótulo girado. Lleva el pad a su propia
+// ventana (el del panel sigue tocando); encendido mientras la ventana está abierta. Lo conecta el editor (onClick, estado)
+struct FloatPadButton : juce::Button
+{
+    FloatPadButton() : juce::Button ("FLOAT")
+    {
+        setTooltip ("Float pad: open the pad in its own resizable window (the one here keeps working). Click again or close "
+                    "the window to close it.");
+        setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    }
+
+    void paintButton (juce::Graphics& g, bool over, bool down) override
+    {
+        const auto r = getLocalBounds().toFloat().reduced (2.0f);
+        const auto on = getToggleState();
+        g.setColour (juce::Colour (on ? 0xff2e4a5a : 0xff26262a).brighter (down ? 0.25f : over ? 0.12f : 0.0f));
+        g.fillRoundedRectangle (r, 4.0f);
+        g.setColour (juce::Colour (on ? 0xff42a2c8 : 0xff5a5a60));
+        g.drawRoundedRectangle (r, 4.0f, 1.2f);
+        // Rótulo girado 90° (de abajo arriba), centrado en la franja
+        juce::Graphics::ScopedSaveState s (g);
+        g.addTransform (juce::AffineTransform::rotation (-juce::MathConstants<float>::halfPi, r.getCentreX(), r.getCentreY()));
+        g.setColour (on ? juce::Colour (0xffe4f4ff) : juce::Colour (0xffbdbdbd));
+        g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+        g.drawText ("FLOAT", juce::Rectangle<float> (r.getHeight(), r.getWidth()).withCentre (r.getCentre()), juce::Justification::centred, false);
+    }
+};
+
+//==============================================================================
 // UI: panel del motor Theremin con la estética de un theremin de antena vertical actual (foto de referencia en
 // User/Theremin/Panel): listones de madera clara arriba y abajo, frontal negro con tapas laterales gris oscuro, perillas de
 // tapa de aluminio, rótulos blancos en mayúsculas y la placa con el nombre en un recuadro (aquí sobre la rejilla del
@@ -27,9 +56,11 @@ public:
         }
         rate = std::make_unique<Knob> (s, "lfoRate", "RATE");
         depth = std::make_unique<Knob> (s, "lfoDepth", "DEPTH");
-        for (auto* c : std::initializer_list<juce::Component*> { &lfoView, &lfoOn, &target, rate.get(), depth.get() })
+        for (auto* c : std::initializer_list<juce::Component*> { &lfoView, &lfoOn, &target, rate.get(), depth.get(), &floatButton })
             addAndMakeVisible (*c);
     }
+
+    FloatPadButton floatButton; // en la tapa derecha, a la altura del pad (lo conecta el editor)
 
     // Ancho mínimo: tapas (2 × 56), 7 perillas de 92 px, el bloque LFO (pantalla y columna de 224 px) y la rejilla mínima
     static constexpr int minWidth = 1240;
@@ -106,6 +137,9 @@ public:
             const auto padH = juce::jlimit (150.0f, 340.0f, front.getHeight() * 0.45f);
             pad->setBounds (front.withTrimmedTop (front.getHeight() - padH).reduced (capW + 3.0f, 0.0f).withTrimmedBottom (8.0f).toNearestInt());
             controls = front.withTrimmedBottom (padH);
+            // FLOAT: franja vertical dentro de la tapa derecha, a la altura del pad
+            floatButton.setBounds (juce::Rectangle<float> (capW - 20.0f, (float) pad->getHeight())
+                                       .withPosition (front.getRight() - capW + 10.0f, (float) pad->getY()).toNearestInt());
         }
         inner = controls.reduced (capW + 14.0f, 10.0f);
         auto area = inner.toNearestInt();

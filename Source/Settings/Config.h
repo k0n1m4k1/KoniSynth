@@ -67,6 +67,12 @@ static void migrateLegacyConfig()
     configText ("mt32Roms", "mt32-roms.txt");
     configText ("mcpBridge", "mcp-bridge.txt");
     juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("KoniSynth").getChildFile ("simd-selftest.txt").deleteFile();
+    // fm1LastFirmware (1.1.0 en desarrollo): el FM-1 ya no arranca solo el último firmware; la clave sobra
+    if (auto config = openConfig(); config != nullptr && config->containsKey ("fm1LastFirmware"))
+    {
+        config->removeValue ("fm1LastFirmware");
+        config->saveIfNeeded();
+    }
 }
 
 // Lo que aporta el usuario para los motores que emulan un aparato, todo bajo Documentos/KoniSynth/ROMs/<aparato>: MT-32
@@ -123,15 +129,6 @@ static juce::File dx7BankFolder() { return romsFolder ("DX7"); }
 
 static void setFm1FirmwareFolder (const juce::File& folder) { setConfigText ("fm1Firmware", folder.getFullPathName()); }
 
-// El último firmware del FM-1 que arrancó (clave fm1LastFirmware): sin firmware en el preset o el proyecto (los de otros
-// motores no lo traen), arranca este y no el primero de la carpeta
-static juce::File fm1LastFirmware()
-{
-    auto config = openConfig();
-    const auto path = config != nullptr ? config->getValue ("fm1LastFirmware") : juce::String();
-    return juce::File::isAbsolutePath (path) ? juce::File (path) : juce::File();
-}
-static void setFm1LastFirmware (const juce::File& file) { setConfigText ("fm1LastFirmware", file.getFullPathName()); }
 
 // Latencia del FM-1 (ms): la cola de audio por delante de la que tira el host (Engines/Fm1.h). Más larga aguanta los picos
 // del emulador (cambios rápidos de tono, muchas voces) a costa de retraso. Clave fm1LatencyMs; 30 ms por defecto

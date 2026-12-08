@@ -2,102 +2,434 @@
 // compilación; usa las declaraciones previas de KoniSynth.cpp (JUCE, Params, utilidades). No es una cabecera independiente.
 #pragma once
 
-// MIDI learn: CC (0–119) -> índice de parámetro. La UI escribe "learning" y borra asignaciones; el hilo de audio
-// lee y asigna. Todo atómico, sin bloqueos. Los CC 120–127 son mensajes de modo de canal (All Sound Off,
-// Reset All Controllers, All Notes Off...): no se pueden asignar.
+// MIDI learn: fuente MIDI -> destino (índice de parámetro, acción o mando del FM-1). La UI escribe "learning" y cambia
+// asignaciones; el hilo de audio lee, aprende y aplica. Sin bloqueos ni memoria en el audio.
+//
+// Fuentes (1.1.0):
+//  - CC 0-119 (7 bits, valor / 127). Los CC 120-127 son mensajes de modo de canal (All Sound Off, Reset All Controllers,
+//    All Notes Off...): no se pueden asignar.
+//  - Par de 14 bits (MIDI 1.0: CC 0-31 = MSB, CC 32-63 = su LSB): al aprender un CC 0-31, si el siguiente CC es su n + 32
+//    por el mismo canal antes de que acabe el bloque siguiente, la asignación queda como par. El MSB se aplica al llegar su
+//    LSB (un solo valor de 16384 pasos, sin el escalón intermedio de hasta 127/16383 = 0,78 %) o, si no llega en ese bloque,
+//    al final del bloque con el LSB a 0 (la norma: un MSB nuevo pone el LSB a 0).
+//  - Pitch bend (14 bits; solo el global, no el por nota de MPE) y solo para parámetros: asignado, deja de doblar el tono
+//    (el procesador quita sus mensajes, bendTaken). Para aprenderlo hay que moverlo al menos un 25 % desde el centro: un
+//    roce de la rueda no se lo queda.
+//  - NRPN (CC 99/98 eligen el número, 6/38 el valor de 14 bits, 96/97 suben y bajan un paso). 127/127 es el NRPN nulo
+//    (nada elegido). Con un RPN elegido (101/100) el data entry es de los motores (GUS, MT-32): ni se aprende ni se aplica.
+//    Sin (N)RPN elegido, los CC 6, 38 y 96/97 son CC normales (asignaciones antiguas y controladores que los usan así).
+//    Si el aparato nunca manda el LSB (CC 38), el valor es de 7 bits (CC 6 / 127).
+//
+// Niveles (1.1.0): cada asignación es de un preset, de un motor o de todos (Global); se elige al aprender. Al buscar manda
+// la del preset, luego la del motor actual, luego la global. Las del preset se guardan con él (propiedad "midiMap" del
+// estado, la mantiene el procesador); las de motor y globales, en el proyecto y en los presets MIDI. Un estado sin motor en
+// la asignación (anterior a 1.1.0) es global: suena como antes.
+// El canal MIDI no forma parte de la fuente (como antes); el estado de pares y de (N)RPN sí se sigue por canal.
+//
+// Cada asignación es una ranura de un atómico de 64 bits: una lectura nunca ve una asignación a medias.
 struct MidiLearn
 {
+    static constexpr int maxEngines = 24;                // índices del parámetro "engine" con hueco para motores futuros
+    static constexpr int scopeGlobal = 0;                // ámbitos: 0 global, e + 1 motor e, scopePreset el preset actual
+    static constexpr int scopePreset = maxEngines + 1;
+    static constexpr int numScopes = maxEngines + 2;
+    static constexpr int maxSlots = 1024;                // asignaciones a la vez entre todos los ámbitos
+    static constexpr int numCc = 120;
+
+    enum Level { levelGlobal = 0, levelEngine, levelPreset };
+    enum class Kind { cc = 0, cc14, bend, nrpn };
+    struct Entry
+    {
+        int scope = 0; Kind kind = Kind::cc; int number = 0; int target = -1; // number: CC (MSB si cc14), NRPN; 0 en bend
+        bool operator== (const Entry& o) const { return scope == o.scope && kind == o.kind && number == o.number && target == o.target; }
+    };
+
     MidiLearn()
     {
-        for (auto& p : ccToParam)
-            p = -1;
-        for (auto& k : fm1KeyState)
-            k = -1;
+        for (auto& k : fm1KeyState) k = -1;
+        for (auto& c : nrpnSel) c = -1;
+        pendingPair.fill (-1);
+        pendingNrpnTarget.fill (-1);
     }
 
-    int ccFor (int paramIndex) const
+    static int engineScope (int engineIndex) { return juce::isPositiveAndBelow (engineIndex, maxEngines) ? engineIndex + 1 : scopeGlobal; }
+    static bool isAction (int target) { return target >= actionBase && target < actionBase + numActions; }
+    static bool isFm1 (int target) { return target >= fm1Base && target < fm1Base + fm1Count; }
+    static bool isParam (int target) { return target >= 0 && target < actionBase; }
+
+    // Motor actual: lo lee del parámetro "engine" (lo instala el procesador), así la UI ve el ámbito correcto aunque el
+    // audio esté parado
+    const std::atomic<float>* engineParam = nullptr;
+    int currentEngine() const { return engineParam != nullptr ? (int) engineParam->load (std::memory_order_relaxed) : 0; }
+    int scopeForLevel (int level) const
     {
-        for (int cc = 0; cc < 120; ++cc)
-            if (ccToParam[(size_t) cc].load() == paramIndex)
-                return cc;
-        return -1;
+        return level == levelPreset ? scopePreset : level == levelEngine ? engineScope (currentEngine()) : scopeGlobal;
+    }
+    // Nivel de un ámbito (para la UI)
+    static int levelOf (int scope) { return scope == scopePreset ? levelPreset : scope == scopeGlobal ? levelGlobal : levelEngine; }
+
+    //==========================================================================
+    // Cambios de asignación (hilo de mensajes; Learn, en el de audio)
+
+    // Asigna e (sustituye lo que hubiera en su ámbito para esa fuente y para ese destino). false = sin ranura libre: no
+    // cambia nada
+    bool assign (const Entry& e)
+    {
+        if (! valid (e))
+            return false;
+        const auto packed = pack (e);
+        bool placed = false;
+        const auto top = highWater.load();
+        for (int i = 0; i < top; ++i)
+        {
+            auto& slot = slots[(size_t) i];
+            auto raw = slot.load();
+            if (raw == 0)
+                continue;
+            const auto o = unpack (raw);
+            if (o.scope != e.scope)
+                continue;
+            // Un CC 32-63 suelto en el ámbito de un par: el par pasa a CC de 7 bits (su LSB es ahora otra cosa)
+            if (e.kind == Kind::cc && e.number >= 32 && e.number < 64 && o.kind == Kind::cc14 && o.number == e.number - 32
+                && o.target != e.target)
+            {
+                auto plain = o;
+                plain.kind = Kind::cc;
+                slot.compare_exchange_strong (raw, pack (plain));
+                continue;
+            }
+            if (o.target == e.target || sameSource (o, e) || (e.kind == Kind::cc14 && o.kind == Kind::cc && o.number == e.number + 32))
+            {
+                if (! placed) { slot.store (packed); placed = true; }
+                else          slot.store (0);
+            }
+        }
+        if (! placed)
+            placed = storeFree (packed);
+        if (placed)
+            changed (e.scope);
+        return placed;
     }
 
-    void clear (int paramIndex)
+    void remove (const Entry& e)
     {
-        for (auto& p : ccToParam)
-            if (p.load() == paramIndex)
-                p = -1;
+        const auto packed = pack (e);
+        const auto top = highWater.load();
+        for (int i = 0; i < top; ++i)
+            if (slots[(size_t) i].load() == packed)
+                slots[(size_t) i].store (0);
+        changed (e.scope);
     }
 
-    void clearAll()
+    // Quita todas las fuentes de un destino en un ámbito
+    void removeTarget (int scope, int target)
     {
-        for (auto& p : ccToParam)
-            p = -1;
+        forEachSlot ([&] (std::atomic<juce::uint64>& slot, const Entry& o)
+                     { if (o.scope == scope && o.target == target) slot.store (0); });
+        changed (scope);
     }
 
-    void assign (int cc, int paramIndex)
+    // Quita la asignación que manda ahora para un destino (la del preset, la del motor o la global)
+    void clear (int target)
     {
-        clear (paramIndex); // un parámetro, un CC
-        ccToParam[(size_t) cc] = paramIndex;
+        if (const auto s = scopeShowing (target); s >= 0)
+            removeTarget (s, target);
     }
 
-    // Hilo de audio. setValueNotifyingHost desde el hilo de audio es el patrón habitual en JUCE (el wrapper encola el aviso).
-    void handle (const juce::MidiMessage& m, const juce::Array<juce::AudioProcessorParameter*>& params)
+    void clearScope (int scope)
     {
+        forEachSlot ([&] (std::atomic<juce::uint64>& slot, const Entry& o) { if (o.scope == scope) slot.store (0); });
+        changed (scope);
+    }
+
+    // Todo menos el preset (cargar un proyecto o un preset MIDI)
+    void clearAllButPreset()
+    {
+        forEachSlot ([] (std::atomic<juce::uint64>& slot, const Entry& o) { if (o.scope != scopePreset) slot.store (0); });
+        changed (scopeGlobal);
+    }
+
+    // Todas las asignaciones, en el orden de las ranuras
+    std::vector<Entry> entries() const
+    {
+        std::vector<Entry> list;
+        const auto top = highWater.load();
+        for (int i = 0; i < top; ++i)
+            if (const auto raw = slots[(size_t) i].load(); raw != 0)
+                list.push_back (unpack (raw));
+        return list;
+    }
+
+    // La asignación que manda ahora para un destino (preset > motor actual > global); scope -1 si no hay
+    Entry showing (int target) const
+    {
+        Entry best; best.scope = -1;
+        int bestRank = 0;
+        const auto engine = engineScope (currentEngine());
+        const auto top = highWater.load();
+        for (int i = 0; i < top; ++i)
+            if (const auto raw = slots[(size_t) i].load(); raw != 0)
+            {
+                const auto o = unpack (raw);
+                if (o.target != target) continue;
+                if (const auto r = rank (o.scope, engine); r > bestRank) { bestRank = r; best = o; }
+            }
+        return best;
+    }
+    int scopeShowing (int target) const { return showing (target).scope; }
+
+    // La asignación de un destino en un ámbito concreto; scope -1 si no hay
+    Entry find (int scope, int target) const
+    {
+        Entry found; found.scope = -1;
+        forEachSlotConst ([&] (const Entry& o) { if (o.scope == scope && o.target == target) found = o; });
+        return found;
+    }
+
+    // Texto de la fuente que manda ahora ("CC 7", "CC 1+33", "Bend", "NRPN 1234"); vacío si no hay
+    juce::String describe (int target) const
+    {
+        const auto e = showing (target);
+        return e.scope >= 0 ? sourceText (e) : juce::String();
+    }
+
+    static juce::String sourceText (const Entry& e)
+    {
+        switch (e.kind)
+        {
+            case Kind::cc:   return "CC " + juce::String (e.number);
+            case Kind::cc14: return "CC " + juce::String (e.number) + "+" + juce::String (e.number + 32);
+            case Kind::bend: return "Bend";
+            case Kind::nrpn: return "NRPN " + juce::String (e.number);
+        }
+        return {};
+    }
+    // Corto, para la etiqueta de un mando ("74", "1+33", "PB", "N1234"); vacío si no hay
+    juce::String describeShort (int target) const
+    {
+        const auto e = showing (target);
+        if (e.scope < 0) return {};
+        switch (e.kind)
+        {
+            case Kind::cc:   return juce::String (e.number);
+            case Kind::cc14: return juce::String (e.number) + "+" + juce::String (e.number + 32);
+            case Kind::bend: return "PB";
+            case Kind::nrpn: return "N" + juce::String (e.number);
+        }
+        return {};
+    }
+    static juce::String levelName (int level) { return level == levelPreset ? "Preset" : level == levelEngine ? "Engine" : "Global"; }
+
+    // Fuente como texto estable para guardar ("cc74", "cc1+33", "bend", "nrpn1234") y su lectura (scope y target, de quien llama)
+    static juce::String sourceId (const Entry& e)
+    {
+        switch (e.kind)
+        {
+            case Kind::cc:   return "cc" + juce::String (e.number);
+            case Kind::cc14: return "cc" + juce::String (e.number) + "+" + juce::String (e.number + 32);
+            case Kind::bend: return "bend";
+            case Kind::nrpn: return "nrpn" + juce::String (e.number);
+        }
+        return {};
+    }
+    static std::optional<Entry> parseSource (const juce::String& text)
+    {
+        Entry e;
+        const auto t = text.trim().toLowerCase();
+        if (t == "bend") { e.kind = Kind::bend; return e; }
+        if (t.startsWith ("nrpn") && t.substring (4).containsOnly ("0123456789") && t.length() > 4)
+        {
+            e.kind = Kind::nrpn; e.number = t.substring (4).getIntValue();
+            return juce::isPositiveAndBelow (e.number, 16383) ? std::optional<Entry> (e) : std::nullopt;
+        }
+        if (t.startsWith ("cc"))
+        {
+            const auto body = t.substring (2);
+            const auto msb = body.upToFirstOccurrenceOf ("+", false, false);
+            if (msb.isEmpty() || ! msb.containsOnly ("0123456789")) return std::nullopt;
+            e.number = msb.getIntValue();
+            e.kind = body.contains ("+") ? Kind::cc14 : Kind::cc;
+            if (e.kind == Kind::cc14 && (e.number >= 32 || body.fromFirstOccurrenceOf ("+", false, false).getIntValue() != e.number + 32))
+                return std::nullopt;
+            return juce::isPositiveAndBelow (e.number, numCc) ? std::optional<Entry> (e) : std::nullopt;
+        }
+        return std::nullopt;
+    }
+
+    // Avisos a quien muestra o guarda: version cambia con cada asignación; presetChanged, si fue en el preset (el procesador
+    // lo pasa a la propiedad "midiMap" en el hilo de mensajes)
+    std::atomic<int> version { 0 };
+    std::atomic<bool> presetChanged { false };
+
+    //==========================================================================
+    // Hilo de audio
+
+    // ¿El pitch bend está asignado ahora (preset, motor actual o global)? Entonces el procesador quita sus mensajes
+    bool bendTaken() const { return bendTarget() >= 0; }
+
+    // Aprender: destino y nivel (Level). La UI llama a startLearn; el hilo de audio lo resuelve con el primer mensaje válido
+    void startLearn (int target, int level)
+    {
+        learnLevel.store (juce::jlimit (0, 2, level));
+        learning.store (target);
+    }
+
+    // m: un mensaje del controlador o del host. globalBend: el procesador dice si un pitch bend es el global (con MPE, el
+    // de los canales de nota no es fuente). setValueNotifyingHost desde el hilo de audio es el patrón habitual en JUCE (el
+    // wrapper encola el aviso)
+    void handle (const juce::MidiMessage& m, const juce::Array<juce::AudioProcessorParameter*>& params, bool globalBend)
+    {
+        if (m.isPitchWheel())
+        {
+            if (! globalBend)
+                return;
+            const auto v = m.getPitchWheelValue(); // 0-16383
+            // Learn: solo parámetros y con la rueda movida >= 25 % (4096 de 8192) desde el centro
+            if (auto target = learning.load(); isParam (target) && std::abs (v - 8192) >= 2048)
+                if (const auto t = target; learning.compare_exchange_strong (target, -1))
+                    learnAssign ({ 0, Kind::bend, 0, t });
+            if (const auto t = bendTarget(); isParam (t))
+                setParam (t, (float) v / 16383.0f, params);
+            return;
+        }
         if (! m.isController())
             return;
-        const auto cc = m.getControllerNumber();
-        if (cc >= 120)
+        const auto c = m.getControllerNumber();
+        const auto v = m.getControllerValue();
+        const auto ch = (size_t) juce::jlimit (1, 16, m.getChannel()) - 1;
+        if (c >= numCc)
         {
             if (learning.load() >= 0)
-                rejectedCc.store (cc); // la UI avisa; el parámetro sigue esperando un CC válido
+                rejectedCc.store (c); // la UI avisa; el parámetro sigue esperando un CC válido
             return;
         }
 
-        if (const auto target = learning.exchange (-1); target >= 0)
-            assign (cc, target);
-
-        const auto index = ccToParam[(size_t) cc].load();
-        if (index >= fm1Base && index < fm1Base + fm1Count)
-            handleFm1 (index - fm1Base, m.getControllerValue());
-        else if (index >= actionBase && index < actionBase + numActions) // botón de acción: se dispara al cruzar 64 hacia arriba
+        // (N)RPN: 99/98 eligen un NRPN (127/127, el nulo: nada), 101/100 un RPN (de los motores)
+        switch (c)
         {
-            const auto k = (size_t) (index - actionBase);
-            const auto v = m.getControllerValue();
-            if (v >= 64 && actionLast[k] < 64)
-                actionPending[k].store (true);
-            actionLast[k] = v;
+            case 99: case 98:
+                nrpnSel[ch] = c == 99 ? (nrpnSel[ch] < 0 ? v << 7 : (v << 7) | (nrpnSel[ch] & 127))
+                                      : (nrpnSel[ch] < 0 ? v : (nrpnSel[ch] & ~127) | v);
+                if (nrpnSel[ch] == 16383) nrpnSel[ch] = -1;
+                rpnSel[ch] = false;
+                return;
+            case 101: case 100:
+                rpnSel[ch] = true;
+                nrpnSel[ch] = -1;
+                return;
+            case 6: case 38: case 96: case 97:
+                if (rpnSel[ch])
+                    return; // data entry de un RPN: de los motores
+                if (nrpnSel[ch] >= 0)
+                    return handleNrpn (c, v, ch, params);
+                break;      // sin (N)RPN elegido: CC normal
+            default: break;
         }
-        else if (index >= 0 && index < params.size())
-            params[index]->setValueNotifyingHost ((float) m.getControllerValue() / 127.0f);
+
+        // Par de 14 bits recién aprendido: si este CC es el LSB del aprendido (mismo canal), la asignación pasa a par
+        if (pairPending >= 0)
+        {
+            if (c == pairPending + 32 && (int) ch == pairChannel)
+            {
+                Entry plain { pairScope, Kind::cc, pairPending, pairTarget };
+                auto pair = plain; pair.kind = Kind::cc14;
+                if (findSlot (pack (plain)) >= 0)
+                    assign (pair);
+            }
+            pairPending = -1;
+        }
+
+        if (c < 32)
+            msbValue[ch][(size_t) c] = v; // siempre: el LSB que llegue después lo necesita aunque el MSB no esté asignado
+
+        if (auto target = learning.load(); target >= 0)
+            if (const auto t = target; learning.compare_exchange_strong (target, -1))
+                if (const auto s = learnAssign ({ 0, Kind::cc, c, t }); s >= 0 && c < 32)
+                {
+                    pairPending = c; pairScope = s; pairTarget = t; pairChannel = (int) ch; pairBlocks = 2;
+                }
+
+        // Qué asignación manda para este CC: como MSB o CC suelto (número c) o como LSB de un par (número c - 32)
+        const auto engine = engineScope (currentEngine());
+        Entry best; int bestRank = 0;
+        forEachSlotConst ([&] (const Entry& o)
+        {
+            const auto asMsb = (o.kind == Kind::cc || o.kind == Kind::cc14) && o.number == c;
+            const auto asLsb = o.kind == Kind::cc14 && c >= 32 && c < 64 && o.number == c - 32;
+            if (! asMsb && ! asLsb) return;
+            if (const auto r = rank (o.scope, engine); r > bestRank) { bestRank = r; best = o; }
+        });
+        if (bestRank == 0)
+            return;
+        if (best.kind == Kind::cc14 && isParam (best.target))
+        {
+            const auto base = (size_t) best.number;
+            if (best.number == c) // MSB: espera a su LSB (este bloque) o al final del bloque
+            {
+                pendingPair[base] = best.target;
+                pendingPairValue[base] = v << 7;
+            }
+            else                  // LSB: un solo valor con su MSB
+            {
+                pendingPair[base] = -1;
+                setParam (best.target, (float) ((msbValue[ch][base] << 7) | v) / 16383.0f, params);
+            }
+            return;
+        }
+        if (best.kind == Kind::cc14 && best.number != c)
+            return; // LSB de un par asignado a una acción o al FM-1: son de 7 bits, solo el MSB
+        apply (best.target, (float) v / 127.0f, v, params);
     }
 
-    // Acciones sin parámetro (PANIC y transporte): ocupan los índices actionBase + k de ccToParam (los parámetros nunca
-    // llegan ahí). El hilo de audio marca actionPending; PANIC lo consume el propio processBlock y el transporte, el hilo
-    // de mensajes (KoniSynthProcessor::pollActions, 50 Hz)
+    // Al final de los mensajes del bloque: aplica los MSB que no tuvieron LSB y caduca la espera del par recién aprendido
+    void endBlock (const juce::Array<juce::AudioProcessorParameter*>& params)
+    {
+        for (size_t b = 0; b < pendingPair.size(); ++b)
+            if (const auto t = std::exchange (pendingPair[b], -1); t >= 0)
+                setParam (t, (float) pendingPairValue[b] / 16383.0f, params);
+        for (size_t ch = 0; ch < 16; ++ch)
+            if (const auto t = std::exchange (pendingNrpnTarget[ch], -1); t >= 0)
+                apply (t, nrpnSeenLsb[ch] ? (float) (pendingNrpnValue[ch] << 7) / 16383.0f : (float) pendingNrpnValue[ch] / 127.0f,
+                       pendingNrpnValue[ch], params);
+        if (pairPending >= 0 && --pairBlocks <= 0)
+            pairPending = -1;
+    }
+
+    // Acciones sin parámetro (PANIC y transporte): destinos actionBase + k (los parámetros nunca llegan ahí). El hilo de
+    // audio marca actionPending; PANIC lo consume el propio processBlock y el transporte, el hilo de mensajes
+    // (KoniSynthProcessor::pollActions, 50 Hz)
     // actionRevoke: Take back control de la sesión del agente (Agent/AgentSession.h). Se guardan por su id: solo al final
     // actionFm1Panic: el PANIC del panel del FM-1 (reinicia la máquina; KoniSynthProcessor::fm1Panic)
     // actionVl1Reset..actionVl1OneKey: la botonera del VL-1 (KoniSynthProcessor::vl1Key), en el orden del panel.
     // actionVl1Adsr: enciende y apaga el selector ADSR del VL-1 (KoniSynthProcessor::setVl1Adsr)
+    // actionVl1RhythmRun: Play/Stop de la caja de ritmos del VL-1 (KoniSynthProcessor::toggleVl1Rhythm)
     enum Action { actionPanic = 0, actionRecord, actionStop, actionPlay, actionRevoke, actionFm1Panic,
                   actionVl1Reset, actionVl1Del, actionVl1TempoUp, actionVl1TempoDown, actionVl1Rhythm, actionVl1Mlc,
-                  actionVl1Music, actionVl1AutoPlay, actionVl1OneKey, actionVl1Adsr, numActions };
+                  actionVl1Music, actionVl1AutoPlay, actionVl1OneKey, actionVl1Adsr, actionVl1RhythmRun, numActions };
     static constexpr int actionBase = 1 << 20;
     static const char* actionId (int k)
     {
         static const char* ids[numActions] { "panic", "record", "stop", "play", "revoke", "fm1panic",
                                              "vl1reset", "vl1del", "vl1tempoup", "vl1tempodown", "vl1rhythm", "vl1mlc",
-                                             "vl1music", "vl1autoplay", "vl1onekey", "vl1adsr" };
+                                             "vl1music", "vl1autoplay", "vl1onekey", "vl1adsr", "vl1rhythmrun" };
         return ids[k];
+    }
+    // Nombre visible de una acción (ventana MIDI Mappings)
+    static juce::String actionName (int k)
+    {
+        static const char* names[numActions] { "PANIC", "Record", "Stop", "Play", "Take back control (agent)", "FM-1 PANIC",
+                                               "VL-1 RESET", "VL-1 DEL", "VL-1 TEMPO up", "VL-1 TEMPO down", "VL-1 RHYTHM",
+                                               "VL-1 ML-C", "VL-1 MUSIC", "VL-1 AUTO PLAY", "VL-1 ONE KEY PLAY", "VL-1 ADSR",
+                                               "VL-1 Rhythm Play/Stop" };
+        return juce::isPositiveAndBelow (k, (int) numActions) ? juce::String (names[k]) : juce::String ("?");
     }
     bool takeAction (int k) { return actionPending[(size_t) k].exchange (false); }
     std::array<std::atomic<bool>, numActions> actionPending {};
-    std::array<int, numActions> actionLast {}; // último valor del CC (solo hilo de audio)
+    std::array<int, numActions> actionLast {}; // último valor (7 bits) de la fuente (solo hilo de audio)
 
-    // Mandos del panel del FM-1 (Engines/Fm1.h; no son parámetros): índices fm1Base + k. k 0-13 botones (tecla de la
-    // matriz: pulsado mientras el CC >= 64), 16-22 encoders (el CC absoluto se toma como diferencia: kFm1EncSpan clics de 0
-    // a 127), 24 MASTER (0-127 -> ADC 0-1023). El hilo de audio deja lo pendiente; el de mensajes lo manda al aparato
+    // Mandos del panel del FM-1 (Engines/Fm1.h; no son parámetros): destinos fm1Base + k. k 0-13 botones (tecla de la
+    // matriz: pulsado mientras el valor >= 64), 16-22 encoders (el valor absoluto se toma como diferencia: kFm1EncSpan clics
+    // de 0 a 127), 24 MASTER (0-127 -> ADC 0-1023). El hilo de audio deja lo pendiente; el de mensajes lo manda al aparato
     // (KoniSynthProcessor::pollActions). Se guardan por su id ("fm1:key:N", "fm1:enc:N", "fm1:master")
     static constexpr int fm1Base = 1 << 21, fm1Count = 25, fm1EncFirst = 16, fm1Master = 24;
     static constexpr float kFm1EncSpan = 48.0f;
@@ -149,7 +481,186 @@ struct MidiLearn
             fm1MasterValue.store (juce::roundToInt ((float) v * 1023.0f / 127.0f));
     }
 
-    std::array<std::atomic<int>, 120> ccToParam;
-    std::atomic<int> learning { -1 }; // índice del parámetro esperando un CC; -1 = ninguno
-    std::atomic<int> rejectedCc { -1 }; // último CC 120-127 recibido durante MIDI Learn (lo consume la UI)
+    std::atomic<int> learning { -1 };     // destino esperando una fuente; -1 = ninguno
+    std::atomic<int> learnLevel { levelEngine };
+    std::atomic<int> rejectedCc { -1 };   // último CC 120-127 recibido durante MIDI Learn (lo consume la UI)
+    std::atomic<bool> learnFull { false }; // un Learn no cupo (maxSlots asignaciones): lo consume la UI
+
+private:
+    // Ranura: bit 63 ocupada, 56-60 ámbito, 54-55 tipo, 40-53 número, 0-21 destino (parámetro < 2^20, acción 2^20 + k,
+    // FM-1 2^21 + k)
+    static juce::uint64 pack (const Entry& e)
+    {
+        return (1ull << 63) | ((juce::uint64) (e.scope & 31) << 56) | ((juce::uint64) ((int) e.kind & 3) << 54)
+             | ((juce::uint64) (e.number & 16383) << 40) | (juce::uint64) (e.target & 0x3fffff);
+    }
+    static Entry unpack (juce::uint64 raw)
+    {
+        return { (int) ((raw >> 56) & 31), (Kind) ((raw >> 54) & 3), (int) ((raw >> 40) & 16383), (int) (raw & 0x3fffff) };
+    }
+    static bool valid (const Entry& e)
+    {
+        if (! juce::isPositiveAndBelow (e.scope, numScopes) || e.target < 0 || e.target >= (1 << 22))
+            return false;
+        switch (e.kind)
+        {
+            case Kind::cc:   return juce::isPositiveAndBelow (e.number, numCc);
+            case Kind::cc14: return juce::isPositiveAndBelow (e.number, 32);
+            case Kind::bend: return e.number == 0 && isParam (e.target);
+            case Kind::nrpn: return juce::isPositiveAndBelow (e.number, 16383);
+        }
+        return false;
+    }
+    // Misma fuente: CC y par comparten el número del MSB
+    static bool sameSource (const Entry& a, const Entry& b)
+    {
+        const auto ccA = a.kind == Kind::cc || a.kind == Kind::cc14, ccB = b.kind == Kind::cc || b.kind == Kind::cc14;
+        if (ccA && ccB) return a.number == b.number;
+        return a.kind == b.kind && a.number == b.number;
+    }
+    // Prioridad de un ámbito con el motor actual: preset 3, motor 2, global 1; otro motor 0 (no cuenta)
+    static int rank (int scope, int engine)
+    {
+        return scope == scopePreset ? 3 : scope == scopeGlobal ? 1 : scope == engine ? 2 : 0;
+    }
+
+    template <typename F> void forEachSlot (F&& f)
+    {
+        const auto top = highWater.load();
+        for (int i = 0; i < top; ++i)
+            if (const auto raw = slots[(size_t) i].load(); raw != 0)
+                f (slots[(size_t) i], unpack (raw));
+    }
+    template <typename F> void forEachSlotConst (F&& f) const
+    {
+        const auto top = highWater.load();
+        for (int i = 0; i < top; ++i)
+            if (const auto raw = slots[(size_t) i].load(); raw != 0)
+                f (unpack (raw));
+    }
+    int findSlot (juce::uint64 packed) const
+    {
+        const auto top = highWater.load();
+        for (int i = 0; i < top; ++i)
+            if (slots[(size_t) i].load() == packed) return i;
+        return -1;
+    }
+    // Primera ranura libre (compare_exchange: la UI y el Learn del audio no se quedan la misma)
+    bool storeFree (juce::uint64 packed)
+    {
+        for (int i = 0; i < maxSlots; ++i)
+        {
+            juce::uint64 expected = 0;
+            if (slots[(size_t) i].compare_exchange_strong (expected, packed))
+            {
+                for (auto top = highWater.load(); top < i + 1 && ! highWater.compare_exchange_weak (top, i + 1);) {}
+                return true;
+            }
+        }
+        return false;
+    }
+    void changed (int scope)
+    {
+        version.fetch_add (1);
+        if (scope == scopePreset)
+            presetChanged.store (true);
+    }
+
+    // Learn en el hilo de audio: el ámbito sale del nivel elegido; -1 si no cupo
+    int learnAssign (Entry e)
+    {
+        e.scope = scopeForLevel (learnLevel.load());
+        if (assign (e))
+            return e.scope;
+        learnFull.store (true);
+        return -1;
+    }
+
+    int bendTarget() const
+    {
+        const auto engine = engineScope (currentEngine());
+        int best = -1, bestRank = 0;
+        forEachSlotConst ([&] (const Entry& o)
+        {
+            if (o.kind == Kind::bend)
+                if (const auto r = rank (o.scope, engine); r > bestRank) { bestRank = r; best = o.target; }
+        });
+        return best;
+    }
+
+    int nrpnTarget (int number) const
+    {
+        const auto engine = engineScope (currentEngine());
+        int best = -1, bestRank = 0;
+        forEachSlotConst ([&] (const Entry& o)
+        {
+            if (o.kind == Kind::nrpn && o.number == number)
+                if (const auto r = rank (o.scope, engine); r > bestRank) { bestRank = r; best = o.target; }
+        });
+        return best;
+    }
+
+    void handleNrpn (int c, int v, size_t ch, const juce::Array<juce::AudioProcessorParameter*>& params)
+    {
+        const auto number = nrpnSel[ch];
+        if (auto target = learning.load(); target >= 0)
+            if (const auto t = target; learning.compare_exchange_strong (target, -1))
+                learnAssign ({ 0, Kind::nrpn, number, t });
+        const auto t = nrpnTarget (number);
+        if (c == 6) // MSB: espera a su LSB (este bloque) o al final del bloque
+        {
+            nrpnMsb[ch] = v;
+            pendingNrpnTarget[ch] = t;
+            pendingNrpnValue[ch] = v;
+        }
+        else if (c == 38)
+        {
+            nrpnSeenLsb[ch] = true;
+            pendingNrpnTarget[ch] = -1;
+            const auto data = (nrpnMsb[ch] << 7) | v;
+            if (t >= 0)
+                apply (t, (float) data / 16383.0f, data >> 7, params);
+        }
+        else if (isParam (t) && t < params.size()) // 96 / 97: un paso desde el valor actual del parámetro
+        {
+            // Paso: el de un parámetro discreto (hasta 128 valores); si no, 1/127 (un paso de 7 bits: con 1/16383 un
+            // encoder necesitaría 16383 clics para recorrer el rango)
+            auto* prm = params[t];
+            const auto steps = prm->getNumSteps();
+            const auto step = steps > 1 && steps <= 128 ? 1.0f / (float) (steps - 1) : 1.0f / 127.0f;
+            prm->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, prm->getValue() + (c == 96 ? step : -step)));
+        }
+    }
+
+    void setParam (int index, float v01, const juce::Array<juce::AudioProcessorParameter*>& params)
+    {
+        if (index >= 0 && index < params.size())
+            params[index]->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, v01));
+    }
+
+    // Aplica a un destino: v01 al parámetro; raw7 (0-127) a acciones (flanco en 64) y mandos del FM-1
+    void apply (int index, float v01, int raw7, const juce::Array<juce::AudioProcessorParameter*>& params)
+    {
+        if (isFm1 (index))
+            handleFm1 (index - fm1Base, raw7);
+        else if (isAction (index)) // botón de acción: se dispara al cruzar 64 hacia arriba
+        {
+            const auto k = (size_t) (index - actionBase);
+            if (raw7 >= 64 && actionLast[k] < 64)
+                actionPending[k].store (true);
+            actionLast[k] = raw7;
+        }
+        else
+            setParam (index, v01, params);
+    }
+
+    std::array<std::atomic<juce::uint64>, maxSlots> slots {};
+    std::atomic<int> highWater { 0 }; // ranuras usadas alguna vez: se recorre hasta aquí
+
+    // Solo hilo de audio
+    std::array<std::array<int, 32>, 16> msbValue {};
+    std::array<int, 32> pendingPair {}, pendingPairValue {};   // MSB de par a la espera de su LSB (destino, valor 14 bits)
+    std::array<int, 16> nrpnSel {}, nrpnMsb {}, pendingNrpnTarget {}, pendingNrpnValue {};
+    std::array<bool, 16> rpnSel {}, nrpnSeenLsb {};
+    int pairPending = -1, pairScope = 0, pairTarget = -1, pairChannel = -1, pairBlocks = 0;
 };

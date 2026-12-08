@@ -52,7 +52,7 @@ struct Params
         }
         keyTranspose = get ("keyTranspose"); scaleMode = get ("scaleMode"); scaleRoot = get ("scaleRoot"); scaleType = get ("scaleType");
         scaleRound = get ("scaleRound");
-        chordOn = get ("chordOn"); chordType = get ("chordType"); chordInversion = get ("chordInversion"); chordOctave = get ("chordOctave");
+        chordOn = get ("chordOn"); chordType = get ("chordType"); chordInversion = get ("chordInversion"); chordOctave = get ("chordOctave"); chordIntoArp = get ("chordIntoArp");
         arpOn = get ("arpOn"); arpMode = get ("arpMode"); arpRate = get ("arpRate"); arpOctaves = get ("arpOctaves");
         arpGate = get ("arpGate"); arpLatch = get ("arpLatch"); arpBpm = get ("arpBpm"); arpOneShot = get ("arpOneShot");
         wave = get ("wave"); attack = get ("attack"); decay = get ("decay"); sustain = get ("sustain"); release = get ("release"); envCurve = get ("envCurve");
@@ -99,7 +99,7 @@ struct Params
         vl1Sound = get ("vl1Sound"); vl1Octave = get ("vl1Octave"); vl1Attack = get ("vl1Attack");
         vl1Decay = get ("vl1Decay"); vl1SustainLevel = get ("vl1SustainLevel"); vl1SustainTime = get ("vl1SustainTime");
         vl1Release = get ("vl1Release"); vl1Vibrato = get ("vl1Vibrato"); vl1Tremolo = get ("vl1Tremolo");
-        vl1Rhythm = get ("vl1Rhythm"); vl1Tempo = get ("vl1Tempo"); vl1Balance = get ("vl1Balance"); rhythmSync = get ("rhythmSync");
+        vl1Rhythm = get ("vl1Rhythm"); vl1Tempo = get ("vl1Tempo"); vl1Balance = get ("vl1Balance"); vl1Poly = get ("vl1Poly"); vl1Voices = get ("vl1Voices"); rhythmSync = get ("rhythmSync");
         styloModel = get ("styloModel"); styloVibrato = get ("styloVibrato"); styloVibDepth = get ("styloVibDepth");
         styloTuning = get ("styloTuning"); styloOutput = get ("styloOutput"); styloClick = get ("styloClick");
         omniSustain = get ("omniSustain"); omniHarpLevel = get ("omniHarpLevel"); omniChordLevel = get ("omniChordLevel");
@@ -335,7 +335,7 @@ struct Params
                        *snesMainVolume {}, *snesVelocity {}, *snesEcho {}, *snesEdl {}, *snesEfb {}, *snesEvol {}, *snesFir {}, *snesFilter {}, *snesDac {};
     std::array<std::atomic<float>*, 20> ansReg {};
     std::atomic<float> *keyTranspose {}, *scaleMode {}, *scaleRoot {}, *scaleType {}, *scaleRound {};
-    std::atomic<float> *chordOn {}, *chordType {}, *chordInversion {}, *chordOctave {};
+    std::atomic<float> *chordOn {}, *chordType {}, *chordInversion {}, *chordOctave {}, *chordIntoArp {};
     std::atomic<float> *arpOn {}, *arpMode {}, *arpRate {}, *arpOctaves {}, *arpGate {}, *arpLatch {}, *arpBpm {}, *arpOneShot {};
     std::atomic<float> *monoOut {}, *mdOutput {}, *snesOutput {}, *chipOutput {};
     std::atomic<float> *osc1Mute {}, *wtMute {}, *sampleMute {}, *stringMute {}, *osc2Mute {}, *osc3Mute {}, *noiseMute {};
@@ -372,7 +372,7 @@ struct Params
                        *thereminModel {}, *thereminField {}, *thereminLock {}, *thereminZero {},
                        *vl1Sound {}, *vl1Octave {}, *vl1Attack {}, *vl1Decay {}, *vl1SustainLevel {},
                        *vl1SustainTime {}, *vl1Release {}, *vl1Vibrato {}, *vl1Tremolo {}, *vl1Rhythm {}, *vl1Tempo {}, *rhythmSync {},
-                       *vl1Balance {},
+                       *vl1Balance {}, *vl1Poly {}, *vl1Voices {},
                        *styloModel {}, *styloVibrato {}, *styloVibDepth {}, *styloTuning {}, *styloOutput {}, *styloClick {},
                        *omniSustain {}, *omniHarpLevel {}, *omniChordLevel {}, *omniBassLevel {}, *omniHarpOctave {}, *omniSplit {}, *omniModel {}, *omniVoice1Level {}, *omniAutoBass {}, *omniMemory {}, *omniSynchroStart {},
                        *omniRhythm {}, *omniTempo {}, *omniRhythmLevel {},

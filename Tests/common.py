@@ -18,7 +18,7 @@ SEED = '--prop=randomSeed=5EED'  # aleatoriedad reproducible (Dsp/RandomClock.h)
 # Nivel de las pruebas: el de antes de outputGain (gain lineal 0,5 = -6,02 dB, sin nivel fijo por motor), para que los umbrales
 # absolutos y las medidas guardadas sigan valiendo. outputGain = -6,02 dB menos el nivel del motor (engineTrimDb, Layout.h,
 # leído de allí); una prueba que fija Gain / outputGain decide ella
-ENGINES = ['KoniSynth', 'Theremin', 'Casio VL-1', 'Stylophone', 'Omnichord', 'Drum Machine', 'FM 6-Op (DX7)', '8-Bit/DPCM', 'Polivoks',
+ENGINES = ['KoniSynth', 'Theremin', 'Casio VL-1', 'Stylophone', 'Omnichord', 'Drum Machine', 'Yamaha DX7 (FM 6-Op)', '8-Bit/DPCM', 'Polivoks',
            'ANS', 'Mega Drive', 'SNES', 'N64', 'OPL (AdLib / Sound Blaster)', 'Roland MT-32', 'Gravis UltraSound', 'M-VAVE FM-1']
 
 

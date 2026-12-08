@@ -1,8 +1,9 @@
 # Building KoniSynth on macOS
 
-**Status: never built and never run on a Mac.** KoniSynth is developed on Windows and Linux. The macOS configuration,
-this guide and `tools/build-macos.sh` were prepared from the JUCE 9.0.4 sources and Apple's documentation, without a
-Mac to try them on. If you are the first to build it, expect to hit something this guide does not cover; the section
+**Status: built and working on Apple silicon.** An external tester built KoniSynth on a MacBook Pro M5 and uses it as
+an Audio Unit in Logic Pro 13 (December 2026). KoniSynth is developed on Windows and Linux: the macOS configuration,
+this guide and `tools/build-macos.sh` were prepared from the JUCE 9.0.4 sources and Apple's documentation, and Intel
+Macs have not been reported yet. If something here does not match your Mac, the section
 [What to send the author](#what-to-send-the-author) says what helps to fix it.
 
 Each statement below is marked when it matters: *verified* (read in the code or in the cited documentation),
@@ -78,7 +79,7 @@ It uploads nothing: attach the report to an issue yourself. Your home folder is 
 | 8 | pluginval failed |
 
 The script is written for the `/bin/bash` 3.2 of macOS. It was syntax-checked (`bash -n`) and its flow was exercised
-on Windows against stand-ins for the macOS tools; it has **not** been run on a Mac. shellcheck was not available.
+on Windows against stand-ins for the macOS tools before the first Mac build. shellcheck was not available.
 
 There is no Makefile on purpose: `make` itself comes with the Command Line Tools, so a Makefile could not report the
 most common problem, which is that they are missing.
@@ -317,12 +318,12 @@ usually shows.
 
 | Topic | State |
 |---|---|
-| Compilation with Apple clang | Never done. The code builds with MSVC and GCC 13; the first build may stop on a diagnostic that only clang gives. Send the first error |
+| Compilation with Apple clang | Done on Apple silicon (M5). A newer or older Apple clang may give a diagnostic the others do not: send the first error |
 | Rhythm stopped while Logic is stopped | By design: *Sync* follows the host transport. Press Play or turn *Sync* off |
 | Cycle whose length is not a multiple of the pattern | The pattern is re-anchored from the host position after the jump; the first step after the jump may be wrong. Not verified |
 | Held notes cut on Play/Stop/cycle | Possible if Logic resets the Audio Unit at those moments: KoniSynth answers a reset with All Notes Off. Not verified |
 | FM-1 engine CPU use | Its recompiler exists only for x86-64 on Windows and Linux; a Mac (arm64 or Intel) uses the interpreter, up to about 3 times slower on the heaviest firmware (*measured* on Windows) |
-| AVX2 oscillator path | x86-64 only; on arm64 the scalar path is always used and the AVX2 box does nothing |
+| AVX2 oscillator path | x86-64 only; on arm64 the scalar path is always used and the AVX2 box is not shown |
 | Universal build | `Source/SimdAvx2.cpp` gets `-mavx2 -mfma` only for the x86_64 slice (`-Xarch_x86_64`). If the arm64 slice fails with an "unsupported option" or "unknown target feature" message for that file, send it |
 | 950 parameters, no groups | Logic lists them flat in the automation menu. auval takes longer than with a small plug-in |
 | Parameters added in later versions | Automation recorded in Logic survives only if new parameters get a higher JUCE version hint; today they are all 1. A rule to apply after the first public AU build |

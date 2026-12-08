@@ -115,7 +115,7 @@ struct Dx7Syx
         return out;
     }
 
-    // Parámetros del motor FM 6-Op (DX7) con el valor real de la voz
+    // Parámetros del motor Yamaha DX7 (FM 6-Op) con el valor real de la voz
     static std::vector<std::pair<juce::String, int>> values (const Voice& v)
     {
         std::vector<std::pair<juce::String, int>> out;

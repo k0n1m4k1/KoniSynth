@@ -6,8 +6,9 @@
 
 //==============================================================================
 // Chord Memory (1.1.0): cada tecla toca un acorde guardado, transportado a su nota (la nota más grave del acorde = la tecla),
-// como la memoria de acordes de los polifónicos de los 80 (Korg Polysix...). Para todos los motores; va tras el secuenciador y
-// el arpegiador: cada paso o cada nota del arpegio suena como acorde. Acordes de tabla (Chord Type) o aprendido (Learned: las
+// como la memoria de acordes de los polifónicos de los 80 (Korg Polysix...). Para todos los motores; va tras el secuenciador
+// (cada paso, un acorde) y, según chordIntoArp, antes del arpegiador (el acorde se arpegia; por defecto) o tras él (cada nota
+// del arpegio, un acorde). Acordes de tabla (Chord Type) o aprendido (Learned: las
 // teclas pulsadas al pulsar Learn, guardadas con el preset en la propiedad "chordLearned"). Inversion sube una octava las
 // notas más graves del acorde (1 = primera inversión...); Octave lo transporta en octavas.
 // Notas compartidas por dos teclas: cuenta por nota de salida; su note-off sale cuando la suelta la última tecla que la usa.
@@ -114,6 +115,7 @@ struct ChordMemory
                 release (key, msg.getChannel(), m.samplePosition); // la misma tecla otra vez: suelta su acorde anterior
                 auto& map = mapped[(size_t) key];
                 map.count = 0;
+                map.channel = msg.getChannel();
                 for (int i = 0; i < count; ++i)
                 {
                     // Inversion: las 'inversion' notas más graves, una octava arriba (con más inversiones que notas, otra vuelta)
@@ -140,6 +142,17 @@ struct ChordMemory
             }
         }
         midi.swapWith (out);
+    }
+
+    // Suelta todas las notas que suenan por Chord Memory (note-off en dest, muestra 0, en el canal de su tecla) y olvida las
+    // teclas: al cambiar el orden con el arpegiador (chordIntoArp) las teclas cambian de origen y su note-off ya no llegaría
+    void releaseAll (juce::MidiBuffer& dest)
+    {
+        for (auto& map : mapped)
+            for (int j = 0; j < map.count; ++j)
+                if (const auto note = (size_t) map.notes[j]; refs[note] > 0 && --refs[note] == 0)
+                    dest.addEvent (juce::MidiMessage::noteOff (map.channel, (int) note), 0);
+        clear();
     }
 
     void clear()
@@ -179,7 +192,7 @@ private:
         map.count = 0;
     }
 
-    struct Map { std::array<juce::uint8, maxNotes> notes {}; int count = 0; };
+    struct Map { std::array<juce::uint8, maxNotes> notes {}; int count = 0; int channel = 1; };
     std::array<Map, 128> mapped {};
     std::array<int, 128> refs {};
     bool anyMapped = false;

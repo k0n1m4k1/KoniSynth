@@ -527,7 +527,7 @@ preflight() {
                 clang_major="$(printf '%s' "$clang_out" | head -n 1 | sed -n 's/.*clang version \([0-9]*\).*/\1/p')"
                 if [ -n "$clang_major" ] && ! version_ge "$clang_major" "$MIN_APPLE_CLANG"; then
                     add_warning "Apple clang $clang_major is older than $MIN_APPLE_CLANG." \
-                                "KoniSynth is C++20 and has never been built with Apple clang; older compilers are expected to fail (an estimate, not tested)." \
+                                "KoniSynth is C++20 and has been built only with a recent Apple clang (Apple silicon); older compilers are expected to fail (an estimate, not tested)." \
                                 "Update the Command Line Tools: softwareupdate --list, then install the listed \"Command Line Tools\" update."
                 fi ;;
             *)
