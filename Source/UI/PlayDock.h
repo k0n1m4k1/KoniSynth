@@ -4,18 +4,19 @@
 #pragma once
 
 //==============================================================================
-// Zona PLAY del teclado (KEYS): arpegiador, secuenciador y Chord Memory fuera del rack (antes, bloque PLAY del rack).
-// - Baldosas: a la izquierda del teclado acoplado, tres de 118 × 100 px (ARP, SEQ, CHORD) con LED On (arpOn / seqOn / chordOn,
-//   con su ParamMenu), nombre, flecha, pantalla de fósforo con un resumen y un botón rápido (Latch = arpLatch / seqLatch;
-//   Learn en CHORD). A su derecha, junto al teclado, las ruedas de pitch y modulación (PlayWheel, 2 · 30 px). Ancho total:
-//   3 · 118 + 2 · 6 + 6 + 2 · 30 + 4 = 436 px.
+// Zona PLAY del teclado (KEYS): arpegiador, secuenciador, Chord Memory y macros de interpretación fuera del rack (antes,
+// bloques PLAY y MACROS del rack: no procesan audio, se tocan).
+// - Baldosas: a la izquierda del teclado acoplado, cuatro de 118 × 100 px (ARP, SEQ, CHORD, MACROS) con LED On (arpOn / seqOn /
+//   chordOn, con su ParamMenu; MACROS no tiene), nombre, flecha, pantalla de fósforo con un resumen y un botón rápido (Latch =
+//   arpLatch / seqLatch; Learn en CHORD; Assign... en MACROS). A su derecha, junto al teclado, las ruedas de pitch y
+//   modulación (PlayWheel, 2 · 30 px). Ancho total: 4 · 118 + 3 · 6 + 6 + 2 · 30 + 4 = 560 px.
 // - Capas: clic en la baldosa (fuera de sus botones) abre su capa, un panel que se dibuja POR DELANTE del rack, anclado encima
 //   del teclado y con sombra. El rack no cambia de alto ni de disposición: la capa es un hermano posterior del Viewport del
 //   rack dentro de 'content' (z-order mayor) y sus límites acaban donde empieza el teclado, así que no lo tapa. Se cierra con
 //   la baldosa, con su X, con Esc o con un clic fuera (salvo con la chincheta puesta). ARP y CHORD: 128 px de alto (cabecera
 //   de sección + una fila de perillas de 70 px); abiertas a la vez, mitad y mitad en una fila; sola, cada una en su mitad
 //   (ARP a la izquierda, CHORD a la derecha), para no saltar de sitio al abrir la otra. SEQ: todo el ancho, 260 px, debajo
-//   (junto al teclado) cuando también hay fila corta.
+//   (junto al teclado) cuando también hay fila corta. MACROS: todo el ancho, 128 px, encima de las demás.
 // - Teclado flotante: baldosas y capa viajan a la ventana del teclado (el editor las re-emparenta); la capa crece la ventana
 //   hacia abajo. Teclado plegado: las baldosas se pliegan con él y las capas se cierran.
 // Los mandos son los mismos parámetros que antes (Section, Knob, ParamMenu de Widgets.h): MIDI Learn, Reset y tooltips.
@@ -27,7 +28,7 @@ namespace PlayUi
 inline constexpr const char* seqLengthId = "seqLength";
 inline constexpr int seqMaxSteps = ::seqMaxSteps;
 
-enum Kind { arp = 0, seq = 1, chord = 2, numKinds = 3 };
+enum Kind { arp = 0, seq = 1, chord = 2, macros = 3, numKinds = 4 };
 
 inline float raw (APVTS& st, const juce::String& id)
 {
@@ -119,8 +120,9 @@ struct PlayModel
     std::vector<int> heldBefore;     // teclas pulsadas en la lectura anterior
     std::function<void()> changed;   // se abre o se cierra una capa
     std::function<void()> openSteps; // diálogo Edit Steps... (lo pone el editor)
+    std::function<void()> openMacros; // diálogo Assign... de las macros (lo pone el editor)
 
-    bool anyOpen() const { return open[0] || open[1] || open[2]; }
+    bool anyOpen() const { return std::any_of (open.begin(), open.end(), [] (bool o) { return o; }); }
 
     void setOpen (int k, bool on)
     {
@@ -204,12 +206,22 @@ public:
     PlayTile (PlayModel& m, int k) : model (m), kind (k)
     {
         auto& st = m.state;
-        const juce::String onId = k == PlayUi::arp ? "arpOn" : k == PlayUi::seq ? "seqOn" : "chordOn";
-        ledAttachment = std::make_unique<APVTS::ButtonAttachment> (st, onId, led);
-        ledMenu = std::make_unique<ParamMenu> (st, onId, led);
-        led.setTooltip (paramTooltip (st, onId));
-        addAndMakeVisible (led);
-        if (k == PlayUi::chord)
+        if (k != PlayUi::macros) // las macros no se encienden: siempre actúan
+        {
+            const juce::String onId = k == PlayUi::arp ? "arpOn" : k == PlayUi::seq ? "seqOn" : "chordOn";
+            ledAttachment = std::make_unique<APVTS::ButtonAttachment> (st, onId, led);
+            ledMenu = std::make_unique<ParamMenu> (st, onId, led);
+            led.setTooltip (paramTooltip (st, onId));
+            addAndMakeVisible (led);
+        }
+        if (k == PlayUi::macros)
+        {
+            quick.setButtonText ("Assign...");
+            quick.setTooltip (assignTip);
+            quick.onClick = [&m] { if (m.openMacros) m.openMacros(); };
+            addAndMakeVisible (quick);
+        }
+        else if (k == PlayUi::chord)
         {
             // Acción, no interruptor: se ilumina con el acento mientras hay teclas pulsadas (timerCallback), que es cuando
             // hace algo
@@ -228,13 +240,15 @@ public:
             latch.setTooltip (paramTooltip (st, latchId));
             addAndMakeVisible (latch);
         }
-        static const char* tips[3] = {
+        static const char* tips[PlayUi::numKinds] = {
             "Arpeggiator (every engine). Click the tile to open its controls above the keyboard. LED: on/off (right-click: MIDI "
             "Learn, reset). The screen shows mode, rate and octaves.",
             "Step sequencer (every engine). Click the tile to open its piano roll above the keyboard. LED: on/off. The screen shows "
             "the steps (height = interval) and the step that plays.",
             "Chord memory (every engine): each key plays a chord. Click the tile to open its controls above the keyboard. LED: "
-            "on/off. The screen shows the chord type and inversion." };
+            "on/off. The screen shows the chord type and inversion.",
+            "Performance macros: 8 knobs, each moving several parameters at once. Click the tile to open them above the keyboard. "
+            "The screen shows the 8 values." };
         setTooltip (tips[k]);
         setMouseCursor (juce::MouseCursor::PointingHandCursor);
         startTimerHz (20);
@@ -248,10 +262,10 @@ public:
         g.fillRect (r);
         g.setColour (isOpen ? Skin::c (0xffffb000).withAlpha (0.9f) : Skin::white().withAlpha (0.14f));
         g.drawRect (r, isOpen ? 1.5f : 1.0f);
-        static const char* names[3] = { "ARP", "SEQ", "CHORD" };
+        static const char* names[PlayUi::numKinds] = { "ARP", "SEQ", "CHORD", "MACROS" };
         g.setColour (Skin::white().withAlpha (0.92f));
         g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
-        g.drawText (names[kind], juce::Rectangle<int> (26, 3, getWidth() - 48, 20), juce::Justification::centredLeft);
+        g.drawText (names[kind], juce::Rectangle<int> (kind == PlayUi::macros ? 6 : 26, 3, getWidth() - 48, 20), juce::Justification::centredLeft);
         // Flecha: abajo = cerrada, arriba = abierta (la capa sale por encima del teclado)
         const auto c = chevronArea().toFloat().getCentre();
         juce::Path p;
@@ -277,6 +291,9 @@ public:
         "Learn chord: hold the notes of a chord on your keyboard (on screen or MIDI) and click. From then on each single key "
         "plays that chord, built on the key you press (Chord Type becomes Learned; saved with the preset). It lights up while "
         "keys are held; with no keys held it does nothing.";
+    static constexpr const char* assignTip =
+        "Performance macros: names, assigned parameters and their From / To ranges. Assign a parameter with right-click on its "
+        "control > Assign to macro.";
 
     void mouseUp (const juce::MouseEvent& e) override
     {
@@ -291,6 +308,19 @@ private:
     void paintSummary (juce::Graphics& g, juce::Rectangle<float> a)
     {
         auto& st = model.state;
+        if (kind == PlayUi::macros)
+        {
+            // Las 8 macros: barra por valor (0-100 %), con un trazo en la base para las que están a 0
+            const auto w = a.getWidth() / (float) PerfMacros::numMacros;
+            for (int i = 0; i < PerfMacros::numMacros; ++i)
+            {
+                const auto v = juce::jlimit (0.0f, 1.0f, model.state.getParameter (PerfMacros::paramId (i))->getValue());
+                const auto h = juce::jmax (1.5f, a.getHeight() * v);
+                g.setColour (Skin::trace().withAlpha (v > 0.0f ? 1.0f : 0.35f));
+                g.fillRect (juce::Rectangle<float> (a.getX() + w * (float) i + 1.0f, a.getBottom() - h, juce::jmax (1.0f, w - 2.0f), h));
+            }
+            return;
+        }
         const auto on = PlayUi::raw (st, kind == PlayUi::arp ? "arpOn" : kind == PlayUi::seq ? "seqOn" : "chordOn") > 0.5f;
         // ARP con el secuenciador encendido: no actúa (KoniSynth.cpp: el arpegiador solo procesa con seqOn apagado)
         const auto inert = kind == PlayUi::arp && PlayUi::raw (st, "seqOn") > 0.5f;
@@ -365,6 +395,9 @@ private:
             for (int i = 0; i < PlayUi::seqLength (st); ++i)
                 sig << "," << PlayUi::raw (st, PlayUi::stepId ("stepNote", i)) << PlayUi::raw (st, PlayUi::stepId ("stepOn", i));
         }
+        else if (kind == PlayUi::macros)
+            for (int i = 0; i < PerfMacros::numMacros; ++i)
+                sig << "," << model.state.getParameter (PerfMacros::paramId (i))->getValue();
         else
             sig << summaryText();
         if (sig != shown)
@@ -377,7 +410,7 @@ private:
     PlayModel& model;
     const int kind;
     juce::ToggleButton led, latch; // On y, en ARP y SEQ, Latch (los dos con LED)
-    juce::TextButton quick;        // CHORD: Learn chord
+    juce::TextButton quick;        // CHORD: Learn chord; MACROS: Assign...
     std::unique_ptr<APVTS::ButtonAttachment> ledAttachment, quickAttachment;
     std::unique_ptr<ParamMenu> ledMenu, quickMenu;
     juce::String shown;
@@ -520,14 +553,14 @@ private:
     juce::String lastSource;
 };
 
-// Las tres baldosas en fila y, a su derecha (junto al teclado), las ruedas de pitch y modulación: 3 · 118 + 2 · 6 + 6 +
-// 2 · 30 + 4 = 436 px
+// Las cuatro baldosas en fila y, a su derecha (junto al teclado), las ruedas de pitch y modulación: 4 · 118 + 3 · 6 + 6 +
+// 2 · 30 + 4 = 560 px
 class PlayTileStrip : public juce::Component
 {
 public:
     static constexpr int tileWidth = 118, tileGap = 6, wheelWidth = 30, wheelGap = 4;
     static constexpr int wheelsWidth = 2 * wheelWidth + wheelGap;
-    static constexpr int preferredWidth = 3 * tileWidth + 2 * tileGap + tileGap + wheelsWidth;
+    static constexpr int preferredWidth = PlayUi::numKinds * tileWidth + (PlayUi::numKinds - 1) * tileGap + tileGap + wheelsWidth;
 
     explicit PlayTileStrip (PlayModel& m) : pitch (m.koni, MidiLearn::wheelPitch), mod (m.koni, MidiLearn::wheelMod)
     {
@@ -547,7 +580,7 @@ public:
         r.removeFromRight (wheelGap);
         pitch.setBounds (r.removeFromRight (wheelWidth));
         r.removeFromRight (tileGap);
-        const auto w = (r.getWidth() - 2 * tileGap) / 3;
+        const auto w = (r.getWidth() - (PlayUi::numKinds - 1) * tileGap) / PlayUi::numKinds;
         for (auto& t : tiles)
         {
             t->setBounds (r.removeFromLeft (w));
@@ -1057,7 +1090,7 @@ public:
 
     explicit PlayLayer (PlayModel& m) : model (m), arpScreen (m), chordKeys (m), roll (m),
                                         arpCard (m, PlayUi::arp, "Arpeggiator"), seqCard (m, PlayUi::seq, "Sequencer"),
-                                        chordCard (m, PlayUi::chord, "Chord Memory")
+                                        chordCard (m, PlayUi::chord, "Chord Memory"), macroCard (m, PlayUi::macros, "Macros")
     {
         auto& st = m.state;
         setInterceptsMouseClicks (false, true);
@@ -1089,7 +1122,11 @@ public:
                        .withHeaderControl ("Root", rootBox, 72)
                        .withKnob (st, "seqRate", "Rate").withKnob (st, "seqGate", "Gate").withKnob (st, PlayUi::seqLengthId, "Length")
                        .withRightBody (roll, 400);
-        for (auto* c : { &arpCard, &seqCard, &chordCard })
+        // Macros de interpretación (Params/PerfMacros.h): 8 perillas con el nombre de cada macro (timerCallback lo sigue)
+        macroCard.section.withHeaderButton ("Assign...", PlayTile::assignTip, [&m] { if (m.openMacros) m.openMacros(); });
+        for (int k = 0; k < PerfMacros::numMacros; ++k)
+            macroCard.section.withKnob (st, PerfMacros::paramId (k), m.koni.perfMacros.name (k));
+        for (auto* c : { &arpCard, &seqCard, &chordCard, &macroCard })
             addChildComponent (*c);
         startTimerHz (10);
     }
@@ -1099,7 +1136,9 @@ public:
     int wantedHeight() const
     {
         const auto shortOpen = model.open[PlayUi::arp] || model.open[PlayUi::chord];
-        return (model.open[PlayUi::seq] ? seqHeight : 0) + (shortOpen ? shortHeight : 0) + (shortOpen && model.open[PlayUi::seq] ? gap : 0);
+        const auto parts = (int) model.open[PlayUi::seq] + (int) shortOpen + (int) model.open[PlayUi::macros];
+        return (model.open[PlayUi::seq] ? seqHeight : 0) + (shortOpen ? shortHeight : 0) + (model.open[PlayUi::macros] ? shortHeight : 0)
+             + juce::jmax (0, parts - 1) * gap;
     }
 
     // Área en la que puede ir la capa (coordenadas del padre); se ancla abajo
@@ -1115,7 +1154,7 @@ public:
         const auto wanted = wantedHeight();
         const auto show = wanted > 0 && available && ! anchor.isEmpty();
         setVisible (show);
-        for (auto* c : { &arpCard, &seqCard, &chordCard })
+        for (auto* c : { &arpCard, &seqCard, &chordCard, &macroCard })
             c->syncPin();
         if (! show)
             return;
@@ -1126,6 +1165,7 @@ public:
         seqCard.setVisible (model.open[PlayUi::seq]);
         arpCard.setVisible (model.open[PlayUi::arp]);
         chordCard.setVisible (model.open[PlayUi::chord]);
+        macroCard.setVisible (model.open[PlayUi::macros]);
         if (model.open[PlayUi::seq]) // SEQ abajo, junto al teclado; si no cabe todo, cede alto (mínimo 120 px)
         {
             const auto h = juce::jmin (seqHeight, local.getHeight() - (shortOpen ? shortHeight + gap : 0));
@@ -1138,14 +1178,17 @@ public:
             const auto half = (row.getWidth() - gap) / 2;
             arpCard.setBounds (row.withWidth (half));
             chordCard.setBounds (row.withTrimmedLeft (row.getWidth() - half));
+            local.removeFromBottom (gap);
         }
+        if (model.open[PlayUi::macros]) // MACROS arriba, todo el ancho
+            macroCard.setBounds (local.removeFromBottom (juce::jmin (shortHeight, juce::jmax (0, local.getHeight()))));
         repaint();
     }
 
     void paint (juce::Graphics& g) override
     {
         // Sombra proyectada hacia arriba (la capa flota sobre el rack, anclada al teclado)
-        for (auto* c : { &arpCard, &seqCard, &chordCard })
+        for (auto* c : { &arpCard, &seqCard, &chordCard, &macroCard })
             if (c->isVisible())
                 juce::DropShadow (juce::Colours::black.withAlpha (0.7f), shadow, { 0, -3 }).drawForRectangle (g, c->getBounds());
     }
@@ -1170,6 +1213,12 @@ private:
         dim (&sec.extraToggleComponent());
         for (const auto* id : { "arpRate", "arpOctaves", "arpGate", "arpOneShot" })
             dim (sec.knobFor (id));
+        for (int k = 0; k < PerfMacros::numMacros; ++k) // nombres de las macros (editados en Assign... o al cargar un preset)
+            if (auto* knob = macroCard.section.knob ((size_t) k); knob != nullptr && knob->name != model.koni.perfMacros.name (k))
+            {
+                knob->name = model.koni.perfMacros.name (k);
+                knob->repaint();
+            }
         const auto root = (int) model.state.state.getProperty ("seqViewRoot", 48) + 1;
         if (rootBox.getSelectedId() != root)
             rootBox.setSelectedId (root, juce::dontSendNotification);
@@ -1182,7 +1231,7 @@ private:
     PlayChordKeys chordKeys;
     PlaySeqRoll roll;
     juce::ComboBox rootBox;
-    PlayCard arpCard, seqCard, chordCard;
+    PlayCard arpCard, seqCard, chordCard, macroCard;
 };
 
 //==============================================================================
@@ -1192,7 +1241,7 @@ private:
 class PlayDock : private juce::Timer
 {
 public:
-    static constexpr int tilesWidth = PlayTileStrip::preferredWidth; // 436 px (baldosas y ruedas)
+    static constexpr int tilesWidth = PlayTileStrip::preferredWidth; // 560 px (baldosas y ruedas)
 
     PlayDock (KoniSynthProcessor& p, std::function<void()> openStepsDialog) : model (p), tiles (model), layer (model)
     {

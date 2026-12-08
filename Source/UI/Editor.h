@@ -127,8 +127,8 @@ public:
                                      "Performance (voice, arpeggiator, sequencer), modulation (LFOs) and audio input "
                                      "(input and vocoder). Click to fold or unfold.",
                                      "Effects chain and master. Click to fold or unfold.",
-                                     "On-screen keyboard, with the ARP, SEQ and CHORD tiles at its left (their panels open above the "
-                                     "keyboard). Click to fold or unfold; right-click: docked, folded or floating window.",
+                                     "On-screen keyboard, with the ARP, SEQ, CHORD and MACROS tiles at its left (their panels open above "
+                                     "the keyboard). Click to fold or unfold; right-click: docked, folded or floating window.",
                                      "Performance macros: 8 knobs, each moving several parameters at once. Click to fold or unfold." };
         displayTab = std::make_unique<GroupTab> ("DISPLAY", [] {});
         attachDockTab (*displayTab, displayFoldId);
@@ -655,14 +655,10 @@ public:
                          .withKnob (s, "keyPriority", "Priority").withKnob (s, "unisonStack", "Stack").withKnob (s, "voiceDetune", "Detune")
                          .withKnob (s, "voiceCount", "Voices").withKnob (s, "glideMode", "Glide From")
                          .withControlRows (5); // módulo vertical: 5 filas de 3
-        // Arpegiador, secuenciador y Chord Memory: baldosas a la izquierda del teclado y capas por delante del rack (UI/PlayDock.h)
+        // Arpegiador, secuenciador, Chord Memory y macros de interpretación: baldosas a la izquierda del teclado y capas por
+        // delante del rack (UI/PlayDock.h); Assign... de las macros abre su diálogo de siempre
         playDock.setHome (content);
-
-        // Macros de interpretación (Params/PerfMacros.h): 8 perillas con el nombre de cada macro
-        macroSection.withHeaderButton ("Assign...", "Performance macros: names, assigned parameters and their From / To ranges. "
-                                       "Assign a parameter with right-click on its control > Assign to macro.", [this] { openPerfMacroPanel(); });
-        for (int m = 0; m < PerfMacros::numMacros; ++m)
-            macroSection.withKnob (s, PerfMacros::paramId (m), koni.perfMacros.name (m));
+        playDock.model.openMacros = [this] { openPerfMacroPanel(); };
 
         // 4–5. Efectos en el orden de la cadena y master
         // COLOR: Crush, Formant, Tube y EQ, módulos verticales a todo el alto del rack (2U, rackFull), cada display arriba y
@@ -745,7 +741,7 @@ public:
         ringTimer.startTimerHz (30);
 
         for (auto* c : { &master, &lfo, &lfoPatchSection, &echo, &ambient, &tube, &eqSection, &crushSection, &phaserSection, &lfo2Section, &formantSection, &chorusSection, &mediaSection, &vocoderSection, &inputSection,
-                         &controllerSection, &macroSection, &flangerSection, &fshiftSection, &leslieSection, &springSection,
+                         &controllerSection, &flangerSection, &fshiftSection, &leslieSection, &springSection,
                          &transSection, &sidechainSection, &compSection, &limiterSection, &ampSection })
             rows.addAndMakeVisible (*c);
         rows.addChildComponent (*sourceTabs);
@@ -2138,8 +2134,6 @@ private:
         if (engine == 16)
             refreshFm1Firmwares();
         refreshCabIrInfo();
-        for (int m = 0; m < PerfMacros::numMacros; ++m) // nombres de las macros (editados en su diálogo o al cargar un preset)
-            if (auto* k = macroSection.knob ((size_t) m)) k->name = koni.perfMacros.name (m);
         if (engine == 3 && (int) koni.apvts.getRawParameterValue ("styloModel")->load() != shownStyloModel) // el Gen X-2 tiene sus propias secciones
             updateMode();
         if (engine == 5 && drumKitPanelShown() != shownDrumPanel) // kit con panel propio o sin él (DrumKitPanel)
@@ -2382,23 +2376,30 @@ private:
         blocks = {
             { "COLOR", "foldColor", "Effects - color: crush, formant filter, tube and parametric equalizer.", { &crushSection, &formantSection, &tube, &eqSection }, true, nullptr, true },
             { "AMPLIFIER", "foldAmp", "Effects - tube amplifier and speaker cabinet (built-in or your impulse response, with Load IR...).", { &ampSection }, true, nullptr, true },
-            { "DYNAMICS", "foldDynamics", "Effects - dynamics: transient shaper, compressor and its sidechain key.", { &compSection, &transSection, &sidechainSection }, true, nullptr, true },
+            // En el orden del procesado (case fxDynamics): transient y, con la llave (sidechain) justo antes, el compresor
+            { "DYNAMICS", "foldDynamics", "Effects - dynamics: transient shaper, then the compressor with its sidechain key.", { &transSection, &sidechainSection, &compSection }, true, nullptr, true },
             { "MOD FX", "foldModFx", "Effects - modulation: phaser, flanger and frequency shifter.", { &phaserSection, &flangerSection, &fshiftSection }, true, nullptr, true },
             { "ENSEMBLE", "foldEnsemble", "Effects - ensemble: chorus and Leslie.", { &chorusSection, &leslieSection }, true, nullptr, true },
             { "SPACE", "foldSpace", "Effects - space: echo (tape or BBD), plate reverb and spring reverb.", { &echo, &ambient, &springSection }, true, nullptr, true },
-            { "OUTPUT", "foldOutput", "Effects - output: media (tape, vinyl...), master and limiter.", { &mediaSection, &master, &limiterSection }, true, nullptr, true },
-            // Entrada y macros: bajo la cadena de efectos, en línea propia (blockLines). El arpegiador, el secuenciador y Chord
-            // Memory (antes, bloque PLAY) van en la zona PLAY del teclado (UI/PlayDock.h)
-            { "IN", "foldInput", "Audio input and vocoder. The input is the vocoder's modulator (\"mod\"); Monitor sends it dry "
-                                 "into the effects chain.", { &inputSection, &vocoderSection }, true, "mod" },
-            { "MACROS", "foldMacros", "Performance macros: 8 knobs, each moving several parameters at once.", { &macroSection } } };
+            // MEDIA FX: el soporte (cinta, vinilo...) graba la mezcla entera tras los 6 grupos y antes del Gain del máster
+            // (KoniSynth.cpp): etapa fija, no se reordena con la cadena
+            { "MEDIA FX", "foldMedia", "Effects - media: the whole mix recorded on tape, vinyl... after the effects chain and before the "
+                                       "master. Its place is fixed.", { &mediaSection }, true, nullptr, true },
+            { "OUTPUT", "foldOutput", "Output: master gain, mono and limiter.", { &master, &limiterSection }, true, nullptr, true },
+            // IN: fuente, no etapa. La entrada se lee al empezar cada bloque (Input Gain) y va al canal externo del Polivoks, al
+            // vocoder (moduladora), al Monitor (antes de los efectos) y a la llave del compresor: en el rack, antes de ENGINE
+            // (rackModules). El arpegiador, el secuenciador, Chord Memory y las macros van en la zona PLAY del teclado
+            // (UI/PlayDock.h)
+            { "IN", "foldInput", "Audio input, the first block of the signal path: it feeds the vocoder (as its modulator, \"mod\"), "
+                                 "the Polivoks external input, the compressor's sidechain (Audio In) and, with Monitor, the effects chain.",
+              { &inputSection, &vocoderSection }, true, "mod" } };
 
         // Plegados de la versión anterior (un grupo PLAY/MOD/IN y otro FX): se reparten entre sus bloques (el bloque PLAY ya no
         // existe: foldPlay y foldPlayFloat de estados anteriores se ignoran)
         auto& st = koni.apvts.state;
         const std::pair<const char*, std::vector<const char*>> legacy[] = {
             { "foldMod", { "foldLfo", "foldInput" } },
-            { "foldFx", { "foldColor", "foldAmp", "foldDynamics", "foldModFx", "foldEnsemble", "foldSpace", "foldOutput" } } };
+            { "foldFx", { "foldColor", "foldAmp", "foldDynamics", "foldModFx", "foldEnsemble", "foldSpace", "foldMedia", "foldOutput" } } };
         for (const auto& [old, ids] : legacy)
             if (st.hasProperty (old))
             {
@@ -2407,6 +2408,13 @@ private:
                     if (! st.hasProperty (id)) st.setProperty (id, v, nullptr);
                 st.removeProperty (old, nullptr);
             }
+        // MEDIA FX salió de OUTPUT (1.1.0): hereda su plegado o ventana flotante
+        for (const auto* id : { "foldOutput", "foldOutputFloat" })
+        {
+            const auto mediaId = juce::String (id).replace ("Output", "Media");
+            if (st.hasProperty (id) && ! st.hasProperty (mediaId))
+                st.setProperty (mediaId, st.getProperty (id), nullptr);
+        }
 
         for (size_t b = 0; b < blocks.size(); ++b)
         {
@@ -2547,13 +2555,15 @@ private:
         std::swap (order[(size_t) at], order[(size_t) to]);
         setFxOrder (order);
     }
-    // Orden en pantalla de los bloques: los grupos de efectos en el de la cadena (bloque g = grupo g), después OUTPUT,
-    // IN y MACROS
+    // Orden en pantalla de los bloques, el de la señal: IN (la fuente; en el rack, antes de ENGINE), los grupos de efectos en
+    // el de la cadena (bloque g = grupo g), MEDIA FX y OUTPUT
+    static constexpr size_t mediaBlock = (size_t) KoniSynthProcessor::numFxGroups, outputBlock = mediaBlock + 1, inputBlock = mediaBlock + 2;
     std::vector<size_t> blockOrder() const
     {
-        std::vector<size_t> out;
+        std::vector<size_t> out { inputBlock };
         for (const auto g : koni.getFxOrder()) out.push_back ((size_t) g);
-        for (size_t b = (size_t) KoniSynthProcessor::numFxGroups; b < blocks.size(); ++b) out.push_back (b);
+        out.push_back (mediaBlock);
+        out.push_back (outputBlock);
         return out;
     }
 
@@ -3217,25 +3227,27 @@ private:
     // Módulos en el orden de la señal. Synth: OSCILLATORS (Wave + Osc 1 arriba, el Complex debajo; Osc 2 / Osc 3 arriba y
     // Noise debajo), FILTER (el filtro con su display / Filter Env), VCA (Amp Env / Voice), MODULATION (LFO 1 / LFO 2 y el
     // patch, 2U). Los demás motores: con dos filas, las dos tal cual; con una, pairColumns. Después, los bloques en el
-    // orden de la cadena (pairColumns) e IN y MACROS
+    // orden de la cadena (pairColumns), MEDIA FX y OUTPUT. IN, la fuente, va delante del motor
     std::vector<RackModule> rackModules()
     {
         std::vector<RackModule> m;
-        if (! engineCollapsed())
-        {
-            m = engineModules();
-            if (! m.empty())
-                m.front().tab = groupTabs[0].get();
-        }
         for (const auto b : blockOrder())
         {
-            if (blockCollapsed (b))
-                continue;
-            RackModule mod;
-            mod.columns = pairColumns (blocks[b].sections);
-            mod.tab = blockTabs[b].get();
-            mod.block = (int) b;
-            m.push_back (mod);
+            if (! blockCollapsed (b))
+            {
+                RackModule mod;
+                mod.columns = pairColumns (blocks[b].sections);
+                mod.tab = blockTabs[b].get();
+                mod.block = (int) b;
+                m.push_back (mod);
+            }
+            if (b == inputBlock && ! engineCollapsed())
+            {
+                auto e = engineModules();
+                if (! e.empty())
+                    e.front().tab = groupTabs[0].get();
+                m.insert (m.end(), e.begin(), e.end());
+            }
         }
         return m;
     }
@@ -4258,7 +4270,7 @@ private:
             filterEnvSection { "Filter Envelope" }, ampEnvSection { "Amp Envelope / VCA" }, controllerSection { "Voice MIDI Control" },
             satSection { "Saturation" },
             stringSection { "Math Model" }, wavetableSection { "Wavetable" },
-            macroSection { "Macros" }, styloSection { "Stylophone" }, omniSection { "Omnichord" },
+            styloSection { "Stylophone" }, omniSection { "Omnichord" },
             drumSection { "Drum Kit" }, drumPatternSection { "Pattern" },
             fmSection { "Yamaha DX7 (FM 6-Op)" }, chipSection { "8-Bit/DPCM" },
             pvSection { "Polivoks" }, ansSection { "ANS" },

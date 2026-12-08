@@ -309,6 +309,19 @@ private:
             return i;
         };
 
+        // IN, la fuente: primer bloque de la ruta (en el rack, antes de ENGINE). LED: la entrada llega a algún sitio (Monitor,
+        // vocoder, llave del compresor o canal externo del Polivoks)
+        {
+            Item i;
+            i.text = "IN";
+            i.led = value ("inputMonitor") > 0.0f || on ("vocoderOn") || on ("compSource") ? 1 : 0;
+            i.action = fxBlock; i.anchor = "IN"; i.raised = true; i.small = true; i.focused = focusedFx == "IN";
+            i.tip = "Audio input: it feeds the vocoder, the Polivoks external input, the compressor's sidechain and, with Monitor, the "
+                    "effects chain. LED lit when it reaches one of them.";
+            v.push_back (i);
+        }
+        glyph (arrow);
+
         const auto engine = (int) value ("engine");
         switch (engine)
         {
@@ -502,10 +515,20 @@ private:
         }
         glyph (arrow);
         {
+            // MEDIA FX: etapa fija tras la cadena, antes del máster
+            Item i;
+            i.text = shortFx ? "MED" : "MEDIA FX";
+            i.led = on ("mediaOn") ? 1 : 0;
+            i.action = fxBlock; i.anchor = "MEDIA FX"; i.raised = true; i.small = true; i.focused = focusedFx == "MEDIA FX";
+            i.tip = "MEDIA FX: the whole mix recorded on tape, vinyl... after the effects chain. Its place is fixed. LED lit when on.";
+            v.push_back (i);
+        }
+        glyph (arrow);
+        {
             Item i;
             i.text = "OUTPUT"; i.levels.add ("outputGain");
             i.action = fxBlock; i.anchor = "OUTPUT"; i.raised = true; i.small = true; i.focused = focusedFx == "OUTPUT";
-            i.tip = "Output: media, master and limiter. The bar is the master Gain.";
+            i.tip = "Output: master gain, mono and limiter. The bar is the master Gain.";
             v.push_back (i);
         }
         if (! mods.empty())
