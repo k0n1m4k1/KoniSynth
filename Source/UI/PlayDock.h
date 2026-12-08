@@ -6,11 +6,12 @@
 //==============================================================================
 // Zona PLAY del teclado (KEYS): arpegiador, secuenciador, Chord Memory y macros de interpretación fuera del rack (antes,
 // bloques PLAY y MACROS del rack: no procesan audio, se tocan).
-// - Baldosas de 118 × 100 px con LED On (arpOn / seqOn / chordOn, con su ParamMenu; MACROS no tiene), nombre, flecha, pantalla
+// - Baldosas de 100 px de alto con LED On (arpOn / seqOn / chordOn, con su ParamMenu; MACROS no tiene), nombre, flecha, pantalla
 //   de fósforo con un resumen y un botón rápido (Latch = arpLatch / seqLatch; Learn en CHORD; Assign... en MACROS). ARP, SEQ y
 //   CHORD a la izquierda del teclado acoplado y, a su derecha, junto al teclado, las ruedas de pitch y modulación (PlayWheel,
-//   2 · 30 px): 3 · 118 + 2 · 6 + 6 + 2 · 30 + 4 = 436 px. MACROS, sola a la derecha del teclado (PlayDock::macroTile,
-//   118 px): lo que se toca con la mano izquierda (ruedas, patrones) a la izquierda y los mandos de interpretación a la derecha.
+//   2 · 30 px): ARP, SEQ y CHORD de 108 px, juntas (sin hueco entre ellas), 3 · 108 + 6 + 2 · 30 + 4 = 394 px. MACROS, sola a la
+//   derecha del teclado (PlayDock::macroTile, 83 px, un 30 % menos que las 118 de antes): lo que se toca con la mano izquierda
+//   (ruedas, patrones) a la izquierda y los mandos de interpretación a la derecha.
 // - Capas: clic en la baldosa (fuera de sus botones) abre su capa, un panel que se dibuja POR DELANTE del rack, anclado encima
 //   del teclado y con sombra. El rack no cambia de alto ni de disposición: la capa es un hermano posterior del Viewport del
 //   rack dentro de 'content' (z-order mayor) y sus límites acaban donde empieza el teclado, así que no lo tapa. Se cierra con
@@ -266,7 +267,8 @@ public:
         static const char* names[PlayUi::numKinds] = { "ARP", "SEQ", "CHORD", "MACROS" };
         g.setColour (Skin::white().withAlpha (0.92f));
         g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
-        g.drawText (names[kind], juce::Rectangle<int> (kind == PlayUi::macros ? 6 : 26, 3, getWidth() - 48, 20), juce::Justification::centredLeft);
+        const auto nameX = kind == PlayUi::macros ? 6 : 26; // MACROS no tiene LED: el nombre empieza a la izquierda
+        g.drawFittedText (names[kind], juce::Rectangle<int> (nameX, 3, getWidth() - nameX - 22, 20), juce::Justification::centredLeft, 1, 0.8f);
         // Flecha: abajo = cerrada, arriba = abierta (la capa sale por encima del teclado)
         const auto c = chevronArea().toFloat().getCentre();
         juce::Path p;
@@ -554,15 +556,15 @@ private:
     juce::String lastSource;
 };
 
-// ARP, SEQ y CHORD en fila y, a su derecha (junto al teclado), las ruedas de pitch y modulación: 3 · 118 + 2 · 6 + 6 +
-// 2 · 30 + 4 = 436 px. La baldosa MACROS va aparte, a la derecha del teclado (PlayDock::macroTile)
+// ARP, SEQ y CHORD en fila, juntas, y a su derecha (junto al teclado, a 6 px) las ruedas de pitch y modulación: 3 · 108 + 6 +
+// 2 · 30 + 4 = 394 px. La baldosa MACROS va aparte, a la derecha del teclado (PlayDock::macroTile)
 class PlayTileStrip : public juce::Component
 {
 public:
-    static constexpr int tileWidth = 118, tileGap = 6, wheelWidth = 30, wheelGap = 4;
+    static constexpr int tileWidth = 108, tileGap = 0, wheelsGap = 6, wheelWidth = 30, wheelGap = 4;
     static constexpr int wheelsWidth = 2 * wheelWidth + wheelGap;
     static constexpr int stripTiles = PlayUi::macros; // ARP, SEQ y CHORD
-    static constexpr int preferredWidth = stripTiles * tileWidth + (stripTiles - 1) * tileGap + tileGap + wheelsWidth;
+    static constexpr int preferredWidth = stripTiles * tileWidth + (stripTiles - 1) * tileGap + wheelsGap + wheelsWidth;
 
     explicit PlayTileStrip (PlayModel& m) : pitch (m.koni, MidiLearn::wheelPitch), mod (m.koni, MidiLearn::wheelMod)
     {
@@ -581,7 +583,7 @@ public:
         mod.setBounds (r.removeFromRight (wheelWidth));
         r.removeFromRight (wheelGap);
         pitch.setBounds (r.removeFromRight (wheelWidth));
-        r.removeFromRight (tileGap);
+        r.removeFromRight (wheelsGap);
         const auto w = (r.getWidth() - (stripTiles - 1) * tileGap) / stripTiles;
         for (auto& t : tiles)
         {
@@ -1244,8 +1246,8 @@ private:
 class PlayDock : private juce::Timer
 {
 public:
-    static constexpr int tilesWidth = PlayTileStrip::preferredWidth; // 436 px (baldosas y ruedas, a la izquierda del teclado)
-    static constexpr int macroWidth = PlayTileStrip::tileWidth;      // 118 px (baldosa MACROS, a la derecha del teclado)
+    static constexpr int tilesWidth = PlayTileStrip::preferredWidth; // 394 px (baldosas y ruedas, a la izquierda del teclado)
+    static constexpr int macroWidth = 83;                            // baldosa MACROS, a la derecha del teclado (118 · 0,7)
 
     PlayDock (KoniSynthProcessor& p, std::function<void()> openStepsDialog) : model (p), tiles (model), macroTile (model, PlayUi::macros), layer (model)
     {

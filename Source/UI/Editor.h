@@ -3108,7 +3108,7 @@ private:
 
         // Keys: teclado acoplado (100 px) con su pie (Transpose y escala, 30 px) debajo; el pie va siempre con el teclado:
         // plegado, se pliega con él; flotante, va en su ventana (KeyboardWindow). Su pestaña, en la barra. A la izquierda del
-        // teclado, las baldosas de PLAY y las ruedas de pitch y mod (436 px, UI/PlayDock.h); a su derecha, la de MACROS (118 px).
+        // teclado, las baldosas de PLAY y las ruedas de pitch y mod (394 px, UI/PlayDock.h); a su derecha, la de MACROS (83 px).
         // Siguen al teclado en los tres modos
         const auto mode = keyboardMode();
         groupTabs[3]->setVisible (true);
