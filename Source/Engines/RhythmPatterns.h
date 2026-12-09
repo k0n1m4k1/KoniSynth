@@ -81,6 +81,17 @@ static const std::vector<RhythmPattern>& drumPatterns()
         // Hardbass / hard house: bombo a negras, charles a contratiempo (pasos 3, 7, 11, 15, donde va el donk), palmada en 2 y 4
         { "Hardbass",   16, 4, { { S::BD, "X...X...X...X..." }, { S::CH, "..x...x...x...x." }, { S::CP, "....x.......x..." },
                                  { S::OH, "..............x." } } },
+        // Techno, acid y progressive: propuestas propias del autor (guía práctica de techno/acid, 2026-12-09, patrones D1-D4),
+        // no transcripciones de ningún aparato. Su "X" (golpe principal) es aquí 'x' y su "x" (golpe suave), 'o'; Tom / Perc =
+        // LT, Rim / Perc = RS, Shaker = MA. Tempos sugeridos: 135, 125, 140 y 125 BPM
+        { "Techno",     16, 4, { { S::BD, "x...x...x...x..." }, { S::CP, "....x.......x..." }, { S::CH, "xo..xo..xo..xo.." },
+                                 { S::OH, "..x...x...x...x." }, { S::LT, "...........x...o" } } },
+        { "Acid House", 16, 4, { { S::BD, "x...x...x...x..." }, { S::CP, "....x.......x..." }, { S::CH, "x..ox..ox..ox..o" },
+                                 { S::OH, "..x...x...x...x." }, { S::CB, "......x......o.." } } },
+        { "Acid Techno", 16, 4, { { S::BD, "x...x...x...x..." }, { S::CP, "....x.......x..." }, { S::CH, "xo.oxo.oxo.oxo.o" },
+                                  { S::OH, "..x...x...x...x." }, { S::RD, "..x...x...x...x." }, { S::LT, ".......o...x...x" } } },
+        { "Progressive House", 16, 4, { { S::BD, "x...x...x...x..." }, { S::CP, "....x.......x..." }, { S::CH, "x...o...x...o..." },
+                                        { S::OH, "..x...x...x...x." }, { S::MA, ".oxo.oxo.oxo.oxo" }, { S::RS, ".........x.....o" } } },
     };
     return list;
 }

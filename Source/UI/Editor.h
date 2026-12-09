@@ -504,14 +504,14 @@ public:
                                       [this] { openPanel ("Omnichord Rhythm Editor", std::make_unique<RhythmEditor> (koni, UserRhythms::Target::omnichord), 1300, 560); })
                    .withCombo (s, "omniModel").withExtraToggle (s, "rhythmSync", "Sync").withBody (omniPanel, 0, OmnichordPanel::minWidth);
         // Selector de kit: drumModel (6 kits). drumKit, el de antes, no tiene control: su función la cubre este (Layout.h)
-        drumSection.withCombo (s, "drumModel").withExtraToggle (s, "drumVelocity", "Velocity")
+        drumSection.withCombo (s, "drumModel").withExtraToggle (s, "drumVelocity", "Velocity <-> Accent")
                    .withKnob (s, "drumTune", "Tune").withKnob (s, "drumDecay", "Decay").withKnob (s, "drumTone", "Tone")
                    .withKnob (s, "drumSnappy", "Snappy").withKnob (s, "drumAccent", "Accent")
                    // TR-606: sus seis mandos de nivel, en el orden del panel; solo visibles con ese kit (updateInert). El
                    // panel propio del 606 llegará en otra fase
                    .withKnob (s, "d606Accent", "AC").withKnob (s, "d606BdLevel", "BD").withKnob (s, "d606SdLevel", "SD")
                    .withKnob (s, "d606TomLevel", "L/H Tom").withKnob (s, "d606CyLevel", "CY").withKnob (s, "d606HatLevel", "O/C Hat")
-                   .withHeaderControl ({}, drumCh10Toggle, 80); // LED Ch 10 (solo el canal de percusión GM)
+                   .withHeaderControl ({}, drumCh10Toggle, 120); // LED GM channel 10 (solo el canal de percusión GM)
         drumPatternSection.withHeaderButton ("Edit Rhythms...", "Open the rhythm editor: draw your own rhythms (User 1-8) on a grid of "
                                              "instrument lanes and steps. Each one is a MIDI file you can also edit elsewhere.",
                                              [this] { openPanel ("Rhythm Editor", std::make_unique<RhythmEditor> (koni, UserRhythms::Target::drums), 1300, 560); })
@@ -593,16 +593,16 @@ public:
         pvSection.withBody (polivoksPanel, 0, 1520);
         // Drum Machine con TR-808, CR-78 o Mini Pops 7: un solo módulo con el panel del kit (UI/DrumKitPanel.h; cambia con
         // drumModel). Con TR-606, TR-909 y TR-727, las secciones Drum Kit y Pattern de siempre (drumKitPanelShown)
-        drumKitSection.withCombo (s, "drumModel").withExtraToggle (s, "drumVelocity", "Velocity")
-                      .withHeaderButton ("Edit Rhythms...", "Open the rhythm editor: draw your own rhythms (User 1-8) on a grid of "
-                                         "instrument lanes and steps. Each one is a MIDI file you can also edit elsewhere.",
-                                         [this] { openPanel ("Rhythm Editor", std::make_unique<RhythmEditor> (koni, UserRhythms::Target::drums), 1300, 560); })
-                      .withHeaderControl ({}, drumKitCh10Toggle, 80)
-                      .withBody (drumKitPanel, 0, (int) DrumKitPanel::designW);
+        // Selector de kit, Velocity <-> Accent, GM channel 10 y Edit Rhythms... van en el lateral auxiliar del panel
+        // (DkSoftware), no en la cabecera. A ras del marco y estirada hasta el borde visible (placeRack): la cara crece
+        drumKitSection.bodyFlush = true;
+        drumKitSection.withBody (drumKitPanel, 0, (int) DrumKitPanel::designW);
+        drumKitPanel.onEditRhythms() = [this] { openPanel ("Rhythm Editor", std::make_unique<RhythmEditor> (koni, UserRhythms::Target::drums), 1300, 560); };
         // Kits pendientes de incorporar (sin voces todavía: suenan en silencio, DrumMachine.h slotVoice): marcados en los dos
         // selectores. Al construir sus voces, quitar su línea
-        for (auto* sec : { &drumSection, &drumKitSection })
-            sec->withComboItemText (4, "Roland TR-909 (1983) - coming soon").withComboItemText (5, "Roland TR-727 (1985) - coming soon");
+        drumSection.withComboItemText (4, "Roland TR-909 (1983) - coming soon").withComboItemText (5, "Roland TR-727 (1985) - coming soon");
+        drumKitPanel.setKitItemText (4, "Roland TR-909 (1983) - coming soon");
+        drumKitPanel.setKitItemText (5, "Roland TR-727 (1985) - coming soon");
         // MT-32: un solo módulo de 2U con el frontal del aparato (UI/Mt32Panel.h, maqueta aprobada: User/MT-32/Panel); ROMs... en
         // el juego de ROM del panel
         mt32Section.withBody (mt32Panel, 0, 1450);
@@ -3515,7 +3515,8 @@ private:
                                                          || col.top[0] == &chipSection || col.top[0] == &mdSection
                                                          || col.top[0] == &snesSection || col.top[0] == &n64Section
                                                          || col.top[0] == &oplSection || col.top[0] == &mt32Section
-                                                         || col.top[0] == &gusSection || col.top[0] == &ansSection))
+                                                         || col.top[0] == &gusSection || col.top[0] == &ansSection
+                                                         || col.top[0] == &drumKitSection))
                     || (col.top.size() == 1 && (col.top[0] == &thereminSection || col.top[0] == &styloSection || col.top[0] == &omniSection)))
                     w = juce::jmax (w, viewWidth - x);
                 const auto colTopH = col.split > 0.0f ? juce::roundToInt ((float) height * col.split) : topH;
@@ -4328,7 +4329,7 @@ private:
     // Voices del VL-1 (cabecera, a la derecha de Poly): slider horizontal de 2 a 16, con su menú (reset, valor, MIDI Learn)
     SlideSwitch noisePathSwitch { koni.apvts, "noisePath", "Pre", "Post" };         // Path de Noise: 0 = Pre, a la izquierda
     SlideSwitch satPosSwitch { koni.apvts, "voiceSatPos", "Pre-filter", "Post-filter", true };     // Position de Saturation: 1 = Pre-filter, a la izquierda
-    ParamToggle drumCh10Toggle { koni.apvts, "drumCh10", "Ch 10" };     // antes que drumSection
+    ParamToggle drumCh10Toggle { koni.apvts, "drumCh10", "GM channel 10" };     // antes que drumSection
     AnsRack ansRack { koni }; // el ANS en su bloque: mandos, placa, registros y herramientas (UI/AnsPanel.h)
     // Paneles de conexiones (UI/PatchBay.h): el del complejo (dentro de su sección) y el de los destinos de los LFO
     PatchBay complexBay { koni.apvts, complexPatch (koni.apvts) };
@@ -4349,7 +4350,6 @@ private:
     Dx7Panel dx7Panel { koni }; // ídem con fmSection (cuerpo de la sección)
     PolivoksPanel polivoksPanel { koni }; // ídem con pvSection
     DrumKitPanel drumKitPanel { koni };   // ídem con drumKitSection
-    ParamToggle drumKitCh10Toggle { koni.apvts, "drumCh10", "Ch 10" }; // antes que drumKitSection (componente de su cabecera)
     Vl1Panel vl1Panel { koni }; // ídem con vl1Section
     ChipPanel chipPanel { koni }; // ídem con chipSection
     MegaDrivePanel megaDrivePanel { koni }; // ídem con mdSection

@@ -111,6 +111,13 @@ struct Params
         drumAccent = get ("drumAccent"); drumVelocity = get ("drumVelocity"); drumCh10 = get ("drumCh10");
         d606Accent = get ("d606Accent");
         { int d = 0; for (const auto* id : { "d606BdLevel", "d606SdLevel", "d606TomLevel", "d606CyLevel", "d606HatLevel" }) d606Level[(size_t) d++] = get (id); }
+        { int d = 0; for (const auto* id : { "d808BdLevel", "d808SdLevel", "d808LtLevel", "d808MtLevel", "d808HtLevel", "d808RsLevel", "d808CpLevel", "d808CbLevel", "d808CyLevel", "d808OhLevel", "d808ChLevel" }) d808Level[(size_t) d++] = get (id); }
+        d808BdTone = get ("d808BdTone"); d808BdDecay = get ("d808BdDecay"); d808SdTone = get ("d808SdTone"); d808SdSnappy = get ("d808SdSnappy"); d808LtTune = get ("d808LtTune");
+        d808MtTune = get ("d808MtTune"); d808HtTune = get ("d808HtTune"); d808CyTone = get ("d808CyTone"); d808CyDecay = get ("d808CyDecay"); d808OhDecay = get ("d808OhDecay");
+        d808Fine = get ("d808Fine");
+        d808Basic = get ("d808Basic"); d808IfPattern = get ("d808IfPattern"); d808BasicVar = get ("d808BasicVar");
+        d808IfVar = get ("d808IfVar"); d808Measures = get ("d808Measures");
+        { int d = 0; for (const auto* id : { "d808LtSel", "d808MtSel", "d808HtSel", "d808RsSel", "d808CpSel" }) d808Sel[(size_t) d++] = get (id); }
         chipModel = get ("chipModel"); chipVoice = get ("chipVoice"); chipDuty = get ("chipDuty"); chipVolume = get ("chipVolume");
         chipEnvelope = get ("chipEnvelope"); chipEnvRate = get ("chipEnvRate"); chipRelease = get ("chipRelease");
         chipSweep = get ("chipSweep"); chipSweepRate = get ("chipSweepRate"); chipArp = get ("chipArp"); chipArpSpeed = get ("chipArpSpeed");
@@ -324,6 +331,11 @@ struct Params
     std::array<std::atomic<float>*, 5> oplDrumTl {}; // BD, SD, TOM, CY (TC), HH
     std::atomic<float>* d606Accent {};                // TR-606: ACCENT del panel
     std::array<std::atomic<float>*, 5> d606Level {};  // TR-606: BD, SD, L/H TOM, CY, O/C HIHAT (DrumMachine.h Tr606::levelRs)
+    std::array<std::atomic<float>*, 11> d808Level {}; // TR-808: LEVEL de BD, SD, LT/LC, MT/MC, HT/HC, RS/CL, CP/MA, CB, CY, OH, CH
+    std::atomic<float>* d808BdTone {}, * d808BdDecay {}, * d808SdTone {}, * d808SdSnappy {}, * d808LtTune {}, * d808MtTune {}, * d808HtTune {}, * d808CyTone {}, * d808CyDecay {}, * d808OhDecay {}; // TR-808: TONE, DECAY, SNAPPY, TUNING
+    std::atomic<float>* d808Basic {}, * d808IfPattern {}, * d808BasicVar {}, * d808IfVar {}, * d808Measures {}; // TR-808: secuenciador
+    std::atomic<float>* d808Fine {};                  // TR-808: FINE (ajuste fino del tempo, DrumMachine.h Tr808Panel::fine)
+    std::array<std::atomic<float>*, 5> d808Sel {};    // TR-808: conmutadores LT/LC, MT/MC, HT/HC, RS/CL, CP/MA (0 = conga, claves, maracas)
     std::atomic<float> *oplModel {}, *oplFourOp {}, *oplGm {}, *oplAlgorithm {}, *oplFeedback {}, *oplDeepTremolo {}, *oplDeepVibrato {},
                        *oplVelocity {}, *oplPan {}, *oplOutput {},
                        *oplRhythm {}, *oplGold {}, *oplGoldBass {}, *oplGoldTreble {}, *oplGoldStereo {}, *oplGoldSurround {}, *oplGoldLevel {},

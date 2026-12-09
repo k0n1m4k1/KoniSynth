@@ -502,6 +502,9 @@ public:
     juce::uint32 getVl1Notes() const { return vl1.displayNotes(); }
     int getVl1Pulse() const { return vl1.rhythmPulse(); }
     int getDrumLed() const { return drumMachine.currentLed(); }
+    // TAP de la 808 (DrumMachine::intro808 / fill808): intro = armar o desarmar la intro (parado); si no, pedir un fill-in
+    void drum808Tap (bool intro) { if (intro) drumMachine.intro808.store (! drumMachine.intro808.load()); else drumMachine.fill808.store (true); }
+    bool drum808IntroArmed() const { return drumMachine.intro808.load(); }
     // Kit interno que suena (DrumMachine.h DrumKitId, de drumModel): el editor de ritmos atenúa los carriles que no tiene
     int getDrumKit() const { return kitFromModel (params.drumModel->load()); }
     // Paso del ritmo que suena (-1 parado) para el editor de ritmos de cada motor
@@ -1110,7 +1113,7 @@ public:
                 allVoicesOff();
                 drumMachine.reset();
             }
-            drumMachine.render (buffer, midi, params, transport, rhythmBank (UserRhythms::Target::drums));
+            drumMachine.render (buffer, midi, params, transport, rhythmBank (UserRhythms::Target::drums), rhythmBank (UserRhythms::Target::tr808));
         }
         else if (fmOn)
         {
@@ -1859,6 +1862,7 @@ public:
             xml->setAttribute (osc1PitchDestAttribute, 1); // destinos de la matriz en su orden lógico; sin la marca, los del formato 15
             xml->setAttribute (layerMakeupAttribute, 1); // Level de Math Model y tablas con LayerMakeup; sin la marca, sin ella
             xml->setAttribute (styloS1Attribute, 1); // styloModel con el S-1 en el índice 1; sin la marca, Gen X-2 = 1
+        xml->setAttribute (rhythms33Attribute, 1); // 33 ritmos de fábrica antes de User 1-8; sin la marca, 29
             copyXmlToBinary (*xml, dest);
         }
     }
@@ -1873,6 +1877,7 @@ public:
     static constexpr const char* osc1PitchDestAttribute = "osc1PitchDest";
     static constexpr const char* layerMakeupAttribute = "layerMakeup";
     static constexpr const char* styloS1Attribute = "styloS1";
+    static constexpr const char* rhythms33Attribute = "rhythms33";
     //==============================================================================
     // MIDI learn: destino <-> id estable (parámetro por su ID, "action:<id>", "fm1:...") y asignaciones <-> XML / texto.
     // Un MAP lleva param (destino), src ("cc74", "cc1+33", "bend", "nrpn1234"; sin src, el cc de antes de 1.1.0) y engine
@@ -2224,6 +2229,11 @@ public:
                     if (auto* m = xml->getChildByAttribute ("id", "styloModel"))
                         m->setAttribute ("value", PresetManager::styloModelFromFormat19 (juce::roundToInt (m->getDoubleAttribute ("value"))));
                 xml->removeAttribute (styloS1Attribute);
+                if (xml->getIntAttribute (rhythms33Attribute, 0) != 1) // anteriores a los 4 ritmos de techno: User 1-8 suben 4
+                    for (const auto* id : { "drumPattern", "drumPattern2" })
+                        if (auto* m = xml->getChildByAttribute ("id", id))
+                            m->setAttribute ("value", PresetManager::drumPatternFromFormat20 (juce::roundToInt (m->getDoubleAttribute ("value"))));
+                xml->removeAttribute (rhythms33Attribute);
                 // Estados anteriores a pvRangeMode (sin ese PARAM): con DETUNE o ENV AMOUNT fuera del rango original, Extended
                 if (xml->getChildByAttribute ("id", "pvRangeMode") == nullptr)
                     PresetManager::polivoksRangeFromFormat17 (

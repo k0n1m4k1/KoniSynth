@@ -491,6 +491,47 @@ static APVTS::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d606TomLevel", 1 }, "TR-606 L/H Tom Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d606CyLevel", 1 },  "TR-606 CY Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d606HatLevel", 1 }, "TR-606 O/C Hi-Hat Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    // TR-808: mandos de sonido del panel (leyes en DrumMachine.h Tr808Panel). Centro = sonido de fábrica del motor
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808BdLevel", 1 }, "TR-808 BD Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808SdLevel", 1 }, "TR-808 SD Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808LtLevel", 1 }, "TR-808 Low Tom/Conga Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808MtLevel", 1 }, "TR-808 Mid Tom/Conga Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808HtLevel", 1 }, "TR-808 Hi Tom/Conga Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808RsLevel", 1 }, "TR-808 Rim Shot/Claves Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808CpLevel", 1 }, "TR-808 Hand Clap/Maracas Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808CbLevel", 1 }, "TR-808 Cow Bell Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808CyLevel", 1 }, "TR-808 Cymbal Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808OhLevel", 1 }, "TR-808 Open Hi-Hat Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808ChLevel", 1 }, "TR-808 Closed Hi-Hat Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808BdTone", 1 }, "TR-808 BD Tone", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808BdDecay", 1 }, "TR-808 BD Decay", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808SdTone", 1 }, "TR-808 SD Tone", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808SdSnappy", 1 }, "TR-808 SD Snappy", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808LtTune", 1 }, "TR-808 Low Tom/Conga Tuning", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808MtTune", 1 }, "TR-808 Mid Tom/Conga Tuning", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808HtTune", 1 }, "TR-808 Hi Tom/Conga Tuning", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808CyTone", 1 }, "TR-808 Cymbal Tone", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808CyDecay", 1 }, "TR-808 Cymbal Decay", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808OhDecay", 1 }, "TR-808 Open Hi-Hat Decay", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808Fine", 1 }, "TR-808 Fine Tempo", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    // TR-808: secuenciador de la memoria (DrumMachine.h): BASIC RHYTHM (teclas 1-12 en PLAY), INTRO/FILL IN elegido (teclas
+    // 13-16), BASIC-VARIATION, I/F-VARIATION y MEASURES / AUTO FILL IN, en el orden del panel
+    {
+        StringArray basic { "Off" };
+        for (int i = 1; i <= 12; ++i) basic.add (String (i));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d808Basic", 1 }, "TR-808 Basic Rhythm", basic, 0));
+    }
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d808IfPattern", 1 }, "TR-808 Intro/Fill In", StringArray { "13", "14", "15", "16" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d808BasicVar", 1 }, "TR-808 Basic Variation", StringArray { "A", "AB", "B" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d808IfVar", 1 }, "TR-808 I/F Variation", StringArray { "A", "B" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d808Measures", 1 }, "TR-808 Auto Fill In", StringArray { "Manual", "2", "4", "8", "12", "16" }, 0));
+    // TR-808: los 5 conmutadores de instrumento del panel. Opciones en el orden del panel (arriba: conga / claves / maracas;
+    // abajo: tom / rim shot / palmada); por defecto, abajo
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d808LtSel", 1 }, "TR-808 Low Tom/Conga", StringArray { "Low Conga", "Low Tom" }, 1));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d808MtSel", 1 }, "TR-808 Mid Tom/Conga", StringArray { "Mid Conga", "Mid Tom" }, 1));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d808HtSel", 1 }, "TR-808 Hi Tom/Conga", StringArray { "Hi Conga", "Hi Tom" }, 1));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d808RsSel", 1 }, "TR-808 Rim Shot/Claves", StringArray { "Claves", "Rim Shot" }, 1));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d808CpSel", 1 }, "TR-808 Hand Clap/Maracas", StringArray { "Maracas", "Hand Clap" }, 1));
 
     // Efectos nuevos: flanger de BBD, desplazador de frecuencia, Leslie y muelles
     l.add (std::make_unique<AudioParameterBool>   (ParameterID { "flangerOn", 1 },    "Flanger On", false));

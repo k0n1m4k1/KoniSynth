@@ -50,13 +50,13 @@ def lane(pattern, ch, note):
 
 c = Checker('ritmos de usuario')
 
-# Caja de ritmos: Rock 1 de fábrica (Engines/RhythmPatterns.h) = índice 1; User 1 = 1 + 29 de fábrica
+# Caja de ritmos: Rock 1 de fábrica (Engines/RhythmPatterns.h) = índice 1; User 1 = 1 + 33 de fábrica
 write_midi(os.path.join(TMP, 'Drum Machine', 'User 1.mid'), 'Rock copy', 16, 4,
            lane('x.......x.x.....', 10, 36) + lane('....X.......X...', 10, 38) + lane('x.x.x.x.x.x.x.x.', 10, 42))
 a, _ = render(['--param=drumPattern=1'], 3.0, [], 'rh_dm_fac.wav', 'Drum Machine')
-b, _ = render(['--param=drumPattern=30'], 3.0, [], 'rh_dm_user.wav', 'Drum Machine')
+b, _ = render(['--param=drumPattern=34'], 3.0, [], 'rh_dm_user.wav', 'Drum Machine')
 c.check(np.abs(a).max() > 0.01 and np.array_equal(a, b), 'caja de ritmos: User 1 = Rock 1 de fábrica, bit a bit (pico %.3f)' % np.abs(a).max())
-e, _ = render(['--param=drumPattern=31'], 1.0, [], 'rh_dm_empty.wav', 'Drum Machine')
+e, _ = render(['--param=drumPattern=35'], 1.0, [], 'rh_dm_empty.wav', 'Drum Machine')
 c.check(np.abs(e).max() == 0.0, 'caja de ritmos: ranura vacía (User 2) en silencio')
 
 # Omnichord: Rock 1 de fábrica (índice 1) con su bajo; User 1 = 1 + 12. Acorde de Do mantenido (C3, por debajo de Split)
@@ -90,6 +90,73 @@ p4, _ = render(['--param=vl1Rhythm=14', '--param=vl1Poly=1'], 2.0, [], 'rh_vl_pe
 err = np.abs(p2 - (p3 + p4)).max() / max(np.abs(p2).max(), 1e-12)
 c.check(np.abs(p4).max() > 0.01 and err < 1e-4 and not np.array_equal(p2, p3),
         'VL-1 con Poly: Pock + Peek en un paso = suma de los dos por separado (error %.1e del pico)' % err)
+
+
+# Memoria de la TR-808 (formato ampliado: secciones con marcador). Golpe de RS (nota 37, corto) en un paso distinto por
+# sección para saber cuál suena: A paso 0, B paso 8, FILL (memoria 13, A) paso 4. 120 BPM, 4 por negra: compás de 2 s
+def write_sections(path, name, sections):
+    """sections = [(marcador, pasos, por negra, [pasos con RS])], una tras otra."""
+    ev, at = [(0, meta(0x03, name.encode())), (0, meta(0x58, bytes([4, 2, 24, 8])))], 0
+    for marker, steps, per_beat, hits in sections:
+        step = TPQ // per_beat
+        ev.append((at, meta(0x06, marker.encode())))
+        ev.append((at, meta(0x01, ('KoniSynth rhythm: %d steps, %d per beat' % (steps, per_beat)).encode())))
+        for s in hits:
+            ev.append((at + s * step, bytes([0x99, 37, 95])))
+            ev.append((at + s * step + step // 2, bytes([0x89, 37, 0])))
+        at += steps * step
+    ev.sort(key=lambda e: (e[0], e[1][0] in (0x99,)))
+    body, now = b'', 0
+    for t, e in ev:
+        body += varlen(t - now) + e
+        now = t
+    body += varlen(at - now) + meta(0x2f, b'')
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'wb') as f:
+        f.write(b'MThd' + struct.pack('>IHHH', 6, 0, 1, TPQ) + b'MTrk' + struct.pack('>I', len(body)) + body)
+
+
+def onsets(x, fs):
+    """Instantes (s) en que la envolvente cruza el 30 % del pico tras 60 ms por debajo."""
+    env = np.abs(x)
+    thr, out, quiet = 0.3 * env.max(), [], int(0.06 * fs)
+    last = -quiet
+    for i in np.flatnonzero(env > thr):
+        if i - last >= quiet:
+            out.append(i / fs)
+        last = i
+    return out
+
+
+write_sections(os.path.join(TMP, 'TR-808', '01.mid'), 'TR-808 1', [('A', 16, 4, [0]), ('B', 16, 4, [8])])
+write_sections(os.path.join(TMP, 'TR-808', '13.mid'), 'TR-808 13', [('A', 16, 4, [4])])
+x, fs = render(['--param=d808Basic=1', '--param=d808BasicVar=1', '--param=d808Measures=1'], 8.0, [], 'rh_808_ab.wav', 'Drum Machine')
+got = onsets(x, fs)
+want = [0.0, 2.5, 5.0, 6.5]  # A (0), FILL (2 + 0,5), B (4 + 1), FILL (6 + 0,5)
+ok = len(got) == len(want) and all(abs(g - w) < 0.005 for g, w in zip(got, want))
+c.check(ok, '808: AB + AUTO FILL cada 2 = A, FILL, B, FILL (golpes en %s s; esperado %s)' % (['%.3f' % g for g in got], want))
+
+# Rejilla de 8 por negra y 8 pasos (un compás de una negra, 0,5 s): RS en los pasos 0 y 4 = cada 0,25 s
+write_sections(os.path.join(TMP, 'TR-808', '02.mid'), 'TR-808 2', [('A', 16, 4, [0]), ('B', 8, 8, [0, 4])])
+x, fs = render(['--param=d808Basic=2', '--param=d808BasicVar=2'], 2.0, [], 'rh_808_grid8.wav', 'Drum Machine')
+got = onsets(x, fs)
+want = [0.25 * k for k in range(8)]
+ok = len(got) == len(want) and all(abs(g - w) < 0.005 for g, w in zip(got, want))
+c.check(ok, '808: B de 8 pasos a 8 por negra = golpe cada 0,25 s (%s)' % ['%.3f' % g for g in got])
+
+# Cambio de rejilla entre compases (AB): A = 4 pasos a 4 por negra (golpe en 0), B = 3 pasos a 3 por negra (golpes en 0, 1,
+# 2): cada negra de B, tres golpes a 1/6 s; el reloj reescala la fracción del paso al cambiar
+write_sections(os.path.join(TMP, 'TR-808', '03.mid'), 'TR-808 3', [('A', 4, 4, [0]), ('B', 3, 3, [0, 1, 2])])
+x, fs = render(['--param=d808Basic=3', '--param=d808BasicVar=1'], 2.0, [], 'rh_808_mixed.wav', 'Drum Machine')
+got = onsets(x, fs)
+want = [0.0, 0.5, 0.5 + 1 / 6, 0.5 + 2 / 6, 1.0, 1.5, 1.5 + 1 / 6, 1.5 + 2 / 6]
+err = max((abs(g - w) for g, w in zip(got, want)), default=1.0)
+c.check(len(got) == len(want) and err < 0.012,
+        '808: A a 4 por negra y B a 3 alternos: golpes a su hora (error máx. %.1f ms; %s)' % (1000 * err, ['%.3f' % g for g in got]))
+
+# Sin BASIC RHYTHM (Off) la memoria no suena: la lista de Pattern en Off = silencio
+x, _ = render(['--param=d808Basic=0'], 1.0, [], 'rh_808_off.wav', 'Drum Machine')
+c.check(np.abs(x).max() == 0.0, '808: BASIC RHYTHM Off y Pattern Off = silencio')
 
 shutil.rmtree(TMP, ignore_errors=True)
 raise SystemExit(c.summary())

@@ -79,8 +79,11 @@ public:
     // 18 (1.1.0): pvRangeMode del Polivoks; los anteriores con DETUNE o ENV AMOUNT fuera del rango original, en Extended
     // 19 (1.1.0): secuenciador de 32 pasos; seqLength (1-32) sustituye a seqSteps (1-16), que solo se lee para migrar
     // 20 (1.1.0): styloModel con el S-1 entre 1968 y Gen X-2 (orden por año): Gen X-2 pasa de 1 a 2 (styloModelFromFormat19)
-    static constexpr int formatVersion = 20;
+    // 21 (1.1.0): 4 ritmos de fábrica nuevos (Techno, Acid House, Acid Techno, Progressive House) tras los 29 anteriores, antes de
+    // User 1-8: en drumPattern / drumPattern2, User 1-8 pasan de 30-37 a 34-41 (drumPatternFromFormat20)
+    static constexpr int formatVersion = 21;
     static int styloModelFromFormat19 (int index) { return index >= 1 ? index + 1 : index; }
+    static int drumPatternFromFormat20 (int index) { return index > 29 ? index + 4 : index; } // 0 = Off, 1-29 de fábrica
     static int modSourceFromFormat14 (int index) { return index >= 12 ? index + 2 : index; }
     // Formato 15 -> 16 (1.1.0): destinos de la matriz en su orden lógico, con Osc 1 Pitch (Dsp/ModMatrix.h)
     static int modDestinationFromFormat15 (int index)
@@ -727,6 +730,11 @@ private:
         if (from < 20)
             if (const auto it = real.find ("styloModel"); it != real.end())
                 it->second = (float) styloModelFromFormat19 (juce::roundToInt (it->second));
+        // 20 -> 21: ritmos de fábrica nuevos delante de User 1-8
+        if (from < 21)
+            for (const auto* id : { "drumPattern", "drumPattern2" })
+                if (const auto it = real.find (id); it != real.end())
+                    it->second = (float) drumPatternFromFormat20 (juce::roundToInt (it->second));
         if (from < 2) // 1 -> 2: presets anteriores a "engine": thereminOn = 1 -> engine = Theremin
             if (real.count ("engine") == 0 && real.count ("thereminOn") != 0)
                 real["engine"] = real["thereminOn"] > 0.5f ? 1.0f : 0.0f;

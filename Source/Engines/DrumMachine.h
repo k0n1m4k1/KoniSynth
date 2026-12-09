@@ -391,7 +391,9 @@ private:
                 const auto snapEnv = 1.05 * std::exp (-t / (0.0149 * dc)) - 0.05 * std::exp (-t / 0.0007);
                 const auto n = v.filter[1].process (v.filter[0].process (noise())) * snapEnv;
                 life = 0.07 * dc;
-                y = 0.8 * ((1.0 - 0.6 * tone) * lo + (0.4 + 0.6 * tone) * hi) + 1.6 * snappy * n;
+                // TONE: VR8 (100 kΩ B) funde los dos osciladores, 1:0 -> 0:1 [V; sentido E]; igual que antes en el centro
+                // (0,7 / 0,7). SNAPPY: VR9 (10 kΩ B) lleva de 0,091 a 1 del disparo al VCA del ruido [V]; 0,8 en el centro
+                y = 1.12 * ((1.0 - tone) * lo + tone * hi) + 0.8 * (0.091 + 0.909 * snappy) / 0.5455 * n;
                 break;
             }
             case DrumVoice::LT808:
@@ -710,14 +712,13 @@ static const DrumKitInfo& drumKitInfo (int kit)
 {
     using S = DrumSlot;
     const auto lanes = [] (std::initializer_list<S> list) { LaneMask m = 0; for (const auto s : list) m |= laneBit (s); return m; };
-    // 808/CR-78/Mini Pops 7: los instrumentos del aparato (el editor de ritmos muestra estos carriles). 808: sus 16 sonidos en
-    // 11 canales (LT/LC, MT/MC, HT/HC, RS/CL y CP/MA comparten canal con un conmutador; aquí, carriles separados). CR-78: sin
+    // 808/CR-78/Mini Pops 7: los instrumentos del aparato (el editor de ritmos muestra estos carriles). 808: sus 11 pistas
+    // (INSTRUMENT-SELECT, sin AC); LT/LC, MT/MC, HT/HC, RS/CL y CP/MA comparten pista y el conmutador elige (channel808). CR-78: sin
     // charles abierto (un solo charles; el carril OH suena con el platillo). 606: 7 voces (service notes, spec; HARDWARE.md
     // §1). 909: 11 instrumentos (service notes p.14). 727: 15 sonidos en los 16 pads (HARDWARE.md §2; los pads 12 y 13 son el
     // mismo silbato corto)
     static const DrumKitInfo table[numDrumKits] {
-        { "TR-808",      1980, lanes ({ S::BD, S::SD, S::RS, S::CP, S::CH, S::OH, S::CY, S::CB, S::LT, S::MT, S::HT, S::LC, S::CGO,
-                                        S::CGM, S::MA, S::CL }), true },
+        { "TR-808",      1980, lanes ({ S::BD, S::SD, S::RS, S::CP, S::CH, S::OH, S::CY, S::CB, S::LT, S::MT, S::HT }), true },
         { "CR-78",       1978, lanes ({ S::BD, S::SD, S::RS, S::CH, S::CY, S::CB, S::LT, S::HT, S::LC, S::MA, S::CL, S::TB, S::GU }), true },
         { "Mini Pops 7", 1966, legacyDrumLanes, true },
         { "TR-606",      1981, lanes ({ S::BD, S::SD, S::LT, S::HT, S::CH, S::OH, S::CY }), false },
@@ -837,6 +838,93 @@ static int slotVoice (int kit, DrumSlot slot)
     return v == none ? -1 : (int) v;
 }
 
+// TR-808: conmutadores de instrumento (parámetros d808*Sel). En el aparato, LT/LC, MT/MC, HT/HC, RS/CL y CP/MA comparten
+// canal (pista del secuenciador, LEVEL y TUNING): el conmutador decide qué circuito dispara la pista. Aquí, los carriles de
+// los dos sonidos de un canal (LT y LC; MT y CGO, la conga media; HT y CGM, la alta; RS y CL; CP y MA) suenan con el que
+// elige el conmutador. El teclado (extensión: el 808 no tenía MIDI) toca cada sonido por su nota
+struct Tr808Switches
+{
+    std::array<bool, 5> alt {}; // conga baja, media, alta; claves; maracas
+    static Tr808Switches from (const std::array<std::atomic<float>*, 5>& sel)
+    {
+        Tr808Switches s;
+        for (size_t i = 0; i < 5; ++i)
+            s.alt[i] = sel[i] != nullptr && sel[i]->load() < 0.5f; // opción 0 = arriba en el panel = conga / claves / maracas
+        return s;
+    }
+};
+
+// Voz de un golpe de patrón del 808 tras el conmutador de su canal
+static int channel808 (int voice, const Tr808Switches& sw)
+{
+    using V = DrumVoice;
+    const auto pick = [&] (size_t i, V main, V alt) { return (int) (sw.alt[i] ? alt : main); };
+    switch ((V) voice)
+    {
+        case V::LT808: case V::LC808: return pick (0, V::LT808, V::LC808);
+        case V::MT808: case V::MC808: return pick (1, V::MT808, V::MC808);
+        case V::HT808: case V::HC808: return pick (2, V::HT808, V::HC808);
+        case V::RS808: case V::CL808: return pick (3, V::RS808, V::CL808);
+        case V::CP808: case V::MA808: return pick (4, V::CP808, V::MA808);
+        default: return voice;
+    }
+}
+
+// Carril que toca TAP en el 808: el del sonido que elige el conmutador de la pista
+static DrumSlot tapSlot808 (DrumSlot lane, const Tr808Switches& sw)
+{
+    using S = DrumSlot;
+    switch (lane)
+    {
+        case S::LT: return sw.alt[0] ? S::LC : S::LT;
+        case S::MT: return sw.alt[1] ? S::CGO : S::MT;
+        case S::HT: return sw.alt[2] ? S::CGM : S::HT;
+        case S::RS: return sw.alt[3] ? S::CL : S::RS;
+        case S::CP: return sw.alt[4] ? S::MA : S::CP;
+        default: return lane;
+    }
+}
+
+// TR-808: mandos de sonido del panel (parámetros d808*). Fuente: User/Drum Machine/TR-808/HARDWARE.md (Service Notes de
+// Roland, 15-6-1981: esquema, tabla de ajuste p. 14 y lista de potenciómetros p. 16). [V] verificado, [E] estimado.
+// El centro de cada mando da el sonido de fábrica del motor (calibrado antes contra grabaciones)
+struct Tr808Panel
+{
+    // Curva A (logarítmica) de los potenciómetros: a(x) = (b^x - 1)/(b - 1) con a(0,5) = 0,15 -> b = 32,1 [E] (la curva real
+    // de los EVH de Panasonic no está publicada: hueco 1 de HARDWARE.md)
+    static double taperA (double x) { constexpr double b = 32.11; return (std::pow (b, juce::jlimit (0.0, 1.0, x)) - 1.0) / (b - 1.0); }
+
+    // LEVEL de SD, toms/congas, RS/CL, CP/MA, CY, OH y CH: 100 kΩ (A) como reóstato en la realimentación, Rf = 470k ‖ VR [V].
+    // 1 en el centro; máximo 82,5k / 14,5k = +15,1 dB; mínimo, silencio
+    static double feedbackLevel (double x)
+    {
+        const auto rf = [] (double k) { const auto r = 100.0 * taperA (k); return r * 470.0 / (r + 470.0); };
+        return rf (x) / rf (0.5);
+    }
+    // LEVEL de BD (VR4) y CB (VR5 5 kΩ tras R116): divisor, proporcional a a(x) [V]; máximo +16,5 dB
+    static double dividerLevel (double x) { return taperA (x) / taperA (0.5); }
+
+    // Tabla de ajuste: valores en los extremos y en el centro del mando (que LOW/SHORT sea el extremo izquierdo es una
+    // inferencia: hueco 4). Entre puntos, interpolación exponencial (pot B: lineal en resistencia; el tiempo, aproximado)
+    static double threePoint (double x, double lo, double mid, double hi)
+    {
+        x = juce::jlimit (0.0, 1.0, x);
+        return x < 0.5 ? mid * std::pow (lo / mid, 1.0 - 2.0 * x) : mid * std::pow (hi / mid, 2.0 * x - 1.0);
+    }
+    // TUNING (500 Ω B): extremos de la tabla [V]; el centro, la afinación del motor; lineal en Hz a cada lado [E]
+    static double tuning (double x, double lo, double mid, double hi)
+    {
+        x = juce::jlimit (0.0, 1.0, x);
+        return (x < 0.5 ? lo + (mid - lo) * 2.0 * x : mid + (hi - mid) * (2.0 * x - 1.0)) / mid;
+    }
+    // FINE (VR2 50 kΩ B): "varies the tempo slightly beyond the range of each of the TEMPO control's click stop positions"
+    // (Owner's Manual p. 5) [V cualitativo]. Rango no publicado (hueco 3): ±1 retén del TEMPO, que tiene 40 retenes de 40 a
+    // 300 BPM con ley exponencial -> (300/40)^(1/39) = 1,053, ±5,3 % [E]. 1 en el centro
+    static double fine (double x) { return std::pow (300.0 / 40.0, (juce::jlimit (0.0, 1.0, x) - 0.5) * 2.0 / 39.0); }
+    // Mando por voz sumado al genérico del motor (Tone / Snappy), que se conserva como ajuste global de los presets
+    static float offset (float base, double knob) { return (float) juce::jlimit (0.0, 1.0, (double) base + knob - 0.5); }
+};
+
 // Teclado -> voz, con el mapa de percusión General MIDI (notas 35..81)
 static int gmVoice (int kit, int note)
 {
@@ -923,8 +1011,9 @@ struct DrumMachine
         return userBank != nullptr ? userBank->pattern (index - factory) : nullptr;
     }
 
+    // memory808: la memoria de patrones de la 808 (UserRhythms::Target::tr808); suena con el kit 808 y un BASIC RHYTHM elegido
     void render (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi, const Params& p, const StepClock::Transport& transport,
-                 const UserRhythms::Bank* userBank)
+                 const UserRhythms::Bank* userBank, const UserRhythms::Bank* memory808 = nullptr)
     {
         const auto kitIndex = kitFromModel (p.drumModel->load()); // drumKit (1.1.0) ya no elige kit: solo drumModel
         DrumKit::Settings s;
@@ -934,6 +1023,52 @@ struct DrumMachine
         s.snappy = p.drumSnappy->load();
         const auto accent = p.drumAccent->load();
         const auto continuousVelocity = p.drumVelocity->load() > 0.5f;
+        const auto switches808 = Tr808Switches::from (p.d808Sel); // conmutadores de instrumento del 808 (solo patrones)
+        // TR-808: mandos del panel por voz (Tr808Panel). Devuelve la ganancia del LEVEL y ajusta los de la voz; se leen al
+        // disparar, como Tune / Decay del motor (un golpe que ya suena no cambia)
+        const auto panel808 = [&p] (int voice, DrumKit::Settings& vs) -> float
+        {
+            using V = DrumVoice;
+            using P = Tr808Panel;
+            const auto k = [] (const std::atomic<float>* a) { return a != nullptr ? (double) a->load() : 0.5; };
+            const auto fb = [&] (size_t i) { return (float) P::feedbackLevel (k (p.d808Level[i])); };
+            switch ((V) voice)
+            {
+                case V::BD808:
+                    vs.decay *= P::threePoint (k (p.d808BdDecay), 0.05, 0.3, 0.8) / 0.3; // 50 / 300 / 800 ms
+                    vs.tone = P::offset (vs.tone, k (p.d808BdTone)); // aún la saturación del motor, no el paso bajo del original
+                    return (float) P::dividerLevel (k (p.d808Level[0]));
+                case V::SD808:
+                    vs.tone = P::offset (vs.tone, k (p.d808SdTone));
+                    vs.snappy = P::offset (vs.snappy, k (p.d808SdSnappy));
+                    return fb (1);
+                case V::LT808: vs.tune *= P::tuning (k (p.d808LtTune), 80.0, 90.0, 100.0); return fb (2);
+                case V::LC808: vs.tune *= P::tuning (k (p.d808LtTune), 165.0, 185.0, 220.0); return fb (2);
+                case V::MT808: vs.tune *= P::tuning (k (p.d808MtTune), 120.0, 135.0, 160.0); return fb (3);
+                case V::MC808: vs.tune *= P::tuning (k (p.d808MtTune), 250.0, 280.0, 310.0); return fb (3);
+                case V::HT808: vs.tune *= P::tuning (k (p.d808HtTune), 165.0, 185.0, 220.0); return fb (4);
+                case V::HC808: vs.tune *= P::tuning (k (p.d808HtTune), 370.0, 400.0, 455.0); return fb (4);
+                case V::RS808: case V::CL808: return fb (5);
+                case V::CP808: case V::MA808: return fb (6);
+                case V::CB808: return (float) P::dividerLevel (k (p.d808Level[7]));
+                case V::CY808:
+                    vs.tone = P::offset (vs.tone, k (p.d808CyTone));
+                    vs.decay *= P::threePoint (k (p.d808CyDecay), 0.35, 0.8, 1.2) / 0.8; // 350 / 800 / 1200 ms
+                    return fb (8);
+                case V::OH808:
+                    vs.decay *= P::threePoint (k (p.d808OhDecay), 0.09, 0.45, 0.6) / 0.45; // 90 / 450 / 600 ms
+                    return fb (9);
+                case V::CH808: return fb (10);
+                default: return 1.0f;
+            }
+        };
+        const auto fire = [&] (int voice, float level)
+        {
+            auto vs = s;
+            if (kitIndex == kit808)
+                level *= panel808 (voice, vs);
+            kit.trigger ((DrumVoice) voice, level, vs);
+        };
         // TR-606: mandos del panel. Paso normal = 1/3 del acento máximo (2 y 6 Vpp de las especificaciones; Tr606), acento =
         // ganancia de ACCENT / 3, y el nivel de su grupo (BD, SD, L/H TOM, CY, O/C HAT). Los demás kits no pasan por aquí
         const auto tr606 = kitIndex == kit606;
@@ -998,7 +1133,11 @@ struct DrumMachine
         // p. 5): los ritmos de vals saltan las posiciones 4-5 y 8-9; los de tresillo, una de cada 4 y van a 3 pasos por
         // tiempo. Con dos patrones se suman los golpes (matriz de diodos = OR) y los saltos (supuesto: OR, no publicado).
         // Así, Slow Rock + Rock suena con el Rock recorrido a saltos, que es el efecto de los ritmos de Oxygène.
-        const std::array<const RhythmPattern*, 2> active { patternAt (pattern, userBank), patternAt (pattern2, userBank) };
+        // TR-808 con BASIC RHYTHM 1-12 (d808Basic): suena su memoria (abajo), no los ritmos de la lista
+        const auto basic808 = kitIndex == kit808 && p.d808Basic != nullptr ? juce::roundToInt (p.d808Basic->load()) : 0;
+        const auto memoryMode = basic808 > 0;
+        const std::array<const RhythmPattern*, 2> active { memoryMode ? nullptr : patternAt (pattern, userBank),
+                                                           memoryMode ? nullptr : patternAt (pattern2, userBank) };
         std::array<unsigned, 2> ownSkips {};
         unsigned skips = 0;
         auto stepsPerBeat = 4;
@@ -1007,8 +1146,8 @@ struct DrumMachine
             {
                 ownSkips[k] = skipMask (*active[k]);
                 skips |= ownSkips[k];
-                if (active[k]->stepsPerBeat == 3)
-                    stepsPerBeat = 3;
+                if (active[k]->stepsPerBeat != 4) // tresillo (3) o las rejillas de la 808 (6, 8)
+                    stepsPerBeat = active[k]->stepsPerBeat;
             }
         std::array<int, 16> playable {};
         int numPlayable = 0;
@@ -1016,9 +1155,84 @@ struct DrumMachine
             if ((skips >> c & 1u) == 0)
                 playable[(size_t) numPlayable++] = c;
         const auto anyPattern = active[0] != nullptr || active[1] != nullptr;
+        const auto tempo = (double) p.drumTempo->load() * (kitIndex == kit808 && p.d808Fine != nullptr ? Tr808Panel::fine (p.d808Fine->load()) : 1.0);
+
+        // TR-808: secuenciador de la memoria (User/Drum Machine/TR-808/HARDWARE.md §10, Owner's Manual p. 12-13). Cada compás
+        // es una sección entera (largo y PRE-SCALE propios): INTRO (TAP con el ritmo parado: el I/F elegido una vez, no cuenta),
+        // FILL IN (TAP en marcha, o AUTO FILL IN cada 2-16 compases: el último del ciclo) o el BASIC RHYTHM con su variación A,
+        // B o A/B alternos. Un cambio de ritmo o de variación entra en el compás siguiente. Simplificaciones [E]: el matiz del
+        // manual de que un ritmo elegido en el primer tiempo empieza en el segundo no se reproduce; si dos compases seguidos
+        // cambian de rejilla, el cambio de velocidad del reloj entra al bloque siguiente (como mucho un bloque de audio)
+        if (! memoryMode)
+            m808Basic = 0;
+        else if (! rhythmStopped)
+        {
+            if (m808Basic == 0) // arranque: desde el principio
+            {
+                clock.restart();
+                m808Pos = -1;
+                m808Slot = -1;
+                m808Count = 0;
+                m808LastAb = 1;
+                m808Grid = 0;
+            }
+            m808Basic = basic808;
+            const auto choice = [] (const std::atomic<float>* a) { return a != nullptr ? juce::roundToInt (a->load()) : 0; };
+            const auto nextMeasure = [&]
+            {
+                const auto ifSlot = UserRhythms::memorySlot (13 + juce::jlimit (0, 3, choice (p.d808IfPattern)), juce::jlimit (0, 1, choice (p.d808IfVar)));
+                if (m808Pos < 0 && intro808.exchange (false)) // INTRO
+                {
+                    m808Slot = ifSlot;
+                    return;
+                }
+                static constexpr int every[] { 0, 2, 4, 8, 12, 16 }; // MEASURES: MANUAL, 2, 4, 8, 12, 16
+                const auto n = every[juce::jlimit (0, 5, choice (p.d808Measures))];
+                const auto fill = fill808.exchange (false) || (n > 0 && (m808Count + 1) % n == 0);
+                ++m808Count;
+                if (fill)
+                {
+                    m808Slot = ifSlot;
+                    return;
+                }
+                const auto variation = choice (p.d808BasicVar); // 0 A, 1 AB, 2 B
+                const auto ab = variation == 1 ? 1 - m808LastAb : variation == 2 ? 1 : 0;
+                m808LastAb = ab;
+                m808Slot = UserRhythms::memorySlot (m808Basic, ab);
+            };
+            // Sección en curso (borrada o sin escribir: 16 pasos de silencio, como la 808 tras CLEAR, OM p. 18)
+            const auto section = [&]() -> const RhythmPattern* { return memory808 != nullptr ? memory808->pattern (m808Slot) : nullptr; };
+            if (m808Slot < 0)
+                nextMeasure();
+            const auto* now = section();
+            const auto grid = now != nullptr ? now->stepsPerBeat : 4;
+            // Rejilla nueva (PRE-SCALE de otro patrón): la fracción del paso en curso pasa a la nueva escala, así el
+            // siguiente paso llega a su hora (reloj libre; con el host, la posición se recalcula sola)
+            if (m808Grid > 0 && grid != m808Grid && clock.lastFired >= 0)
+                clock.pos = (double) clock.lastFired + (clock.pos - (double) clock.lastFired) * grid / m808Grid;
+            m808Grid = grid;
+            clock.process (out.getNumSamples(), sampleRate, tempo, grid, grid == 4 ? (double) p.drumSwing->load() : 0.0, transport,
+                [&] (int sample, long long)
+                {
+                    const auto* sec = section();
+                    if (++m808Pos >= (sec != nullptr ? sec->numSteps : 16))
+                    {
+                        nextMeasure();
+                        m808Pos = 0;
+                        sec = section();
+                    }
+                    if (sec == nullptr)
+                        return;
+                    for (const auto& [slot, lane] : sec->lanes)
+                        if (const auto vel = stepVelocity (lane[(size_t) m808Pos]); vel > 0.0f)
+                            if (const auto voice = channel808 (slotVoice (kit808, slot), switches808); voice >= 0 && numHits < (int) hits.size())
+                                hits[(size_t) numHits++] = { sample, voice, vel < 1.0f ? vel : 0.75f + 0.5f * accent };
+                });
+        }
+
         if (anyPattern && numPlayable > 0 && ! rhythmStopped)
         {
-            clock.process (out.getNumSamples(), sampleRate, (double) p.drumTempo->load(), stepsPerBeat,
+            clock.process (out.getNumSamples(), sampleRate, tempo, stepsPerBeat,
                            stepsPerBeat == 4 ? (double) p.drumSwing->load() : 0.0, transport,
                 [&] (int sample, long long step)
                 {
@@ -1037,7 +1251,9 @@ struct DrumMachine
                         const auto idx = (size_t) stepMod (cycle * own + rank, pat.numSteps);
                         for (const auto& [slot, lane] : pat.lanes)
                             if (const auto vel = stepVelocity (lane[idx]); vel > 0.0f)
-                                if (const auto voice = slotVoice (kitIndex, slot); voice >= 0 && numHits < (int) hits.size())
+                                if (const auto voice = kitIndex == kit808 ? channel808 (slotVoice (kitIndex, slot), switches808)
+                                                                          : slotVoice (kitIndex, slot);
+                                    voice >= 0 && numHits < (int) hits.size())
                                     hits[(size_t) numHits++] = { sample, voice, tr606 ? level606For (voice, vel, vel >= 1.0f)
                                                                                       : vel < 1.0f ? vel : 0.75f + 0.5f * accent };
                     }
@@ -1061,13 +1277,13 @@ struct DrumMachine
                         const auto level = continuousVelocity ? velocityLevel (voice, vel)
                                          : tr606 ? level606For (voice, 0.75f, accented)
                                                  : (accented ? 0.75f + 0.5f * accent : 0.75f);
-                        kit.trigger ((DrumVoice) voice, level, s);
+                        fire (voice, level);
                     }
                 if (m.isAllSoundOff())
                     kit.reset();
             }
             for (; hit < numHits && hits[(size_t) hit].sample <= i; ++hit)
-                kit.trigger ((DrumVoice) hits[(size_t) hit].voice, hits[(size_t) hit].velocity, s);
+                fire (hits[(size_t) hit].voice, hits[(size_t) hit].velocity);
 
             const auto y = kit.render();
             for (int ch = 0; ch < out.getNumChannels(); ++ch)
@@ -1075,6 +1291,13 @@ struct DrumMachine
         }
         // Luz que recorre los pasos: posición entre las que suenan (un compás de 12 pasos usa los LED 1-12, como la TR-808
         // con PRE-SCALE de tresillo). Parado sin patrón o con el transporte del host detenido
+        if (memoryMode) // 808: el LED es el paso dentro del compás (la cara lo reparte en 1st / 2nd PART)
+        {
+            const auto on = ! rhythmStopped && clock.lastFired >= 0 && m808Pos >= 0;
+            ledStep.store (on ? m808Pos : -1, std::memory_order_relaxed);
+            stepCount.store (on ? clock.lastFired : -1, std::memory_order_relaxed);
+            return;
+        }
         const auto running = anyPattern && numPlayable > 0 && clock.lastFired >= 0;
         ledStep.store (running ? (int) (clock.lastFired % numPlayable) : -1, std::memory_order_relaxed);
         stepCount.store (running ? clock.lastFired : -1, std::memory_order_relaxed);
@@ -1093,6 +1316,14 @@ struct DrumMachine
     StepClock clock;
     int pattern = -2, pattern2 = -2;
     bool rhythmStopped = false; // PANIC: sin ritmo hasta la siguiente nota
+    // TR-808, memoria: BASIC RHYTHM que suena (0 = no), patrón del banco en curso (-1 = por elegir), paso dentro del
+    // compás (-1 = arranque), compases contados para AUTO FILL IN (la intro no cuenta) y última variación (0 A, 1 B)
+    int m808Basic = 0, m808Slot = -1, m808Pos = -1, m808Count = 0, m808LastAb = 1;
+    int m808Grid = 0; // pasos por negra con los que corre el reloj (0 = arranque)
+
+    // TAP de la 808 (hilo de mensajes): con el ritmo parado arma la INTRO (otra vez la desarma); en marcha pide un FILL IN
+    // al final del compás en curso (OM p. 12-13)
+    std::atomic<bool> intro808 { false }, fill808 { false };
     std::atomic<int> ledStep { -1 };
     std::atomic<long long> stepCount { -1 };
 };

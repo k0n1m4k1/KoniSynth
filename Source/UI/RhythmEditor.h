@@ -190,10 +190,19 @@ private:
     {
         using S = DrumSlot;
         const auto slot = (S) s;
-        if (kit == kit808)
+        if (kit == kit808) // pistas compartidas: el conmutador del panel elige el sonido (DrumMachine.h channel808)
         {
-            if (slot == S::CGM) return "High Conga";
-            if (slot == S::CGO) return "Mid Conga";
+            switch (slot)
+            {
+                case S::LT: return "Low Tom / Conga";
+                case S::MT: return "Mid Tom / Conga";
+                case S::HT: return "Hi Tom / Conga";
+                case S::RS: return "Rim Shot / Claves";
+                case S::CP: return "Hand Clap / Maracas";
+                case S::CGM: return "High Conga";
+                case S::CGO: return "Mid Conga";
+                default: break;
+            }
         }
         if (kit == kitCR78)
         {

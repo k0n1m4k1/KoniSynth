@@ -15,6 +15,13 @@
 //   longitud: se ignoran (se cuentan en 'ignored')
 //   Bajo automático (solo Omnichord): canal 2, escrito en Do: C3 raíz, C2 raíz una octava abajo, G3 quinta, E3 tercera
 //   (el motor lo traspone al acorde pulsado); otras notas del canal 2 se ignoran
+//   Secciones (formato ampliado, User/Drum Machine/DESIGN-rhythm-format.md): un ritmo puede llevar A, B, FILL A, FILL B e
+//   INTRO, una tras otra; cada una empieza con un meta de marcador con su nombre y su meta de rejilla
+//   ("KoniSynth rhythm: 20 steps, 4 per beat, part1 16"). Rejilla: 1-32 pasos a 3, 4, 6 u 8 por negra (TR-808 PRE-SCALE
+//   1-4 = 3, 6, 4, 8 por negra, Owner's Manual p. 1, 14, 17); part1: largo de la 1.ª parte de la 808 (1st PART, OM
+//   p. 16-19). Un fichero sin marcadores es solo la sección A (los de antes)
+//   Memoria de la TR-808 (banco tr808): rhythms/TR-808/01.mid ... 16.mid (1-12 BASIC RHYTHM, 13-16 INTRO/FILL IN), cada uno
+//   con A y B: los 32 patrones del aparato (OM p. 19, 22). Vacía al principio, como la 808
 // Un banco por motor con ritmos (Spec): carriles que admite, si tiene niveles, bajo y rejilla de tresillo
 namespace UserRhythms
 {
@@ -23,7 +30,19 @@ constexpr int ticksPerQuarter = 96;
 constexpr int bassChannel = 2;
 inline const juce::String gridMark { "KoniSynth rhythm:" }; // meta de texto con la rejilla exacta (ver read)
 
-enum class Target { drums, omnichord, vl1, count };
+enum class Target { drums, omnichord, vl1, tr808, count }; // tr808: memoria de patrones del panel de la 808 (no es User 1-8)
+
+// Secciones de un ritmo (formato ampliado). Los nombres son los marcadores del fichero
+constexpr int numSections = 5;
+enum Section { secA, secB, secFillA, secFillB, secIntro };
+inline const char* sectionName (int k)
+{
+    static const char* names[numSections] { "A", "B", "FILL A", "FILL B", "INTRO" };
+    return k >= 0 && k < numSections ? names[k] : "";
+}
+// Pasos por negra admitidos (808 PRE-SCALE 1-4 = 3, 6, 4, 8) y largo máximo de una sección
+inline bool validGrid (int perBeat) { return perBeat == 3 || perBeat == 4 || perBeat == 6 || perBeat == 8; }
+constexpr int maxSteps = 32;
 
 struct Spec
 {
@@ -34,6 +53,7 @@ struct Spec
     bool triplets;        // rejilla de 12 pasos a 3 por tiempo (shuffle)
     bool onePerStep;      // VL-1 sin Poly: un solo sonido por paso (un único generador de ritmo). Lo aplican el motor al
                           // tocar (VL1::hitUserStep) y el editor al dibujar; el fichero guarda todos los golpes
+    bool emptyAllowed = false; // 808: un patrón borrado (sin golpes) es válido: tiene largo y rejilla
 };
 
 // Carriles nuevos (MT, RD, conga alta apagada / abierta, quijada) cuyas notas GM caían antes en otro carril (47 en HT; 51 y
@@ -51,6 +71,7 @@ inline const Spec& spec (Target t)
         { "Drum Machine", allDrumLanes,                                                 true,  false, true,  false },
         { "Omnichord",    legacyDrumLanes | splitLanes | laneBit (DrumSlot::Bass),      true,  true,  true,  false },
         { "Casio VL-1",   laneBit (DrumSlot::BD) | laneBit (DrumSlot::RS) | laneBit (DrumSlot::CH), false, false, false, true },
+        { "TR-808",       allDrumLanes,                                                 true,  false, true,  false, true },
     };
     return specs[(size_t) t];
 }
@@ -71,15 +92,25 @@ inline char bassChar (int note) { return note == 48 ? 'r' : note == 36 ? 'R' : n
 struct Rhythm
 {
     juce::String name;
-    int numSteps = 16, stepsPerBeat = 4;          // 16/32 a 4 por tiempo; 12 a 4 (vals) o a 3 (tresillo)
+    int numSteps = 16, stepsPerBeat = 4;          // 16/32 a 4 por tiempo; 12 a 4 (vals) o a 3 (tresillo); 808: 1-32 a 3/4/6/8
+    int part1 = 0;                                // 808: pasos de la 1.ª parte (1-16); 0 = sin partes (hasta 16, todo es 1.ª)
     std::array<std::string, (size_t) DrumSlot::count> lanes; // un carácter por paso ('.', 'o', 'x', 'X'); vacío = sin carril
     int ignored = 0;                              // notas descartadas al leer
 
     bool isWaltz() const { return numSteps == 12 && stepsPerBeat == 4; }
     void clear (int steps, int perBeat)
     {
-        numSteps = steps; stepsPerBeat = perBeat;
+        numSteps = steps; stepsPerBeat = perBeat; part1 = 0;
         for (auto& l : lanes) l.clear();
+    }
+    // Largo de la 1.ª parte (808): part1, o todo hasta 16 pasos
+    int firstPart() const { return part1 > 0 ? juce::jmin (part1, numSteps) : juce::jmin (numSteps, 16); }
+    // Cambia el largo conservando los golpes que caben (808 STEP NO.)
+    void resize (int steps)
+    {
+        numSteps = juce::jlimit (1, maxSteps, steps);
+        for (auto& l : lanes)
+            if (! l.empty()) l.resize ((size_t) numSteps, '.');
     }
     void set (DrumSlot slot, int step, char level)
     {
@@ -165,8 +196,16 @@ inline int slotForNote (int note)
 inline char levelFor (int velocity) { return velocity < 76 ? 'o' : velocity < 111 ? 'x' : 'X'; }
 inline int velocityFor (char level) { return level == 'X' ? 127 : level == 'x' ? 95 : level == 'o' ? 57 : 0; }
 
-// Lee un ritmo de un MIDI. Devuelve false (con el motivo) si no se puede leer o no tiene ninguna nota del mapa
-inline bool read (juce::InputStream& in, const juce::String& fallbackName, Rhythm& out, juce::String& error)
+// Ritmo con secciones (formato ampliado): las que trae el fichero
+struct Sections
+{
+    std::array<Rhythm, numSections> sec;
+    std::array<bool, numSections> has {};
+};
+
+// Lee las secciones de un MIDI. Devuelve false (con el motivo) si no se puede leer o no tiene ninguna sección con notas del
+// mapa ni con rejilla declarada (una sección vacía con su rejilla es válida: un patrón de la 808 borrado tiene largo)
+inline bool readSections (juce::InputStream& in, const juce::String& fallbackName, Sections& out, juce::String& error)
 {
     juce::MidiFile mf;
     if (! mf.readFrom (in)) { error = "not a MIDI file"; return false; }
@@ -179,67 +218,114 @@ inline bool read (juce::InputStream& in, const juce::String& fallbackName, Rhyth
         all.addSequence (*mf.getTrack (t), 0.0);
     all.sort();
 
+    struct Raw
+    {
+        double start = 0.0;
+        bool seen = false;
+        int markSteps = 0, markPerBeat = 0, markPart1 = 0;
+        std::vector<std::pair<double, std::pair<int, int>>> notes; // (tick relativo, (nota, velocity)) del canal 10
+        std::vector<std::pair<double, int>> bass;                  // (tick relativo, nota) del canal 2
+    };
+    std::array<Raw, numSections> raw;
+    raw[secA].seen = true; // sin marcadores, todo es la sección A
     juce::String name;
-    int num = 4, den = 4, markSteps = 0, markPerBeat = 0;
-    std::vector<std::pair<double, std::pair<int, int>>> notes; // (tick, (nota, velocity)) del canal 10
-    std::vector<std::pair<double, int>> bass;                  // (tick, nota) del canal 2
+    int num = 4, den = 4, cur = secA;
     for (const auto* e : all)
     {
         const auto& m = e->message;
+        const auto tick = m.getTimeStamp();
         if (m.isTrackNameEvent() && name.isEmpty()) name = m.getTextFromTextMetaEvent().trim();
         else if (m.isTimeSignatureMetaEvent()) m.getTimeSignatureInfo (num, den);
+        else if (m.isMetaEvent() && m.getMetaEventType() == 6) // marcador: empieza una sección
+        {
+            const auto text = m.getTextFromTextMetaEvent().trim().toUpperCase();
+            for (int k = 0; k < numSections; ++k)
+                if (text == sectionName (k))
+                {
+                    cur = k;
+                    raw[(size_t) k] = Raw();
+                    raw[(size_t) k].seen = true;
+                    raw[(size_t) k].start = tick;
+                    if (k != secA && raw[secA].notes.empty() && raw[secA].bass.empty() && raw[secA].markSteps == 0)
+                        raw[secA].seen = false; // el fichero empieza por otra sección
+                }
+        }
         else if (m.isTextMetaEvent() && m.getTextFromTextMetaEvent().startsWith (gridMark))
         {
-            // Rejilla declarada por KoniSynth al guardar ("KoniSynth rhythm: 12 steps, 3 per beat"): manda sobre la deducción
-            const auto t = m.getTextFromTextMetaEvent().fromFirstOccurrenceOf (":", false, false);
-            markSteps = t.upToFirstOccurrenceOf ("steps", false, false).trim().getIntValue();
-            markPerBeat = t.fromFirstOccurrenceOf (",", false, false).trim().getIntValue();
+            // Rejilla declarada por KoniSynth al guardar ("KoniSynth rhythm: 12 steps, 3 per beat[, part1 8]"): manda sobre la
+            // deducción
+            auto& r = raw[(size_t) cur];
+            const auto txt = m.getTextFromTextMetaEvent().fromFirstOccurrenceOf (":", false, false);
+            r.markSteps = txt.upToFirstOccurrenceOf ("steps", false, false).trim().getIntValue();
+            r.markPerBeat = txt.fromFirstOccurrenceOf (",", false, false).trim().getIntValue();
+            r.markPart1 = txt.contains ("part1") ? txt.fromFirstOccurrenceOf ("part1", false, false).trim().getIntValue() : 0;
         }
-        else if (m.isNoteOn() && m.getChannel() == 10) notes.push_back ({ m.getTimeStamp(), { m.getNoteNumber(), m.getVelocity() } });
-        else if (m.isNoteOn() && m.getChannel() == bassChannel) bass.push_back ({ m.getTimeStamp(), m.getNoteNumber() });
-    }
-    if (notes.empty() && bass.empty()) { error = "no drum notes on MIDI channel 10"; return false; }
-
-    // Rejilla: 3/4 = vals; si todas las notas caen en tresillo de corchea y alguna no en semicorchea, shuffle
-    const auto q16 = tpq / 4.0, q12 = tpq / 3.0;
-    const auto on = [] (double t, double q) { return std::abs (t / q - std::round (t / q)) < 0.1; };
-    bool allTriplet = true, someOff16 = false;
-    for (const auto& n : notes) { allTriplet = allTriplet && on (n.first, q12); someOff16 = someOff16 || ! on (n.first, q16); }
-    for (const auto& b : bass)  { allTriplet = allTriplet && on (b.first, q12); someOff16 = someOff16 || ! on (b.first, q16); }
-    const auto marked = (markSteps == 16 || markSteps == 32 || markSteps == 12) && (markPerBeat == 4 || (markPerBeat == 3 && markSteps == 12));
-    const auto triplet = marked ? markPerBeat == 3 : num != 3 && allTriplet && someOff16;
-    const auto stepTicks = triplet ? q12 : q16;
-    if (marked)                out.clear (markSteps, markPerBeat);
-    else if (num == 3 && den == 4) out.clear (12, 4);
-    else if (triplet)          out.clear (12, 3);
-    else
-    {
-        double last = 0.0;
-        for (const auto& n : notes) last = std::max (last, n.first);
-        for (const auto& b : bass)  last = std::max (last, b.first);
-        out.clear (std::round (last / q16) >= 16.0 ? 32 : 16, 4);
+        else if (m.isNoteOn() && m.getChannel() == 10) raw[(size_t) cur].notes.push_back ({ tick - raw[(size_t) cur].start, { m.getNoteNumber(), m.getVelocity() } });
+        else if (m.isNoteOn() && m.getChannel() == bassChannel) raw[(size_t) cur].bass.push_back ({ tick - raw[(size_t) cur].start, m.getNoteNumber() });
     }
 
-    out.ignored = 0;
-    int used = 0;
-    for (const auto& [tick, nv] : notes)
+    auto any = false;
+    for (int k = 0; k < numSections; ++k)
     {
-        const auto step = (int) std::round (tick / stepTicks);
-        const auto slot = slotForNote (nv.first);
-        if (slot < 0 || step < 0 || step >= out.numSteps) { ++out.ignored; continue; }
-        out.set ((DrumSlot) slot, step, levelFor (nv.second));
-        ++used;
+        const auto& r = raw[(size_t) k];
+        auto& s = out.sec[(size_t) k];
+        out.has[(size_t) k] = false;
+        const auto marked = r.markSteps >= 1 && r.markSteps <= maxSteps && validGrid (r.markPerBeat);
+        if (! r.seen || (r.notes.empty() && r.bass.empty() && ! marked))
+            continue;
+        // Rejilla: la declarada; si no, 3/4 = vals; si todas las notas caen en tresillo de corchea y alguna no en
+        // semicorchea, shuffle; si no, semicorcheas en 16 o 32 pasos
+        const auto q16 = tpq / 4.0, q12 = tpq / 3.0;
+        const auto on = [] (double t, double q) { return std::abs (t / q - std::round (t / q)) < 0.1; };
+        bool allTriplet = true, someOff16 = false;
+        for (const auto& n : r.notes) { allTriplet = allTriplet && on (n.first, q12); someOff16 = someOff16 || ! on (n.first, q16); }
+        for (const auto& b : r.bass)  { allTriplet = allTriplet && on (b.first, q12); someOff16 = someOff16 || ! on (b.first, q16); }
+        if (marked)
+        {
+            s.clear (r.markSteps, r.markPerBeat);
+            s.part1 = juce::jlimit (0, 16, r.markPart1);
+        }
+        else if (num == 3 && den == 4) s.clear (12, 4);
+        else if (num != 3 && allTriplet && someOff16) s.clear (12, 3);
+        else
+        {
+            double last = 0.0;
+            for (const auto& n : r.notes) last = std::max (last, n.first);
+            for (const auto& b : r.bass)  last = std::max (last, b.first);
+            s.clear (std::round (last / q16) >= 16.0 ? 32 : 16, 4);
+        }
+        const auto stepTicks = (double) tpq / s.stepsPerBeat;
+        s.ignored = 0;
+        for (const auto& [tick, nv] : r.notes)
+        {
+            const auto step = (int) std::round (tick / stepTicks);
+            const auto slot = slotForNote (nv.first);
+            if (slot < 0 || step < 0 || step >= s.numSteps) { ++s.ignored; continue; }
+            s.set ((DrumSlot) slot, step, levelFor (nv.second));
+        }
+        for (const auto& [tick, note] : r.bass)
+        {
+            const auto step = (int) std::round (tick / stepTicks);
+            const auto c = bassChar (note);
+            if (c == 0 || step < 0 || step >= s.numSteps) { ++s.ignored; continue; }
+            s.setBass (step, c);
+        }
+        s.name = name.isNotEmpty() ? name : fallbackName;
+        out.has[(size_t) k] = true;
+        any = true;
     }
-    for (const auto& [tick, note] : bass)
-    {
-        const auto step = (int) std::round (tick / stepTicks);
-        const auto c = bassChar (note);
-        if (c == 0 || step < 0 || step >= out.numSteps) { ++out.ignored; continue; }
-        out.setBass (step, c);
-        ++used;
-    }
-    if (used == 0) { error = "no notes of the drum map inside the pattern length"; return false; }
-    out.name = name.isNotEmpty() ? name : fallbackName;
+    if (! any) { error = "no drum notes on MIDI channel 10"; return false; }
+    return true;
+}
+
+// Lee un ritmo de un MIDI (su sección A). Devuelve false (con el motivo) si no se puede leer o no tiene ninguna nota del
+// mapa
+inline bool read (juce::InputStream& in, const juce::String& fallbackName, Rhythm& out, juce::String& error)
+{
+    Sections all;
+    if (! readSections (in, fallbackName, all, error)) return false;
+    if (! all.has[secA] || all.sec[secA].hits() == 0) { error = "no notes of the drum map inside the pattern length"; return false; }
+    out = all.sec[secA];
     return true;
 }
 
@@ -255,7 +341,13 @@ inline bool read (const juce::File& file, Rhythm& out, juce::String& error)
 // el motor toca el del primer carril: BD, RS, CH)
 inline bool restrict (Rhythm& r, const Spec& s, juce::String& error)
 {
-    if (! s.triplets && r.stepsPerBeat == 3) { error = "the triplet (shuffle) grid is not available on this engine"; return false; }
+    if (! s.triplets && r.stepsPerBeat != 4) { error = "the triplet (shuffle) grid is not available on this engine"; return false; }
+    // Las rejillas libres (1-32 pasos a 3/4/6/8) son de la memoria de la 808; los bancos User siguen con 16/32 a 4, 12 a 4
+    // (vals) y 12 a 3 (tresillo), las que dibujan el editor de ritmos y los contadores de 16
+    const auto classic = (r.stepsPerBeat == 4 && (r.numSteps == 16 || r.numSteps == 32 || r.numSteps == 12))
+                         || (r.stepsPerBeat == 3 && r.numSteps == 12);
+    if (! s.emptyAllowed && ! classic) { error = "this grid (" + juce::String (r.numSteps) + " steps, " + juce::String (r.stepsPerBeat)
+                                                 + " per beat) is only for the TR-808 memories"; return false; }
     for (int k = 0; k < (int) DrumSlot::count; ++k)
     {
         auto& l = r.lanes[(size_t) k];
@@ -270,13 +362,20 @@ inline bool restrict (Rhythm& r, const Spec& s, juce::String& error)
             for (auto& c : l) if (c != '.') c = 'x';
         }
     }
-    if (r.hits() == 0) { error = "no notes this engine can play"; return false; }
+    if (r.hits() == 0 && ! s.emptyAllowed) { error = "no notes this engine can play"; return false; }
     return true;
 }
 
 inline bool read (const juce::File& file, const Spec& s, Rhythm& out, juce::String& error)
 {
     return read (file, out, error) && restrict (out, s, error);
+}
+
+inline bool readSections (const juce::File& file, Sections& out, juce::String& error)
+{
+    juce::FileInputStream in (file);
+    if (! in.openedOk()) { error = "cannot open " + file.getFullPathName(); return false; }
+    return readSections (in, file.getFileNameWithoutExtension(), out, error);
 }
 
 // Patrón de duraciones (VL-1: cada paso, un sonido y su duración en ticks) -> rejilla de pasos de stepTicks. Si el patrón
@@ -304,6 +403,61 @@ inline bool fromDurations (const int* lane, const int* ticks, int n, int stepTic
     return true;
 }
 
+// Notas de una sección desde el tick 'at' (nota de medio paso de duración, como un disparo de batería); devuelve su largo
+inline double addSection (const Rhythm& r, juce::MidiMessageSequence& seq, double at, const char* marker)
+{
+    if (marker != nullptr)
+        seq.addEvent (juce::MidiMessage::textMetaEvent (6, marker), at);
+    seq.addEvent (juce::MidiMessage::textMetaEvent (1, gridMark + " " + juce::String (r.numSteps) + " steps, "
+                                                       + juce::String (r.stepsPerBeat) + " per beat"
+                                                       + (r.part1 > 0 ? ", part1 " + juce::String (r.part1) : juce::String())), at);
+    const auto stepTicks = (double) ticksPerQuarter / juce::jmax (1, r.stepsPerBeat);
+    for (int s = 0; s < (int) DrumSlot::count; ++s)
+    {
+        const auto& lane = r.lanes[(size_t) s];
+        const auto note = gmNote ((DrumSlot) s);
+        if (lane.empty() || note < 0) continue;
+        for (int i = 0; i < r.numSteps && i < (int) lane.size(); ++i)
+            if (const auto v = velocityFor (lane[(size_t) i]); v > 0)
+            {
+                seq.addEvent (juce::MidiMessage::noteOn (10, note, (juce::uint8) v), at + i * stepTicks);
+                seq.addEvent (juce::MidiMessage::noteOff (10, note), at + (i + 0.5) * stepTicks);
+            }
+    }
+    return r.numSteps * stepTicks;
+}
+
+// Escribe las secciones presentes, una tras otra, con su marcador
+inline bool writeSections (const Sections& sections, const juce::String& name, juce::OutputStream& out)
+{
+    juce::MidiMessageSequence seq;
+    seq.addEvent (juce::MidiMessage::textMetaEvent (3, name.isNotEmpty() ? name : "Pattern"), 0.0);
+    seq.addEvent (juce::MidiMessage::timeSignatureMetaEvent (4, 4), 0.0);
+    seq.addEvent (juce::MidiMessage::tempoMetaEvent (500000), 0.0); // 120 BPM, informativo
+    double at = 0.0;
+    for (int k = 0; k < numSections; ++k)
+        if (sections.has[(size_t) k])
+            at += addSection (sections.sec[(size_t) k], seq, at, sectionName (k));
+    seq.addEvent (juce::MidiMessage::endOfTrack(), at);
+    seq.sort();
+    seq.updateMatchedPairs();
+    juce::MidiFile mf;
+    mf.setTicksPerQuarterNote (ticksPerQuarter);
+    mf.addTrack (seq);
+    return mf.writeTo (out, 0);
+}
+
+inline bool writeSections (const Sections& sections, const juce::String& name, const juce::File& file)
+{
+    file.getParentDirectory().createDirectory();
+    juce::TemporaryFile tmp (file); // escritura atómica
+    {
+        juce::FileOutputStream out (tmp.getFile());
+        if (! out.openedOk() || ! writeSections (sections, name, out)) return false;
+    }
+    return tmp.overwriteTargetFileWithTemporary();
+}
+
 // Escribe un ritmo como MIDI tipo 0 (nota de medio paso de duración, como un disparo de batería)
 inline bool write (const Rhythm& r, juce::OutputStream& out)
 {
@@ -311,9 +465,10 @@ inline bool write (const Rhythm& r, juce::OutputStream& out)
     seq.addEvent (juce::MidiMessage::textMetaEvent (3, r.name.isNotEmpty() ? r.name : "User Rhythm"), 0.0);
     seq.addEvent (juce::MidiMessage::timeSignatureMetaEvent (r.isWaltz() ? 3 : 4, 4), 0.0);
     seq.addEvent (juce::MidiMessage::textMetaEvent (1, gridMark + " " + juce::String (r.numSteps) + " steps, "
-                                                       + juce::String (r.stepsPerBeat) + " per beat"), 0.0);
+                                                       + juce::String (r.stepsPerBeat) + " per beat"
+                                                       + (r.part1 > 0 ? ", part1 " + juce::String (r.part1) : juce::String())), 0.0);
     seq.addEvent (juce::MidiMessage::tempoMetaEvent (500000), 0.0); // 120 BPM, informativo: el motor usa su propio tempo
-    const auto stepTicks = r.stepsPerBeat == 3 ? ticksPerQuarter / 3.0 : ticksPerQuarter / 4.0;
+    const auto stepTicks = (double) ticksPerQuarter / juce::jmax (1, r.stepsPerBeat);
     for (int s = 0; s < (int) DrumSlot::count; ++s)
     {
         const auto& lane = r.lanes[(size_t) s];
@@ -356,21 +511,31 @@ inline bool write (const Rhythm& r, const juce::File& file)
 
 // Carpeta del banco de un motor y fichero de una ranura (0..7)
 inline juce::File folder (Target t) { return rootFolder().getChildFile (spec (t).folder); }
-inline juce::File slotFile (Target t, int slot) { return folder (t).getChildFile ("User " + juce::String (slot + 1) + ".mid"); }
+// Ficheros de un banco: 8 ranuras User; la 808, sus 16 memorias (01.mid ... 16.mid, cada una con A y B)
+inline int numFiles (Target t) { return t == Target::tr808 ? 16 : numSlots; }
+inline juce::File slotFile (Target t, int slot)
+{
+    if (t == Target::tr808) return folder (t).getChildFile (juce::String (slot + 1).paddedLeft ('0', 2) + ".mid");
+    return folder (t).getChildFile ("User " + juce::String (slot + 1) + ".mid");
+}
+// Patrón de la 808: memoria 1-16 (1-12 BASIC, 13-16 INTRO/FILL IN) y variación 0 A / 1 B -> índice del banco (0..31)
+inline int memorySlot (int number, int variation) { return (number - 1) * 2 + variation; }
+constexpr int maxBankSlots = 32;
 
 // Banco publicado al hilo de audio (DataSlot): ritmos leídos y su vista como RhythmPattern (punteros a sus cadenas; el
 // banco no cambia tras publicarse)
 struct Bank
 {
-    std::array<Rhythm, numSlots> rhythms;
-    std::array<bool, numSlots> present {};
-    std::array<RhythmPattern, numSlots> views;
-    std::array<juce::String, numSlots> errors;
-    std::array<std::string, numSlots> names; // copia estable en std::string para RhythmPattern::name
+    std::array<Rhythm, maxBankSlots> rhythms;
+    std::array<bool, maxBankSlots> present {};
+    std::array<RhythmPattern, maxBankSlots> views;
+    std::array<juce::String, maxBankSlots> errors;
+    std::array<std::string, maxBankSlots> names; // copia estable en std::string para RhythmPattern::name
+    int count = numSlots;                        // ranuras de este banco (8; la 808, 32 patrones)
 
     void buildViews()
     {
-        for (int i = 0; i < numSlots; ++i)
+        for (int i = 0; i < count; ++i)
         {
             auto& v = views[(size_t) i];
             const auto& r = rhythms[(size_t) i];
@@ -388,13 +553,34 @@ struct Bank
 
     const RhythmPattern* pattern (int slot) const
     {
-        return slot >= 0 && slot < numSlots && present[(size_t) slot] ? &views[(size_t) slot] : nullptr;
+        return slot >= 0 && slot < count && present[(size_t) slot] ? &views[(size_t) slot] : nullptr;
     }
 };
 
 inline std::unique_ptr<Bank> loadBank (Target t)
 {
     auto bank = std::make_unique<Bank>();
+    if (t == Target::tr808) // 16 memorias con A y B: el patrón 2n es A, 2n + 1 es B
+    {
+        bank->count = maxBankSlots;
+        for (int i = 0; i < numFiles (t); ++i)
+        {
+            const auto f = slotFile (t, i);
+            Sections secs;
+            juce::String error;
+            if (! f.existsAsFile() || ! readSections (f, secs, error))
+                continue;
+            for (int v = 0; v < 2; ++v)
+            {
+                const auto k = (size_t) memorySlot (i + 1, v);
+                auto& r = bank->rhythms[k];
+                r = secs.sec[(size_t) (v == 0 ? secA : secB)];
+                bank->present[k] = secs.has[(size_t) (v == 0 ? secA : secB)] && restrict (r, spec (t), bank->errors[k]);
+            }
+        }
+        bank->buildViews();
+        return bank;
+    }
     for (int i = 0; i < numSlots; ++i)
     {
         const auto f = slotFile (t, i);
@@ -409,7 +595,7 @@ inline std::unique_ptr<Bank> loadBank (Target t)
 inline juce::String signature (Target t)
 {
     juce::String s;
-    for (int i = 0; i < numSlots; ++i)
+    for (int i = 0; i < numFiles (t); ++i)
     {
         const auto f = slotFile (t, i);
         s << (f.existsAsFile() ? juce::String (f.getSize()) + "@" + juce::String (f.getLastModificationTime().toMilliseconds()) : "-") << ";";
