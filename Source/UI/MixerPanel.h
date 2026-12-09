@@ -3,7 +3,9 @@
 #pragma once
 
 //==============================================================================
-// Mixer del Synth (diálogo "Mixer..." de Master): una tira por fuente y Master aparte.
+// Mixer (clic en SIGNAL, todos los motores): IN (Input Gain y Monitor), una tira por fuente (solo en el Synth) y Master.
+//   IN: fader en dB sobre inputGain, perilla Monitor (inputMonitor: la entrada seca a los efectos) y medidores L / R del
+//   pico de la entrada tras Input Gain (KoniSynthProcessor::inputPeak). Master: medidores L / R de la salida final.
 //   Fader en dB sobre el mismo parámetro lineal del nivel (g = 10^(dB/20): 100 % = 0 dB, 50 % = -6,02 dB, 0 = silencio):
 //   no cambia el sonido ni los presets, solo la escala y el gesto. Ley del fader: lineal en dB de -60 a 0 dB y -inf abajo.
 //   Mute (el parámetro de la fuente) y Solo (Params::soloSource, sin guardar: el mismo de las pestañas de fuentes).
@@ -18,8 +20,10 @@
 class MixerPanel : public juce::Component, private juce::Timer
 {
 public:
-    explicit MixerPanel (KoniSynthProcessor& p) : processor (p)
+    std::function<void()> onVocoder; // botón Vocoder... (sobre la tira Input): el editor abre su diálogo
+    MixerPanel (KoniSynthProcessor& p, bool withSources) : processor (p)
     {
+        strips.push_back (std::make_unique<Strip> (*this, "Input", "inputGain", nullptr, inStrip, inGroup));
         struct Def { const char* name; const char* levelId; const char* muteId; int source; int group; };
         static const Def defs[] = {
             { "Osc 1", "osc1Level", "osc1Mute", Params::srcOsc1, 0 }, { "Wavetable", "wtLevel", "wtMute", Params::srcWavetable, 0 },
@@ -30,12 +34,13 @@ public:
             { "Osc 3 Sample", "osc3SampleLevel", "osc3SampleMute", Params::srcOsc3Sample, 2 },
             { "Noise", "noiseLevel", "noiseMute", Params::srcNoise, 3 } };
         for (const auto& d : defs)
-            strips.push_back (std::make_unique<Strip> (*this, d.name, d.levelId, d.muteId, d.source, d.group));
-        strips.push_back (std::make_unique<Strip> (*this, "Master", "outputGain", nullptr, -1, numGroups));
+            if (withSources)
+                strips.push_back (std::make_unique<Strip> (*this, d.name, d.levelId, d.muteId, d.source, d.group));
+        strips.push_back (std::make_unique<Strip> (*this, "Master", "outputGain", nullptr, masterStrip, numGroups));
         for (auto& s : strips) addAndMakeVisible (*s);
 
         const auto links = (int) processor.apvts.state.getProperty (linksProp, 0);
-        for (int g = 0; g < numLinkable; ++g)
+        for (int g = 0; g < numLinkable && withSources; ++g)
         {
             auto& b = linkButtons[(size_t) g];
             b.setButtonText ("LINK");
@@ -53,8 +58,17 @@ public:
             addAndMakeVisible (b);
         }
 
-        hint.setText ("Faders in dB (gain of each source before the filter; Master = output volume). Meters: peak in dBFS. "
-                      "M = mute, S = solo (not saved). LINK: the group moves as one fader. Double-click a fader: default.", juce::dontSendNotification);
+        vocoderButton.setButtonText ("Vocoder...");
+        vocoderButton.setTooltip ("Vocoder: the engine is the carrier and the audio input (after Input Gain) the modulator. It needs an "
+                                  "active audio input; Monitor is not needed (it adds the dry input to the effects).");
+        vocoderButton.onClick = [this] { if (onVocoder) onVocoder(); };
+        addAndMakeVisible (vocoderButton);
+
+        hint.setText (withSources ? "Faders in dB (Input = audio input gain; each source before the filter; Master = output volume). "
+                                    "Meters: peak in dBFS (Input and Master: left and right). M = mute, S = solo (not saved). LINK: the "
+                                    "group moves as one fader. Double-click a fader: default."
+                                  : "Faders in dB (Input = audio input gain; Master = output volume). Monitor sends the input to the "
+                                    "effects. Meters: peak in dBFS, left and right. Double-click a fader: default.", juce::dontSendNotification);
         hint.setColour (juce::Label::textColourId, Skin::white().withAlpha (0.6f));
         hint.setMinimumHorizontalScale (0.7f);
         addAndMakeVisible (hint);
@@ -65,7 +79,7 @@ public:
     {
         auto r = getLocalBounds().reduced (8);
         hint.setBounds (r.removeFromBottom (22));
-        r.removeFromTop (groupH + 4); // rótulos de grupo y LINK
+        r.removeFromTop (groupH + 4); // rótulos de grupo, LINK y el botón Vocoder... (sobre Input)
         // Master con el ancho de una tira más media de separación; groupGap entre grupos
         const auto w = (r.getWidth() - numGroups * groupGap) * 2 / (2 * (int) strips.size() + 1);
         for (size_t k = 0; k + 1 < strips.size(); ++k)
@@ -76,10 +90,12 @@ public:
         }
         r.removeFromLeft (groupGap + w / 2);
         strips.back()->setBounds (r.removeFromLeft (w).reduced (3, 0));
+        vocoderButton.setBounds (strips.front()->getBounds().getX(), 6, strips.front()->getWidth(), groupH + 4);
         for (int g = 0; g < numLinkable; ++g) // LINK a la derecha del rótulo de su grupo
         {
             const auto [from, to] = groupRange (g);
-            linkButtons[(size_t) g].setBounds (strips[to]->getRight() - 44, 8, 44, groupH);
+            if (from <= to)
+                linkButtons[(size_t) g].setBounds (strips[to]->getRight() - 44, 8, 44, groupH);
         }
     }
 
@@ -101,11 +117,12 @@ public:
             g.drawHorizontalLine (juce::roundToInt (y), x0, cx - tw * 0.5f);
             g.drawHorizontalLine (juce::roundToInt (y), cx + tw * 0.5f, x1);
         };
-        static const char* names[] = { "OSC 1", "OSC 2", "OSC 3", "NOISE", "OUT" };
-        for (int grp = 0; grp <= numGroups; ++grp)
+        static const char* names[] = { "OSC 1", "OSC 2", "OSC 3", "NOISE", "OUT", "IN" };
+        for (int grp = 0; grp <= inGroup; ++grp)
         {
             const auto [from, to] = groupRange (grp);
-            caption (from, to, names[grp], grp < numLinkable);
+            if (from <= to && grp != inGroup) // IN: en su sitio, el botón Vocoder...
+                caption (from, to, names[grp], grp < numLinkable);
         }
         g.setColour (Skin::white().withAlpha (0.15f));
         for (size_t k = 1; k < strips.size(); ++k)
@@ -123,7 +140,10 @@ public:
 
 private:
     static constexpr int numGroups = 4, numLinkable = 3; // Osc 1, Osc 2, Osc 3 (con LINK) y Noise; Master aparte (grupo 4)
+    static constexpr int inGroup = 5;                    // IN, la primera tira
+    static constexpr int inStrip = -2, masterStrip = -1; // 'source' de las tiras que no son fuentes
     static inline const juce::Identifier linksProp { "mixerLinks" };
+    juce::TextButton vocoderButton;
 
     // Medidor vertical: -60..0 dBFS, verde hasta -12, ámbar hasta -3, rojo arriba. Refresco de 60 Hz; sube al instante y cae
     // a 60 dB/s (de 0 a -60 dB en 1 s)
@@ -160,10 +180,13 @@ private:
             fader.setSliderStyle (juce::Slider::LinearVertical);
             fader.setTextBoxStyle (juce::Slider::NoTextBox, true, 0, 0);
             fader.setRange (0.0, 1.0);
-            isDb = src < 0; // Master: Gain va en dB (Layout.h); las fuentes, lineales
+            isDb = src < 0; // Input y Master: Gain en dB (Layout.h); las fuentes, lineales
             fader.setDoubleClickReturnValue (true, toPos (param->convertFrom0to1 (param->getDefaultValue())));
+            snapZero = src < 0; // Input y Master: imán en 0,0 dB
             fader.setTooltip (juce::String (label) + (src >= 0 ? ": level of this source in dB (before the filter and saturation)."
-                                                               : ": output volume in dB (Gain, last in the chain)."));
+                                                      : src == inStrip ? ": audio input gain in dB (Input Gain, before the vocoder, the "
+                                                                         "Polivoks input, the compressor key and Monitor)."
+                                                                       : ": output volume in dB (Gain, last in the chain)."));
             fader.addListener (this);
             fader.onDragStart = [this] { dragging = true; attachment->beginGesture(); owner.beginLinked (*this); };
             fader.onDragEnd = [this] { attachment->endGesture(); dragging = false; owner.endLinked (*this); };
@@ -183,6 +206,28 @@ private:
             value.setFont (juce::FontOptions (12.0f));
             addAndMakeVisible (value);
             addAndMakeVisible (meter);
+            if (src < 0) // Input y Master: L y R
+                addAndMakeVisible (meterRight);
+            if (src == inStrip) // Monitor de la entrada, en el sitio de Mute / Solo
+            {
+                monitor.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+                monitor.setTextBoxStyle (juce::Slider::NoTextBox, true, 0, 0);
+                monitor.setTooltip (paramTooltip (apvts, "inputMonitor"));
+                monitorAttachment = std::make_unique<APVTS::SliderAttachment> (apvts, "inputMonitor", monitor);
+                monitorMenu = std::make_unique<ParamMenu> (apvts, "inputMonitor", monitor);
+                monitor.onValueChange = [this] { monitorValue.setText (monitorText(), juce::dontSendNotification); };
+                monitorLabel.setText ("Monitor", juce::dontSendNotification);
+                monitorLabel.setJustificationType (juce::Justification::centred);
+                monitorLabel.setFont (juce::FontOptions (11.0f));
+                monitorLabel.setInterceptsMouseClicks (false, false);
+                monitorValue.setText (monitorText(), juce::dontSendNotification);
+                monitorValue.setJustificationType (juce::Justification::centred);
+                monitorValue.setFont (juce::FontOptions (11.0f));
+                monitorValue.setInterceptsMouseClicks (false, false);
+                addAndMakeVisible (monitor);
+                addAndMakeVisible (monitorLabel);
+                addAndMakeVisible (monitorValue);
+            }
             if (muteId != nullptr)
             {
                 mute.setButtonText ("M");
@@ -198,8 +243,17 @@ private:
             }
         }
 
+        juce::String monitorText() const
+        {
+            auto* p = owner.processor.apvts.getParameter ("inputMonitor");
+            return p != nullptr ? p->getCurrentValueAsText() : juce::String();
+        }
+
         void sliderValueChanged (juce::Slider*) override
         {
+            // Imán en 0,0 dB (Input y Master): a menos de snapDb del 0 el fader se queda en 0,0 dB
+            if (snapZero && std::abs (fromPos (fader.getValue())) < snapDb && fromPos (fader.getValue()) != 0.0f)
+                fader.setValue (toPos (0.0f), juce::dontSendNotification);
             // Arrastre: dentro del gesto; doble clic o rueda: un paso de deshacer completo. Con LINK, el grupo le sigue
             if (dragging) attachment->setValueAsPartOfGesture (fromPos (fader.getValue()));
             else attachment->setValueAsCompleteGesture (fromPos (fader.getValue()));
@@ -207,9 +261,10 @@ private:
             update();
         }
 
-        // Posición del fader <-> valor del parámetro: lineal (gainFromPos) en las fuentes; en Master, dB de gainDbMin a gainDbMax
-        double toPos (float v) const { return isDb ? (double) (v - gainDbMin) / (double) (gainDbMax - gainDbMin) : posFromGain (v); }
-        float fromPos (double p) const { return isDb ? (float) (gainDbMin + p * (double) (gainDbMax - gainDbMin)) : gainFromPos (p); }
+        // Posición del fader <-> valor del parámetro: lineal (gainFromPos) en las fuentes; en Input y Master, el rango en dB del
+        // parámetro (lineal: Master de gainDbMin a gainDbMax, Input de -12 a +36 dB)
+        double toPos (float v) const { return isDb ? (double) param->convertTo0to1 (v) : posFromGain (v); }
+        float fromPos (double p) const { return isDb ? param->convertFrom0to1 ((float) p) : gainFromPos (p); }
         void update()
         {
             const auto v = param->convertFrom0to1 (param->getValue());
@@ -222,11 +277,25 @@ private:
             title.setBounds (r.removeFromTop (20));
             playing.setBounds (r.removeFromTop (16));
             value.setBounds (r.removeFromBottom (18));
+            // Zona de mandos igual en todas las tiras (los faders miden lo mismo): Mute / Solo abajo en las fuentes, Monitor
+            // (rótulo, perilla y valor) en Input, vacía en Master
+            auto controls = r.removeFromBottom (controlsH);
             if (mute.isVisible() || solo.isVisible())
             {
-                auto b = r.removeFromBottom (26).reduced (2, 2);
+                auto b = controls.removeFromBottom (26).reduced (2, 2);
                 mute.setBounds (b.removeFromLeft (b.getWidth() / 2).reduced (1, 0));
                 solo.setBounds (b.reduced (1, 0));
+            }
+            if (monitor.isVisible())
+            {
+                monitorLabel.setBounds (controls.removeFromTop (14));
+                monitorValue.setBounds (controls.removeFromBottom (14));
+                monitor.setBounds (controls.withSizeKeepingCentre (40, 40));
+            }
+            if (meterRight.isVisible())
+            {
+                meterRight.setBounds (r.removeFromRight (10).reduced (0, 8));
+                r.removeFromRight (2);
             }
             meter.setBounds (r.removeFromRight (10).reduced (0, 8));
             fader.setBounds (r);
@@ -240,9 +309,16 @@ private:
         juce::Slider fader;
         std::unique_ptr<juce::ParameterAttachment> attachment;
         juce::Label title, value, playing; // playing: lo que toca la tira (MixerPanel::describe)
-        Meter meter;
+        Meter meter, meterRight; // meterRight: R de Input y Master (meter es L)
         juce::TextButton mute, solo;
         std::unique_ptr<APVTS::ButtonAttachment> muteAttachment;
+        juce::Slider monitor;    // Input: Monitor
+        juce::Label monitorLabel, monitorValue;
+        bool snapZero = false;
+        static constexpr float snapDb = 0.75f; // ventana del imán: ±0,75 dB (1,6 % del recorrido de Input, 1,4 % del de Master)
+        static constexpr int controlsH = 72;   // zona de mandos bajo el fader, la misma en todas las tiras
+        std::unique_ptr<APVTS::SliderAttachment> monitorAttachment;
+        std::unique_ptr<ParamMenu> monitorMenu;
     };
 
     // Tiras [from, to] de un grupo (el orden de defs los deja contiguos)
@@ -303,19 +379,26 @@ private:
                 s->solo.setToggleState (soloed == s->source, juce::dontSendNotification);
                 s->setAlpha (soloed >= 0 && soloed != s->source ? 0.5f : 1.0f); // silenciada por el Solo de otra
             }
+            else if (s->source == inStrip)
+            {
+                // Entrada: el pico de cada canal desde la lectura anterior (lo sube el audio)
+                s->meter.set (processor.inputPeak[0].exchange (0.0f, std::memory_order_relaxed));
+                s->meterRight.set (processor.inputPeak[1].exchange (0.0f, std::memory_order_relaxed));
+            }
             else
             {
-                // Salida: pico de los últimos 960 valores del búfer del display (20 ms a 48 kHz: algo más que un refresco)
+                // Salida: pico L y R de los últimos 960 valores del búfer del display (20 ms a 48 kHz: algo más que un refresco)
                 const auto end = processor.scopeWritePos.load (std::memory_order_acquire);
                 constexpr auto mask = KoniSynthProcessor::scopeSize - 1;
-                float peak = 0.0f;
+                float peakL = 0.0f, peakR = 0.0f;
                 for (int i = 0; i < 960; ++i)
                 {
                     const auto idx = (size_t) ((end - 960 + i) & mask);
-                    peak = std::max ({ peak, std::abs (processor.scopeLeft[idx].load (std::memory_order_relaxed)),
-                                       std::abs (processor.scopeRight[idx].load (std::memory_order_relaxed)) });
+                    peakL = std::max (peakL, std::abs (processor.scopeLeft[idx].load (std::memory_order_relaxed)));
+                    peakR = std::max (peakR, std::abs (processor.scopeRight[idx].load (std::memory_order_relaxed)));
                 }
-                s->meter.set (peak);
+                s->meter.set (peakL);
+                s->meterRight.set (peakR);
             }
         }
     }

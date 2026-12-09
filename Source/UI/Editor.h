@@ -178,9 +178,14 @@ public:
             const auto& p = koni.presetManager.getPresets()[(size_t) index];
             // La A del teclado del PC va al comienzo del rango recomendado (a la blanca si es negra); sin rango, a C4
             koni.apvts.state.setProperty (NoteKeyboard::pcBaseProp, p.playLow >= 0 ? p.playLow : 60, nullptr);
-            scope.showCaption (p.name, p.playHint);
+            // Vocoder encendido sin entrada de audio: sin moduladora no deja pasar la portadora (Mix 100 % = silencio); se avisa
+            const auto vocoderMute = koni.apvts.getRawParameterValue ("vocoderOn")->load() > 0.5f && ! audioInputActive();
+            const auto line = vocoderMute ? juce::String ("Vocoder needs an audio input: enable one in Audio/MIDI config "
+                                                          "(in a host, route audio to the plugin's input)")
+                                          : p.playHint;
+            scope.showCaption (p.name, line);
             if (displayWindow != nullptr)
-                displayWindow->view.showCaption (p.name, p.playHint);
+                displayWindow->view.showCaption (p.name, line);
         };
 
         // 1. Generación. En cada sección, las perillas que son destino de la matriz van juntas y primero: Section las enmarca
@@ -371,7 +376,16 @@ public:
                           : v == Params::srcOsc2 ? static_cast<juce::Component*> (osc2Tabs.get())
                           : v == Params::srcOsc3 ? static_cast<juce::Component*> (osc3Tabs.get()) : &noiseSection);
         };
-        signalStrip.onMixer = [this] { openPanel ("Mixer", std::make_unique<MixerPanel> (koni), 1180, 460); };
+        // Mixer: el botón SIGNAL, en todos los motores. El Synth, con sus fuentes; los demás, solo Input y Master
+        // Entrada de audio activa: en el standalone, canales de entrada encendidos en Audio/MIDI config; en un host, su bus
+        signalStrip.inputActive = [this] { return audioInputActive(); };
+        signalStrip.onMixer = [this]
+        {
+            const auto synth = engine == 0;
+            auto mixer = std::make_unique<MixerPanel> (koni, synth);
+            mixer->onVocoder = [this] { openVocoderPanel(); };
+            openPanel ("Mixer", std::move (mixer), synth ? 1260 : 360, 460);
+        };
         signalStrip.onSaturation = [this] { slideToComponent (&satSection); }; // módulo Saturation del rack
         signalStrip.onFxBlock = [this] (const juce::String& block) { slideToBlock (block); };
         signalStrip.onNavigate = [this] (const juce::String& anchor, const juce::StringArray& ids)
@@ -624,12 +638,8 @@ public:
                      .withBody (springTankDecor, Section::bodyAboveControls, 0) // el tanque de muelles, dibujado arriba
                      .withControlRows (2); // 2U estrecho: una perilla sobre otra
         // 3. Entrada, vocoder y modulación
-        inputSection.withKnob (s, "inputGain", "Gain").withKnob (s, "inputMonitor", "Monitor");
-        // Vocoder: todo en el panel (antes, banco, envolventes y sibilancia en el diálogo Bands...): el banco en la cabecera
-        vocoderSection.withToggle (s, "vocoderOn").withCombo (s, "vocoderBank")
-                      .withKnob (s, "vocoderMix", "Mix").withKnob (s, "vocoderFormant", "Formant").withKnob (s, "vocoderSibilance", "Sibilance")
-                      .withKnob (s, "vocoderAttack", "Attack").withKnob (s, "vocoderRelease", "Release")
-                      .withRowBreak (3).withControlUnit (74);
+        // Input Gain y Monitor: en el Mixer (botón SIGNAL), con los medidores de la entrada; ya no hay módulo Input en el rack
+        // Vocoder: diálogo desde el Mixer (botón Vocoder... sobre la tira Input, openVocoderPanel); no hay bloque IN en el rack
         // Destinos de LFO 1 y LFO 2: cables del panel MOD PATCH (lfoPatchSection), no desplegables
         lfo.withToggle (s, "lfoOn")
            .withBody (lfoView, Section::bodyAboveControls, 0) // forma, alcance en el destino, Depth y Rate arrastrables (UI/ModViews.h)
@@ -750,8 +760,7 @@ public:
         ringTimer.tick = [this] { updateRings(); };
         ringTimer.startTimerHz (30);
 
-        for (auto* c : { &master, &lfo, &lfoPatchSection, &echo, &ambient, &tube, &eqSection, &crushSection, &phaserSection, &lfo2Section, &formantSection, &chorusSection, &mediaSection, &vocoderSection, &inputSection,
-                         &controllerSection, &flangerSection, &fshiftSection, &leslieSection, &springSection,
+        for (auto* c : { &master, &lfo, &lfoPatchSection, &echo, &ambient, &tube, &eqSection, &crushSection, &phaserSection, &lfo2Section, &formantSection, &chorusSection, &mediaSection, &controllerSection, &flangerSection, &fshiftSection, &leslieSection, &springSection,
                          &transSection, &sidechainSection, &compSection, &limiterSection, &meterSection, &ampSection })
             rows.addAndMakeVisible (*c);
         // Glifo de cada módulo de efectos en la banda del título (FxDeco::glyph, Widgets.h): dibujo de línea fina de lo que es
@@ -761,7 +770,7 @@ public:
                  { &phaserSection, "phase" }, { &flangerSection, "comb" }, { &fshiftSection, "shift" }, { &chorusSection, "chorus" },
                  { &leslieSection, "rotor" }, { &echo, "reels" }, { &ambient, "plate" }, { &springSection, "coil" },
                  { &mediaSection, "cassette" }, { &master, "fader" }, { &limiterSection, "brick" }, { &meterSection, "meters" },
-                 { &inputSection, "jack" }, { &vocoderSection, "mic" } })
+                })
             sec->withGlyph (kind);
         rows.addChildComponent (*sourceTabs);
         rows.addChildComponent (*osc2Tabs);
@@ -1429,6 +1438,31 @@ private:
     {
         openPanel (WavetablePanel::titleOf (which),
                    std::make_unique<WavetablePanel> (koni, which, [this, which] { chooseWavetable (which); }), 1100, 620);
+    }
+    // Entrada de audio activa: en el standalone, canales de entrada encendidos en Audio/MIDI config; en un host, su bus de
+    // entrada (si el host no le enruta audio no se puede saber)
+    bool audioInputActive()
+    {
+       #if JucePlugin_Build_Standalone
+        if (koni.wrapperType == juce::AudioProcessor::wrapperType_Standalone)
+        {
+            auto* w = dynamic_cast<juce::StandaloneFilterWindow*> (hookedWindow.getComponent());
+            auto* device = w != nullptr && w->pluginHolder != nullptr ? w->pluginHolder->deviceManager.getCurrentAudioDevice() : nullptr;
+            return device != nullptr && device->getActiveInputChannels().countNumberOfSetBits() > 0;
+        }
+       #endif
+        return koni.getTotalNumInputChannels() > 0;
+    }
+    // Vocoder (portadora = el motor, moduladora = la entrada tras Input Gain): On y banco, Mix, Formant, Sibilance, Attack y
+    // Release. Se abre desde el Mixer
+    void openVocoderPanel()
+    {
+        openParamPanel ("Vocoder", [] (ParamPanel& p, APVTS& st)
+        {
+            p.add ("Vocoder").withToggle (st, "vocoderOn").withCombo (st, "vocoderBank")
+             .withKnob (st, "vocoderMix", "Mix").withKnob (st, "vocoderFormant", "Formant").withKnob (st, "vocoderSibilance", "Sibilance")
+             .withKnob (st, "vocoderAttack", "Attack").withKnob (st, "vocoderRelease", "Release");
+        });
     }
     void openSequencerPanel()  { openPanel ("Step Sequencer", std::make_unique<SequencerPanel> (koni), 1300, 560); }
     void openPerfMacroPanel()  { openPanel ("Macros", std::make_unique<PerfMacroPanel> (koni), 1100, 470); }
@@ -2408,20 +2442,15 @@ private:
             // (KoniSynth.cpp): etapa fija, no se reordena con la cadena
             { "MEDIA FX", "foldMedia", "Effects - media: the whole mix recorded on tape, vinyl... after the effects chain and before the "
                                        "master. Its place is fixed.", { &mediaSection }, true, nullptr, true },
-            { "OUTPUT", "foldOutput", "Output: master gain, mono, limiter and output meters.", { &master, &limiterSection, &meterSection }, true, nullptr, true },
-            // IN: fuente, no etapa. La entrada se lee al empezar cada bloque (Input Gain) y va al canal externo del Polivoks, al
-            // vocoder (moduladora), al Monitor (antes de los efectos) y a la llave del compresor: en el rack, antes de ENGINE
-            // (rackModules). El arpegiador, el secuenciador, Chord Memory y las macros van en la zona PLAY del teclado
-            // (UI/PlayDock.h)
-            { "IN", "foldInput", "Audio input, the first block of the signal path: it feeds the vocoder (as its modulator, \"mod\"), "
-                                 "the Polivoks external input, the compressor's sidechain (Audio In) and, with Monitor, the effects chain.",
-              { &inputSection, &vocoderSection }, true, "mod" } };
+            { "OUTPUT", "foldOutput", "Output: master gain, mono, limiter and output meters.", { &master, &limiterSection, &meterSection }, true, nullptr, true } };
+        // La entrada de audio (Input Gain, Monitor, medidores) y el Vocoder van en el Mixer (botón SIGNAL IN), no en el rack.
+        // El arpegiador, el secuenciador, Chord Memory y las macros van en la zona PLAY del teclado (UI/PlayDock.h)
 
         // Plegados de la versión anterior (un grupo PLAY/MOD/IN y otro FX): se reparten entre sus bloques (el bloque PLAY ya no
         // existe: foldPlay y foldPlayFloat de estados anteriores se ignoran)
         auto& st = koni.apvts.state;
         const std::pair<const char*, std::vector<const char*>> legacy[] = {
-            { "foldMod", { "foldLfo", "foldInput" } },
+            { "foldMod", { "foldLfo" } },
             { "foldFx", { "foldColor", "foldAmp", "foldDynamics", "foldModFx", "foldEnsemble", "foldSpace", "foldMedia", "foldOutput" } } };
         for (const auto& [old, ids] : legacy)
             if (st.hasProperty (old))
@@ -2578,12 +2607,12 @@ private:
         std::swap (order[(size_t) at], order[(size_t) to]);
         setFxOrder (order);
     }
-    // Orden en pantalla de los bloques, el de la señal: IN (la fuente; en el rack, antes de ENGINE), los grupos de efectos en
-    // el de la cadena (bloque g = grupo g), MEDIA FX y OUTPUT
-    static constexpr size_t mediaBlock = (size_t) KoniSynthProcessor::numFxGroups, outputBlock = mediaBlock + 1, inputBlock = mediaBlock + 2;
+    // Orden en pantalla de los bloques, el de la señal: los grupos de efectos en el de la cadena (bloque g = grupo g), MEDIA FX
+    // y OUTPUT
+    static constexpr size_t mediaBlock = (size_t) KoniSynthProcessor::numFxGroups, outputBlock = mediaBlock + 1;
     std::vector<size_t> blockOrder() const
     {
-        std::vector<size_t> out { inputBlock };
+        std::vector<size_t> out;
         for (const auto g : koni.getFxOrder()) out.push_back ((size_t) g);
         out.push_back (mediaBlock);
         out.push_back (outputBlock);
@@ -3245,7 +3274,6 @@ private:
             case 5: return { full (echo), full (ambient), full (springSection) };
             case mediaBlock: return { full (mediaSection) };
             case outputBlock: return { half (master, limiterSection), full (meterSection) };
-            case inputBlock: return { half (inputSection, vocoderSection, 0.42f) };
             default: return pairColumns (blocks[b].sections);
         }
     }
@@ -3282,12 +3310,17 @@ private:
     // Módulos en el orden de la señal. Synth: OSCILLATORS (Wave + Osc 1 arriba, el Complex debajo; Osc 2 / Osc 3 arriba y
     // Noise debajo), FILTER (el filtro con su display / Filter Env), VCA (Amp Env / Voice), MODULATION (LFO 1 / LFO 2 y el
     // patch, 2U). Los demás motores: con dos filas, las dos tal cual; con una, pairColumns. Después, los bloques en el
-    // orden de la cadena (pairColumns), MEDIA FX y OUTPUT. IN, la fuente, va delante del motor
+    // orden de la cadena (pairColumns), MEDIA FX y OUTPUT
     std::vector<RackModule> rackModules()
     {
         std::vector<RackModule> m;
-        for (const auto b : blockOrder())
+        if (! engineCollapsed())
         {
+            m = engineModules();
+            if (! m.empty())
+                m.front().tab = groupTabs[0].get();
+        }
+        for (const auto b : blockOrder())
             if (! blockCollapsed (b))
             {
                 RackModule mod;
@@ -3296,14 +3329,6 @@ private:
                 mod.block = (int) b;
                 m.push_back (mod);
             }
-            if (b == inputBlock && ! engineCollapsed())
-            {
-                auto e = engineModules();
-                if (! e.empty())
-                    e.front().tab = groupTabs[0].get();
-                m.insert (m.end(), e.begin(), e.end());
-            }
-        }
         return m;
     }
 
@@ -4337,7 +4362,7 @@ private:
             chorusSection { "Chorus" }, mediaSection { "Media" }, complexSection { "Complex Oscillator" },
             osc2Section { "Osc 2" }, osc3Section { "Osc 3" }, osc2WtSection { "Osc 2 Wavetable" }, osc3WtSection { "Osc 3 Wavetable" },
             osc2SmpSection { "Osc 2 Sample" }, osc3SmpSection { "Osc 3 Sample" }, noiseSection { "Noise" }, vl1Section { "Casio VL-1" },
-            sampleSection { "Sample" }, vocoderSection { "Vocoder" }, inputSection { "Input" },
+            sampleSection { "Sample" },
             filterEnvSection { "Filter Envelope" }, ampEnvSection { "Amp Envelope / VCA" }, controllerSection { "Voice MIDI Control" },
             satSection { "Saturation" },
             stringSection { "Math Model" }, wavetableSection { "Wavetable" },

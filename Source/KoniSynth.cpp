@@ -733,6 +733,7 @@ public:
             inputMono.resize ((size_t) numSamples);
         const auto numInputs = juce::jmin (getTotalNumInputChannels(), ioBuffer.getNumChannels());
         const auto inputGain = juce::Decibels::decibelsToGain (params.inputGain->load());
+        float peakL = 0.0f, peakR = 0.0f;
         for (int i = 0; i < numSamples; ++i)
         {
             float s = 0.0f;
@@ -740,8 +741,16 @@ public:
                 s += ioBuffer.getSample (ch, i);
             const auto g = lastInputGain + (inputGain - lastInputGain) * (float) i / (float) numSamples;
             inputMono[(size_t) i] = numInputs > 0 ? g * s / (float) numInputs : 0.0f;
+            if (numInputs > 0)
+            {
+                peakL = std::max (peakL, std::abs (g * ioBuffer.getSample (0, i)));
+                peakR = std::max (peakR, std::abs (g * ioBuffer.getSample (numInputs > 1 ? 1 : 0, i)));
+            }
         }
         lastInputGain = inputGain;
+        // Medidor IN: el máximo hasta que la UI lo lea (sin bloqueo: si la UI lee entre la carga y el guardado se pierde un pico)
+        if (peakL > inputPeak[0].load (std::memory_order_relaxed)) inputPeak[0].store (peakL, std::memory_order_relaxed);
+        if (peakR > inputPeak[1].load (std::memory_order_relaxed)) inputPeak[1].store (peakR, std::memory_order_relaxed);
 
         ioBuffer.clear();
         // Vista con solo los canales de salida (con entrada estéreo y salida mono el buffer trae 2 canales)
@@ -1722,6 +1731,9 @@ public:
     static constexpr int scopeSize = 4096; // potencia de 2: índice = pos & (scopeSize - 1)
     std::array<std::atomic<float>, scopeSize> scopeLeft {}, scopeRight {}; // display (UI/Visualizer.h): L y R
     std::atomic<int> scopeWritePos { 0 };
+    // Pico de la entrada de audio por canal (L, R; con entrada mono, los dos iguales) tras Input Gain, el máximo desde la última
+    // lectura: el audio lo sube, la UI lo lee y lo pone a 0 (exchange). Medidores IN del Mixer (UI/MixerPanel.h)
+    std::array<std::atomic<float>, 2> inputPeak {};
     // Vista LIVE del display de onda (UI/WaveView.h): punto ENGINE = la salida del motor antes del vocoder y los efectos,
     // (L + R) / 2, mismo tamaño que el del osciloscopio (85 ms a 48 kHz). Solo se escribe mientras la vista lo pide
     // (liveEngineWanted): una escritura atómica por muestra. El punto OUTPUT es el búfer del osciloscopio

@@ -33,7 +33,9 @@ public:
     static constexpr int preferredHeight = 64;
 
     std::function<void (int source)> onSourcePicked;           // Synth: Params::SourceIndex
-    std::function<void()> onMixer, onSaturation;               // Synth: diálogo Mixer y módulo Saturation
+    std::function<void()> onMixer, onSaturation;               // diálogo Mixer (botón SIGNAL) y módulo Saturation (Synth)
+    std::function<bool()> inputActive;                         // hay entrada de audio (standalone: canales de entrada activos en
+                                                               // Audio/MIDI config; plugin: el bus de entrada del host)
     // Mostrar los controles de una ficha: los de la sección que contiene el mando de anchorId, o la lista ids si la hay;
     // area = la ficha (coordenadas de esta tira)
     std::function<void (const juce::String& title, const juce::String& anchorId, const juce::StringArray& ids,
@@ -57,9 +59,6 @@ public:
         g.fillRoundedRectangle (r, 0.0f);
         g.setColour (Skin::c (0xff3a434d));
         g.drawRoundedRectangle (r.reduced (0.5f), 0.0f, 1.0f);
-        g.setFont (juce::FontOptions (12.5f));
-        g.setColour (Skin::white().withAlpha (0.55f));
-        g.drawText ("SIGNAL", juce::Rectangle<float> (r.getX() + 10.0f, chipTop, 50.0f, chipH), juce::Justification::centredLeft);
 
         for (const auto& it : items)
         {
@@ -198,7 +197,8 @@ private:
         bool carrier = false;     // operador portador: borde de acento
         bool raised = false;      // ficha de acción con relieve
         bool small = false;       // letra menor (efectos, moduladores)
-        bool underLabel = false;  // fuera de la cadena: bajo el rótulo SIGNAL (el botón Mixer del Synth)
+        bool underLabel = false;  // fuera de la cadena: bajo el rótulo SIGNAL
+        bool atLabel = false;     // el botón "SIGNAL (LED) IN" del Mixer, al principio de la tira (desde x = 8 px)
         bool belowPrev = false;   // bajo la ficha anterior, en la fila de las barras (el modulador del Complex: son una unidad)
         bool badge = false;       // modulador: borde de puntos
         bool focused = false;     // ficha de efectos con su bloque en primer plano
@@ -309,15 +309,16 @@ private:
             return i;
         };
 
-        // IN, la fuente: primer bloque de la ruta (en el rack, antes de ENGINE). LED: la entrada llega a algún sitio (Monitor,
-        // vocoder, llave del compresor o canal externo del Polivoks)
+        // "SIGNAL (LED) IN": el botón del Mixer (todos los motores: Input, las fuentes del Synth y Master, con sus medidores).
+        // LED encendido solo si hay entrada de audio activa y Monitor > 0 (la entrada se oye por la cadena de efectos); en
+        // ningún otro caso (el vocoder o la llave del compresor no lo encienden)
         {
             Item i;
-            i.text = "IN";
-            i.led = value ("inputMonitor") > 0.0f || on ("vocoderOn") || on ("compSource") ? 1 : 0;
-            i.action = fxBlock; i.anchor = "IN"; i.raised = true; i.small = true; i.focused = focusedFx == "IN";
-            i.tip = "Audio input: it feeds the vocoder, the Polivoks external input, the compressor's sidechain and, with Monitor, the "
-                    "effects chain. LED lit when it reaches one of them.";
+            i.text = "SIGNAL";
+            i.led = inputActive != nullptr && inputActive() && value ("inputMonitor") > 0.0f ? 1 : 0;
+            i.action = mixer; i.raised = true; i.small = true; i.atLabel = true;
+            i.tip = "Mixer: input gain and monitor, the sources (Synth) and the master, with input and output meters. LED: the audio "
+                    "input is active (Audio/MIDI config, or the host's input) and Monitor is above 0 %.";
             v.push_back (i);
         }
         glyph (arrow);
@@ -624,9 +625,7 @@ private:
         if (! noisePost) source (Params::srcNoise, sourceTip (Params::srcNoise));
         end();
         glyph (arrow);
-        // Mixer: botón bajo el rótulo SIGNAL, fuera de la cadena (la suma de las fuentes la dice el grupo de fichas)
-        action ("Mixer", -1, mixer, "All sources are summed at their levels. Click: Mixer (faders in dB, meters, mute, solo).").underLabel = true;
-        v.back().small = true;
+        // La suma de las fuentes la dice el grupo de fichas; su Mixer, el botón SIGNAL del principio de la tira
         const auto filterChip = [&]
         {
             action ("Filter " + text ("filterMode"), value ("filterOn") > 0.5f ? 1 : 0, controls,
@@ -798,7 +797,7 @@ private:
     float layoutItems (std::vector<Item>& v, float minBar) const
     {
         const juce::Font font (juce::FontOptions (14.0f)), small (juce::FontOptions (12.5f));
-        auto x = 72.0f;
+        auto x = 68.0f; // tras el botón SIGNAL (8-66 px), pegado
         juce::Rectangle<float> groupBox;
         bool inGroup = false;
         const auto addToGroup = [&] (juce::Rectangle<float> b) { if (inGroup) groupBox = groupBox.isEmpty() ? b : groupBox.getUnion (b); };
@@ -827,7 +826,14 @@ private:
                     break;
                 case Item::node:
                 {
-                    if (it.underLabel) // bajo SIGNAL (x 10-64 px; la cadena empieza en 72), a la altura de las barras
+                    if (it.atLabel) // "SIGNAL" / "(LED) IN" en dos líneas, del alto de ficha + barra; la cadena empieza a continuación
+                    {
+                        const auto w = juce::GlyphArrangement::getStringWidth (small, it.text) + 18.0f;
+                        it.chip = { 8.0f, chipTop, w, chipH + barGap + barH };
+                        x = 8.0f + w + 4.0f;
+                        break;
+                    }
+                    if (it.underLabel) // bajo SIGNAL (x 10-64 px), a la altura de las barras
                     {
                         it.chip = { 10.0f, chipTop + chipH + barGap, 54.0f, barH + 2.0f };
                         break;
@@ -1016,6 +1022,20 @@ private:
             g.drawRoundedRectangle (b, 0.0f, accent ? 1.4f : 1.0f);
         }
         auto textArea = b.withTrimmedLeft (8.0f);
+        if (it.atLabel) // dos líneas centradas: "SIGNAL" arriba; LED + "IN" abajo
+        {
+            const auto font = juce::Font (juce::FontOptions (12.5f));
+            g.setFont (font);
+            g.setColour (Skin::white().withAlpha (0.9f));
+            auto top = b.withTrimmedTop (5.0f).withHeight (b.getHeight() * 0.5f - 3.0f);
+            const auto bottom = b.withTrimmedTop (b.getHeight() * 0.5f + 1.0f).withTrimmedBottom (4.0f);
+            g.drawText (it.text, top, juce::Justification::centred);
+            const auto inW = juce::GlyphArrangement::getStringWidth (font, "IN");
+            const auto x0 = bottom.getCentreX() - (9.0f + 5.0f + inW) * 0.5f; // LED 9 px + 5 px + "IN", centrados
+            paintLed (g, juce::Rectangle<float> (9.0f, 9.0f).withCentre ({ x0 + 4.5f, bottom.getCentreY() }), it.led > 0, false);
+            g.drawText ("IN", juce::Rectangle<float> (x0 + 14.0f, bottom.getY(), inW + 2.0f, bottom.getHeight()), juce::Justification::centredLeft);
+            return;
+        }
         if (it.led >= 0)
         {
             const auto d = 9.0f;
@@ -1037,6 +1057,17 @@ private:
         g.setFont (juce::FontOptions (it.small ? 12.5f : 14.0f));
         g.setColour (Skin::white().withAlpha (0.9f));
         g.drawFittedText (it.text, textArea.toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
+    }
+
+    // LED rojo de función encendida (mismo dibujo que el de las fichas)
+    static void paintLed (juce::Graphics& g, juce::Rectangle<float> l, bool lit, bool amber)
+    {
+        const auto hot = amber ? juce::Colour (0xffffd060) : juce::Colour (0xffff8a80);
+        const auto core = amber ? juce::Colour (0xffd08a10) : juce::Colour (0xffd01010);
+        if (lit) { g.setColour ((amber ? core : juce::Colour (0xffff3030)).withAlpha (0.35f)); g.fillEllipse (l.expanded (2.5f)); }
+        g.setGradientFill (juce::ColourGradient (lit ? hot : juce::Colour (0xff5a1e1e), l.getX(), l.getY(),
+                                                 lit ? core : juce::Colour (0xff2a0c0c), l.getRight(), l.getBottom(), true));
+        g.fillEllipse (l);
     }
 
     KoniSynthProcessor& koni;
