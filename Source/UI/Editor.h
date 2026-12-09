@@ -602,7 +602,7 @@ public:
         // Kits pendientes de incorporar (sin voces todavía: suenan en silencio, DrumMachine.h slotVoice): marcados en los dos
         // selectores. Al construir sus voces, quitar su línea
         for (auto* sec : { &drumSection, &drumKitSection })
-            sec->withComboItemText (4, "TR-909 (1983) - coming soon").withComboItemText (5, "TR-727 (1985) - coming soon");
+            sec->withComboItemText (4, "Roland TR-909 (1983) - coming soon").withComboItemText (5, "Roland TR-727 (1985) - coming soon");
         // MT-32: un solo módulo de 2U con el frontal del aparato (UI/Mt32Panel.h, maqueta aprobada: User/MT-32/Panel); ROMs... en
         // el juego de ROM del panel
         mt32Section.withBody (mt32Panel, 0, 1450);
@@ -2079,9 +2079,12 @@ private:
             dim (master.knobFor (clock), koni.isDisplayBpmFromHost());
         }
         // Drum Machine: los mandos del TR-606 solo se ven con ese kit (drumModel 3 = TR-606, DrumMachine.h kitFromModel); con
-        // él, Tune / Decay / Tone / Snappy / Accent no actúan (el 606 no los tiene; su acento es AC) y se atenúan
+        // él, Tune / Decay / Tone / Snappy / Accent no actúan (el 606 no los tiene; su acento es AC) y se atenúan. También con
+        // TR-909 y TR-727, que aún no tienen voces (silencio, DrumMachine.h slotVoice)
         {
-            const auto tr606 = kitFromModel (v ("drumModel")) == kit606;
+            const auto kitNow = kitFromModel (v ("drumModel"));
+            const auto tr606 = kitNow == kit606;
+            const auto generalInert = tr606 || kitNow == kit909 || kitNow == kit727;
             auto changed = false;
             for (const char* id : { "d606Accent", "d606BdLevel", "d606SdLevel", "d606TomLevel", "d606CyLevel", "d606HatLevel" })
                 if (auto* k = drumSection.knobFor (id); k != nullptr && k->isVisible() != tr606)
@@ -2092,7 +2095,7 @@ private:
             if (changed)
                 drumSection.resized();
             for (const char* id : { "drumTune", "drumDecay", "drumTone", "drumSnappy", "drumAccent" })
-                dim (drumSection.knobFor (id), tr606);
+                dim (drumSection.knobFor (id), generalInert);
         }
         // Ladder quality solo actúa en los modos ladder; es de la instancia y se puede elegir siempre: atenuación más suave
         filter.setHeaderControlAlpha ((int) v ("filterMode") < VoiceFilters::svfLp ? 1.0f : 0.6f);

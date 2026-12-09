@@ -23,17 +23,18 @@ and TR-727 it shows two sections side by side, described below.
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Kit menu (header) | Drum kit, by year: Mini Pops 7 (1966), CR-78 (1978), TR-808 (1980), TR-606 (1981), TR-909 (1983) or TR-727 (1985). Keys follow the General MIDI drum map. TR-909 and TR-727 are silent for now: their voices are not built yet. | Mini Pops 7, CR-78, TR-808, TR-606, TR-909, TR-727 / TR-808 |
-| Velocity (switch) | Off: a MIDI note plays at the normal level, or accented from velocity 100. On: velocity sets the level continuously. | Off / On / **Off** |
+| Kit menu (header) | Drum kit, by year: Korg Mini Pops 7 (1966), Roland CR-78 (1978), TR-808 (1980), TR-606 (1981), TR-909 (1983) or TR-727 (1985). Keys follow the General MIDI drum map. TR-909 and TR-727 are silent for now: their voices are not built yet. | Mini Pops 7, CR-78, TR-808, TR-606, TR-909, TR-727 / TR-808 |
+| Velocity (switch) | Off: a MIDI note plays at the normal level, or accented from velocity 100. On: the level follows the velocity, up to the accent level at 127. | Off / On / **Off** |
 | Tune | Tunes all drums together. | -12 to +12 st / 0 st |
 | Decay | Scales all decay times; x1 is the factory decay of each voice. | x0.25 to x4 / x1.00 |
-| Tone | Brightness: kick click, snare tone and noise filters. | 0-100 % / 50 % |
+| Tone | Brightness. TR-808: bass drum, snare drum and cymbal (its three TONE knobs); CR-78: bass drum only. Not on the Mini Pops 7 (hidden there) or the TR-606. | 0-100 % / 50 % |
 | Snappy | Amount of snare wires (noise) in the snare. | 0-100 % / 50 % |
 | Accent | Level of accented steps and of notes played at full velocity. | 0-100 % / 50 % |
 | Ch 10 (header switch) | Off: notes on any MIDI channel play the drums. On: only channel 10, the General MIDI drum channel, so a multitrack GM song plays just its drum part. Notes follow the General MIDI drum map (35-81). | Off / On / **Off** |
 
 With the **TR-606** kit, Tune, Decay, Tone, Snappy and Accent are dimmed and have no effect (the TR-606 has no such
-controls), and the six knobs of the TR-606 panel appear instead:
+controls), and the six knobs of the TR-606 panel appear instead. With TR-909 and TR-727, which have no voices yet, they
+are dimmed too.
 
 | Control | What it does | Range / default |
 |---|---|---|
@@ -74,8 +75,8 @@ colour with the skin.
 
 **User rhythms.** User 1-8 are MIDI files (channel 10, General MIDI drum notes, three levels: soft, normal, accent) in
 the KoniSynth settings folder, `rhythms/Drum Machine/User 1.mid` to `User 8.mid`. Draw them with **Edit Rhythms...** (the
-instrument lanes of the selected kit, 12, 16 or 32 steps; with the TR-808, CR-78 and Mini Pops 7 the editor shows their 15
-lanes and dims the ones the kit does not have) or in any sequencer: KoniSynth
+instrument lanes of the selected kit, named after what plays on that kit, 12, 16 or 32 steps) or in any sequencer: a lane
+plays the same sound as its key on the keyboard. KoniSynth
 reloads a changed file by itself. Presets store only the slot number. Folder locations, the editor and the file format:
 [User rhythms](../user-rhythms.md).
 
@@ -130,27 +131,28 @@ undone with Undo.
 | D2 (38) | Snare | Snare | Snare 1 |
 | D#2 (39) | Hand clap | - | Snare 2 |
 | E2 (40) | Snare | Snare | Snare 2 |
-| F2, G2, A2 (41, 43, 45) | Low tom | Low conga | - |
+| F2, G2, A2 (41, 43, 45) | Low tom | Low bongo | Bongo (400 Hz) |
 | F#2, G#2 (42, 44) | Closed hat | Hi-hat | Hi-hat |
-| A#2 (46) | Open hat | Hi-hat | Cymbal 1 |
-| B2, C3 (47, 48) | Mid tom | - | - |
-| D3 (50) | High tom | - | - |
+| A#2 (46) | Open hat | Cymbal (no open hat) | Cymbal 1 |
+| B2, C3 (47, 48) | Mid tom | High bongo | Bongo (600 Hz) |
+| D3 (50) | High tom | High bongo | Bongo (600 Hz) |
 | C#3, D#3, E3, G3, A3, B3 (49, 51, 52, 55, 57, 59) | Cymbal | Cymbal | Cymbal 2 |
 | F#3 (54) | - | Tambourine | Tambourine |
 | G#3 (56) | Cowbell | Cowbell | Cowbell |
 | A#3 (58) | - | - | Quijada (jawbone) |
 | C4 (60) | - | High bongo | Bongo (600 Hz) |
 | C#4 (61) | - | Low bongo | Bongo (400 Hz) |
-| D4 (62) | High conga | High bongo | Conga |
-| D#4 (63) | Mid conga | Low bongo | Conga |
+| D4 (62) | High conga | Low conga | Conga |
+| D#4 (63) | Mid conga | Low conga | Conga |
 | E4 (64) | Low conga | Low conga | Conga |
-| A#4 (70) | Maracas | Maracas | - |
+| A#4 (70) | Maracas | Maracas | Quijada (no maracas) |
 | C#5 (73) | - | Guiro (short) | Guiro |
 | D5 (74) | - | Guiro (long) | Guiro |
 | D#5 (75) | Claves | Claves | Claves |
 | A5 (81) | - | Metal beat | - |
 
-Notes outside this map are ignored.
+Notes outside this map are ignored. The CR-78 and the Mini Pops 7 have no toms: the tom keys play their bongos, and
+the CR-78 has a single (low) conga and no open hi-hat. Pattern lanes play the same sounds as these keys.
 
 The TR-606 has no MIDI; KoniSynth maps its seven voices to General MIDI notes: bass drum C2 (36), snare D2 (38), low tom
 F2 and A2 (41, 45), high tom C3 and D3 (48, 50), closed hat F#2 (42), open hat A#2 (46), cymbal C#3 (49).
@@ -159,10 +161,11 @@ F2 and A2 (41, 45), high tom C3 and D3 (48, 50), closed hat F#2 (42), open hat A
 
 - **Velocity off (default, as the machines):** velocity 1-99 plays at the normal level (0.75, the same as a normal
   pattern step); velocity 100-127 plays accented. The TR-808 has a single global accent level.
-- **Velocity on:** the level follows velocity continuously; velocity 127 plays at the accent level.
+- **Velocity on:** the level is proportional to velocity; velocity 127 plays at the accent level.
 - Accent level = 0.75 + 0.5 x Accent, so with Accent at 50 % an accent is level 1.0.
 - TR-606: a normal hit plays at the voice's level knob; an accented hit (velocity 100-127, or an accented pattern step)
-  is multiplied by the AC knob (x1 to x3). With Velocity on, velocity 127 plays accented.
+  is multiplied by the AC knob (x1 to x3). With Velocity on, the level is proportional to velocity up to the
+  accented level at 127.
 
 ### Running a pattern
 

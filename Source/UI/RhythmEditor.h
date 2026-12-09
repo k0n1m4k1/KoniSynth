@@ -185,8 +185,44 @@ private:
         return names[s];
     }
 
-    // Filas de la rejilla. Caja de ritmos: los carriles del kit elegido (con TR-808, CR-78 y Mini Pops 7, sus 15 de siempre,
-    // como en la 1.1.0); Omnichord: los de sus cinco voces (BD, SD, CL, HH, CY) y su bajo. En los dos, además, todo carril que el
+    // Nombre del carril con el instrumento que suena en el kit (DrumMachine.h slotVoice), si no es el general
+    static juce::String drumLaneName (int kit, int s)
+    {
+        using S = DrumSlot;
+        const auto slot = (S) s;
+        if (kit == kit808)
+        {
+            if (slot == S::CGM) return "High Conga";
+            if (slot == S::CGO) return "Mid Conga";
+        }
+        if (kit == kitCR78)
+        {
+            if (slot == S::LT) return "Low Bongo";
+            if (slot == S::HT) return "High Bongo";
+            if (slot == S::CH) return "Hi-Hat";
+            if (slot == S::OH) return "Open Hat (Cymbal)";
+        }
+        if (kit == kitMiniPops7)
+        {
+            switch (slot)
+            {
+                case S::SD: return "Snare 1";
+                case S::CP: return "Snare 2";
+                case S::CH: return "Hi-Hat";
+                case S::OH: return "Cymbal 1";
+                case S::CY: return "Cymbal 2";
+                case S::LT: return "Low Bongo";
+                case S::HT: return "High Bongo";
+                case S::LC: return "Conga";
+                case S::MA: return "Quijada";
+                default: break;
+            }
+        }
+        return drumLaneName (s);
+    }
+
+    // Filas de la rejilla. Caja de ritmos: los carriles del kit elegido (los instrumentos del aparato, drumKitInfo), con el
+    // nombre de lo que suena en él; Omnichord: los de sus cinco voces (BD, SD, CL, HH, CY) y su bajo. En los dos, además, todo carril que el
     // ritmo cargado ya usa (que no quede nada invisible). Se rehace al cargar o copiar un ritmo y al cambiar de kit; no al
     // vaciar celdas (las filas no saltan mientras se edita). VL-1: fijas
     void rebuildLanes()
@@ -202,7 +238,7 @@ private:
         {
             kitShown = koni.getDrumKit();
             const auto& info = drumKitInfo (kitShown);
-            shown = info.legacy ? legacyDrumLanes : info.lanes;
+            shown = info.lanes;
         }
         else
         {
@@ -215,7 +251,7 @@ private:
         lanes.clear();
         for (int s = 0; s < (int) S::Bass; ++s)
             if ((shown & laneBit ((S) s)) != 0)
-                lanes.push_back ({ (S) s, drumLaneName (s) });
+                lanes.push_back ({ (S) s, target == UserRhythms::Target::drums ? drumLaneName (kitShown, s) : drumLaneName (s) });
         if (target == UserRhythms::Target::omnichord)
             lanes.push_back ({ S::Bass, "Bass" });
         repaint();

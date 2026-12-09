@@ -158,7 +158,17 @@ struct DrumKit
     void prepare (double sr)
     {
         sampleRate = sr;
+        // Independencia de fs (referencia 48 kHz: KoniBench y la calibración de nivel de los presets). Ruido blanco con la
+        // misma varianza por muestra reparte su potencia en 0..fs/2: en una banda fija cae como 1/fs (-3 dB a 96 kHz) y,
+        // filtrado por resonadores estrechos, más. Escala de amplitud sqrt(fs/48k): densidad espectral constante. Los
+        // impulsos de una muestra (güiros, quijada) tienen área A/fs: escala fs/48k. Medido antes (User/Drum Machine/
+        // review-2026-12-09/fs.txt): QUMP y GUMP -5,9 / -11,8 dB a 96 / 192 kHz, ruido -2 a -5 dB
+        noiseScale = std::sqrt (sr / 48000.0);
+        impulseScale = sr / 48000.0;
+        pinkCoef = (float) (1.0 - std::pow (0.95, 48000.0 / sr)); // el polo de 0,05 a 48 kHz (392 Hz) a cualquier fs
         for (auto& v : voices)
+            v = {};
+        for (auto& v : ghosts)
             v = {};
         // TR-606: fuente de metal compartida (osciladores libres y filtros comunes, como en la placa)
         metalPhase = { 0.0, 0.31, 0.62, 0.13, 0.47, 0.83 }; // fase de partida arbitraria (osciladores libres) y fija
@@ -176,6 +186,8 @@ struct DrumKit
     {
         for (auto& v : voices)
             v.active = false;
+        for (auto& v : ghosts)
+            v.active = false;
     }
 
     // Choke: el charles cerrado corta el abierto (Q23 en la 808). En el TR-606 no lo corta en seco: Q25 descarga la
@@ -183,14 +195,30 @@ struct DrumKit
     void trigger (DrumVoice id, float velocity, const Settings& s)
     {
         if (id == DrumVoice::CH808)
+        {
             voices[(size_t) DrumVoice::OH808].active = false;
+            ghosts[(size_t) DrumVoice::OH808].active = false;
+        }
         if (id == DrumVoice::CH606)
-            if (auto& oh = voices[(size_t) DrumVoice::OH606]; oh.active && oh.release < 0.0)
-            {
-                oh.release = oh.t;
-                oh.releaseLevel = std::exp (-oh.t / Tr606::ohTau);
-            }
+            for (auto* oh : { &voices[(size_t) DrumVoice::OH606], &ghosts[(size_t) DrumVoice::OH606] })
+                if (oh->active && oh->release < 0.0)
+                {
+                    oh->release = oh->t;
+                    oh->releaseLevel = std::exp (-oh->t / Tr606::ohTau);
+                }
         auto& v = voices[(size_t) id];
+        // Redisparo con la voz sonando: antes se ponía a cero (v = {}) y el corte daba un salto de hasta x15 el del ataque
+        // natural (808 BD a 125 ms: 0,104 frente a 0,0069; User/Drum Machine/review-2026-12-09/post.txt §b). Ahora la voz
+        // anterior sigue como fantasma con su caída natural más una rampa lineal a 0 en ghostFadeS: en los resonadores (BD,
+        // toms, congas) el nuevo impulso se suma al anillo que sigue, como en el circuito (filtro lineal: superposición)
+        // durante el transitorio. Dos golpes a menos de 8 ms: el fantasma anterior se sustituye (corte, como antes)
+        if (v.active)
+        {
+            auto& g = ghosts[(size_t) id];
+            g = v;
+            g.fade = 1.0f;
+            g.fadeStep = (float) (1.0 / (ghostFadeS * sampleRate));
+        }
         v = {};
         v.active = true;
         v.velocity = velocity;
@@ -207,6 +235,14 @@ struct DrumKit
         for (size_t k = 0; k < voices.size(); ++k)
             if (voices[k].active)
                 sum += voices[k].velocity * renderVoice ((DrumVoice) k, voices[k]);
+        for (size_t k = 0; k < ghosts.size(); ++k)
+            if (auto& g = ghosts[k]; g.active)
+            {
+                sum += g.velocity * g.fade * renderVoice ((DrumVoice) k, g);
+                g.fade -= g.fadeStep;
+                if (g.fade <= 0.0f)
+                    g.active = false;
+            }
         return sum;
     }
 
@@ -222,7 +258,9 @@ private:
         float lp = 0.0f, pink = 0.0f;
         OnePoleHp dc;                         // TR-606: quita la continua de los términos cuadráticos
         double release = -1.0, releaseLevel = 0.0; // TR-606 OH: instante del choke (-1: sin choke) y tensión de C45 entonces
+        float fade = 1.0f, fadeStep = 0.0f;   // solo fantasmas (redisparo): ganancia de la rampa y su paso por muestra
     };
+    static constexpr double ghostFadeS = 0.008; // rampa del fantasma: 8 ms (medio ciclo del BD de 58 Hz: sin escalón)
 
     // Senoide amortiguada: frecuencia f (con curva de tono), T = tiempo hasta 1/10
     static double ring (Voice& v, int k, double f, double decayT, double sr)
@@ -242,7 +280,7 @@ private:
         return oscillator (square, v.phase[(size_t) k], dt);
     }
 
-    double noise() { return random.nextFloat() * 2.0 - 1.0; }
+    double noise() { return (random.nextFloat() * 2.0 - 1.0) * noiseScale; } // densidad espectral fija (prepare)
 
     // Suma de las 6 cuadradas del metal de la 808 (afinación de fábrica; Tune las desplaza juntas)
     double metal808 (Voice& v)
@@ -359,7 +397,7 @@ private:
             case DrumVoice::LT808:
             {
                 y = tom (90.0, 0.2, 0.25);
-                v.pink += 0.05f * ((float) noise() - v.pink); // ruido rosado aproximado (un polo), solo en LT
+                v.pink += pinkCoef * ((float) noise() - v.pink); // ruido rosado aproximado (un polo de 392 Hz), solo en LT
                 y += 0.15 * v.pink * decay (t, 0.25 * dc);
                 life = 0.25 * dc;
                 break;
@@ -484,7 +522,7 @@ private:
                 v.phase[0] += rate * tu / sr;
                 const auto click = v.phase[0] >= 1.0 ? 1.0 : 0.0;
                 if (v.phase[0] >= 1.0) v.phase[0] -= 1.0;
-                y = 12.0 * v.filter[0].process (t < len * dc ? click : 0.0);
+                y = 12.0 * v.filter[0].process (t < len * dc ? click * impulseScale : 0.0); // área del clic fija (prepare)
                 life = len * dc;
                 break;
             }
@@ -556,7 +594,7 @@ private:
                 const auto pulse = v.phase[0] >= 1.0 ? 1.0 : 0.0;
                 if (v.phase[0] >= 1.0) v.phase[0] -= 1.0;
                 const auto env = guiro ? 1.0 : decay (t, len);
-                y = t < len ? 6.0 * v.filter[0].process (pulse) * env : v.filter[0].process (0.0);
+                y = t < len ? 6.0 * v.filter[0].process (pulse * impulseScale) * env : v.filter[0].process (0.0);
                 life = len;
                 break;
             }
@@ -633,13 +671,20 @@ private:
         }
 
         v.t += 1.0 / sr;
-        if (v.t > life * 2.0 + 0.005) // 2T = -40 dB
+        // life = T (caída a 1/10, -20 dB): la voz se apaga a 3T = -60 dB. Antes a 2T = -40 dB: la cola se cortaba con un
+        // escalón del 1 % del pico, audible en las colas largas (808 BD con Decay alto, platillos). Las voces del TR-606 ya
+        // dan su life para el factor 2 (life = 1,5 T en BD606: corte a 3T; puertas: fin de la envolvente)
+        const auto tr606Voice = id >= DrumVoice::BD606 && id <= DrumVoice::CY606;
+        if (v.t > life * (tr606Voice ? 2.0 : 3.0) + 0.005)
             v.active = false;
         return 0.5f * (float) y;
     }
 
     double sampleRate = 44100.0;
+    double noiseScale = 1.0, impulseScale = 1.0; // independencia de fs (prepare)
+    float pinkCoef = 0.05f;
     std::array<Voice, (size_t) DrumVoice::count> voices;
+    std::array<Voice, (size_t) DrumVoice::count> ghosts; // voz anterior de cada instrumento tras un redisparo (trigger)
     juce::Random random;
     // TR-606: fuente de metal común (metal606) y sus filtros, solo activos mientras suena una voz de metal
     std::array<double, 6> metalPhase {};
@@ -665,12 +710,15 @@ static const DrumKitInfo& drumKitInfo (int kit)
 {
     using S = DrumSlot;
     const auto lanes = [] (std::initializer_list<S> list) { LaneMask m = 0; for (const auto s : list) m |= laneBit (s); return m; };
-    // 808/CR-78/Mini Pops 7: los carriles con voz en slotVoice (sin los plegados). 606: 7 voces (service notes, spec; HARDWARE.md
+    // 808/CR-78/Mini Pops 7: los instrumentos del aparato (el editor de ritmos muestra estos carriles). 808: sus 16 sonidos en
+    // 11 canales (LT/LC, MT/MC, HT/HC, RS/CL y CP/MA comparten canal con un conmutador; aquí, carriles separados). CR-78: sin
+    // charles abierto (un solo charles; el carril OH suena con el platillo). 606: 7 voces (service notes, spec; HARDWARE.md
     // §1). 909: 11 instrumentos (service notes p.14). 727: 15 sonidos en los 16 pads (HARDWARE.md §2; los pads 12 y 13 son el
     // mismo silbato corto)
     static const DrumKitInfo table[numDrumKits] {
-        { "TR-808",      1980, lanes ({ S::BD, S::SD, S::RS, S::CP, S::CH, S::OH, S::CY, S::CB, S::LT, S::HT, S::LC, S::MA, S::CL }), true },
-        { "CR-78",       1978, lanes ({ S::BD, S::SD, S::RS, S::CH, S::OH, S::CY, S::CB, S::LT, S::HT, S::LC, S::MA, S::CL, S::TB, S::GU }), true },
+        { "TR-808",      1980, lanes ({ S::BD, S::SD, S::RS, S::CP, S::CH, S::OH, S::CY, S::CB, S::LT, S::MT, S::HT, S::LC, S::CGO,
+                                        S::CGM, S::MA, S::CL }), true },
+        { "CR-78",       1978, lanes ({ S::BD, S::SD, S::RS, S::CH, S::CY, S::CB, S::LT, S::HT, S::LC, S::MA, S::CL, S::TB, S::GU }), true },
         { "Mini Pops 7", 1966, legacyDrumLanes, true },
         { "TR-606",      1981, lanes ({ S::BD, S::SD, S::LT, S::HT, S::CH, S::OH, S::CY }), false },
         { "TR-909",      1983, lanes ({ S::BD, S::SD, S::LT, S::MT, S::HT, S::RS, S::CP, S::CH, S::OH, S::CY, S::RD }), false },
@@ -754,20 +802,25 @@ static int slotVoice (int kit, DrumSlot slot)
     using V = DrumVoice;
     static constexpr V none = V::count;
     constexpr auto numLanes = (size_t) DrumSlot::Bass;
-    // Detrás de GU, los carriles nuevos. Los separados de otro (MT de HT, RD de CY, CGM y CGO de LC, QJ de MA: splitLanes en
-    // UserRhythms.h) suenan con la voz de aquel, como sonaban sus notas antes; los demás, sin voz
+    // Detrás de GU, los carriles nuevos. Cada carril suena con la voz de su nota GM en el teclado (gmVoice, UserRhythms.h
+    // gmNote), para que tocar y secuenciar un instrumento suene igual (User/Drum Machine/review-2026-12-09/extra.txt §11):
+    // TR-808 MT (47) -> tom medio, CGM (62) -> conga alta, CGO (63) -> conga media, como sus teclas; CR-78 y Mini Pops 7,
+    // BGH/BGL (60/61) -> sus bongos. Hasta la 1.1.0 MT sonaba como HT y las congas 62/63 como la baja (splitLanes en
+    // UserRhythms.h): un ritmo de usuario con esas notas suena ahora con el instrumento que nombra. RD (51) -> platillo, como
+    // la tecla 51; QJ -> quijada o maracas; los demás, sin voz
     static const V k808[] = { V::BD808, V::SD808, V::RS808, V::CP808, V::CH808, V::OH808, V::CY808, V::CB808,
                               V::LT808, V::HT808, V::LC808, V::MA808, V::CL808, none, none,
-                              V::HT808, V::CY808, none, none, V::LC808, V::LC808, none, none, none, none, none, none, none,
+                              V::MT808, V::CY808, none, none, V::HC808, V::MC808, none, none, none, none, none, none, none,
                               V::MA808, none };
+    // CR-78: LT/HT -> bongos (no tiene toms); OH -> platillo (no tiene charles abierto; la tecla 46 también)
     static const V k78[]  = { V::BD78, V::SD78, V::RS78, none, V::HH78, V::CY78, V::CY78, V::CB78,
                               V::LB78, V::HB78, V::LC78, V::M78, V::C78, V::TB78, V::GU78S,
-                              V::HB78, V::CY78, none, none, V::LC78, V::LC78, none, none, none, none, none, none, none,
+                              V::HB78, V::CY78, V::HB78, V::LB78, V::LC78, V::LC78, none, none, none, none, none, none, none,
                               V::M78, none };
-    // Mini Pops 7: CP -> Snare 2, MA -> quijada (no tiene maracas)
+    // Mini Pops 7: CP -> Snare 2, MA -> quijada (no tiene maracas), LT/HT -> bongos
     static const V kMP[]  = { V::BDMP, V::SN1MP, V::RSMP, V::SN2MP, V::HHMP, V::CY1MP, V::CY2MP, V::CBMP,
                               V::LBMP, V::SBMP, V::COMP, V::QUMP, V::CLMP, V::TAMP, V::GUMP,
-                              V::SBMP, V::CY2MP, none, none, V::COMP, V::COMP, none, none, none, none, none, none, none,
+                              V::SBMP, V::CY2MP, V::SBMP, V::LBMP, V::COMP, V::COMP, none, none, none, none, none, none, none,
                               V::QUMP, none };
     // TR-606: sus 7 instrumentos (drumKitInfo); los demás carriles, sin voz (el aparato no los tiene)
     static const V k606[] = { V::BD606, V::SD606, none, none, V::CH606, V::OH606, V::CY606, none,
@@ -805,10 +858,12 @@ static int gmVoice (int kit, int note)
             case 49: case 51: case 52: case 55: case 57: case 59: return (int) V::CY2MP;
             case 54:          return (int) V::TAMP;
             case 56:          return (int) V::CBMP;
-            case 58:          return (int) V::QUMP;
+            case 58: case 70: return (int) V::QUMP; // 70 (maracas GM): la quijada, como el carril MA (no tiene maracas)
             case 60:          return (int) V::SBMP;
             case 61:          return (int) V::LBMP;
             case 62: case 63: case 64: return (int) V::COMP;
+            case 41: case 43: case 45: return (int) V::LBMP; // teclas de tom: bongos, como los carriles LT y MT/HT
+            case 47: case 48: case 50: return (int) V::SBMP;
             case 73: case 74: return (int) V::GUMP;
             case 75:          return (int) V::CLMP;
             default:          return -1;
@@ -820,17 +875,18 @@ static int gmVoice (int kit, int note)
         case 38: case 40: return (int) (kit == 0 ? V::SD808 : V::SD78);
         case 39:          return kit == 0 ? (int) V::CP808 : -1;
         case 42: case 44: return (int) (kit == 0 ? V::CH808 : V::HH78);
-        case 41: case 43: case 45: return (int) (kit == 0 ? V::LT808 : V::LC78);
-        case 47: case 48: return kit == 0 ? (int) V::MT808 : -1;
-        case 50:          return kit == 0 ? (int) V::HT808 : -1;
-        case 46:          return (int) (kit == 0 ? V::OH808 : V::HH78);
+        // CR-78 (sin toms): las teclas de tom tocan los bongos, como sus carriles LT (bongo bajo) y MT/HT (bongo alto)
+        case 41: case 43: case 45: return (int) (kit == 0 ? V::LT808 : V::LB78);
+        case 47: case 48: return (int) (kit == 0 ? V::MT808 : V::HB78);
+        case 50:          return (int) (kit == 0 ? V::HT808 : V::HB78);
+        case 46:          return (int) (kit == 0 ? V::OH808 : V::CY78); // CR-78: sin charles abierto; el platillo, como el carril OH
         case 49: case 51: case 52: case 55: case 57: case 59: return (int) (kit == 0 ? V::CY808 : V::CY78);
         case 54:          return kit == 1 ? (int) V::TB78 : -1;
         case 56:          return (int) (kit == 0 ? V::CB808 : V::CB78);
         case 60:          return kit == 1 ? (int) V::HB78 : -1;
         case 61:          return kit == 1 ? (int) V::LB78 : -1;
-        case 62:          return (int) (kit == 0 ? V::HC808 : V::HB78);
-        case 63:          return (int) (kit == 0 ? V::MC808 : V::LB78);
+        case 62:          return (int) (kit == 0 ? V::HC808 : V::LC78); // CR-78: una sola conga (baja), como los carriles CGM/CGO
+        case 63:          return (int) (kit == 0 ? V::MC808 : V::LC78);
         case 64:          return (int) (kit == 0 ? V::LC808 : V::LC78);
         case 70:          return (int) (kit == 0 ? V::MA808 : V::M78);
         case 73:          return kit == 1 ? (int) V::GU78S : -1;
@@ -900,10 +956,18 @@ struct DrumMachine
                 default: return 4; // CH606, OH606
             }
         };
-        // vel: 0,75 = paso normal ('x'), menos = más suave ('o', velocidad continua); accented: paso o nota acentuada
+        // vel: 0,75 = paso normal ('x'), menos = más suave ('o'); accented: paso o nota acentuada
         const auto level606For = [&] (int voice, float vel, bool accented)
         {
             return level606[(size_t) group606 (voice)] * (accented ? accent606 : vel / 0.75f) / 3.0f;
+        };
+        // Velocity continua (drumVelocity): proporcional a la velocidad, 127 = acento. Antes, 126-127 saltaban al nivel de
+        // acento y con Accent < 100 % sonaban más bajo que 125 (808 CL, Accent 0 %: 0,234 frente a 0,307, -2,4 dB, medido
+        // en User/Drum Machine/review-2026-12-09/extra.txt §3). Con Accent 50 % (por defecto) el nivel es igual que antes
+        // (vel x 1) salvo en 126 (0,992 en vez de 1); el TR-606 escala igual su nivel de acento (AC)
+        const auto velocityLevel = [&] (int voice, float vel)
+        {
+            return tr606 ? level606[(size_t) group606 (voice)] * vel * accent606 / 3.0f : vel * (0.75f + 0.5f * accent);
         };
         // Ch 10: solo el canal de percusión GM (una canción multipista toca solo su batería)
         const auto ch10Only = p.drumCh10->load() > 0.5f;
@@ -993,10 +1057,10 @@ struct DrumMachine
                         // Como el aparato (por defecto): nivel normal (0,75, el "x" de los patrones) o acento desde velocidad
                         // 100 (la 808 tiene un único nivel de acento global). Drum Velocity: continua (127 = acento)
                         const auto vel = m.getFloatVelocity();
-                        const auto level = tr606 ? level606For (voice, continuousVelocity ? vel : 0.75f,
-                                                                continuousVelocity ? vel >= 0.99f : m.getVelocity() >= 100)
-                                         : continuousVelocity ? (vel >= 0.99f ? 0.75f + 0.5f * accent : vel)
-                                                              : (m.getVelocity() >= 100 ? 0.75f + 0.5f * accent : 0.75f);
+                        const auto accented = m.getVelocity() >= 100;
+                        const auto level = continuousVelocity ? velocityLevel (voice, vel)
+                                         : tr606 ? level606For (voice, 0.75f, accented)
+                                                 : (accented ? 0.75f + 0.5f * accent : 0.75f);
                         kit.trigger ((DrumVoice) voice, level, s);
                     }
                 if (m.isAllSoundOff())

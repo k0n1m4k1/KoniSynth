@@ -234,7 +234,7 @@ static juce::String paramHelp (const juce::String& id)
         { "drumSwing", "Delays every second 16th note. 0 = straight; 33 % = triplet feel." },
         { "drumTune", "Tunes all drums together, in semitones. No effect on the TR-606 (it has no tune knobs)." },
         { "drumDecay", "Scales all decay times (x0.25 to x4; x1 = the factory decay of each voice). No effect on the TR-606 (it has no decay knobs)." },
-        { "drumTone", "Brightness: kick click, snare tone and noise filters. No effect on the TR-606." },
+        { "drumTone", "Brightness. TR-808: bass drum, snare drum and cymbal (its three TONE knobs); CR-78: bass drum only. Not on the Mini Pops 7 or the TR-606." },
         { "drumSnappy", "Amount of snare wires (noise) in the snare. No effect on the TR-606." },
         { "drumAccent", "Level of accented steps and of notes played at full velocity. The TR-606 uses its own AC knob instead." },
         { "d606Accent", "TR-606 ACCENT knob: how much louder accented steps (and notes from velocity 100) are than normal ones. "
@@ -266,7 +266,7 @@ static juce::String paramHelp (const juce::String& id)
         { "genxOctave", "Gen X-2 OCTAVE switch: transposes by -1, 0 or +1 octave." },
         { "genxStripPos", "Gen X-2 expression strip: finger position, from the left end to the right end; the centre does nothing. Drag it on the plates, or right-click it for MIDI Learn. Default: centre (0 %)." },
         { "drumVelocity", "Off (default, as the drum machines): a MIDI note plays at the normal level, or accented from velocity "
-                          "100. On: the velocity sets the level continuously." },
+                          "100. On: the level follows the velocity, up to the accent level at 127." },
         { "drumCh10", "Off (default): notes on any MIDI channel play the drums. On: only channel 10, the General MIDI drum "
                       "channel, so a multitrack GM song plays just its drum part (the other channels are ignored)." },
         { "styloRange", "Full keyboard: every key plays its own note (each keeps the vintage tuning of the matching original key). Original (20 keys): as on the real Stylophone, notes outside the model's 20 keys are moved by octaves into its range." },

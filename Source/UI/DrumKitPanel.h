@@ -2250,9 +2250,13 @@ struct DkSoftware : juce::Component
     {
         kit = modelIndex;
         designW = width;
-        numExtras = kit == 2 ? 3 : kit == 1 ? 4 : 5;
+        // EXTRAS que actúan en el kit (User/Drum Machine/review-2026-12-09/matrix.txt): TR-808 Tune, Decay, Tone (BD, SD y
+        // CY); CR-78 además Snappy (SD; Tone solo en BD); Mini Pops 7 sin Tone (no actúa en ninguna voz) y con Accent
+        static constexpr std::array<int, 5> order808 { 0, 1, 2, -1, -1 }, orderCR78 { 0, 1, 2, 3, -1 }, orderMp7 { 0, 1, 3, 4, -1 };
+        order = kit == 2 ? order808 : kit == 1 ? orderCR78 : orderMp7;
+        numExtras = kit == 2 ? 3 : 4;
         for (int i = 0; i < 5; ++i)
-            extras[(size_t) i]->setVisible (i < numExtras);
+            extras[(size_t) i]->setVisible (std::find (order.begin(), order.begin() + numExtras, i) != order.begin() + numExtras);
         resized();
         repaint();
     }
@@ -2269,7 +2273,7 @@ struct DkSoftware : juce::Component
         place (*swing, 44, 140, 17);
         const auto pitch = (designW - 40.0f) / (float) numExtras;
         for (int i = 0; i < numExtras; ++i)
-            place (*extras[(size_t) i], 20 + pitch * ((float) i + 0.5f), 246, 17);
+            place (*extras[(size_t) order[(size_t) i]], 20 + pitch * ((float) i + 0.5f), 246, 17);
     }
 
     void paint (juce::Graphics& g) override
@@ -2301,8 +2305,8 @@ struct DkSoftware : juce::Component
         static const char* names[5] { "TUNE", "DECAY", "TONE", "SNAPPY", "ACCENT" };
         const auto pitch = (designW - 40.0f) / (float) numExtras;
         for (int i = 0; i < numExtras; ++i)
-            DkLook::text (g, { (20.0f + pitch * ((float) i + 0.5f)) * sx, 246.0f * sy + 30.0f * s }, names[i], 8.5f,
-                          juce::Colour (0xffdddddd).withAlpha (extras[(size_t) i]->opacity()), true, 0, s);
+            DkLook::text (g, { (20.0f + pitch * ((float) i + 0.5f)) * sx, 246.0f * sy + 30.0f * s }, names[order[(size_t) i]], 8.5f,
+                          juce::Colour (0xffdddddd).withAlpha (extras[(size_t) order[(size_t) i]]->opacity()), true, 0, s);
         rule (296);
         for (int i = 0; i < 4; ++i)
             text (16, 318 + 15.0f * (float) i, kitInfo.keys[i], 9.0f, grey, false, -1);
@@ -2314,8 +2318,8 @@ struct DkSoftware : juce::Component
         auto changed = false;
         for (int i = 0; i < numExtras; ++i)
         {
-            extras[(size_t) i]->refresh();
-            const auto o = extras[(size_t) i]->opacity();
+            extras[(size_t) order[(size_t) i]]->refresh();
+            const auto o = extras[(size_t) order[(size_t) i]]->opacity();
             changed = changed || o != shownOpacity[(size_t) i];
             shownOpacity[(size_t) i] = o;
         }
@@ -2331,11 +2335,11 @@ private:
         static const KitInfo kits[3] {
             { "The rhythm keys latch up to two rhythms (Pattern and", "+ Pattern), as holding two keys on the Mini Pops.",
               "Triplet rhythms ignore swing.", "", "not on the Mini Pops 7, neutral = original",
-              { "Keys: C2 BD, D2 Sn1, D#2/E2 Sn2, F#2 HH, A#2 Cy1", "C#3 Cy2, F#3 TB, G#3 CB, A#3 quijada, C4/C#4 bongos",
+              { "Keys: C2 BD, D2 Sn1, D#2/E2 Sn2, F#2 HH, A#2 Cy1", "C#3 Cy2, F#3 TB, G#3 CB, A#3/A#4 quijada, C4-C#4/F2-D3 bongos",
                 "D4-E4 conga, C#5/D5 guiro, D#5 claves, C#2 rim", "No accent on the Mini Pops 7: Accent is in EXTRAS" } },
             { "The rhythm keys play the rhythms with their name; the", "rest, and User 5-8, are in these lists.",
               "The CR-78 has no swing control;", "its shuffle rhythms are written in.", "not on the CR-78, neutral = original",
-              { "Keys: C2 BD, D2 SD, C#2 RS, F#2/A#2 HH, C#3 CY", "G#3 CB, F#3 TB, C4/D4 HB, C#4/D#4 LB, E4 LC",
+              { "Keys: C2 BD, D2 SD, C#2 RS, F#2 HH, A#2/C#3 CY", "G#3 CB, F#3 TB, C4/B2-D3 HB, C#4/F2-A2 LB, D4-E4 LC",
                 "A#4 M, D#5 C, C#5/D5 guiro, A5 metal beat", "Accent: velocity >= 100 (Velocity off) or ACCENT" } },
             { "Keys 1-12 in PLAY mode select the first 12 rhythms", "of the list (as the basic rhythms of the 808).",
               "Swing delays every second", "sixteenth.", "not on the TR-808, neutral = original",
@@ -2372,6 +2376,7 @@ private:
     std::array<std::unique_ptr<DkControl>, 5> extras;
     std::array<float, 5> shownOpacity { -1.0f, -1.0f, -1.0f, -1.0f, -1.0f };
     int kit = 2, numExtras = 3;
+    std::array<int, 5> order { 0, 1, 2, -1, -1 }; // índices de extras visibles, en orden (setKit)
     float designW = 420.0f, sx = 1.0f, sy = 1.0f, s = 1.0f;
 };
 
