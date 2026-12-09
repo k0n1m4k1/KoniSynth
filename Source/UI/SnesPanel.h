@@ -250,6 +250,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         using namespace SnesLook;
         const auto box = [this] (float x, float y, float w, float h) { return juce::Rectangle<float> (x * sx, y * sy, w * sx, h * sy); };
         // Texto: y es el centro de la línea; x el borde izquierdo (o el centro / el borde derecho según j)
@@ -483,6 +484,13 @@ public:
         text ("FEEDBACK", 1320, 436, 11, pcbSilk2, 80, juce::Justification::centred);
         text ("ECHO VOL", 1404, 436, 11, pcbSilk2, 80, juce::Justification::centred);
         text ("MAIN VOL", 1512, 436, 11, pcbSilk2, 80, juce::Justification::centred);
+        // Skin claro (Modern): la carcasa gris clara (#d9d7d2) casi se confunde con el crema del fondo (#e4ddcf); un velo negro
+        // del 7 % la baja a #cac8c3 (y el resto del dibujo en proporción). Las perillas y mandos (hijos) no cambian
+        if (Skin::lightSkin())
+        {
+            g.setColour (juce::Colours::black.withAlpha (0.07f));
+            g.fillRoundedRectangle (getLocalBounds().toFloat(), 14.0f * s);
+        }
     }
 
     void resized() override

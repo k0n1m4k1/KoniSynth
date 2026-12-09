@@ -113,6 +113,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         using namespace Mt32Look;
         const auto box = [this] (float x, float y, float w, float h) { return juce::Rectangle<float> (x * sx, y * sy, w * sx, h * sy); };
         // Texto con la línea base en y (como en la maqueta SVG); x según j: borde izquierdo, centro o borde derecho
@@ -320,6 +321,7 @@ private:
         }
         void paint (juce::Graphics& g) override
         {
+            const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
             const auto r = getLocalBounds().toFloat();
             const auto c = r.getCentre();
             const auto sc = owner.s;
@@ -468,6 +470,7 @@ private:
 
         void paint (juce::Graphics& g) override
         {
+            const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
             using namespace Mt32Look;
             follow();
             const auto r = getLocalBounds().toFloat();

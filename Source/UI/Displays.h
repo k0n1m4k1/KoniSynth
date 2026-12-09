@@ -92,6 +92,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         auto r = getLocalBounds().toFloat();
         g.setColour (juce::Colour (0xff120607));
         g.fillRoundedRectangle (r, 0.0f);
@@ -344,6 +345,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         const auto glass = juce::Colour (0xffa8c23e), dotOff = juce::Colour (0xff9ab237), dotOn = juce::Colour (0xff1f2a0e);
         // Panel del tamaño justo, centrado: cristal de 20 caracteres (121 × 9 puntos más márgenes) y, a su derecha, el LED con
         // su rótulo. El paso del punto es el mayor que cabe a lo alto y a lo ancho
@@ -449,6 +451,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         // Panel: LED de 2 dígitos a la izquierda y cristal de 16 × 2 (97 × 17 puntos con márgenes), centrado y del mayor
         // tamaño que cabe
         auto r = getLocalBounds().toFloat();
@@ -733,6 +736,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         // Paso de 22 px como mucho, centrado; 4 px más entre grupos de 4
         const auto r = getLocalBounds().toFloat();
         const auto step = juce::jmin (22.0f, (r.getWidth() - 12.0f) / 16.0f);
@@ -892,6 +896,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         // 9 posiciones de h de alto, 0,52·h de ancho y 0,8·h de paso; encima, h·0,3 para el ♯ y los indicadores. Alrededor,
         // el bisel oscuro del aparato (fotos del VL-1: "CASIO VL-TONE" encima de la ventana y "ELECTRONIC MUSICAL
         // INSTRUMENT VL-1" debajo; aquí con texto, no el logotipo): bandas de 0,5·h y 0,35·h. Panel centrado del mayor
@@ -1178,6 +1183,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         const auto ink = Skin::trace();
         const auto lcd = Skin::mono() ? Skin::ramp().bg : Skin::current() == Skin::vintage ? juce::Colour (0xff040a06) : juce::Colour (0xff03080c);
         const auto dim = lcd.interpolatedWith (ink, 0.38f), off = lcd.interpolatedWith (ink, 0.14f);
@@ -1356,6 +1362,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         g.fillAll (juce::Colours::black);
         // la imagen arriba, a todo el lado que quepa (escala no entera: con el panel al lado, 240 px a escala 1 quedaba
         // pequeña), y el pie justo debajo
@@ -1450,6 +1457,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         auto r = getLocalBounds();
         const auto text = r.removeFromBottom (14);
         const auto side = std::min (r.getWidth(), r.getHeight());
@@ -1618,6 +1626,7 @@ struct Fm1Keys : juce::Component, juce::SettableTooltipClient
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         for (const auto& k : layout())
         {
             const auto lit = fm1LedBright (leds[(size_t) k.id]);
@@ -1797,11 +1806,12 @@ public:
             processor.fm1Panel ({ fm1::PanelAction::Key, (uint8_t) noteKeys.held, 0 });
     }
 
-    void paint (juce::Graphics& g) override { g.fillAll (Skin::c (0xff17191c)); }
+    void paint (juce::Graphics& g) override { const Skin::ScreenScope screenScope; g.fillAll (Skin::c (0xff17191c)); }
 
     // marco ámbar en el mando que espera su CC (MIDI Learn), como los botones de acción (MidiActionButton)
     void paintOverChildren (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         const auto waiting = processor.midiLearn.learning.load();
         for (const auto& [c, k] : learnTargets)
             if (waiting == MidiLearn::fm1Base + k)

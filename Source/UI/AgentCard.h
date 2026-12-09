@@ -92,6 +92,7 @@ public:
         {
             // Pantalla de fósforo: tarea y estado
             const auto screen = area.removeFromTop (42).toFloat();
+            const Skin::ScreenScope screenScope; // pantalla: colores oscuros también en el skin claro
             Skin::screen (g, screen, 4.0f);
             g.setColour (Skin::accent());
             g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 12.0f, juce::Font::bold));

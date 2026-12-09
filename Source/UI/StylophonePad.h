@@ -26,6 +26,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         const auto r = getLocalBounds().toFloat().reduced (0.0f, 2.0f);
         g.setColour (juce::Colour (0xff0c0c0c));
         g.fillRect (r);
@@ -98,6 +99,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         const auto r = getLocalBounds().toFloat();
         const auto g2 = genx;
         // Cuerpo del aparato: negro (1968, S-1) o azul marino (Gen X-2)

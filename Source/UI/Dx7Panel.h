@@ -87,6 +87,7 @@ struct Dx7Cell : juce::Component, public juce::SettableTooltipClient
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         auto r = getLocalBounds().toFloat().reduced (0.5f);
         const auto dim = inert || (dimmed && dimmed());
         auto c = Dx7Look::teal;
@@ -331,6 +332,7 @@ struct Dx7EgView : juce::Component, public juce::SettableTooltipClient
 {
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         auto r = getLocalBounds().toFloat().reduced (1.0f);
         g.setColour (Dx7Look::print.withAlpha (0.55f));
         g.drawRect (r, 1.0f);
@@ -389,6 +391,7 @@ struct Dx7KlsView : juce::Component, public juce::SettableTooltipClient
 {
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         auto r = getLocalBounds().toFloat().reduced (1.0f);
         g.setColour (Dx7Look::print.withAlpha (0.55f));
         g.drawRect (r, 1.0f);
@@ -448,6 +451,7 @@ struct Dx7OpTab : juce::Component, public juce::SettableTooltipClient
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         auto r = getLocalBounds().toFloat().reduced (1.0f);
         g.setColour (selected ? Dx7Look::lilac : Dx7Look::panel.brighter (0.25f));
         g.fillRect (r);
@@ -565,6 +569,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         // Panel marrón oscuro; banda superior (serigrafía) separada por dos filetes, como los grabados del aparato
         g.fillAll (Dx7Look::panel);
         g.setColour (Dx7Look::strip);

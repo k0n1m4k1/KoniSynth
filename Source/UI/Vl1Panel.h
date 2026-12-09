@@ -78,6 +78,7 @@ struct VlControl : juce::Component, public juce::SettableTooltipClient
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         const auto v = value();
         auto r = getLocalBounds().toFloat();
         const auto armed = WheelGate::armed (*this);
@@ -319,6 +320,7 @@ struct VlModeSwitch : juce::Component, public juce::SettableTooltipClient
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         auto r = getLocalBounds().toFloat();
         const auto labels = r.removeFromTop (11.0f * s);
         const auto track = r.withSizeKeepingCentre (r.getWidth() - 4.0f * s, 14.0f * s);
@@ -420,6 +422,7 @@ struct VlRhythmKeys : juce::Component, public juce::SettableTooltipClient
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         auto r = getLocalBounds().toFloat();
         g.setColour (juce::Colour (0xffefe3cc));
         g.fillRoundedRectangle (r, 6.0f * s);
@@ -645,6 +648,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         const auto box = [this] (float x, float y, float w, float h) { return juce::Rectangle<float> (x * sx, y * sy, w * sx, h * sy); };
         const auto at = [this] (float x, float y) { return juce::Point<float> (x * sx, y * sy); };
         const auto text = [&] (const juce::String& t, float x, float y, float px, juce::Colour c, float width = 200.0f,

@@ -627,16 +627,18 @@ public:
         flangerSection.withToggle (s, "flangerOn").withExtraToggle (s, "flangerMatrix", "Matrix")
                       .withKnob (s, "flangerRate", "Rate").withKnob (s, "flangerRange", "Range").withKnob (s, "flangerColor", "Color")
                       .withKnob (s, "flangerMix", "Mix").withControlRows (2).withControlUnit (80);
+        // Freq Shifter: el espectro arriba y una columna de tres perillas centrada debajo (filas de 100 px: dial de 60 px)
         fshiftSection.withToggle (s, "fshiftOn")
                      .withKnob (s, "fshiftHz", "Shift").withKnob (s, "fshiftBalance", "Up/Down").withKnob (s, "fshiftMix", "Mix")
-                     .withBody (fshiftView, Section::bodyAboveControls, 0).withControlRows (2) // espectro arriba
-                     .withRowBreak (1).withControlUnit (80);
+                     .withBody (fshiftView, Section::bodyAboveControls, fxScreenWidth).withControlRows (3)
+                     .withControlRowHeight (100).withCentredRows().withControlUnit (90);
         leslieSection.withToggle (s, "leslieOn")
                      .withBody (leslieSpeedKeys, 30, leslieSpeedKeys.preferredWidth())
                      .withKnob (s, "leslieDrive", "Drive").withKnob (s, "leslieMix", "Mix").withControlUnit (90);
+        // Spring: el tanque de muelles arriba y dos perillas grandes, una sobre otra (filas de 130 px: dial de 88 px)
         springSection.withToggle (s, "springOn").withKnob (s, "springDecay", "Decay").withKnob (s, "springMix", "Mix")
-                     .withBody (springTankDecor, Section::bodyAboveControls, 0) // el tanque de muelles, dibujado arriba
-                     .withControlRows (2); // 2U estrecho: una perilla sobre otra
+                     .withBody (springTankDecor, Section::bodyAboveControls, 0)
+                     .withControlRows (2).withControlRowHeight (130).withCentredRows().withControlUnit (110).withDialMax (88);
         // 3. Entrada, vocoder y modulación
         // Input Gain y Monitor: en el Mixer (botón SIGNAL), con los medidores de la entrada; ya no hay módulo Input en el rack
         // Vocoder: diálogo desde el Mixer (botón Vocoder... sobre la tira Input, openVocoderPanel); no hay bloque IN en el rack
@@ -721,6 +723,7 @@ public:
                    .withKnob (s, "compMakeup", "Makeup").withKnob (s, "compAttack", "Attack").withKnob (s, "compRelease", "Release")
                    .withKnob (s, "compMix", "Mix").withControlRows (4).withControlUnit (80)
                    .withSideBody (compStack, fxScreenWidth); // curva de transferencia arriba y VU de aguja de la reducción debajo
+        compCurve.hideCompMeter(); // la barra GR va en el VU (NeedleVu): la curva gana sus 45 px
         // ENSEMBLE: el modo, en teclas segmentadas sobre las perillas (chorusModeKeys / leslieSpeedKeys), no en la cabecera
         chorusSection.withToggle (s, "chorusOn")
                      .withBody (chorusModeKeys, 30, chorusModeKeys.preferredWidth())
@@ -728,22 +731,26 @@ public:
         // SPACE: Echo, Plate y Spring, tres módulos 2U en el orden del audio (case fxSpace). Los parámetros de los diálogos
         // Tone/Wow... y Diffusion... vuelven al panel. Echo: tiempo (Time, Sync, Ping-Pong) y Mix arriba; el bucle (Feedback y
         // su Tone y Wow) debajo
+        // Echo: repeticiones arriba; dos filas de tres perillas y, debajo en el centro, el interruptor Ping-Pong
         echo.withToggle (s, "echoOn").withCombo (s, "echoMode")
-            .withKnob (s, "echoTime", "Time").withKnob (s, "echoSync", "Sync").withKnob (s, "echoPingPong", "Ping-Pong").withKnob (s, "echoMix", "Mix")
+            .withKnob (s, "echoTime", "Time").withKnob (s, "echoSync", "Sync").withKnob (s, "echoMix", "Mix")
             .withKnob (s, "echoFeedback", "Feedback").withKnob (s, "echoTone", "Tone").withKnob (s, "echoWow", "Wow")
-            .withBody (echoView, Section::bodyAboveControls, 0).withControlRows (2) // repeticiones arriba
-            .withRowBreak (4).withControlUnit (74);
-        // Plate: Decay, Size y Mix arriba; predelay, difusión, amortiguación, tono, modulación y anchura debajo
+            .withKnob (s, "echoPingPong", "Ping-Pong")
+            .withBody (echoView, Section::bodyAboveControls, 0).withControlRows (3).withSlotsPerRow (3)
+            .withControlRowHeight (96).withCentredRows().withControlUnit (84);
+        // Plate: la cola arriba y tres filas de hasta cuatro perillas, centradas (4 + 4 + 1)
         ambient.withToggle (s, "ambientOn").withExtraToggle (s, "reverbFreeze", "Freeze")
                .withKnob (s, "reverbDecay", "Decay").withKnob (s, "ambientSize", "Size").withKnob (s, "ambientMix", "Mix")
                .withKnob (s, "reverbPredelay", "Predelay").withKnob (s, "reverbDiffusion", "Diffusion").withKnob (s, "reverbDamp", "Damp")
                .withKnob (s, "reverbTone", "Tone").withKnob (s, "reverbMod", "Mod").withKnob (s, "reverbWidth", "Width")
-               .withBody (plateView, Section::bodyAboveControls, 0).withControlRows (2) // cola arriba
-               .withRowBreak (3).withControlUnit (70);
+               .withBody (plateView, Section::bodyAboveControls, 0).withControlRows (3).withSlotsPerRow (4)
+               .withControlRowHeight (96).withCentredRows().withControlUnit (84);
+        // Media: la casete arriba y una columna de cuatro perillas centrada debajo
         mediaSection.withToggle (s, "mediaOn").withCombo (s, "mediaType")
                     .withKnob (s, "mediaAge", "Age").withKnob (s, "mediaNoise", "Noise")
-                    .withKnob (s, "mediaWow", "Wow").withKnob (s, "mediaDrive", "Drive").withControlRows (2).withControlUnit (90)
-                    .withBody (cassetteDecor, Section::bodyAboveControls, 0); // una casete dibujada arriba
+                    .withKnob (s, "mediaWow", "Wow").withKnob (s, "mediaDrive", "Drive")
+                    .withControlRows (4).withControlRowHeight (90).withCentredRows().withControlUnit (90)
+                    .withBody (cassetteDecor, Section::bodyAboveControls, 0);
         limiterSection.withToggle (s, "limOn").withCombo (s, "limLookahead")
                       .withKnob (s, "limCeiling", "Ceiling").withKnob (s, "limRelease", "Release");
         // Medidores de OUTPUT: pico L / R de la salida y reducción del limitador, a todo el alto junto a Master y Limiter

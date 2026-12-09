@@ -15,6 +15,7 @@ public:
     void paint (juce::Graphics& g) override
     {
         const auto r = getLocalBounds().toFloat();
+        const Skin::ScreenScope screenScope; // pantalla: colores oscuros también en el skin claro
         Skin::screen (g, r, 4.0f);
         draw (g, r.reduced (6.0f, 5.0f));
         Skin::glass (g, r, 4.0f);
@@ -240,7 +241,8 @@ private:
 
 //==============================================================================
 // VU de aguja de la reducción del compresor (0 a -20 dB, escala de un medidor GR: la aguja cae hacia la izquierda), con la
-// balística de un VU (300 ms al 99 %: τ ≈ 65 ms) sobre meterGr (máximo de cada bloque de audio)
+// balística de un VU (300 ms al 99 %: τ ≈ 65 ms) sobre meterGr (máximo de cada bloque de audio). A su derecha, la barra GR
+// (0-24 dB, de arriba abajo, sin balística) con el pico retenido 1 s y su valor: la que antes iba junto a la curva
 class NeedleVu : public FxScreen
 {
 public:
@@ -252,16 +254,36 @@ public:
 private:
     juce::String signature() override
     {
-        const auto target = juce::jlimit (0.0f, 20.0f, read ? read() : 0.0f);
+        const auto raw = read ? read() : 0.0f;
+        const auto target = juce::jlimit (0.0f, 20.0f, raw);
         needle += (target - needle) * (1.0f - std::exp (-1.0f / (30.0f * 0.065f))); // τ 65 ms a 30 Hz
-        return juce::String (needle, 2);
+        bar = juce::jlimit (0.0f, 24.0f, raw);
+        const auto now = juce::Time::getMillisecondCounter();
+        if (bar >= peak || now - peakAt > 1000) { peak = bar; peakAt = now; }
+        return juce::String (needle, 2) + "|" + juce::String (bar, 1) + "|" + juce::String (peak, 1);
     }
 
     void draw (juce::Graphics& g, juce::Rectangle<float> a) override
     {
         const auto active = on ("compOn");
-        const auto pivot = juce::Point<float> (a.getCentreX(), a.getBottom() + a.getHeight() * 0.15f);
-        const auto radius = juce::jmin (a.getWidth() * 0.55f, a.getHeight() * 0.95f);
+        // Barra GR a la derecha: rótulo, barra roja desde arriba, raya blanca del pico y su valor
+        {
+            auto b = a.removeFromRight (20.0f);
+            a.removeFromRight (6.0f);
+            label (g, b.removeFromTop (11.0f), "GR", juce::Justification::centred, active);
+            auto val = b.removeFromBottom (12.0f);
+            g.setColour (juce::Colours::black.withAlpha (0.4f));
+            g.fillRect (b);
+            g.setColour (juce::Colour (0xffd8402a).withAlpha (active ? 1.0f : 0.3f));
+            g.fillRect (b.withHeight (b.getHeight() * bar / 24.0f));
+            g.setColour (juce::Colours::white.withAlpha (active ? 0.9f : 0.3f));
+            g.drawHorizontalLine (juce::roundToInt (b.getY() + b.getHeight() * peak / 24.0f), b.getX(), b.getRight());
+            label (g, val.expanded (6.0f, 0.0f), "-" + juce::String (peak, 1), juce::Justification::centred, active);
+        }
+        // Esfera centrada en su caja: radio por el ancho (arco de ±0,75 rad) o por el alto, pivote visible abajo
+        const auto radius = juce::jmax (10.0f, juce::jmin (a.getWidth() * 0.5f / std::sin (0.75f) - 12.0f, a.getHeight() - 40.0f));
+        const auto faceH = radius + 22.0f;
+        const auto pivot = juce::Point<float> (a.getCentreX(), a.getY() + (a.getHeight() - faceH) * 0.5f + 16.0f + radius);
         const auto angleOf = [] (float gr) { return juce::jmap (gr, 0.0f, 20.0f, 0.75f, -0.75f); }; // rad desde la vertical
         const auto pointAt = [&] (float ang, float rr) { return pivot + juce::Point<float> (std::sin (ang) * rr, -std::cos (ang) * rr); };
         juce::Path arc;
@@ -277,11 +299,13 @@ private:
         }
         g.setColour (ink (active));
         g.drawLine (juce::Line<float> (pivot, pointAt (angleOf (needle), radius - 2.0f)), 1.6f);
+        g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre (pivot));
         label (g, a.removeFromTop (11.0f), "GR dB", juce::Justification::centredLeft, active);
     }
 
     std::function<float()> read;
-    float needle = 0.0f;
+    float needle = 0.0f, bar = 0.0f, peak = 0.0f;
+    juce::uint32 peakAt = 0;
 };
 
 //==============================================================================

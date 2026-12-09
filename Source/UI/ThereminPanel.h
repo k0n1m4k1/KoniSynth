@@ -58,6 +58,7 @@ public:
         depth = std::make_unique<Knob> (s, "lfoDepth", "DEPTH");
         for (auto* c : std::initializer_list<juce::Component*> { &lfoView, &lfoOn, &target, rate.get(), depth.get(), &floatButton })
             addAndMakeVisible (*c);
+        getProperties().set ("darkSurface", true); // frontal oscuro: rótulos de las perillas en blanco también en el skin claro (Knob)
     }
 
     FloatPadButton floatButton; // en la tapa derecha, a la altura del pad (lo conecta el editor)
@@ -75,6 +76,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         const auto r = getLocalBounds().toFloat();
         // Listones de madera clara (veta procedimental con semilla fija: igual en cada repintado)
         for (auto rail : { r.withHeight (railH), r.withTrimmedTop (r.getHeight() - railH) })

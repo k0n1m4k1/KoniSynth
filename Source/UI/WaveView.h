@@ -138,6 +138,7 @@ public:
 
         // Pantalla: fondo, retícula y la vista
         const auto screen = plot().toFloat();
+        const Skin::ScreenScope screenScope; // pantalla: colores oscuros también en el skin claro
         Skin::screen (g, screen);
         g.saveState();
         g.reduceClipRegion (screen.toNearestInt());
@@ -1563,6 +1564,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla: colores oscuros también en el skin claro
         const auto r = getLocalBounds().toFloat();
         g.setColour (Skin::black().withAlpha (0.55f));
         g.fillRoundedRectangle (r, 0.0f);

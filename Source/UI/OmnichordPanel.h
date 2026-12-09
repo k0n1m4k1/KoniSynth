@@ -81,6 +81,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         const auto r = getLocalBounds().toFloat();
         // Carcasa: el OM-84 es crema con la serigrafía azul marino; el OM-27, blanco roto (fotos en User/Omnichord/Panel). El
         // extremo derecho, redondeado en semicírculo alrededor del altavoz, como en los dos aparatos
@@ -124,6 +125,13 @@ public:
         g.setColour (ink.withAlpha (0.7f));
         g.drawText ("Not on the original:", extrasCaption, juce::Justification::centredLeft, false);
         paintGrille (g);
+        // Skin claro (Modern): la carcasa crema (#efece6 / #e9e6dc) casi se confunde con el crema del fondo (#e4ddcf); un velo
+        // negro del 7 % dentro de su silueta la oscurece, como SNES y Famicom. Botones, teclas y mandos (hijos) no cambian
+        if (Skin::lightSkin())
+        {
+            g.setColour (juce::Colours::black.withAlpha (0.07f));
+            g.fillPath (body);
+        }
     }
 
     void resized() override
@@ -226,6 +234,7 @@ private:
 
         void paint (juce::Graphics& g) override
         {
+            const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
             static const char* rowNames[] = { "MAJOR", "MINOR", "7TH" };
             static const char* pcNames[] = { "C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" }; // ASCII: Bahnschrift no trae los signos musicales
             const auto& cols = owner.columns();
@@ -293,6 +302,7 @@ private:
 
         void paint (juce::Graphics& g) override
         {
+            const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
             const auto r = getLocalBounds().toFloat();
             g.setColour (juce::Colour (0xff7a5a3c));
             g.fillRoundedRectangle (r, 4.0f);
@@ -360,6 +370,7 @@ private:
 
         void paint (juce::Graphics& g) override
         {
+            const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
             const auto current = owner.currentRhythm();
             g.setFont (juce::FontOptions ("Bahnschrift", 10.0f * owner.ui, juce::Font::bold));
             for (int i = 0; i < count; ++i)

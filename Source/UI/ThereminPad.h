@@ -27,6 +27,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         const auto r = getLocalBounds().toFloat();
         g.setColour (juce::Colours::black.withAlpha (0.6f));
         g.fillRoundedRectangle (r, 0.0f);

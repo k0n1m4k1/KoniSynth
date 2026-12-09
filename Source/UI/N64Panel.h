@@ -125,6 +125,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         using namespace N64Look;
         const auto box = [this] (float x, float y, float w, float h) { return juce::Rectangle<float> (x * sx, y * sy, w * sx, h * sy); };
         // Texto con la línea base en y (como en la maqueta SVG); x según j: borde izquierdo, centro o borde derecho
@@ -319,6 +320,7 @@ private:
 
         void paint (juce::Graphics& g) override
         {
+            const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
             const auto r = getLocalBounds().toFloat();
             g.setColour (juce::Colour (0xff17181c));
             g.fillRoundedRectangle (r, 4.0f * s);

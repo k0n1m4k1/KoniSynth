@@ -121,6 +121,7 @@ struct PvControl : juce::Component, public juce::SettableTooltipClient
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         const auto op = inert ? 0.35f : 1.0f;
         if (kind == Kind::pot) paintPot (g, op);
         else if (kind == Kind::rotary) paintRotary (g);
@@ -630,6 +631,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         // Caja: mejillas de plástico estriado a los lados, panel con marco y divisores metálicos (PANEL.md sección 1)
         g.setColour (PvLook::cheek);
         g.fillRoundedRectangle (juce::Rectangle<float>::leftTopRightBottom (d (0, 0).x, d (0, 0).y, d (instrumentW, designH).x, d (instrumentW, designH).y),

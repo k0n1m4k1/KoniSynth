@@ -16,6 +16,11 @@
 class MathModelPanel : public juce::Component, private juce::Timer
 {
 public:
+    // El texto de la explicación se escribe al crear el panel, antes de colgarlo del editor: toma el color del LookAndFeel por
+    // defecto de JUCE (blanco). Al colgarlo o al cambiar de skin se le aplica el del LookAndFeel del editor (tinta en el crema)
+    void parentHierarchyChanged() override { text.applyColourToAllText (text.findColour (juce::TextEditor::textColourId)); }
+    void lookAndFeelChanged() override { text.applyColourToAllText (text.findColour (juce::TextEditor::textColourId)); }
+
     explicit MathModelPanel (KoniSynthProcessor& p) : koni (p)
     {
         text.setMultiLine (true);
@@ -395,6 +400,7 @@ private:
                                                const juce::String& topRight)
     {
         const auto screen = area.toFloat();
+        const Skin::ScreenScope screenScope; // pantalla: colores oscuros también en el skin claro
         Skin::screen (g, screen, 6.0f);
         g.saveState();
         g.reduceClipRegion (area.reduced (4));

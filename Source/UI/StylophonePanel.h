@@ -54,6 +54,7 @@ public:
             sw->track = juce::Colour (0xff0d1330);
             sw->rim = juce::Colour (0xff7c86ad);
         }
+        getProperties().set ("darkSurface", true); // cuerpo negro / azul marino: rótulos de las perillas en blanco (Knob)
         timerCallback();
         startTimerHz (10);
     }
@@ -72,6 +73,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         const auto r = getLocalBounds().toFloat();
         if (model == 2) paintGenx (g, r);
         else            paintClassic (g, r);

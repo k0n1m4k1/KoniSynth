@@ -1,5 +1,6 @@
-// Skins de la interfaz: Vintage 60s (por defecto: paneles negro mate, nogal, rótulos crema y acentos ámbar), Modern (los
-// colores de siempre, antes "Default") y fósforo monocromo, como los monitores de terminal de los 70/80:
+// Skins de la interfaz: Vintage 60s (por defecto: paneles negro mate, nogal, rótulos crema y acentos ámbar), Modern (claro:
+// paneles blanco crema y rótulos en tinta, con las pantallas oscuras; antes, los grises azulados de siempre) y fósforo
+// monocromo, como los monitores de terminal de los 70/80:
 // Green (P1, emisión de pico ≈ 525 nm) y Amber (P3, ≈ 602 nm); los sRGB elegidos son aproximaciones visuales, no colorimetría.
 // Cada color literal de la UI pasa por Skin::c() / Skin::map(): en los monocromos se conserva su luminancia (pesos Rec. 709
 // sobre los valores sRGB, sin linealizar: aproximación) y se pinta en la rampa del fósforo: negro -> fondo tintado, gris medio ->
@@ -40,6 +41,22 @@ inline std::atomic<int>& currentRef()
 }
 
 inline int current() { return currentRef().load (std::memory_order_relaxed); }
+
+// Pantallas dentro de un skin claro (Modern): mientras dura un ScreenScope (el pintado de una pantalla, un display o un
+// aparato con sus propios colores), map() no invierte y la UI se pinta como en el skin oscuro de siempre. Solo lo usa el
+// hilo de mensajes; contador por si hay pantallas anidadas
+inline int& screenDepth() { static int depth = 0; return depth; }
+struct ScreenScope
+{
+    ScreenScope() { ++screenDepth(); }
+    ~ScreenScope() { --screenDepth(); }
+    ScreenScope (const ScreenScope&) = delete;
+    ScreenScope& operator= (const ScreenScope&) = delete;
+};
+// Modern pinta claro fuera de las pantallas
+inline bool light() { return current() == 0 && screenDepth() == 0; }
+// Skin claro elegido (aunque se esté pintando una pantalla o un aparato): para ajustar aparatos de carcasa clara
+inline bool lightSkin() { return current() == 0; }
 inline bool mono() { return current() == green || current() == amber; } // Brushed Metal conserva los colores de Default
 
 inline void set (int id)
@@ -71,8 +88,25 @@ inline juce::Colour vintageMap (juce::Colour c)
     return c;
 }
 
+// Modern (claro): los grises (croma < 0,12) invierten su brillo entre el papel crema #f4efe4 (V = 0, el negro de los fondos)
+// y la tinta #2a2622 (V = 1, el blanco de los rótulos), lineal en V: el gris de los paneles (V ≈ 0,26) queda en un crema algo
+// más oscuro que el fondo, y el blanco al 55 % de los rótulos secundarios, en un gris tinta medio. Los colores saturados (LED,
+// acento) no cambian. Las pantallas (ScreenScope) conservan los colores oscuros
+inline juce::Colour creamMap (juce::Colour c)
+{
+    // Gris = croma (máx - mín de R, G, B) < 0,12: incluye los grises azulados de JUCE y del fondo (#323e44, #22272e: croma
+    // ≈ 0,07, saturación ≈ 0,26); el acento (#42a2c8: 0,52) y los LED (> 0,2) no cambian
+    const auto chroma = std::max ({ c.getFloatRed(), c.getFloatGreen(), c.getFloatBlue() }) - std::min ({ c.getFloatRed(), c.getFloatGreen(), c.getFloatBlue() });
+    if (chroma >= 0.12f)
+        return c;
+    static const juce::Colour paper (0xfff4efe4), ink (0xff2a2622);
+    return paper.interpolatedWith (ink, c.getBrightness()).withAlpha (c.getFloatAlpha());
+}
+
 inline juce::Colour map (juce::Colour c)
 {
+    if (light())
+        return creamMap (c);
     if (current() == vintage)
         return vintageMap (c);
     if (! mono())
@@ -114,7 +148,7 @@ inline juce::Colour accent()
         case amber: return juce::Colour (0xffffb000);
         case metal: return juce::Colour (0xff8fb8d8);
         case vintage: return juce::Colour (0xffe0a040);
-        default:    return juce::Colour (0xff42a2c8);
+        default:    return light() ? juce::Colour (0xff2f86b0) : juce::Colour (0xff42a2c8); // sobre crema, algo más oscuro
     }
 }
 
@@ -377,7 +411,9 @@ inline PanelFace panelFace()
         // Aluminio anodizado en negro grafito, apenas cálido (placa de módulo de los 60; vetas y brillo en el marco, Widgets.h).
         // Algo más claro que el negro mate anterior (#1e1c1a): la baquelita de los mandos se distingue de él
         case vintage: return { juce::Colour (0xff2e2c29), juce::Colour (0xff1b1a18) };
-        default:    return { juce::Colour (0xff353b43), juce::Colour (0xff282d34) };
+        // Modern: placa blanco crema con luz cenital (algo más clara arriba), sobre el fondo crema algo más oscuro
+        default:    return light() ? PanelFace { juce::Colour (0xfff7f3ea), juce::Colour (0xffebe5d8) }
+                                   : PanelFace { juce::Colour (0xff353b43), juce::Colour (0xff282d34) };
     }
 }
 
@@ -407,6 +443,16 @@ inline void paintBackground (juce::Graphics& g, juce::Rectangle<int> area, juce:
         g.fillRect (area);
         g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.07f), 0.0f, (float) area.getY(),
                                                  juce::Colours::black.withAlpha (0.18f), 0.0f, (float) area.getBottom(), false));
+        g.fillRect (area);
+        return;
+    }
+    if (light())
+    {
+        // Modern: crema algo más oscuro que las placas, sin textura, con una luz cenital muy tenue
+        g.setColour (juce::Colour (0xffe4ddcf));
+        g.fillRect (area);
+        g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.10f), 0.0f, (float) area.getY(),
+                                                 juce::Colours::black.withAlpha (0.04f), 0.0f, (float) area.getBottom(), false));
         g.fillRect (area);
         return;
     }

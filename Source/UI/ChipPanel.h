@@ -141,6 +141,7 @@ struct ChipControl : juce::Component, public juce::SettableTooltipClient
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         const auto& t = *theme;
         auto r = getLocalBounds().toFloat();
         const auto armed = WheelGate::armed (*this);
@@ -720,6 +721,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         const auto& t = *theme;
         const auto family = ChipLook::familyOf (shownModel);
         const auto gb = family == ChipLook::dmg || family == ChipLook::cgb;
@@ -1007,6 +1009,13 @@ public:
             g.setColour (t.silk.withAlpha (0.7f));
             for (const auto& r : marked)
                 g.drawRoundedRectangle (r.expanded (2.5f * s), 8.0f * s, 2.0f * s);
+        }
+        // Skin claro (Modern): la carcasa crema de la Famicom casi se confunde con el crema del fondo (#e4ddcf); un velo negro
+        // del 7 % la oscurece (y el resto del dibujo en proporción), como el panel SNES. Las perillas y mandos (hijos) no cambian
+        if (Skin::lightSkin() && family == ChipLook::famicom)
+        {
+            g.setColour (juce::Colours::black.withAlpha (0.07f));
+            g.fillRect (getLocalBounds());
         }
     }
 

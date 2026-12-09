@@ -59,6 +59,7 @@ public:
     void paint (juce::Graphics& g) override
     {
         const auto screen = getLocalBounds().toFloat();
+        const Skin::ScreenScope screenScope; // pantalla: colores oscuros también en el skin claro
         Skin::screen (g, screen, 8.0f);
         const auto r = plot();
         const auto trace = Skin::trace();
@@ -436,6 +437,7 @@ public:
     void paint (juce::Graphics& g) override
     {
         const auto screen = getLocalBounds().withTrimmedRight (knobWidth > 0 ? knobWidth + 4 : 0).toFloat();
+        const Skin::ScreenScope screenScope; // pantalla: colores oscuros también en el skin claro
         Skin::screen (g, screen, 8.0f);
         const auto trace = Skin::trace();
         g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 11.0f, juce::Font::plain));
@@ -533,6 +535,7 @@ public:
     void paint (juce::Graphics& g) override
     {
         const auto r = getLocalBounds().toFloat();
+        const Skin::ScreenScope screenScope; // pantalla: colores oscuros también en el skin claro
         Skin::screen (g, r, 6.0f);
         g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), juce::jmin (16.0f, r.getHeight() * 0.55f), juce::Font::plain));
         g.setColour (Skin::trace());

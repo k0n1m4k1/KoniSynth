@@ -134,6 +134,7 @@ struct OplPart : juce::Component, juce::SettableTooltipClient
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         using namespace OplLook;
         const auto b = getLocalBounds().toFloat();
         switch (kind)
@@ -498,6 +499,7 @@ struct OplEnvView : juce::Component
     int key() const { return value ("Ar") | (value ("Dr") << 4) | (value ("Sl") << 8) | (value ("Rr") << 12) | (value ("Egt") << 16); }
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         using namespace OplLook;
         const auto b = getLocalBounds().toFloat().reduced (0.5f);
         g.setColour (glass);
@@ -535,6 +537,7 @@ struct OplOverlay : juce::Component
     float s = 1.0f;
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         using namespace OplLook;
         const auto b = getLocalBounds().toFloat();
         g.setColour (C (0xff06120b).withAlpha (0.45f));
@@ -577,6 +580,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         paintBoard (g);
         for (const auto& b : blocks)
             paintBlock (g, b);

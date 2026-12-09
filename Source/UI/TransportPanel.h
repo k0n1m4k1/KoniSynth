@@ -45,6 +45,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         const auto r = getLocalBounds().toFloat();
         // LED rojo fijo, como el del BPM: no sigue el skin
         g.setColour (juce::Colour (0xff120607));

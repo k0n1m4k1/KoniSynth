@@ -93,6 +93,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         auto r = getLocalBounds().toFloat();
         const auto framed = bezel != bezelNone;
         if (framed)

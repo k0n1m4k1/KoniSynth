@@ -124,6 +124,7 @@ public:
     void paint (juce::Graphics& g) override
     {
         const auto screen = getLocalBounds().toFloat();
+        const Skin::ScreenScope screenScope; // pantalla: colores oscuros también en el skin claro
         Skin::screen (g, screen, 6.0f);
         const auto r = plot();
         const auto trace = Skin::trace();

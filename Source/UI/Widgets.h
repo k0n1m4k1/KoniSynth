@@ -590,6 +590,16 @@ struct DialSlider : juce::Slider
     }
 };
 
+// Componente sobre un aparato oscuro (un antecesor con la propiedad "darkSurface": Stylophone, Theremin): en el skin claro
+// sus rótulos y valores se pintan con los colores del skin oscuro (blanco), no con la tinta del crema
+inline bool onDarkSurface (const juce::Component& c)
+{
+    for (auto* p = c.getParentComponent(); p != nullptr; p = p->getParentComponent())
+        if ((bool) p->getProperties().getWithDefault ("darkSurface", false))
+            return true;
+    return false;
+}
+
 struct Knob : juce::Component, public juce::DragAndDropTarget, private juce::Timer
 {
     enum class Style { rotary, vertical };
@@ -723,6 +733,22 @@ struct Knob : juce::Component, public juce::DragAndDropTarget, private juce::Tim
             slider.getProperties().remove ("presetPos");
         slider.repaint();
         repaint();
+    }
+
+    // Perilla sobre un aparato oscuro (un antecesor con la propiedad "darkSurface": Stylophone...) en el skin claro: su
+    // rótulo toma el color del skin oscuro (el blanco de siempre), no la tinta del crema, que no se leería. Al cambiar de
+    // skin (lookAndFeelChanged) o de padre se recalcula; fuera de esos aparatos el rótulo sigue al esquema del LookAndFeel
+    void parentHierarchyChanged() override { updateSurfaceInk(); }
+    void lookAndFeelChanged() override { updateSurfaceInk(); }
+    void updateSurfaceInk()
+    {
+        if (Skin::lightSkin() && onDarkSurface (*this))
+        {
+            const Skin::ScreenScope screenScope;
+            label.setColour (juce::Label::textColourId, Skin::white());
+        }
+        else
+            label.removeColour (juce::Label::textColourId);
     }
 
     void resized() override
@@ -2389,7 +2415,12 @@ struct KoniLookAndFeel : juce::LookAndFeel_V4
         g.drawHorizontalLine (juce::roundToInt (r.getY() + 0.5f), r.getX() + 3.0f, r.getRight() - 3.0f);
         g.setColour (juce::Colours::white.withAlpha (0.08f));
         g.drawHorizontalLine (juce::roundToInt (r.getBottom() - 1.0f), r.getX() + 3.0f, r.getRight() - 3.0f);
-        const auto colour = label.findColour (juce::Label::textColourId).withMultipliedAlpha (label.isEnabled() ? 1.0f : 0.5f);
+        auto colour = label.findColour (juce::Label::textColourId).withMultipliedAlpha (label.isEnabled() ? 1.0f : 0.5f);
+        if (Skin::lightSkin() && onDarkSurface (label)) // caja oscura sobre un aparato oscuro: el valor en blanco
+        {
+            const Skin::ScreenScope screenScope;
+            colour = Skin::white().withMultipliedAlpha (label.isEnabled() ? 1.0f : 0.5f);
+        }
         const auto* parent = label.getParentComponent();
         if ((label.getProperties().contains ("waveGlyphs") || (parent != nullptr && parent->getProperties().contains ("waveGlyphs")))
             && WaveGlyph::has (label.getText()))
@@ -2961,9 +2992,9 @@ struct Section : juce::Component
         else if (body != nullptr)
         {
             body->setBounds (bodyHeight > 0 ? r.removeFromTop (bodyHeight)
-                             : bodyHeight == bodyAboveControls ? r.removeFromTop (juce::jmax (40, r.getHeight() - controlRows * controlRowPx - 4))
-                             : bodyHeight == bodyHalfAboveControls ? r.removeFromTop (juce::jmax (40, (r.getHeight() - controlRows * controlRowPx - 4) / 2))
-                             : bodyHeight == bodyTwoThirdsAboveControls ? r.removeFromTop (juce::jmax (40, (r.getHeight() - controlRows * controlRowPx - 4) * 2 / 3))
+                             : bodyHeight == bodyAboveControls ? r.removeFromTop (juce::jmax (40, r.getHeight() - controlRows * controlRowH - 4))
+                             : bodyHeight == bodyHalfAboveControls ? r.removeFromTop (juce::jmax (40, (r.getHeight() - controlRows * controlRowH - 4) / 2))
+                             : bodyHeight == bodyTwoThirdsAboveControls ? r.removeFromTop (juce::jmax (40, (r.getHeight() - controlRows * controlRowH - 4) * 2 / 3))
                              : r);
             r.removeFromTop (4);
         }
@@ -2996,26 +3027,36 @@ struct Section : juce::Component
         const auto unit = juce::jmin (unitCap, (float) r.getWidth() / juce::jmax (0.01f, controlsWeight()));
         const auto perRow = controlsPerRow();
         const auto rowH = r.getHeight() / juce::jmax (1, controlRows);
+        // withCentredRows: la fila, con el ancho de sus mandos, centrada
+        const auto fit = [&] (juce::Rectangle<int> line, float weightSum)
+        {
+            return centredRows ? line.withSizeKeepingCentre (juce::jmin (line.getWidth(), juce::roundToInt (unit * weightSum)), line.getHeight())
+                               : line;
+        };
         if (slotsPerRow > 0)
         {
             // Huecos fijos: solo las visibles, en su orden, perRow por fila; el ancho de la sección no cambia
-            auto line = r.removeFromTop (rowH);
-            size_t placed = 0;
-            for (auto& item : row)
+            std::vector<size_t> visible;
+            for (size_t k = 0; k < row.size(); ++k)
+                if (row[k].component->isVisible()) visible.push_back (k);
+            for (size_t i = 0; i < visible.size(); i += perRow)
             {
-                if (! item.component->isVisible())
-                    continue;
-                if (placed > 0 && placed % perRow == 0)
-                    line = r.removeFromTop (rowH);
-                item.component->setBounds (line.removeFromLeft (juce::roundToInt (unit * item.weight())));
-                ++placed;
+                const auto end = juce::jmin (visible.size(), i + perRow);
+                float weightSum = 0.0f;
+                for (size_t k = i; k < end; ++k) weightSum += row[visible[k]].weight();
+                auto line = fit (r.removeFromTop (rowH), weightSum);
+                for (size_t k = i; k < end; ++k)
+                    row[visible[k]].component->setBounds (line.removeFromLeft (juce::roundToInt (unit * row[visible[k]].weight())));
             }
             return;
         }
         for (size_t i = 0; i < row.size(); i += perRow)
         {
-            auto line = controlRows > 1 ? r.removeFromTop (rowH) : r;
-            for (size_t k = i; k < juce::jmin (row.size(), i + perRow); ++k)
+            const auto end = juce::jmin (row.size(), i + perRow);
+            float weightSum = 0.0f;
+            for (size_t k = i; k < end; ++k) weightSum += row[k].weight();
+            auto line = fit (controlRows > 1 ? r.removeFromTop (rowH) : r, weightSum);
+            for (size_t k = i; k < end; ++k)
                 row[k].component->setBounds (line.removeFromLeft (juce::roundToInt (unit * row[k].weight())));
         }
     }
@@ -3122,6 +3163,29 @@ struct Section : juce::Component
         return *this;
     }
 
+    // Alto de cada fila de mandos bajo un cuerpo bodyAboveControls (por defecto controlRowPx = 74 px): con filas más altas el
+    // cuerpo encoge y las perillas crecen (dial = fila - 18 px de etiqueta - 22 de valor, hasta su dial máximo)
+    Section& withControlRowHeight (int px)
+    {
+        controlRowH = juce::jmax (40, px);
+        return *this;
+    }
+
+    // Cada fila de mandos centrada en el ancho de la sección (por defecto, pegada a la izquierda)
+    Section& withCentredRows()
+    {
+        centredRows = true;
+        return *this;
+    }
+
+    // Dial máximo de las perillas ya añadidas (px; por defecto Knob::maxDial = 64): perillas grandes en módulos estrechos
+    Section& withDialMax (int px)
+    {
+        for (auto& k : knobs)
+            k->maxDialPx = juce::jmax (24, px);
+        return *this;
+    }
+
     // Huecos fijos por fila (withSlotsPerRow): para secciones que muestran u ocultan mandos según un selector (Math Models). Las
     // visibles se colocan en orden en filas de n; la sección pide siempre el ancho de n mandos
     Section& withSlotsPerRow (int n)
@@ -3164,6 +3228,8 @@ struct Section : juce::Component
         return juce::jmax ((size_t) 1, (row.size() + (size_t) controlRows - 1) / (size_t) controlRows);
     }
     int controlRows = 1, slotsPerRow = 0, rowBreak = 0;
+    int controlRowH = controlRowPx; // withControlRowHeight
+    bool centredRows = false;       // withCentredRows
     juce::Component* rightBody = nullptr;
     int rightBodyMinWidth = 0;
     // Ancho máximo de cuerpo y controles (px, 0 = todo): lo de su derecha lo ocupa otro componente (panel PATCH, PatchBay)

@@ -77,6 +77,7 @@ struct GusBanks : GusControl
     bool soldered = false; // Extreme: 1 MB soldado (la RAM no tiene efecto)
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         using namespace GusLook;
         const auto fitted = soldered ? 3 : index();
         for (int b = 0; b < 4; ++b)
@@ -125,6 +126,7 @@ struct GusModelRadio : GusControl
     explicit GusModelRadio (KoniSynthProcessor& p) : GusControl (p, "gusModel", " Not on the original: the model is the card itself.") {}
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         using namespace GusLook;
         static const char* names[] = { "CLASSIC", "MAX", "EXTREME" };
         static const char* notes[] = { "1992 \xc2\xb7 256 KB-1 MB", "1994 \xc2\xb7 512 KB-1 MB", "1996 \xc2\xb7 1 MB soldered" };
@@ -165,6 +167,7 @@ struct GusVoices : GusControl
     float xOf (int v) const { return 8.0f + 220.0f * (float) (v - lo) / (float) (hi - lo); }
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         using namespace GusLook;
         const auto v = voices();
         screen (g, d (0, 0, 236, 34), 3.0f * s);
@@ -234,6 +237,7 @@ struct GusJumper : GusControl
     juce::String upText, downText;
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         using namespace GusLook;
         g.setColour (juce::Colour (0xff1d1f22));
         g.fillRoundedRectangle (d (6, 4, 14, 70), 2.0f * s);
@@ -311,6 +315,7 @@ struct GusProgramList : GusControl
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         using namespace GusLook;
         follow();
         const auto r = getLocalBounds().toFloat();

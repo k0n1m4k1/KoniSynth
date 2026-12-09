@@ -92,8 +92,9 @@ public:
             g.drawText ("LIM " + juce::String (raw ("limCeiling"), 1) + " dB", juce::Rectangle<float> (r.getX() + 4, yc + 2, 90, 12), juce::Justification::left);
         }
         g.setColour (Skin::white().withAlpha (0.6f));
-        g.drawText ("in (dB) ->", r.reduced (4).removeFromBottom (26), juce::Justification::bottomRight);
-        meter (g, meters.removeFromLeft (45.0f).reduced (6.0f, 0.0f), "COMP", comp, compPeak, on);
+        g.drawText ("in (dB) ->", r.reduced (4).removeFromBottom (26).removeFromTop (12), juce::Justification::centredRight); // sobre los números del eje
+        if (showCompMeter)
+            meter (g, meters.removeFromLeft (45.0f).reduced (6.0f, 0.0f), "COMP", comp, compPeak, on);
         if (showLimiter)
             meter (g, meters.reduced (6.0f, 0.0f), "LIM", lim, limPeak, raw ("limOn") > 0.5f);
     }
@@ -152,7 +153,14 @@ private:
         repaint();
     }
 
-    float metersW() const { return showLimiter ? 90.0f : 45.0f; }
+    float metersW() const { return (showCompMeter ? 45.0f : 0.0f) + (showLimiter ? 45.0f : 0.0f); }
+
+public:
+    // Sin la barra COMP (bloque Compressor del rack: la reducción la dan el VU de aguja y su barra, UI/FxViews.h)
+    void hideCompMeter() { showCompMeter = false; resized(); repaint(); }
+
+private:
+    bool showCompMeter = true;
     KoniSynthProcessor& koni;
     APVTS& apvts;
     bool showLimiter = true;

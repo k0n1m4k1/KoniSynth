@@ -152,6 +152,7 @@ struct DkControl : juce::Component, public juce::SettableTooltipClient
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         const auto op = opacity();
         switch (kind)
         {
@@ -970,6 +971,7 @@ struct DkSteps : juce::Component, public juce::SettableTooltipClient
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         if (style == Style::keys808) paintKeys (g);
         else if (style == Style::strip78) paintStrip (g);
         else paintCounter (g);
@@ -1443,6 +1445,7 @@ struct Tr808Face : DkFace
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         using namespace Tr808Look;
         const auto dimPrint = print.withAlpha (0.35f);
         box (g, 0, 0, designW, designH, panel, 3.0f);
@@ -1748,6 +1751,7 @@ struct Cr78Face : DkFace
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         using namespace Cr78Look;
         const auto dimPrint = print.withAlpha (0.35f);
         // Marco de nogal y panel negro
@@ -2050,6 +2054,7 @@ struct MiniPopsFace : DkFace
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         using namespace MpLook;
         const auto dimPrint = print.withAlpha (0.35f);
         box (g, 0, 0, designW, designH, wood, 6.0f);
@@ -2269,6 +2274,7 @@ struct DkSoftware : juce::Component
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         const auto text = [&] (float x, float y, const juce::String& t, float px, juce::Colour c, bool bold, int anchor)
         {
             DkLook::text (g, { x * sx, y * sy }, t, px, c, bold, anchor, s);

@@ -277,6 +277,7 @@ public:
         g.setColour (Skin::white().withAlpha (0.7f));
         g.fillPath (p);
         const auto sc = screenArea().toFloat();
+        const Skin::ScreenScope screenScope; // pantalla: colores oscuros también en el skin claro
         Skin::screen (g, sc, 0.0f);
         paintSummary (g, sc.reduced (7.0f, 6.0f));
         Skin::glass (g, sc, 0.0f);
@@ -607,6 +608,7 @@ public:
     void paint (juce::Graphics& g) override
     {
         const auto r = getLocalBounds().toFloat();
+        const Skin::ScreenScope screenScope; // pantalla: colores oscuros también en el skin claro
         Skin::screen (g, r, 0.0f);
         auto a = r.reduced (10.0f, 8.0f);
         g.setFont (PlayUi::mono (13.0f));
@@ -695,6 +697,7 @@ public:
     void paint (juce::Graphics& g) override
     {
         const auto r = getLocalBounds().toFloat();
+        const Skin::ScreenScope screenScope; // pantalla: colores oscuros también en el skin claro
         Skin::screen (g, r, 0.0f);
         auto a = r.reduced (9.0f, 7.0f);
         const auto key = model.chordKey();
@@ -815,6 +818,7 @@ public:
     {
         auto& st = model.state;
         const auto sc = screenArea().toFloat();
+        const Skin::ScreenScope screenScope; // pantalla: colores oscuros también en el skin claro
         Skin::screen (g, sc, 0.0f);
         const auto a = rollArea().toFloat();
         const auto rh = a.getHeight() / 25.0f;
