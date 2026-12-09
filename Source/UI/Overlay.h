@@ -57,7 +57,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        g.fillAll (Skin::black().withAlpha (0.55f));
+        g.fillAll (juce::Colours::black.withAlpha (0.55f)); // negro fijo: en Modern, Skin::black() es el crema y aclaraba
         const auto p = panel().toFloat();
         Skin::dialogFace (g, p, 8.0f, getLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId).brighter (0.15f));
         g.setColour (Skin::white().withAlpha (0.25f));

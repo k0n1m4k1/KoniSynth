@@ -494,7 +494,7 @@ inline void drawLever (juce::Graphics& g, juce::Rectangle<float> box, bool on, b
     const auto label = [&] (const juce::String& t, float y, bool lit)
     {
         const juce::Rectangle<float> line (r.getX(), y, w, w * 0.22f);
-        g.setColour (juce::Colours::black.withAlpha (0.5f));
+        g.setColour (Skin::light() ? juce::Colours::white.withAlpha (0.6f) : juce::Colours::black.withAlpha (0.5f)); // grabado: luz debajo en el crema
         g.drawFittedText (t, line.translated (0.0f, 1.0f).toNearestInt(), juce::Justification::centred, 1, 0.6f);
         g.setColour (Skin::white().withAlpha (lit ? 0.95f : 0.45f));
         g.drawFittedText (t, line.toNearestInt(), juce::Justification::centred, 1, 0.6f);
@@ -505,7 +505,7 @@ inline void drawLever (juce::Graphics& g, juce::Rectangle<float> box, bool on, b
     if (pilotLamp)
     {
         const auto lamp = juce::Rectangle<float> (w * 0.12f, w * 0.12f).withCentre ({ r.getRight() - w * 0.08f, r.getY() + w * 0.11f });
-        if (on) { g.setColour (juce::Colour (0xffff3030).withAlpha (0.35f)); g.fillEllipse (lamp.expanded (2.5f)); }
+        Skin::ledBack (g, lamp, on, juce::Colour (0xffff3030), 0.35f, 2.5f);
         g.setColour (on ? juce::Colour (0xffff5a4a) : juce::Colour (0xff3a1414));
         g.fillEllipse (lamp);
     }
@@ -841,6 +841,10 @@ struct Knob : juce::Component, public juce::DragAndDropTarget, private juce::Tim
 
         void paintButton (juce::Graphics& g, bool over, bool down) override
         {
+            // Sobre un aparato oscuro (Stylophone, Theremin), rótulos y tecla con los colores oscuros también en el skin claro
+            std::optional<Skin::ScreenScope> screenScope;
+            if (Skin::lightSkin() && onDarkSurface (*this))
+                screenScope.emplace();
             if (lever)
                 return drawLever (g, getLocalBounds().toFloat(), getToggleState(), isEnabled(), over || down, upText, downText, pilotLamp);
             const auto on = getToggleState();
@@ -2079,12 +2083,8 @@ struct KoniLookAndFeel : juce::LookAndFeel_V4
             g.setColour (juce::Colours::black.withAlpha (0.6f));
             g.drawEllipse (bezel, 0.8f);
         }
-        // LED rojo fijo: no sigue el skin (el contraste del rojo sobre los skins monocromos)
-        if (on)
-        {
-            g.setColour (juce::Colour (0xffff3030).withAlpha (0.35f));
-            g.fillEllipse (led.expanded (3.0f)); // halo
-        }
+        // LED rojo fijo: no sigue el skin (el contraste del rojo sobre los skins monocromos); halo o, en el crema, casquillo
+        Skin::ledBack (g, led, on, juce::Colour (0xffff3030), 0.35f, 3.0f);
         g.setGradientFill (juce::ColourGradient (on ? juce::Colour (0xffff8a80) : juce::Colour (0xff5a1e1e),
                                                  led.getX() + d * 0.3f, led.getY() + d * 0.3f,
                                                  on ? juce::Colour (0xffd01010) : juce::Colour (0xff2a0c0c),
@@ -2590,6 +2590,8 @@ struct SegmentedChoice : juce::Component, juce::SettableTooltipClient
 
     void paint (juce::Graphics& g) override
     {
+        // Teclas de aparato (Juno-60, Leslie): oscuras con rótulo blanco en todos los skins, también sobre el crema
+        const Skin::ScreenScope screenScope;
         const auto n = juce::jmax (1, labels.size());
         const auto r = getLocalBounds().toFloat().reduced (0.5f);
         const auto w = r.getWidth() / (float) n;

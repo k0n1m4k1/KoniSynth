@@ -103,10 +103,22 @@ inline juce::Colour creamMap (juce::Colour c)
     return paper.interpolatedWith (ink, c.getBrightness()).withAlpha (c.getFloatAlpha());
 }
 
+// Modern, dentro de una pantalla (ScreenScope): los azules saturados (tono 180-235°: trazas, rejillas, curvas) pasan a oro
+// brillante (tono 44°) con su saturación y algo más de brillo; el resto no cambia
+inline juce::Colour goldMap (juce::Colour c)
+{
+    const auto h = c.getHue(), s = c.getSaturation(), v = c.getBrightness();
+    if (s >= 0.25f && h >= 180.0f / 360.0f && h <= 235.0f / 360.0f)
+        return juce::Colour::fromHSV (44.0f / 360.0f, juce::jmin (1.0f, s * 1.05f), juce::jmin (1.0f, v * 1.12f), c.getFloatAlpha());
+    return c;
+}
+
 inline juce::Colour map (juce::Colour c)
 {
     if (light())
         return creamMap (c);
+    if (current() == standard) // Modern dentro de una pantalla: los azules, en oro
+        return goldMap (c);
     if (current() == vintage)
         return vintageMap (c);
     if (! mono())
@@ -148,7 +160,8 @@ inline juce::Colour accent()
         case amber: return juce::Colour (0xffffb000);
         case metal: return juce::Colour (0xff8fb8d8);
         case vintage: return juce::Colour (0xffe0a040);
-        default:    return light() ? juce::Colour (0xff2f86b0) : juce::Colour (0xff42a2c8); // sobre crema, algo más oscuro
+        // Modern: azul algo oscuro sobre el crema (arcos de las perillas, faders); oro brillante dentro de las pantallas
+        default:    return light() ? juce::Colour (0xff2f86b0) : juce::Colour (0xffffc23a);
     }
 }
 
@@ -161,24 +174,90 @@ inline juce::Colour trace()
         case amber: return juce::Colour (0xffffc040);
         case metal: return juce::Colour (0xffbfe0ff);
         case vintage: return juce::Colour (0xff7dffab); // fósforo verde, como el de los osciloscopios de laboratorio de los 60
-        default:    return juce::Colour (0xff7fd4ff);
+        default:    return juce::Colour (0xffffcc4d); // Modern: oro brillante (también el texto de los selectores de fósforo)
     }
+}
+
+// Pantalla sobre el crema (Modern): sombra de realce alrededor (tres capas negras de 2 px, del 12 % al 4 %, más hacia abajo)
+// y un filo claro bajo el borde inferior, como un display encastrado en la placa; el display queda 2 px por dentro, con
+// esquinas de 3 px. En los demás skins no dibuja nada y devuelve el mismo rectángulo
+inline float screenRadius() { return current() == standard ? 3.0f : 0.0f; }
+inline juce::Rectangle<float> screenRelief (juce::Graphics& g, juce::Rectangle<float> r);
+
+// Fondo de un LED (antes de pintar su cuerpo). Skins oscuros y dentro de pantallas: el halo plano de siempre (color al alfa
+// dado, grow px alrededor) si está encendido. Sobre el crema, un halo plano al 35 % se veía como una mancha rosa: un LED real
+// en un panel claro lleva un casquillo oscuro (negro al 35 %, 1,2 px) y su luz cae en poco espacio (degradado radial del
+// 30 % al 0 % en grow px)
+inline void ledBack (juce::Graphics& g, juce::Rectangle<float> led, bool on, juce::Colour colour, float alpha, float grow)
+{
+    if (light())
+    {
+        if (on)
+        {
+            const auto c = led.getCentre();
+            g.setGradientFill (juce::ColourGradient (colour.withAlpha (0.30f), c.x, c.y, colour.withAlpha (0.0f),
+                                                     c.x + led.getWidth() * 0.5f + grow, c.y, true));
+            g.fillEllipse (led.expanded (grow));
+        }
+        g.setColour (juce::Colours::black.withAlpha (0.35f));
+        g.fillEllipse (led.expanded (1.2f));
+        return;
+    }
+    if (on)
+    {
+        g.setColour (colour.withAlpha (alpha));
+        g.fillEllipse (led.expanded (grow));
+    }
+}
+
+inline juce::Rectangle<float> screenRelief (juce::Graphics& g, juce::Rectangle<float> r)
+{
+    if (current() != standard)
+        return r;
+    const auto body = r.reduced (2.0f);
+    for (int k = 3; k >= 1; --k)
+    {
+        g.setColour (juce::Colours::black.withAlpha (0.04f * (float) (4 - k)));
+        g.fillRoundedRectangle (body.expanded (0.6f * (float) k).translated (0.0f, 0.5f * (float) k), 3.0f + 0.6f * (float) k);
+    }
+    g.setColour (juce::Colours::white.withAlpha (0.7f));
+    g.drawHorizontalLine (juce::roundToInt (body.getBottom() + 1.0f), body.getX() + 3.0f, body.getRight() - 3.0f);
+    return body;
+}
+
+// Pozo oscuro de una vista (onda de la wavetable, muestra, curva del compresor). En Modern, un display: relieve, negro
+// #0c0f13 y esquinas de 3 px (devuelve el rectángulo del display); en los demás skins, el negro del skin al alfa dado sobre el
+// panel, como antes. Pintar dentro de un ScreenScope (el contenido usa los colores de pantalla)
+inline juce::Rectangle<float> well (juce::Graphics& g, juce::Rectangle<float> r, float alpha)
+{
+    if (current() == standard)
+    {
+        r = screenRelief (g, r);
+        g.setColour (juce::Colour (0xff0c0f13));
+        g.fillRoundedRectangle (r, 3.0f);
+        return r;
+    }
+    g.setColour (black().withAlpha (alpha));
+    g.fillRoundedRectangle (r, 0.0f);
+    return r;
 }
 
 // Pantalla con bisel: marco de 4 px con luz arriba y sombra abajo, cristal hundido (degradado radial casi negro, tintado en
 // los monocromos) y líneas de barrido en los monocromos. El contenido se dibuja encima y glass() va al final
 inline void screen (juce::Graphics& g, juce::Rectangle<float> r, float radius = 8.0f)
 {
-    juce::ignoreUnused (radius); // esquinas rectas en toda la UI
+    juce::ignoreUnused (radius); // esquinas rectas en toda la UI (3 px en Modern, screenRadius)
+    r = screenRelief (g, r);
+    const auto rad = screenRadius();
     g.setGradientFill (juce::ColourGradient (map (juce::Colour (0xff4a525c)), 0.0f, r.getY(), map (juce::Colour (0xff15181c)), 0.0f, r.getBottom(), false));
-    g.fillRoundedRectangle (r, 0.0f);
+    g.fillRoundedRectangle (r, rad);
     const auto glassArea = r.reduced (4.0f);
     const auto tint = trace();
     g.setGradientFill (juce::ColourGradient (tint.interpolatedWith (juce::Colours::black, 0.9f), glassArea.getCentreX(), glassArea.getCentreY(),
                                              juce::Colour (0xff020304), glassArea.getX(), glassArea.getY(), true));
-    g.fillRoundedRectangle (glassArea, 0.0f);
+    g.fillRoundedRectangle (glassArea, rad * 0.5f);
     g.setColour (juce::Colours::black);
-    g.drawRoundedRectangle (glassArea, 0.0f, 1.5f);
+    g.drawRoundedRectangle (glassArea, rad * 0.5f, 1.5f);
     scanlines (g, glassArea.toNearestInt());
 }
 
@@ -231,7 +310,7 @@ inline void crtNoise (juce::Graphics& g, juce::Rectangle<float> a, float radius)
 // Coste: dos degradados y un trazo por repintado
 inline void glass (juce::Graphics& g, juce::Rectangle<float> r, float radius = 8.0f)
 {
-    const auto a = r.reduced (4.0f);
+    const auto a = r.reduced (current() == standard ? 6.0f : 4.0f); // Modern: el display va 2 px por dentro (screenRelief)
     const auto rr = juce::jmax (2.0f, radius - 3.0f);
     crtNoise (g, a, rr); // Vintage 60s: grano y glitches, bajo la viñeta y el reflejo
     const auto c = a.getCentre();

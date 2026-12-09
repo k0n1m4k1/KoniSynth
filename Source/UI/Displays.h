@@ -1188,11 +1188,12 @@ public:
         const auto lcd = Skin::mono() ? Skin::ramp().bg : Skin::current() == Skin::vintage ? juce::Colour (0xff040a06) : juce::Colour (0xff03080c);
         const auto dim = lcd.interpolatedWith (ink, 0.38f), off = lcd.interpolatedWith (ink, 0.14f);
         const auto hot = Skin::accent(), warn = juce::Colour (0xffff7a59);
-        auto r = getLocalBounds().toFloat().reduced (2.0f);
+        // Modern: con relieve sobre el crema y esquinas de 3 px (Skin::screenRelief)
+        auto r = Skin::current() == Skin::standard ? Skin::screenRelief (g, getLocalBounds().toFloat()) : getLocalBounds().toFloat().reduced (2.0f);
         g.setColour (lcd);
-        g.fillRoundedRectangle (r, 0.0f);
+        g.fillRoundedRectangle (r, Skin::screenRadius());
         g.setColour (juce::Colours::black);
-        g.drawRoundedRectangle (r, 0.0f, 1.0f);
+        g.drawRoundedRectangle (r, Skin::screenRadius(), 1.0f);
         r = r.reduced (8.0f, 6.0f);
 
         const auto mono = [] (float h) { return juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), h, juce::Font::plain); };

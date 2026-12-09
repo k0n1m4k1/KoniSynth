@@ -17,9 +17,8 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        const auto r = getLocalBounds().toFloat();
-        g.setColour (Skin::black().withAlpha (0.55f));
-        g.fillRoundedRectangle (r, 0.0f);
+        const Skin::ScreenScope screenScope; // display: sus colores también en el skin claro
+        const auto r = Skin::well (g, getLocalBounds().toFloat(), 0.55f);
         if (frames.empty())
         {
             g.setColour (Skin::white().withAlpha (0.4f));

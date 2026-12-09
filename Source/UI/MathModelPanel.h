@@ -18,8 +18,15 @@ class MathModelPanel : public juce::Component, private juce::Timer
 public:
     // El texto de la explicación se escribe al crear el panel, antes de colgarlo del editor: toma el color del LookAndFeel por
     // defecto de JUCE (blanco). Al colgarlo o al cambiar de skin se le aplica el del LookAndFeel del editor (tinta en el crema)
-    void parentHierarchyChanged() override { text.applyColourToAllText (text.findColour (juce::TextEditor::textColourId)); }
-    void lookAndFeelChanged() override { text.applyColourToAllText (text.findColour (juce::TextEditor::textColourId)); }
+    void parentHierarchyChanged() override { applyTextColour(); }
+    void lookAndFeelChanged() override { applyTextColour(); }
+    // La del título (Skin::white(): tinta en el crema, blanco en los oscuros), fijada en el editor de texto: la del
+    // LookAndFeel salía blanca sobre el crema
+    void applyTextColour()
+    {
+        text.setColour (juce::TextEditor::textColourId, Skin::white());
+        text.applyColourToAllText (Skin::white());
+    }
 
     explicit MathModelPanel (KoniSynthProcessor& p) : koni (p)
     {
@@ -282,7 +289,9 @@ private:
         const auto first = all.upToFirstOccurrenceOf ("\n", false, false);
         modelName = first.upToFirstOccurrenceOf (" - ", false, false);
         reference = first.fromFirstOccurrenceOf (" - ", false, false);
+        text.setColour (juce::TextEditor::textColourId, Skin::white());
         text.setText (all.fromFirstOccurrenceOf ("\n", false, false).trim(), false);
+        text.applyColourToAllText (Skin::white());
         static const char* files[] = { "noise-burst.svg", "pick.svg", "bow.svg", "hammer.svg", "ebow.svg", "modal.svg", "reed.svg",
                                        "flute.svg", "brass.svg", "banded.svg", "shaker.svg", "mallet.svg" };
         formula = loadFormula (files[juce::jlimit (0, (int) std::size (files) - 1, mode)]);

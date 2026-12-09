@@ -750,7 +750,7 @@ private:
         {
             const auto lit = isOn (b.id);
             const auto led = juce::Rectangle<float> (7.0f, 7.0f).withCentre ({ r.getX() + 6.0f, r.getCentreY() });
-            if (lit) { g.setColour (juce::Colour (0xffff3030).withAlpha (0.35f)); g.fillEllipse (led.expanded (2.5f)); }
+            Skin::ledBack (g, led, lit, juce::Colour (0xffff3030), 0.35f, 2.5f);
             g.setColour (lit ? juce::Colour (0xffff5a4a) : juce::Colour (0xff3a1414));
             g.fillEllipse (led);
             g.setColour (over ? pal.text : pal.sub);

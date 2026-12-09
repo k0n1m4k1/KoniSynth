@@ -211,8 +211,10 @@ struct PvControl : juce::Component, public juce::SettableTooltipClient
         }
     }
 
-    void mouseUp (const juce::MouseEvent&) override
+    void mouseUp (const juce::MouseEvent& e) override
     {
+        if (e.mods.isPopupMenu())
+            return; // clic derecho: solo el menú contextual (ParamMenu), no la lista de opciones
         if (gesture && param != nullptr)
             param->endChangeGesture();
         gesture = false;

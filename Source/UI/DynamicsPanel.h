@@ -47,10 +47,10 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        const Skin::ScreenScope screenScope; // display: sus colores también en el skin claro
         auto meters = getLocalBounds().toFloat().reduced (6.0f).removeFromRight (metersW());
         const auto r = plot();
-        g.setColour (Skin::black().withAlpha (0.35f));
-        g.fillRect (r);
+        Skin::well (g, r.expanded (Skin::current() == Skin::standard ? 2.0f : 0.0f), 0.35f); // Modern: el display 2 px por fuera del trazado
         g.setFont (juce::FontOptions (10.0f));
         auto px = [&r] (float db) { return r.getX() + r.getWidth() * (db + 60.0f) / 60.0f; };
         auto py = [&r] (float db) { return r.getBottom() - r.getHeight() * (db + 60.0f) / 60.0f; };
@@ -107,8 +107,7 @@ private:
         g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
         g.drawText (name, r.removeFromTop (14.0f), juce::Justification::centred);
         auto val = r.removeFromBottom (14.0f);
-        g.setColour (Skin::black().withAlpha (0.35f));
-        g.fillRect (r);
+        Skin::well (g, r, 0.35f);
         const auto h = r.getHeight() * juce::jlimit (0.0f, 1.0f, gr / 24.0f);
         g.setColour (Skin::c (0xffd8402a).withAlpha (on ? 1.0f : 0.3f));
         g.fillRect (r.withHeight (h));

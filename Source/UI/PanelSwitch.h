@@ -66,11 +66,7 @@ public:
             g.setColour (rim);
             g.drawRoundedRectangle (box, 2.0f, 1.0f);
             const auto lamp = box.reduced (5.5f);
-            if (pos == 1)
-            {
-                g.setColour (juce::Colour (0xffff3030).withAlpha (0.35f));
-                g.fillEllipse (lamp.expanded (2.5f));
-            }
+            Skin::ledBack (g, lamp, pos == 1, juce::Colour (0xffff3030), 0.35f, 2.5f);
             g.setColour (pos == 1 ? juce::Colour (0xffff5a4a) : juce::Colour (0xff3a1414));
             g.fillEllipse (lamp);
             text (g, name, { box.getRight() + 6.0f, r.getY(), r.getRight() - box.getRight() - 6.0f, r.getHeight() },

@@ -1833,17 +1833,9 @@ private:
                     safe->koni.selectDx7Voice (0); // voz suelta: sin número en el LED
                     return;
                 }
+                // Banco: suena ya la voz 01 (la lista Voice la muestra); las demás, desde la lista o con Program Change
+                safe->koni.selectDx7Voice (0);
                 safe->refreshDx7Voices();
-                juce::PopupMenu menu;
-                menu.addSectionHeader (fc.getResult().getFileName());
-                for (size_t v = 0; v < voices.size(); ++v)
-                    menu.addItem ((int) v + 1, dx7VoiceText ((int) v, voices[v]));
-                menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&safe->fmSection),
-                    [safe] (int result)
-                    {
-                        if (safe != nullptr && result > 0)
-                            safe->koni.selectDx7Voice (result - 1);
-                    });
             });
     }
 
@@ -1865,6 +1857,15 @@ private:
                 dx7VoiceBox.addItem (dx7VoiceText ((int) v, voices[v]), (int) v + 1);
             dx7VoiceBox.setEnabled (! voices.empty());
             dx7VoiceBox.setTextWhenNothingSelected (voices.empty() ? "Load a .syx" : "-");
+            // Botón Load .syx...: el nombre del fichero cargado (recortado a 22 caracteres), o su texto sin fichero
+            if (auto* load = fmSection.headerButton (2))
+            {
+                const auto bank = juce::File (koni.apvts.state.getProperty (KoniSynthProcessor::dx7BankProp).toString());
+                auto name = voices.empty() ? juce::String() : bank.getFileName();
+                if (name.length() > 22) name = name.substring (0, 21) + "...";
+                load->setButtonText (name.isEmpty() ? "Load .syx..." : name);
+                fmSection.resized();
+            }
             dx7VoiceBox.setTooltip (voices.empty() ? "Voices of the loaded DX7 bank: load a .syx first."
                                                    : "Voices of " + juce::File (koni.apvts.state.getProperty (KoniSynthProcessor::dx7BankProp).toString()).getFileName()
                                                      + ". Pick one to load it (one undo step); MIDI Program Change 0-31 also picks voice 1-32, "
