@@ -47,7 +47,7 @@ public:
             addMainItems (m);
             m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&title));
         };
-        title.onClick = [this] { openPanel ("About", std::make_unique<AboutBody> (koni.easterEgg), 640, 340); };
+        title.onClick = [this] { openPanel ("About", std::make_unique<AboutBody> (koni.easterEgg), 640, 720); };
         content.addAndMakeVisible (title);
         version.setText (KONI_VERSION_LABEL, juce::dontSendNotification);
         version.setFont (juce::FontOptions (12.0f));
@@ -321,7 +321,7 @@ public:
             Params::srcOsc1, koni.getParams().soloSource);
         // Display de onda: muestra la fuente de la pestaña elegida (vistas en el orden de Params::SourceIndex) y sus etiquetas
         // eligen la pestaña. 420 px de ancho mínimo: dos ciclos legibles y la lectura de una línea
-        waveSection.withBody (waveView, 0, 710); // 710: las pastillas de su cabecera enteras (OSC 1 ... POST FILTER) y 150 px más de traza
+        waveSection.withBody (waveView, 0, 725); // 725: las pastillas de su cabecera enteras (OSC 1 ... POST FILTER) y 165 px más de traza
         // Pin: Wave queda fijo a la izquierda del rack mientras el resto se desplaza (estado del panel, se guarda con él). Botón
         // pequeño en la línea del título, a la derecha (el cuerpo de Wave ocupa el marco entero: no lleva botones de cabecera)
         wavePin.setTooltip ("Pin the wave display: it stays on the left while the rest of the rack scrolls. Click again to release it.");
@@ -618,11 +618,12 @@ public:
                   // la pantalla (240 px, a escala 2 si cabe) con los mandos del panel a los lados
                   .withBody (fm1Device, 0, Fm1Device::kLeftMin + Fm1Device::kRightMin + 240 + 40);
         fm1Section.stretchToFill = true; // todo el ancho de la fila: la pantalla llega a todo el alto y sobra para los mandos
+        // ANS: a todo el ancho de la fila (como los paneles de aparato); Speed, Emulsion, placa, registros y herramientas en
+        // AnsRack. Los registros son barras, no mandos: entran en el Reset del bloque por su lista
         ansSection.withCombo (s, "ansScore").withExtraToggle (s, "ansHold", "Hold")
-                  .withHeaderButton ("Plate...", "Open the ANS plate: draw the score (pitch vertically, time horizontally) and set the 20 registers.",
-                                     [this] { openAnsPanel(); }).withResetSource (panelParams ([this] { return std::make_unique<AnsPanel> (koni); }))
-                  .withKnob (s, "ansSpeed", "Speed").withKnob (s, "ansEmulsion", "Emulsion").withControlRows (2) // en columna
-                  .withSideBody (ansRack, AnsRack::preferredWidth); // placa, registros y herramientas; el resto, en Plate...
+                  .withResetSource ([] { juce::StringArray ids; for (int b = 1; b <= 20; ++b) ids.add ("ansReg" + juce::String (b)); return ids; })
+                  .withBody (ansRack, 0, AnsRack::minWidth);
+        ansSection.stretchToFill = true;
         // MOD FX: Phaser y Flanger en 2 × 2 (1U + 1U); Freq Shifter 2U, Shift solo en la primera fila
         flangerSection.withToggle (s, "flangerOn").withExtraToggle (s, "flangerMatrix", "Matrix")
                       .withKnob (s, "flangerRate", "Rate").withKnob (s, "flangerRange", "Range").withKnob (s, "flangerColor", "Color")
@@ -842,9 +843,10 @@ public:
         content.addAndMakeVisible (scope);
         // Modo y estilo del display: propiedades del estado del plugin
         scope.setMode ((int) koni.apvts.state.getProperty ("displayMode", 0));
-        // Sin estilo guardado, el del skin (como al cambiarlo en el menú): Vintage 60s y Phosphor Green, verde; Amber, ámbar
+        // Sin estilo guardado, el del skin (como al cambiarlo en el menú): Vintage 60s y Phosphor Green, verde; Modern y Amber,
+        // ámbar (el oro de las pantallas de Modern); Brushed Metal, gris acero
         scope.setStyle ((int) koni.apvts.state.getProperty ("displayStyle", Skin::current() == Skin::green || Skin::current() == Skin::vintage ? 1
-                                                                             : Skin::current() == Skin::amber ? 2 : 0));
+                                                                             : Skin::current() == Skin::metal ? 0 : 2));
         scope.onModeChange = [this] (int m, int st)
         {
             koni.apvts.state.setProperty ("displayMode", m, nullptr);
@@ -1140,9 +1142,9 @@ private:
     void setSkin (int id)
     {
         Skin::set (id);
-        // El display toma el tono del skin (fósforo verde / ámbar; normal en Default y Brushed Metal); luego se puede cambiar
-        // a mano en su menú como siempre (sus colores no pasan por el skin)
-        scope.setStyle (id == Skin::green || id == Skin::vintage ? 1 : id == Skin::amber ? 2 : 0); // Vintage: fósforo verde (osciloscopios de los 60)
+        // El display toma el tono del skin (fósforo verde; ámbar en Modern y Amber; gris acero en Brushed Metal); luego se puede
+        // cambiar a mano en su menú como siempre (sus colores no pasan por el skin)
+        scope.setStyle (id == Skin::green || id == Skin::vintage ? 1 : id == Skin::metal ? 0 : 2); // Vintage: fósforo verde (osciloscopios de los 60)
         lookAndFeel.applySkin();
         sendLookAndFeelChange();
         auto& desktop = juce::Desktop::getInstance();
@@ -1188,7 +1190,7 @@ private:
         m.addItem ("About KoniSynth...", [safe = SafePointer<KoniSynthEditor> (this)]
         {
             if (auto* ed = safe.getComponent())
-                ed->openPanel ("About", std::make_unique<AboutBody> (ed->koni.easterEgg), 640, 340);
+                ed->openPanel ("About", std::make_unique<AboutBody> (ed->koni.easterEgg), 640, 720);
         });
     }
 
@@ -1672,7 +1674,6 @@ private:
     void openFmPanel()         { openPanel ("Yamaha DX7 (FM 6-Op)", std::make_unique<FmPanel> (koni), 1480, 880); }
     void openMdPanel()         { openPanel ("Mega Drive", std::make_unique<MdPanel> (koni), 1180, 820); }
     void openOplPanel()        { openPanel ("OPL", std::make_unique<OplPanel> (koni), 1180, 820); }
-    void openAnsPanel()        { openPanel ("ANS", std::make_unique<AnsPanel> (koni), 1480, 900); }
     void openMdMacros()
     {
         openPanel ("Mega Drive Frame Macros", std::make_unique<MacroPanel> (koni, KoniSynthProcessor::mdMacrosProp,
@@ -3424,6 +3425,11 @@ private:
                 // Gravis UltraSound: un solo módulo de 2U con la tarjeta (GusPanel)
                 m.push_back ({ { { { &gusSection }, {}, true } } });
             }
+            else if (engine == 9)
+            {
+                // ANS: un solo módulo de 2U con la placa (AnsRack), al ancho visible
+                m.push_back ({ { { { &ansSection }, {}, true } } });
+            }
             else if (engine == 14)
             {
                 // MT-32: un solo módulo de 2U con el frontal del aparato (Mt32Panel)
@@ -3506,7 +3512,7 @@ private:
                                                          || col.top[0] == &chipSection || col.top[0] == &mdSection
                                                          || col.top[0] == &snesSection || col.top[0] == &n64Section
                                                          || col.top[0] == &oplSection || col.top[0] == &mt32Section
-                                                         || col.top[0] == &gusSection))
+                                                         || col.top[0] == &gusSection || col.top[0] == &ansSection))
                     || (col.top.size() == 1 && (col.top[0] == &thereminSection || col.top[0] == &styloSection || col.top[0] == &omniSection)))
                     w = juce::jmax (w, viewWidth - x);
                 const auto colTopH = col.split > 0.0f ? juce::roundToInt ((float) height * col.split) : topH;
@@ -4320,7 +4326,7 @@ private:
     SlideSwitch noisePathSwitch { koni.apvts, "noisePath", "Pre", "Post" };         // Path de Noise: 0 = Pre, a la izquierda
     SlideSwitch satPosSwitch { koni.apvts, "voiceSatPos", "Pre-filter", "Post-filter", true };     // Position de Saturation: 1 = Pre-filter, a la izquierda
     ParamToggle drumCh10Toggle { koni.apvts, "drumCh10", "Ch 10" };     // antes que drumSection
-    AnsRack ansRack { koni }; // el ANS en su bloque: placa, registros y herramientas (UI/AnsPanel.h)
+    AnsRack ansRack { koni }; // el ANS en su bloque: mandos, placa, registros y herramientas (UI/AnsPanel.h)
     // Paneles de conexiones (UI/PatchBay.h): el del complejo (dentro de su sección) y el de los destinos de los LFO
     PatchBay complexBay { koni.apvts, complexPatch (koni.apvts) };
     PatchBay lfoBay { koni.apvts, lfoPatch (koni.apvts, [this] { return engine == 0; }) };
@@ -4374,12 +4380,12 @@ private:
             filterEnvSection { "Filter Envelope" }, ampEnvSection { "Amp Envelope / VCA" }, controllerSection { "Voice MIDI Control" },
             satSection { "Saturation" },
             stringSection { "Math Model" }, wavetableSection { "Wavetable" },
-            styloSection { "Stylophone" }, omniSection { "Omnichord" },
+            styloSection { "Dubreq Stylophone" }, omniSection { "Suzuki Omnichord" },
             drumSection { "Drum Kit" }, drumPatternSection { "Pattern" },
-            fmSection { "Yamaha DX7 (FM 6-Op)" }, chipSection { "8-Bit/DPCM" },
-            pvSection { "Polivoks" }, ansSection { "ANS" },
-            mdSection { "Mega Drive" }, snesSection { "SNES" },
-            n64Section { "N64" }, oplSection { "OPL" }, mt32Section { "Roland MT-32" }, gusSection { "Gravis UltraSound" }, fm1Section { "M-VAVE FM-1" },
+            fmSection { "Yamaha DX7 (FM 6-Op)" }, chipSection { "Nintendo 8-Bit/DPCM" },
+            pvSection { "Formanta Polivoks" }, ansSection { "ANS" },
+            mdSection { "Sega Mega Drive" }, snesSection { "Nintendo SNES" },
+            n64Section { "Nintendo 64" }, oplSection { "Yamaha OPL" }, mt32Section { "Roland MT-32" }, gusSection { "Gravis UltraSound" }, fm1Section { "M-VAVE FM-1" },
             flangerSection { "Flanger" }, fshiftSection { "Freq Shifter" }, leslieSection { "Leslie" }, springSection { "Spring Reverb" }, eqSection { "Equalizer" },
             transSection { "Transient" }, sidechainSection { "Sidechain" }, compSection { "Compressor" }, limiterSection { "Limiter" },
             ampSection { "Amplifier" }, waveSection { "Wave" };

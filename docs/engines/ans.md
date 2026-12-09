@@ -22,20 +22,18 @@ Select **ANS** in the Engine menu. Choosing it from that menu loads the preset *
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Score menu (header) | The glass plate: a factory score, or User (draw your own with Plate...). | Cluster, Glissandi, Drone, Bells, Noise Bands, 72-Step Scale, User / Cluster |
+| Score menu (header) | The glass plate: a factory score, or User (draw your own on the plate). | Cluster, Glissandi, Drone, Bells, Noise Bands, 72-Step Scale, User / Cluster |
 | Hold (switch) | On: the plate keeps playing without a key. Off: it starts when you press a key. | Off / On / Off |
 | Speed | Plate speed in mm per second (up to 24, as on the ANS). 1 mm is one column of the score. | 0-24 mm/s / 12 mm/s |
 | Emulsion | Slow irregularity of each optical track, which made the ANS sound alive (amount not documented: estimate). | 0-100 % / 20 % |
 
-The block also holds the plate itself, ready to draw on: the plate with its octave notes and a time ruler in seconds,
-the 20 registers as bars at the height of their tones (drag sideways, double click = 100 %, right click = Reset, Set
-value and MIDI Learn), the readout under the mouse and the basic tools (Scratch, Erase, Line, Band, Size, Depth, Snap).
-The tools are shared with Plate...: what you pick in one is used in the other. Header button **Plate...** opens the
-large plate editor with the rest (Soft / Hard, Clear plate, register knobs).
+The block spans the whole width of the rack, like the other instrument panels. Speed and Emulsion are on the left,
+above a small screen with the plate length and the cursor position (mm and seconds). The plate takes the middle, the 20
+registers are on the right, and the readout and the tools run below the plate. To get a larger plate, detach the block to
+a floating window.
 
-### ANS plate editor (Plate...)
+### The plate and its tools
 
-- The header repeats Score (as a large list), Hold, Speed and Emulsion.
 - **Tools:** Scratch (add sound), Erase, Line (drag from A to B: a held tone or a glissando with the brush's width) and
   Band (drag a rectangle: a cluster or noise band at the Depth level). Right drag erases with the chosen tool.
   **Size** is the brush diameter in tones (1-36), **Depth** how much each pass adds or removes at its centre (10-100 %),
@@ -48,8 +46,8 @@ large plate editor with the rest (Soft / Hard, Clear plate, register knobs).
   each octave (every 72 tones), labelled with the nearest note and the frequency; below, a time ruler in mm and seconds.
   A red vertical line is the reading cursor.
 - **Registers:** to the right of the plate, one bar per register at the height of the tones it filters (36 tones each),
-  with its knob beside it. Drag a bar sideways or turn its knob; double click a bar = 100 %. The knobs have the usual
-  menu (Reset, Set value, MIDI Learn).
+  with its number and level beside it. Drag a bar sideways; double click = 100 %; right click a bar for the usual menu
+  (Reset, Set value, MIDI Learn).
 
 | Control | What it does | Range / default |
 |---|---|---|
@@ -67,7 +65,7 @@ large plate editor with the rest (Soft / Hard, Clear plate, register knobs).
 
 ### Drawing your own score
 
-1. Draw on the plate in the ANS block, or click **Plate...** for a larger one.
+1. Draw on the plate in the ANS block (detach the block to a floating window for a larger plate).
 2. Left-drag on the plate to scratch tones. A horizontal stroke is a sustained tone; a slanted stroke is a glissando; a
    wide vertical band of tones sounds like noise. Line and Band draw those shapes in one drag.
 3. Right-drag (or the Erase tool) to erase.

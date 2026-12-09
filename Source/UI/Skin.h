@@ -160,8 +160,9 @@ inline juce::Colour accent()
         case amber: return juce::Colour (0xffffb000);
         case metal: return juce::Colour (0xff8fb8d8);
         case vintage: return juce::Colour (0xffe0a040);
-        // Modern: azul algo oscuro sobre el crema (arcos de las perillas, faders); oro brillante dentro de las pantallas
-        default:    return light() ? juce::Colour (0xff2f86b0) : juce::Colour (0xffffc23a);
+        // Modern: oro viejo sobre el crema (arcos de las perillas, faders; más oscuro que el de pantalla para que contraste con
+        // el papel, ≈ 2,3:1 frente a 1,4:1 del oro de pantalla); oro brillante dentro de las pantallas
+        default:    return light() ? juce::Colour (0xffc28a12) : juce::Colour (0xffffc23a);
     }
 }
 

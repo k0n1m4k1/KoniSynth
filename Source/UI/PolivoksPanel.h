@@ -104,6 +104,7 @@ struct PvControl : juce::Component, public juce::SettableTooltipClient
         if (param != nullptr)
         {
             menu = std::make_unique<ParamMenu> (koni.apvts, paramId, *this);
+            menu->atMouse = true; // el control incluye su serigrafía: bajo sus límites, el menú quedaba lejos del mando
             WheelGate::enable (*this);
             setTooltip (tip.isEmpty() ? en + " (" + ru + "): " + paramTooltip (koni.apvts, paramId) : tip);
         }
@@ -220,7 +221,7 @@ struct PvControl : juce::Component, public juce::SettableTooltipClient
         gesture = false;
         showBubble (false);
         if (kind == Kind::rotary && ! dragged && param != nullptr)
-            showChoiceMenu(); // clic sin arrastrar: lista con los glifos y los nombres
+            showChoiceMenu (e.getScreenPosition()); // clic sin arrastrar: lista con los glifos y los nombres, donde se hizo clic
     }
 
     void mouseDoubleClick (const juce::MouseEvent&) override
@@ -435,7 +436,7 @@ private:
         legends (g, base.getBottom() + 16.0f * s, 1.0f);
     }
 
-    void showChoiceMenu()
+    void showChoiceMenu (juce::Point<int> at)
     {
         auto* choice = dynamic_cast<juce::AudioParameterChoice*> (param);
         if (choice == nullptr)
@@ -457,7 +458,7 @@ private:
             }
             m.addItem (std::move (item));
         }
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this),
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (juce::Rectangle<int> (at.x, at.y, 1, 1)),
                          [safe = juce::Component::SafePointer<PvControl> (this)] (int result)
                          {
                              if (safe != nullptr && result > 0 && safe->param != nullptr)

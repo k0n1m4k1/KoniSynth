@@ -39,7 +39,7 @@ public:
         g.fillAll (juce::Colours::black.withAlpha (0.6f)); // negro fijo (en Modern, Skin::black() es crema)
         const auto p = panel().toFloat();
         Skin::dialogFace (g, p, 8.0f, getLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId).brighter (0.08f));
-        g.setColour (Skin::c (0xff42a2c8).withAlpha (0.6f));
+        g.setColour (Skin::accent().withAlpha (0.6f));
         g.drawRoundedRectangle (p, 8.0f, 1.2f);
         g.setColour (Skin::white());
         g.setFont (juce::FontOptions (19.0f, juce::Font::bold));
@@ -159,12 +159,31 @@ private:
 // La bandera se dibuja con Graphics: Segoe UI Emoji no trae glifos de bandera (U+1F1EA U+1F1F8 sale como "ES").
 // Huevo de pascua: clic en el retrato (cursor de mano) -> loop de Effects/EasterEgg.h y el retrato baila a 128 BPM (pulso
 // en cada negra, giro alterno, salto en las semicorcheas y destello de color). Al cerrar el About (o al ocultarse) se para.
+// Debajo, a todo el ancho: agradecimientos con la lista de créditos (credits(), en un Viewport que se desplaza solo cuando
+// no cabe, como los créditos de muchos programas; con el ratón encima se para y se mueve con la rueda) y el aviso de marcas
 class AboutBody : public juce::Component, private juce::Timer
 {
 public:
     explicit AboutBody (EasterEgg& e) : egg (e)
     {
         avatar = juce::ImageCache::getFromMemory (BinaryData::KoniSynth512_png, BinaryData::KoniSynth512_pngSize); // el icono de la app
+        creditsView.setViewedComponent (&creditsList, false);
+        creditsView.setScrollBarsShown (true, false);
+        creditsView.setScrollBarThickness (8);
+        addAndMakeVisible (creditsView);
+        trademarksView.setViewedComponent (&trademarksText, false);
+        trademarksView.setScrollBarsShown (true, false);
+        trademarksView.setScrollBarThickness (8);
+        addAndMakeVisible (trademarksView);
+    }
+
+    void resized() override
+    {
+        creditsView.setBounds (creditsArea().toNearestInt());
+        creditsList.setSize (creditsView.getMaximumVisibleWidth(), creditsList.contentHeight());
+        trademarksView.setBounds (trademarksArea().toNearestInt());
+        const auto w = trademarksView.getMaximumVisibleWidth();
+        trademarksText.setSize (w, trademarksText.heightFor (w));
     }
 
     ~AboutBody() override { egg.stop(); }
@@ -174,7 +193,12 @@ public:
 
     void mouseDown (const juce::MouseEvent& e) override
     {
-        if (linkBounds.contains (e.position)) // el autor lleva al repositorio
+        if (linkBounds.contains (e.position)) // el autor lleva a su LinkedIn
+        {
+            juce::URL (authorUrl).launchInDefaultBrowser();
+            return;
+        }
+        if (repoBounds.contains (e.position)) // la línea del repositorio, bajo el autor
         {
             juce::URL (repositoryUrl).launchInDefaultBrowser();
             return;
@@ -185,13 +209,13 @@ public:
 
     void mouseMove (const juce::MouseEvent& e) override
     {
-        const auto link = linkBounds.contains (e.position);
-        setMouseCursor (cardBounds().contains (e.position) || link ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
-        if (link != overLink) { overLink = link; repaint(); }
+        const auto link = linkBounds.contains (e.position), repo = repoBounds.contains (e.position);
+        setMouseCursor (cardBounds().contains (e.position) || link || repo ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+        if (link != overLink || repo != overRepo) { overLink = link; overRepo = repo; repaint(); }
         setTarget (e.position);
     }
     void mouseDrag (const juce::MouseEvent& e) override { setTarget (e.position); }
-    void mouseExit (const juce::MouseEvent&) override { hovering = false; if (overLink) { overLink = false; repaint(); } }
+    void mouseExit (const juce::MouseEvent&) override { hovering = false; if (overLink || overRepo) { overLink = overRepo = false; repaint(); } }
 
     void paint (juce::Graphics& g) override
     {
@@ -221,7 +245,8 @@ public:
         // Sombra: desplazada en sentido contrario a la inclinación, más difusa al "levantarse"
         juce::Path shadowPath (moved);
         shadowPath.applyTransform (juce::AffineTransform::translation (-10.0f * tiltX, 12.0f - 6.0f * tiltY + 6.0f * lift));
-        juce::DropShadow (Skin::black().withAlpha (0.55f), 18, {}).drawForPath (g, shadowPath);
+        // Sombra negra fija: con Skin::black() salía crema en Modern y el logo parecía difuminado
+        juce::DropShadow (juce::Colours::black.withAlpha (0.55f), 18, {}).drawForPath (g, shadowPath);
 
         {
             juce::Graphics::ScopedSaveState save (g);
@@ -229,6 +254,9 @@ public:
             g.addTransform (tf);
             if (avatar.isValid())
             {
+                // drawImage pinta con la opacidad del color actual: tras la sombra (negro al 55 %) el logo salía al 55 %,
+                // tenue sobre el crema
+                g.setOpacity (1.0f);
                 g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality);
                 g.drawImage (avatar, card, juce::RectanglePlacement::stretchToFit);
             }
@@ -263,20 +291,20 @@ public:
                 g.fillRect (card);
             }
         }
-        g.setColour (Skin::white().withAlpha (0.35f + 0.3f * lift));
+        g.setColour (juce::Colours::white.withAlpha (0.35f + 0.3f * lift)); // canto del logo: fijo, como sus reflejos
         g.strokePath (moved, juce::PathStrokeType (1.5f));
 
         // Texto (columna derecha)
-        auto r = getLocalBounds().toFloat().withTrimmedLeft (card.getRight() + 36.0f).withTrimmedTop (18.0f);
+        auto r = getLocalBounds().toFloat().withHeight (topHeight).withTrimmedLeft (card.getRight() + 36.0f).withTrimmedTop (18.0f);
         g.setColour (Skin::white());
         g.setFont (juce::FontOptions (38.0f, juce::Font::bold));
         g.drawText ("KoniSynth", r.removeFromTop (46.0f), juce::Justification::centredLeft);
-        g.setColour (Skin::c (0xff42a2c8));
+        g.setColour (Skin::accent());
         g.setFont (juce::FontOptions (16.0f));
         g.drawText ("Version " + versionString() + "  -  2026", r.removeFromTop (24.0f), juce::Justification::centredLeft);
         r.removeFromTop (18.0f);
 
-        // "Author: " y el nombre como enlace al repositorio (subrayado; más claro con el ratón encima)
+        // "Author: " y el nombre como enlace a su LinkedIn (subrayado; más claro con el ratón encima)
         g.setColour (Skin::white().withAlpha (0.92f));
         const juce::FontOptions authorFont (18.0f);
         const juce::String prefix ("Author: "), handle ("@k0n1m4k1");
@@ -286,11 +314,22 @@ public:
         const auto handleW = juce::GlyphArrangement::getStringWidth (juce::Font (authorFont), handle);
         g.drawText (prefix, authorRow, juce::Justification::centredLeft);
         linkBounds = { authorRow.getX() + prefixW, authorRow.getY(), handleW, authorRow.getHeight() };
-        g.setColour (overLink ? Skin::white() : Skin::c (0xff42a2c8));
+        g.setColour (overLink ? Skin::white() : Skin::accent());
         g.drawText (handle, linkBounds, juce::Justification::centredLeft);
         g.fillRect (linkBounds.getX(), linkBounds.getCentreY() + 10.0f, handleW, 1.0f);
         drawSpanishFlag (g, { linkBounds.getRight() + 10.0f, authorRow.getCentreY() - 10.0f, 30.0f, 20.0f });
-        r.removeFromTop (14.0f);
+        // Repositorio, bajo el autor: enlace subrayado (más claro con el ratón encima)
+        {
+            const juce::FontOptions repoFont (15.0f);
+            const juce::String repoText ("github.com/k0n1m4k1/KoniSynth");
+            auto repoRow = r.removeFromTop (24.0f);
+            repoBounds = { repoRow.getX(), repoRow.getY(), juce::GlyphArrangement::getStringWidth (juce::Font (repoFont), repoText), repoRow.getHeight() };
+            g.setFont (repoFont);
+            g.setColour (overRepo ? Skin::white() : Skin::accent());
+            g.drawText (repoText, repoBounds, juce::Justification::centredLeft);
+            g.fillRect (repoBounds.getX(), repoBounds.getCentreY() + 9.0f, repoBounds.getWidth(), 1.0f);
+        }
+        r.removeFromTop (10.0f);
 
         g.setColour (Skin::white().withAlpha (0.8f));
         g.setFont (juce::FontOptions (15.0f));
@@ -298,10 +337,184 @@ public:
         g.setColour (Skin::white().withAlpha (0.5f));
         g.setFont (juce::FontOptions (12.5f));
         g.drawText ("Copyright (c) 2026 @k0n1m4k1", r.removeFromTop (20.0f), juce::Justification::centredLeft);
+
+        // Agradecimientos y aviso de marcas, a todo el ancho bajo el logo, separados por una línea
+        auto low = getLocalBounds().toFloat().withTrimmedTop (topHeight).reduced (24.0f, 0.0f);
+        g.setColour (Skin::white().withAlpha (0.15f));
+        g.drawHorizontalLine (juce::roundToInt (low.getY()), low.getX(), low.getRight());
+        low.removeFromTop (12.0f);
+        const auto heading = [&g, &low] (const juce::String& text)
+        {
+            g.setColour (Skin::accent());
+            g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+            g.drawText (text.toUpperCase(), low.removeFromTop (20.0f), juce::Justification::centredLeft);
+        };
+        const auto paragraph = [&g, &low] (const juce::String& text, int lines)
+        {
+            g.setColour (Skin::white().withAlpha (0.8f));
+            g.setFont (juce::FontOptions (13.0f));
+            g.drawFittedText (text, low.removeFromTop (18.0f * (float) lines).toNearestInt(), juce::Justification::topLeft, lines, 1.0f);
+        };
+        heading ("Thanks");
+        paragraph ("To everyone who tests KoniSynth on their own instruments and computers and reports what they find: "
+                   "every bug report and every idea shapes the next version.", 2);
+        low.removeFromTop (4.0f);
+        // Fondo de la lista de créditos (el Viewport va encima, en creditsArea)
+        g.setColour (Skin::white().withAlpha (0.05f));
+        g.fillRect (creditsArea());
+        g.setColour (Skin::white().withAlpha (0.12f));
+        g.drawRect (creditsArea(), 1.0f);
+        low.removeFromTop (creditsHeight);
+        low.removeFromTop (10.0f);
+        heading ("Trademarks");
+        // El texto va en su lista con scroll (trademarksView, en trademarksArea); aquí, su fondo
+        g.setColour (Skin::white().withAlpha (0.05f));
+        g.fillRect (trademarksArea());
+        g.setColour (Skin::white().withAlpha (0.12f));
+        g.drawRect (trademarksArea(), 1.0f);
     }
 
 private:
+    // Perfil del autor (el enlace de su perfil de GitHub, campo "blog")
+    static inline const juce::String authorUrl { "https://www.linkedin.com/in/luisandresgonzalezpicazo/" };
     static inline const juce::String repositoryUrl { "https://github.com/k0n1m4k1/KoniSynth" };
+    juce::Rectangle<float> repoBounds; // de la línea del repositorio, calculado al pintar
+    bool overRepo = false;
+    static constexpr float topHeight = 300.0f; // logo, nombre, versión, autor y licencia; debajo, Thanks y Trademarks
+    static constexpr float creditsHeight = 96.0f;
+    // Lista de créditos: bajo el título "Thanks" (20 px) y su párrafo (2 líneas de 18 px), con 12 + 4 px de separación
+    juce::Rectangle<float> creditsArea() const
+    {
+        return { 24.0f, topHeight + 12.0f + 20.0f + 36.0f + 4.0f, (float) getWidth() - 48.0f, creditsHeight };
+    }
+
+    // Quienes han ayudado a KoniSynth, en el orden en que se sumaron: nombre, cargo y centro (una línea cada uno) y en qué
+    // ayudó. Solo con su permiso: el repositorio es público
+    struct Credit { juce::String name; juce::StringArray details; juce::String forWhat; };
+    static const std::vector<Credit>& credits()
+    {
+        static const std::vector<Credit> list {
+            { "Dr Boris Despot", { "Professor, Department of Sound Recording and Design",
+                                   "Faculty of Dramatic Arts, University of Arts in Belgrade" },
+              "macOS beta testing and workflow feedback" } };
+        return list;
+    }
+
+    // Contenido de la lista: cada crédito con su nombre en negrita, sus líneas y la ayuda en el acento del skin
+    struct CreditsList : juce::Component
+    {
+        static constexpr int lineH = 17, gap = 10, pad = 8;
+        int contentHeight() const
+        {
+            auto h = pad;
+            for (const auto& c : credits()) h += lineH * (2 + c.details.size()) + gap;
+            return h;
+        }
+        void paint (juce::Graphics& g) override
+        {
+            auto y = (float) pad;
+            const auto w = (float) getWidth() - 2.0f * (float) pad;
+            for (const auto& c : credits())
+            {
+                const auto line = [&] (const juce::String& text, juce::Colour colour, const juce::FontOptions& font)
+                {
+                    g.setColour (colour);
+                    g.setFont (font);
+                    g.drawFittedText (text, juce::Rectangle<float> ((float) pad, y, w, (float) lineH).toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
+                    y += (float) lineH;
+                };
+                line (c.name, Skin::white(), juce::FontOptions (14.0f, juce::Font::bold));
+                for (const auto& d : c.details)
+                    line (d, Skin::white().withAlpha (0.7f), juce::FontOptions (12.5f));
+                line (c.forWhat, Skin::accent(), juce::FontOptions (12.5f, juce::Font::italic));
+                y += (float) gap;
+            }
+        }
+    };
+    CreditsList creditsList;
+    juce::Viewport creditsView;
+
+    // Aviso de marcas: bajo los créditos, su título (10 + 20 px) y hasta el borde inferior menos 6 px
+    juce::Rectangle<float> trademarksArea() const
+    {
+        const auto top = creditsArea().getBottom() + 10.0f + 20.0f;
+        return { 24.0f, top, (float) getWidth() - 48.0f, juce::jmax (40.0f, (float) getHeight() - 6.0f - top) };
+    }
+
+    // Texto del aviso de marcas, con su alto según el ancho (TextLayout), dentro de un Viewport con scroll.
+    // Símbolo: ™ en todas. No se ha verificado en qué países está registrada cada una, y poner ® en una marca no
+    // registrada es incorrecto (en algunos países, sancionable); ™ solo dice que es una marca de su dueño. VST lleva la
+    // frase que pide Steinberg en su licencia; Apple y Microsoft, la suya habitual
+    struct TrademarksText : juce::Component
+    {
+        static juce::String text()
+        {
+            const juce::String tm (juce::CharPointer_UTF8 ("\xe2\x84\xa2"));
+            // Agrupadas por marca o fabricante, en el orden en que aparecen en KoniSynth (motores, luego efectos y perfiles)
+            static const char* brands[] = {
+                "Roland|MT-32|CM-32L|CR-78|TR-606|TR-727|TR-808|TR-909|Juno|Boss", "Korg|Mini Pops", "Yamaha|DX7|PSR|reface",
+                "Casio|VL-Tone", "Dubreq|Stylophone", "Suzuki|Omnichord", "Formanta|Polivoks",
+                "Nintendo|Famicom|NES|Super Nintendo|SNES|Super Famicom|Game Boy|Nintendo 64", "Sega|Mega Drive|Genesis",
+                "Sony", "Konami", "Ricoh", "Gravis|UltraSound", "Sound Blaster", "AdLib", "M-VAVE", "Moog|Minimoog",
+                "Sequential|Prophet-5", "Oberheim", "Buchla", "RCA", "Fender|Bassman|Twin Reverb", "Marshall|JCM800",
+                "Mesa/Boogie", "Soldano|SLO-100", "Vox", "Hohner|Clavinet", "Leslie", "EMT", "Teletronix|LA-2A",
+                "Universal Audio|1176", "Solid State Logic|SSL", "Neve", "Arturia|KeyLab", "M-Audio|Oxygen", "Serum" };
+            juce::StringArray parts;
+            for (const auto* group : brands)
+            {
+                auto names = juce::StringArray::fromTokens (group, "|", {});
+                for (auto& n : names) n << tm;
+                parts.add (names.joinIntoString (", "));
+            }
+            return "All product names, brands and trademarks mentioned in KoniSynth are the property of their respective "
+                   "owners. They appear only as a tribute, to name the instruments, sound chips and studio equipment that "
+                   "inspired its engines, effects and presets; their use does not imply any affiliation with or endorsement "
+                   "by those owners. No ROM, sample or recording from their products is included.\n\n"
+                   "Trademarks mentioned: " + parts.joinIntoString ("; ") + ".\n\n"
+                   "VST is a registered trademark of Steinberg Media Technologies GmbH. Apple, macOS, Logic Pro and Audio "
+                   "Units are trademarks of Apple Inc. Windows is a trademark of Microsoft Corporation.";
+        }
+        juce::TextLayout layout (int width) const
+        {
+            juce::AttributedString s;
+            s.append (text(), juce::FontOptions (12.5f), Skin::white().withAlpha (0.8f));
+            s.setLineSpacing (2.0f);
+            juce::TextLayout l;
+            l.createLayout (s, (float) juce::jmax (40, width - 16));
+            return l;
+        }
+        int heightFor (int width) const { return juce::roundToInt (layout (width).getHeight()) + 16; }
+        void paint (juce::Graphics& g) override
+        {
+            layout (getWidth()).draw (g, getLocalBounds().toFloat().reduced (8.0f));
+        }
+        void lookAndFeelChanged() override { repaint(); } // color del skin
+    };
+    TrademarksText trademarksText;
+    juce::Viewport trademarksView;
+    float creditsScroll = 0.0f; // px desplazados por el avance automático
+    int creditsHold = 0;        // cuadros de pausa arriba y al final (a 60 Hz)
+
+    // Avance automático de los créditos si no caben: 30 px/s, pausa de 2 s arriba y al final; con el ratón encima, quieto
+    void scrollCredits()
+    {
+        const auto overflow = creditsList.getHeight() - creditsView.getMaximumVisibleHeight();
+        if (overflow <= 0 || creditsView.isMouseOver (true))
+        {
+            creditsScroll = (float) creditsView.getViewPositionY();
+            return;
+        }
+        if (creditsHold > 0) { --creditsHold; return; }
+        creditsScroll += 0.5f;
+        if (creditsScroll > (float) overflow)
+        {
+            creditsScroll = 0.0f;
+            creditsHold = 120;
+        }
+        else if (creditsScroll >= (float) overflow)
+            creditsHold = 120;
+        creditsView.setViewPosition (0, juce::roundToInt (creditsScroll));
+    }
     juce::Rectangle<float> linkBounds; // del nombre del autor, calculado al pintar
     bool overLink = false;
 
@@ -329,8 +542,8 @@ private:
 
     juce::Rectangle<float> cardBounds() const
     {
-        const auto side = juce::jmin (220.0f, (float) getHeight() - 40.0f);
-        return { 24.0f, ((float) getHeight() - side) * 0.5f, side, side };
+        const auto side = juce::jmin (220.0f, topHeight - 40.0f);
+        return { 24.0f, (topHeight - side) * 0.5f, side, side };
     }
 
     void setTarget (juce::Point<float> p)
@@ -361,6 +574,7 @@ private:
         tiltY += (ty - tiltY) * 0.15f;
         lift  += ((hovering ? 1.0f : 0.0f) - lift) * 0.12f;
         beat = egg.position();
+        scrollCredits();
         repaint();
     }
 

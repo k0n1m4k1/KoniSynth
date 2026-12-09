@@ -349,10 +349,34 @@ private:
     void paintPlate (juce::Graphics& g) const
     {
         const auto plate = getLocalBounds().toFloat();
-        g.setColour (Skin::black().withAlpha (0.35f));
-        g.fillRoundedRectangle (plate, 0.0f);
-        g.setColour (Skin::white().withAlpha (0.12f));
-        g.drawRoundedRectangle (plate.reduced (0.5f), 0.0f, 1.0f);
+        if (Skin::light())
+        {
+            // Modern (crema): placa de aluminio pulido. Degradado vertical de plata clara a gris medio, vetas del cepillado
+            // (las de Brushed Metal), un brillo diagonal blanco al 35 % en el 30 % del recorrido y canto oscuro; la
+            // serigrafía en tinta (Skin::white() es tinta en este skin) se lee sobre el metal claro
+            g.setGradientFill (juce::ColourGradient (juce::Colour (0xffeef0f2), 0.0f, plate.getY(), juce::Colour (0xffb4b9bf), 0.0f, plate.getBottom(), false));
+            g.fillRect (plate);
+            g.setTiledImageFill (Skin::brushedTile(), 0, 0, 1.0f);
+            g.fillRect (plate);
+            juce::ColourGradient sheen (juce::Colours::white.withAlpha (0.0f), plate.getTopLeft(), juce::Colours::white.withAlpha (0.0f), plate.getBottomRight(), false);
+            sheen.addColour (0.3, juce::Colours::white.withAlpha (0.35f));
+            g.setGradientFill (sheen);
+            g.fillRect (plate);
+            g.setColour (juce::Colours::white.withAlpha (0.8f)); // luz en el canto superior
+            g.drawHorizontalLine (1, plate.getX() + 1.0f, plate.getRight() - 1.0f);
+            g.setColour (juce::Colours::black.withAlpha (0.45f));
+            g.drawRect (plate, 1.0f);
+        }
+        else
+        {
+            g.setColour (Skin::black().withAlpha (0.35f));
+            g.fillRoundedRectangle (plate, 0.0f);
+            g.setColour (Skin::white().withAlpha (0.12f));
+            g.drawRoundedRectangle (plate.reduced (0.5f), 0.0f, 1.0f);
+        }
+        // Serigrafía: tinta del skin. Sobre el aluminio claro (Modern) los alfas del panel oscuro dejaban los rótulos
+        // secundarios grises (subrótulos al 45 %): +0,25 de opacidad, hasta 1
+        const auto ink = [] (float alpha) { return Skin::white().withAlpha (Skin::light() ? juce::jmin (1.0f, alpha + 0.25f) : alpha); };
         for (auto c : { plate.getTopLeft() + juce::Point<float> (7.0f, 7.0f), plate.getTopRight() + juce::Point<float> (-7.0f, 7.0f),
                         plate.getBottomLeft() + juce::Point<float> (7.0f, -7.0f), plate.getBottomRight() + juce::Point<float> (-7.0f, -7.0f) })
         {
@@ -363,16 +387,17 @@ private:
             g.setColour (juce::Colour (0xff30343a));
             g.drawLine ({ c.translated (-2.0f, 1.0f), c.translated (2.0f, -1.0f) }, 0.9f);
         }
-        g.setColour (Skin::white().withAlpha (0.75f));
+        g.setColour (ink (0.75f));
         g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
         if (model.title.isNotEmpty()) // sin título si ya lo lleva la sección (MOD PATCH)
             g.drawText (model.title, plate.withHeight (16.0f).withTrimmedLeft (16.0f).translated (0.0f, 3.0f), juce::Justification::centredLeft);
         g.setFont (juce::FontOptions (9.5f * k, juce::Font::bold));
-        g.setColour (Skin::white().withAlpha (0.5f));
+        g.setColour (ink (0.5f));
         if (model.gridColumns > 0) // parrilla: línea entre la columna de salidas y las entradas
         {
-            g.setColour (Skin::white().withAlpha (0.12f));
+            g.setColour (ink (0.12f));
             g.drawVerticalLine (juce::roundToInt (3.0f + gridLeft - 4.0f), 10.0f, plate.getBottom() - 10.0f);
+            g.setColour (ink (0.5f)); // los rótulos de fila siguientes, en su color (la línea lo cambiaba)
         }
         for (const auto output : { true, false }) // rótulo de fila, una vez, a la altura de su primera clavija visible
             for (size_t j = 0; j < (model.gridColumns > 0 ? 0 : jacks.size()); ++j)
@@ -395,7 +420,7 @@ private:
                     last = n;
                 }
             const auto x0 = jacks[j].x - 0.42f * inLabelW, x1 = jacks[last].x + 0.42f * inLabelW, y = jacks[j].y - 19.0f * k;
-            g.setColour (Skin::white().withAlpha (0.28f));
+            g.setColour (ink (0.28f));
             g.drawHorizontalLine (juce::roundToInt (y), x0, x1);
             g.drawVerticalLine (juce::roundToInt (x0), y, y + 4.0f * k);
             g.drawVerticalLine (juce::roundToInt (x1), y, y + 4.0f * k);
@@ -403,7 +428,7 @@ private:
             const auto label = juce::Rectangle<float> (tw, 10.0f * k).withCentre ({ 0.5f * (x0 + x1), y });
             g.setColour (Skin::black().withAlpha (0.55f));
             g.fillRect (label);
-            g.setColour (Skin::white().withAlpha (0.6f));
+            g.setColour (ink (0.6f));
             g.setFont (juce::FontOptions (8.5f * k, juce::Font::bold));
             g.drawText (d.group, label, juce::Justification::centred);
             for (j = last + 1; j < jacks.size() && ! shown ((int) j); ++j) {}
@@ -425,11 +450,11 @@ private:
                 g.drawFittedText (d.name, box.toNearestInt(), juce::Justification::centred, 1, 0.7f);
                 continue;
             }
-            g.setColour (Skin::white().withAlpha (0.85f));
+            g.setColour (ink (0.85f));
             g.setFont (juce::FontOptions (9.5f * k, juce::Font::bold));
             g.drawFittedText (d.name, juce::Rectangle<float> (juce::jmin (50.0f * k, inLabelW), 12.0f * k).withCentre (at.translated (0.0f, 17.0f * k)).toNearestInt(),
                               juce::Justification::centred, 1, 0.7f);
-            g.setColour (Skin::white().withAlpha (0.45f));
+            g.setColour (ink (0.45f));
             g.setFont (juce::FontOptions (9.0f * k));
             g.drawFittedText (d.sub, juce::Rectangle<float> (juce::jmin (54.0f * k, inLabelW), 11.0f * k).withCentre (at.translated (0.0f, 29.0f * k)).toNearestInt(),
                               juce::Justification::centred, 1, 0.7f);

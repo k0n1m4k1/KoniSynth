@@ -24,8 +24,26 @@ public:
         std::unique_ptr<Overlay> o (new Overlay (title, message, std::move (text), okText, cancelText, std::move (done)));
         parent->addAndMakeVisible (*o);
         o->setBounds (parent->getLocalBounds());
+        o->styleField();
         o->focusInitial();
         return o;
+    }
+
+    // Campo de valor (Set value...): corto y alto, número en 26 px centrado y la unidad a su derecha en 20 px negrita.
+    // unitText vacío = sin unidad (etiquetas, notas)
+    void setValueField (const juce::String& unitText)
+    {
+        valueStyle = true;
+        field.setFont (juce::FontOptions (26.0f));
+        field.applyFontToAllText (juce::FontOptions (26.0f));
+        field.setJustification (juce::Justification::centred);
+        unit.setText (unitText, juce::dontSendNotification);
+        unit.setFont (juce::FontOptions (20.0f, juce::Font::bold));
+        unit.setColour (juce::Label::textColourId, Skin::white());
+        unit.setJustificationType (juce::Justification::centredLeft);
+        addAndMakeVisible (unit);
+        resized();
+        repaint();
     }
 
     // Selector bajo el campo de texto (p. ej. la categoría del preset); el índice elegido llega a Done
@@ -67,14 +85,33 @@ public:
         g.setFont (juce::FontOptions (17.0f, juce::Font::bold));
         g.drawText (title, r.removeFromTop (24), juce::Justification::left);
         g.setFont (juce::FontOptions (14.0f));
-        g.drawFittedText (message, r.removeFromTop (60), juce::Justification::topLeft, 4); // hasta 4 líneas (aviso con ruta)
+        if (valueStyle) // Set value: la línea del rango, centrada bajo el título, en 28 px (el doble del mensaje normal)
+        {
+            g.setFont (juce::FontOptions (28.0f));
+            g.drawFittedText (message, r.removeFromTop (40), juce::Justification::centred, 1, 0.6f);
+        }
+        else
+            g.drawFittedText (message, r.removeFromTop (60), juce::Justification::topLeft, 4); // hasta 4 líneas (aviso con ruta)
     }
 
     void resized() override
     {
         auto r = panel().reduced (16);
-        r.removeFromTop (84);
-        if (field.isVisible())
+        r.removeFromTop (valueStyle ? 76 : 84); // Set value: título 24 + rango 40 + 12
+        if (field.isVisible() && valueStyle)
+        {
+            // Número y unidad centrados como grupo: campo de 190 × 50 px y la unidad (su ancho + 8) a 10 px
+            auto row = r.removeFromTop (50);
+            const auto unitW = unit.getText().isEmpty() ? 0
+                             : juce::roundToInt (juce::GlyphArrangement::getStringWidth (unit.getFont(), unit.getText())) + 8;
+            const auto groupW = 190 + (unitW > 0 ? 10 + unitW : 0);
+            auto group = row.withSizeKeepingCentre (groupW, 50);
+            field.setBounds (group.removeFromLeft (190));
+            if (unitW > 0)
+                unit.setBounds (group.withTrimmedLeft (10));
+            r.removeFromTop (14);
+        }
+        else if (field.isVisible())
         {
             field.setBounds (r.removeFromTop (28));
             r.removeFromTop (12);
@@ -135,7 +172,24 @@ private:
 
     juce::Rectangle<int> panel() const
     {
+        if (valueStyle)
+            return getLocalBounds().withSizeKeepingCentre (460, 230);
         return getLocalBounds().withSizeKeepingCentre (480, (field.isVisible() ? 210 : 170) + (choice.isVisible() ? 40 : 0));
+    }
+
+    // Colores del campo, ya colgado del editor (en el constructor tomaba los del LookAndFeel por defecto de JUCE y el texto
+    // salía blanco sobre el crema): fondo y texto del skin, borde y selección en el acento; se reaplican al texto ya escrito
+    void styleField()
+    {
+        if (! field.isVisible())
+            return;
+        field.setColour (juce::TextEditor::backgroundColourId, Skin::black());
+        field.setColour (juce::TextEditor::textColourId, Skin::white());
+        field.setColour (juce::TextEditor::outlineColourId, Skin::white().withAlpha (0.35f));
+        field.setColour (juce::TextEditor::focusedOutlineColourId, Skin::accent());
+        field.setColour (juce::TextEditor::highlightColourId, Skin::accent().withAlpha (0.35f));
+        field.setColour (juce::CaretComponent::caretColourId, Skin::white());
+        field.applyColourToAllText (Skin::white());
     }
 
     void focusInitial()
@@ -174,6 +228,8 @@ private:
     juce::String title, message;
     Done done;
     juce::TextEditor field;
+    juce::Label unit;          // unidad junto al campo de valor (setValueField)
+    bool valueStyle = false;   // Set value: campo corto y alto
     juce::Label choiceLabel;
     juce::ComboBox choice;
     juce::TextButton ok, cancel, extra;

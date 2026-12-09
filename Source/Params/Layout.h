@@ -458,7 +458,7 @@ static APVTS::ParameterLayout createLayout()
     // kitFromModel). Insertarlo aquí y no al final no cambia la identidad de los demás en VST3, CLAP ni AU: JUCE los identifica
     // por el hash de su ID (JUCE_FORCE_USE_LEGACY_PARAM_IDS = 0). 606, 909 y 727 aún sin voces: silencio
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "drumModel", 1 }, "Drum Kit",
-                                                   StringArray { "Mini Pops 7 (1966)", "CR-78 (1978)", "TR-808 (1980)", "TR-606 (1981)", "TR-909 (1983)", "TR-727 (1985)" }, 2)); // DrumMachine.h kitFromModel
+                                                   StringArray { "Korg Mini Pops 7 (1966)", "Roland CR-78 (1978)", "Roland TR-808 (1980)", "Roland TR-606 (1981)", "Roland TR-909 (1983)", "Roland TR-727 (1985)" }, 2)); // DrumMachine.h kitFromModel
     {
         StringArray patterns { "Off" };
         for (const auto& r : drumPatterns()) patterns.add (r.name);

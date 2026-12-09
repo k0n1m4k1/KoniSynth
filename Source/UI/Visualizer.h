@@ -59,7 +59,7 @@ public:
             for (int k = 0; k < numModes; ++k)
                 m.addItem (k + 1, names[k], true, k == mode);
             m.addSeparator();
-            static const char* styles[3] = { "Style: Modern", "Style: Green phosphor", "Style: Amber phosphor" };
+            static const char* styles[3] = { "Style: Brushed metal", "Style: Green phosphor", "Style: Amber phosphor" };
             for (int k = 0; k < 3; ++k)
                 m.addItem (200 + k, styles[k], true, k == style);
             m.addSeparator();
@@ -269,7 +269,8 @@ private:
     // Color principal según el estilo
     juce::Colour ink() const
     {
-        return style == 1 ? juce::Colour (0xff41ff6a) : style == 2 ? juce::Colour (0xffffb000) : juce::Colour (0xff42a2c8);
+        // Estilo 0 (Brushed metal): gris acero neutro, sin el azul de antes
+        return style == 1 ? juce::Colour (0xff41ff6a) : style == 2 ? juce::Colour (0xffffb000) : juce::Colour (0xffc4c9ce);
     }
     juce::Colour inkHot() const { return style == 0 ? juce::Colour (0xffff3030) : ink().brighter (0.6f); }
 

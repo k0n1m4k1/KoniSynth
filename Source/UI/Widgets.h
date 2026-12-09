@@ -30,15 +30,16 @@ static juce::String engineDisplayName (int k, const juce::StringArray& choices)
     static const std::map<int, juce::String> shown {
         { 1, "Theremin (1920)" }, // Lev Termen, Instituto Fisicotécnico de Petrogrado, octubre de 1920 (Wikipedia)
         { 2, "Casio VL-1 (1979)" },
-        { 8, juce::String::fromUTF8 ("Polivoks (\xd0\x9f\xd0\xbe\xd0\xbb\xd0\xb8\xd0\xb2\xd0\xbe\xd0\xba\xd1\x81, 1982)") }, // Поливокс
+        { 8, juce::String::fromUTF8 ("Formanta Polivoks (\xd0\x9f\xd0\xbe\xd0\xbb\xd0\xb8\xd0\xb2\xd0\xbe\xd0\xba\xd1\x81, 1982)") }, // Поливокс; fábrica Formanta (docs/engines/polivoks.md)
         { 6, "Yamaha DX7 (1983)" },
         { 9, juce::String::fromUTF8 ("ANS (\xd0\x90\xd0\x9d\xd0\xa1, 1958)") }, // АНС
-        { 3, "Stylophone (1968)" },
-        { 4, "Omnichord (1981)" }, // el primer modelo, OM-27 (Layout.h, omniModel; cada modelo lleva el suyo)
-        { 7, "8-Bit/DPCM (1983)" }, // el primero de sus chips: el 2A03 de la Famicom (Japón, 15-07-1983; Wikipedia); Game Boy 1989
-        { 10, "Mega Drive (1988)" },
-        { 11, "SNES (1990)" },
-        { 12, "N64 (1996)" },
+        { 3, "Dubreq Stylophone (1968)" },
+        { 4, "Suzuki Omnichord (1981)" }, // el primer modelo, OM-27 (Layout.h, omniModel; cada modelo lleva el suyo)
+        // Consolas de Nintendo (Famicom/NES y Game Boy); el VRC6 de los cartuchos es de Konami (lo dice su opción)
+        { 7, "Nintendo 8-Bit/DPCM (1983)" }, // el primero de sus chips: el 2A03 de la Famicom (Japón, 15-07-1983; Wikipedia); Game Boy 1989
+        { 10, "Sega Mega Drive (1988)" },
+        { 11, "Nintendo SNES (1990)" },
+        { 12, "Nintendo 64 (1996)" },
         { 14, "Roland MT-32 (1987)" },
         { 15, "Gravis UltraSound (1992)" },
         { 13, "Yamaha OPL (1984)" }, // el primero de la familia, el YM3526 (Layout.h, oplModel)
@@ -186,7 +187,11 @@ struct ParamMenu : juce::MouseListener
             if (current >= 0)
                 menu.addItem (210, "Remove from " + koni.perfMacros.name (current));
         }
-        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (component.getComponent()),
+        // Junto al mando o, con atMouse, en el punto del clic (mandos grandes con la serigrafía dentro: Polivoks)
+        auto options = juce::PopupMenu::Options().withTargetComponent (component.getComponent());
+        if (atMouse)
+            options = juce::PopupMenu::Options().withTargetScreenArea (juce::Rectangle<int> (e.getScreenX(), e.getScreenY(), 1, 1));
+        menu.showMenuAsync (options,
             [this, p = param, safe = component, modSlots] (int result)
             {
                 if (safe == nullptr)
@@ -267,8 +272,7 @@ struct ParamMenu : juce::MouseListener
             unit = splitUnit (p.getText (1.0f, 32)).second.isNotEmpty() ? splitUnit (p.getText (1.0f, 32)).second
                                                                         : splitUnit (p.getText (0.0f, 32)).second;
         const auto range = p.getText (0.0f, 32) + "  to  " + p.getText (1.0f, 32);
-        overlay = Overlay::create (anchor, p.getName (64), "Value" + (unit.isNotEmpty() ? " in " + unit : juce::String())
-                                   + "   (range " + range + ")", labelled ? current : number, "Set", "Cancel",
+        overlay = Overlay::create (anchor, p.getName (64), "Range: " + range, labelled ? current : number, "Set", "Cancel",
             [this, pp = &p, u = unit, labelled] (bool ok, const juce::String& text, int)
             {
                 const auto t = text.trim();
@@ -283,6 +287,8 @@ struct ParamMenu : juce::MouseListener
                 }
                 juce::MessageManager::callAsync ([safe = juce::WeakReference<ParamMenu> (this)] { if (auto* m = safe.get()) m->overlay.reset(); });
             });
+        if (overlay != nullptr)
+            overlay->setValueField (labelled ? juce::String() : unit); // campo corto y alto con la unidad al lado
     }
 
     juce::RangedAudioParameter* param;
@@ -290,6 +296,7 @@ struct ParamMenu : juce::MouseListener
     MidiLearn& learn;
     juce::Component::SafePointer<juce::Component> component;
     std::function<juce::RangedAudioParameter*()> paramSource;
+    bool atMouse = false; // el menú sale en el punto del clic, no bajo el componente
     std::unique_ptr<Overlay> overlay;
     JUCE_DECLARE_WEAK_REFERENCEABLE (ParamMenu)
 };
