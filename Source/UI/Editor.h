@@ -4386,7 +4386,7 @@ private:
             styloSection { "Dubreq Stylophone" }, omniSection { "Suzuki Omnichord" },
             drumSection { "Drum Kit" }, drumPatternSection { "Pattern" },
             fmSection { "Yamaha DX7 (FM 6-Op)" }, chipSection { "Nintendo 8-Bit/DPCM" },
-            pvSection { "Formanta Polivoks" }, ansSection { "ANS" },
+            pvSection { "Polivoks" }, ansSection { "ANS" },
             mdSection { "Sega Mega Drive" }, snesSection { "Nintendo SNES" },
             n64Section { "Nintendo 64" }, oplSection { "Yamaha OPL" }, mt32Section { "Roland MT-32" }, gusSection { "Gravis UltraSound" }, fm1Section { "M-VAVE FM-1" },
             flangerSection { "Flanger" }, fshiftSection { "Freq Shifter" }, leslieSection { "Leslie" }, springSection { "Spring Reverb" }, eqSection { "Equalizer" },

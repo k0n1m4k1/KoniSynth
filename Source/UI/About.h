@@ -453,7 +453,7 @@ private:
             // Agrupadas por marca o fabricante, en el orden en que aparecen en KoniSynth (motores, luego efectos y perfiles)
             static const char* brands[] = {
                 "Roland|MT-32|CM-32L|CR-78|TR-606|TR-727|TR-808|TR-909|Juno|Boss", "Korg|Mini Pops", "Yamaha|DX7|PSR|reface",
-                "Casio|VL-Tone", "Dubreq|Stylophone", "Suzuki|Omnichord", "Formanta|Polivoks",
+                "Casio|VL-Tone", "Dubreq|Stylophone", "Suzuki|Omnichord", "Polivoks",
                 "Nintendo|Famicom|NES|Super Nintendo|SNES|Super Famicom|Game Boy|Nintendo 64", "Sega|Mega Drive|Genesis",
                 "Sony", "Konami", "Ricoh", "Gravis|UltraSound", "Sound Blaster", "AdLib", "M-VAVE", "Moog|Minimoog",
                 "Sequential|Prophet-5", "Oberheim", "Buchla", "RCA", "Fender|Bassman|Twin Reverb", "Marshall|JCM800",

@@ -30,7 +30,7 @@ static juce::String engineDisplayName (int k, const juce::StringArray& choices)
     static const std::map<int, juce::String> shown {
         { 1, "Theremin (1920)" }, // Lev Termen, Instituto Fisicotécnico de Petrogrado, octubre de 1920 (Wikipedia)
         { 2, "Casio VL-1 (1979)" },
-        { 8, juce::String::fromUTF8 ("Formanta Polivoks (\xd0\x9f\xd0\xbe\xd0\xbb\xd0\xb8\xd0\xb2\xd0\xbe\xd0\xba\xd1\x81, 1982)") }, // Поливокс; fábrica Formanta (docs/engines/polivoks.md)
+        { 8, juce::String::fromUTF8 ("Polivoks (\xd0\x9f\xd0\xbe\xd0\xbb\xd0\xb8\xd0\xb2\xd0\xbe\xd0\xba\xd1\x81, 1982)") }, // Поливокс; la UI no lleva el nombre de la fábrica (Formanta)
         { 6, "Yamaha DX7 (1983)" },
         { 9, juce::String::fromUTF8 ("ANS (\xd0\x90\xd0\x9d\xd0\xa1, 1958)") }, // АНС
         { 3, "Dubreq Stylophone (1968)" },
