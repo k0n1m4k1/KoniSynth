@@ -504,6 +504,31 @@ static APVTS::ParameterLayout createLayout()
         for (int i = 1; i <= 8; ++i) tracks.add ("Track " + String (i));
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d606Track", 1 }, "TR-606 Track", tracks, 0));
     }
+    // TR-909: fila de mandos de instrumento de las voces analógicas, en el orden del panel (service notes; User/Drum
+    // Machine/TR-909/HARDWARE.md §9.1). Giro 0..1; las leyes, en DrumMachine.h (Tr909). Centro por defecto
+    {
+        const auto knob909 = [&l, &percent] (ParameterID id, const char* name)
+        { l.add (std::make_unique<AudioParameterFloat> (id, name, NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent)); };
+        knob909 (ParameterID { "d909BdTune", 1 }, "TR-909 BD Tune");
+        knob909 (ParameterID { "d909BdLevel", 1 }, "TR-909 BD Level");
+        knob909 (ParameterID { "d909BdAttack", 1 }, "TR-909 BD Attack");
+        knob909 (ParameterID { "d909BdDecay", 1 }, "TR-909 BD Decay");
+        knob909 (ParameterID { "d909SdTune", 1 }, "TR-909 SD Tune");
+        knob909 (ParameterID { "d909SdLevel", 1 }, "TR-909 SD Level");
+        knob909 (ParameterID { "d909SdTone", 1 }, "TR-909 SD Tone");
+        knob909 (ParameterID { "d909SdSnappy", 1 }, "TR-909 SD Snappy");
+        knob909 (ParameterID { "d909LtTune", 1 }, "TR-909 LT Tune");
+        knob909 (ParameterID { "d909LtLevel", 1 }, "TR-909 LT Level");
+        knob909 (ParameterID { "d909LtDecay", 1 }, "TR-909 LT Decay");
+        knob909 (ParameterID { "d909MtTune", 1 }, "TR-909 MT Tune");
+        knob909 (ParameterID { "d909MtLevel", 1 }, "TR-909 MT Level");
+        knob909 (ParameterID { "d909MtDecay", 1 }, "TR-909 MT Decay");
+        knob909 (ParameterID { "d909HtTune", 1 }, "TR-909 HT Tune");
+        knob909 (ParameterID { "d909HtLevel", 1 }, "TR-909 HT Level");
+        knob909 (ParameterID { "d909HtDecay", 1 }, "TR-909 HT Decay");
+        knob909 (ParameterID { "d909RsLevel", 1 }, "TR-909 Rim Shot Level");
+        knob909 (ParameterID { "d909HcLevel", 1 }, "TR-909 Hand Clap Level");
+    }
     // TR-808: mandos de sonido del panel (leyes en DrumMachine.h Tr808Panel). Centro = sonido de fábrica del motor
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808BdLevel", 1 }, "TR-808 BD Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808SdLevel", 1 }, "TR-808 SD Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));

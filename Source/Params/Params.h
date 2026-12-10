@@ -112,6 +112,7 @@ struct Params
         d606Accent = get ("d606Accent");
         d606Pattern = get ("d606Pattern"); d606Chain = get ("d606Chain"); d606Track = get ("d606Track");
         { int d = 0; for (const auto* id : { "d606BdLevel", "d606SdLevel", "d606TomLevel", "d606CyLevel", "d606HatLevel" }) d606Level[(size_t) d++] = get (id); }
+        { int d = 0; for (const auto* id : { "d909BdTune", "d909BdLevel", "d909BdAttack", "d909BdDecay", "d909SdTune", "d909SdLevel", "d909SdTone", "d909SdSnappy", "d909LtTune", "d909LtLevel", "d909LtDecay", "d909MtTune", "d909MtLevel", "d909MtDecay", "d909HtTune", "d909HtLevel", "d909HtDecay", "d909RsLevel", "d909HcLevel" }) d909[(size_t) d++] = get (id); }
         { int d = 0; for (const auto* id : { "d808BdLevel", "d808SdLevel", "d808LtLevel", "d808MtLevel", "d808HtLevel", "d808RsLevel", "d808CpLevel", "d808CbLevel", "d808CyLevel", "d808OhLevel", "d808ChLevel" }) d808Level[(size_t) d++] = get (id); }
         d808BdTone = get ("d808BdTone"); d808BdDecay = get ("d808BdDecay"); d808SdTone = get ("d808SdTone"); d808SdSnappy = get ("d808SdSnappy"); d808LtTune = get ("d808LtTune");
         d808MtTune = get ("d808MtTune"); d808HtTune = get ("d808HtTune"); d808CyTone = get ("d808CyTone"); d808CyDecay = get ("d808CyDecay"); d808OhDecay = get ("d808OhDecay");
@@ -338,6 +339,7 @@ struct Params
     std::atomic<float>* d606Accent {};                // TR-606: ACCENT del panel
     std::atomic<float>* d606Pattern {}, * d606Chain {}, * d606Track {}; // TR-606: secuenciador de la memoria
     std::array<std::atomic<float>*, 5> d606Level {};  // TR-606: BD, SD, L/H TOM, CY, O/C HIHAT (DrumMachine.h Tr606::levelRs)
+    std::array<std::atomic<float>*, 19> d909 {};       // TR-909: fila de mandos de instrumento (DrumMachine.h Tr909Knob)
     std::array<std::atomic<float>*, 11> d808Level {}; // TR-808: LEVEL de BD, SD, LT/LC, MT/MC, HT/HC, RS/CL, CP/MA, CB, CY, OH, CH
     std::atomic<float>* d808BdTone {}, * d808BdDecay {}, * d808SdTone {}, * d808SdSnappy {}, * d808LtTune {}, * d808MtTune {}, * d808HtTune {}, * d808CyTone {}, * d808CyDecay {}, * d808OhDecay {}; // TR-808: TONE, DECAY, SNAPPY, TUNING
     std::atomic<float>* d808Basic {}, * d808IfPattern {}, * d808BasicVar {}, * d808IfVar {}, * d808Measures {}, * d808Track {}; // TR-808: secuenciador

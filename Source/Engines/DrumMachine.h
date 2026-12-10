@@ -27,6 +27,7 @@ enum class DrumVoice
     BD78, SD78, RS78, HH78, CY78, M78, C78, HB78, LB78, LC78, CB78, TB78, GU78S, GU78L, MB78,
     BDMP, SN1MP, SN2MP, HHMP, CY1MP, CY2MP, TAMP, CBMP, COMP, SBMP, LBMP, CLMP, RSMP, GUMP, QUMP,
     BD606, SD606, LT606, HT606, CH606, OH606, CY606,
+    BD909, SD909, LT909, MT909, HT909, RS909, HC909,
     count
 };
 
@@ -134,6 +135,143 @@ struct Tr606
     static constexpr double levelRl[5] = { 47.0, 10.0, 22.0, 10.0, 22.0 };
 };
 
+//==============================================================================
+// Roland TR-909 (1983), voces analógicas: BD, SD, LT / MT / HT, RS, HC. Fuentes: Roland, "TR-909 Service Notes" (esquema
+// p. 11, cambios por número de serie p. 7); análisis del circuito y medidas de una unidad tardía (pack AudioRealism, AR) de
+// J. Lemus, ro-drums-909 (docs/circuit/*.md; solo sus datos: el código es propio); grabaciones de otra unidad, intermedia
+// (Rob Roy, 1995, RR; solo para análisis privado). Datos y método: User/Drum Machine/TR-909/HARDWARE.md §2, §8 y §9.4.
+// Etiquetas: [C] calculado de los valores del esquema; [L] de Lemus; [M] medido aquí en RR o AR; [A] ajustado por mínimos
+// cuadrados a las métricas de RR (tiempos a -20 / -40 dB, tono, bandas); [E] estimado. Las constantes se ajustaron con un
+// prototipo en Python que hace las mismas operaciones que este código. Supuesto [E]: las tomas de RR son pasos normales
+// (código 10 del DAC de acento); con el bombo, el ajuste da 0,9 % de error con 10 frente a 2,6 % con 21.
+// - Acento: código de 6 bits por voz = tabla[(base + TA) >> 1] >> 1 (tabla 0x1F80 de la ROM; base 0x32 normal, 0x50 con
+//   acento; TA = TOTAL ACCENT 0-31) [V, leído en la ROM]; tensión del DAC 5 V·código/63 y búfer ×3,13 [L]. Cada voz carga
+//   sus envolventes con esa tensión: el acento sube el nivel y alarga el golpe (los VCA de transistor tienen umbral).
+// - VCA de transistor saturado ("S"): conductancia proporcional a la corriente de base, que no pasa hasta ~0,55 V [L]. Se
+//   modela con un umbral suave (softVca), ajustado al bombo de RR [A]: s = 0,156 V.
+// - Rango de acento 21 -> 47 (RMS 0-50 ms) medido por Lemus en AR: BD +6,70, SD +6,1, RS +4,29, HC +5,11 dB [L]; toms +6,43
+//   (ley de su búfer, 3,20 / 5,97 / 12,52 V) [C]. El modelo de envolvente da más; se comprime con un exponente por voz [A].
+// - Placa: la temprana por defecto (decisión del autor): ruido de tom R194 47k / C54 2,2 nF (anterior a SN 426700), RS
+//   R417 12k (anterior a 415300) [L, SN p. 7].
+// - Nivel relativo entre voces: picos iguales con el código 47 y los mandos en el centro [E] (las grabaciones están
+//   normalizadas). LEVEL: reóstato en la realimentación del sumador de cada voz, ganancia lineal en el giro [L]
+struct Tr909
+{
+    // Tabla de acento de la ROM (0x1F80, BD-HT, RS, HC; con el bache de la entrada 43) [V]
+    static int code (int base, int ta)
+    {
+        static constexpr unsigned char table[64] {
+            0x04, 0x04, 0x04, 0x04, 0x06, 0x06, 0x06, 0x06, 0x08, 0x08, 0x08, 0x08, 0x0A, 0x0A, 0x0A, 0x0A,
+            0x0C, 0x0C, 0x0E, 0x0E, 0x10, 0x10, 0x12, 0x12, 0x14, 0x14, 0x16, 0x16, 0x18, 0x18, 0x1A, 0x1A,
+            0x1C, 0x1C, 0x1E, 0x20, 0x22, 0x24, 0x26, 0x28, 0x2A, 0x2C, 0x30, 0x28, 0x36, 0x38, 0x3C, 0x3E,
+            0x42, 0x46, 0x4A, 0x4E, 0x52, 0x56, 0x5A, 0x5E, 0x62, 0x66, 0x6A, 0x6E, 0x72, 0x76, 0x7A, 0x7E };
+        return table[juce::jlimit (0, 63, (base + ta) >> 1)] >> 1;
+    }
+    static constexpr int baseNormal = 0x32, baseAccent = 0x50; // pasos normales y con acento (RS y HC, siempre 0x50) [L]
+    static int midiCode (int velocity) { return code (0, juce::jlimit (0, 127, velocity)); } // tabla[v >> 1] >> 1 [L]
+    // Búfer de acento ×3,13 (IC11b, IC34b, IC48b): 2,48 / 5,21 / 11,67 V con los códigos 10 / 21 / 47; satura en ~13,5 V [L]
+    static double ac (double c) { return std::min (0.2484 * c, 13.5); }
+    // Compresión del acento alrededor del código 21: v21·(v / v21)^κ [A]
+    static double comp (double v, double v21, double kappa) { return v21 * std::pow (std::max (v, 1.0e-6) / v21, kappa); }
+    // VCA de transistor con umbral suave; 0 con la envolvente a 0 (sin suelo)
+    static double softVca (double v, double s = 0.156, double th = 0.55)
+    {
+        const auto sp = [] (double x) { return x > 30.0 ? x : std::log1p (std::exp (x)); };
+        return std::max (0.0, s * (sp ((v - th) / s) - sp (-th / s)));
+    }
+    // Conformador de diodos: triángulo -> onda redondeada, con semiciclos desiguales [A: armónicos de RR]
+    static double shape (double x, double k, double asym)
+    {
+        const auto y = std::tanh (k * x) / std::tanh (k);
+        return y < 0.0 ? y * asym : y;
+    }
+    // Triángulo desde una fase (0,25 = 0 subiendo)
+    static double triangle (double phase) { return 1.0 - 4.0 * std::abs (phase - std::floor (phase) - 0.5); }
+    // Tabla de 4 puntos en el giro 0 / 0,3 / 0,7 / 1 (posiciones 0, 3, 7 y 10 del dial en RR), interpolada en logaritmo
+    static double table4 (double rot, const double (&v)[4])
+    {
+        static constexpr double x[4] { 0.0, 0.3, 0.7, 1.0 };
+        rot = juce::jlimit (0.0, 1.0, rot);
+        int i = rot < x[1] ? 0 : rot < x[2] ? 1 : 2;
+        const auto u = (rot - x[i]) / (x[i + 1] - x[i]);
+        return std::exp (std::log (v[i]) + u * (std::log (v[i + 1]) - std::log (v[i])));
+    }
+    static double levelGain (double rot) { return 2.0 * juce::jlimit (0.0, 1.0, rot); } // reóstato: lineal, 1 en el centro
+
+    // Bombo. Barrido f = fEnd + A·e^(-t/τ): TUNE solo cambia τ (OM p. 8; Lemus bd.md §4) [M RR, cruces por cero]
+    static constexpr double bdFEnd = 49.4, bdSweep = 217.0;                     // Hz [M]
+    static constexpr double bdTuneTau[4] { 0.0093, 0.0114, 0.0185, 0.029 };      // s [M]
+    // Retención de Q3/Q4 (~50 ms, Lemus bd.md §2) y caída de C8 después; con el umbral del VCA [A]
+    static constexpr double bdHold = 0.0573, bdRelease = 0.010;                 // [A] / [L]
+    static constexpr double bdDecayTau[4] { 0.0188, 0.0522, 0.1023, 0.1586 };    // s [A]
+    static constexpr double bdShapeK = 2.3, bdAsym = 0.82;                      // [A] H2 -29, H3 -19,7 dB (RR -27 / -20)
+    // Clic: pulso de 2,3 ms (Q8) -> paso alto 241 Hz -> Sallen-Key 5,3 kHz Q 3,4 (Q9) y ruido por paso bajo de 339 Hz,
+    // por el VCA Q6 con ENV2 (C12, τ 15,5 ms; 0,905·ac) [L]; nivel frente al cuerpo ajustado a AR [A]; ruido [C] relativo
+    static constexpr double bdClick = 0.197, bdClickNoise = 0.071, bdKappa = 0.891, bdGain = 0.13018;
+    // Caja. Dos VCO con la alimentación del 4069: V_DD = 1,25·(1 + TUNE) + 2,225·e^(-t/5,7 ms) (Lemus sd.md §4) [L];
+    // 92,5 Hz/V ajusta AR (173,4 Hz con TUNE al centro) [A]; VCO2 = 1,44 × VCO1 (RR 1,43-1,45, libres) [M]
+    static constexpr double sdHzPerV = 92.5, sdBend = 2.225, sdBendTau = 0.0057, sdRatio = 1.44;
+    static constexpr double sdTau1 = 0.0623, sdTau2 = 0.0293, sdW2 = 0.37;       // [A] / [A] / [C] (1,5k / 2,2k, 242k / 440k)
+    // Snappy: ruido -> Sallen-Key paso bajo 8,5 kHz Q 1,94; A: paso alto 1,5 kHz por Q48 (ENV4: meseta de 24 ms y caída
+    // hacia -0,1·ac, TONE); B: Sallen-Key paso alto 4 kHz Q 1,31 por Q47 (ENV5, 0,1 ms) [L]. τ de ENV4 por TONE [A RR]
+    static constexpr double sdHold4 = 0.024, sdTone[4] { 0.1008, 0.1673, 0.2537, 0.2820 }, sdSnappy = 0.25;
+    static constexpr double sdKappa = 0.696, sdGain = 0.08914, sdTrig = 0.002;
+    // Toms: tres VCO (integrador 47k, umbrales ±7 V) que bajan con V_DD y suben con |V_SS|; V_DD = 1,705 + 1,704·TUNE;
+    // |V_SS| = V_DD + 0,0455·V(C30) + 0,213·V(C31), los dos cargados a 14,2 V (τ 220 y 22 ms) [L, toms.md §2]
+    struct Tom { double c1, c3, c2, clipTau, e1, e3, e2, envScale, decayScale, w2, decayR, gain; };
+    static constexpr Tom lt { 0.022e-6, 0.012e-6, 0.033e-6, 0.010, 0.22e-6, 0.056e-6, 0.68e-6, 1.703, 0.830, 0.742, 384.0e3, 0.20186 };
+    static constexpr Tom mt { 0.018e-6, 0.010e-6, 0.027e-6, 0.0068, 0.15e-6, 0.056e-6, 0.47e-6, 1.559, 0.846, 0.764, 362.0e3, 0.19299 };
+    static constexpr Tom ht { 0.015e-6, 0.0082e-6, 0.022e-6, 0.0056, 0.15e-6, 0.047e-6, 0.47e-6, 1.759, 0.684, 0.827, 435.0e3, 0.17926 };
+    // C [C]; envScale, decayScale, w2 y la resistencia del DECAY ajustados a RR (t-20 dentro de ±15 % salvo DECAY 10 del LT)
+    // y al nivel de VCO2 en AR [A]. Ruido de tom (placa temprana): paso bajo 1,5 kHz, Sallen-Key paso alto 722 Hz Q 2,35;
+    // fuga R194 47k (ganancia 0,47) y ráfaga por Q33 con C54 2,2 nF (τ 0,44 ms) [L]; nivel de la ráfaga [C, estimado]
+    static constexpr double tomKappa = 0.795, tomClipK = 6.0, tomTrig = 0.002;
+    // Rim shot: pulso de 2,11 V (τ 0,26 ms) en tres dobles T (f0, Q, ganancia R1/(2·R2)) que saturan a ±13,5 V; suma por
+    // 12k (R417 12k, placa temprana), diodos ±0,66 V, VCA Q65 con ENV (0,95·ac, τ 47 ms) que limita el semiciclo negativo
+    // (β_R·I_B: -0,74) [L/C]; LEVEL ∥ 220 pF (paso bajo que depende del mando) y Sallen-Key paso alto 229 Hz Q 1,58 [L]
+    static constexpr double rsF[3] { 495.0, 219.0, 1053.0 }, rsQ[3] { 7.3, 6.1, 7.3 }, rsG[3] { 107.0, 75.0, 107.0 };
+    static constexpr double rsKappa = 0.552, rsGain = 0.10052;
+    // Palmada (la del 808): ruido por pasabanda MFB 963 Hz Q 2,13 (ganancia 1,6); OTA con la corriente que reparte Q38
+    // entre ENV1 (C65, dientes) y TM (-0,48 V); golpes a -15 V cada 11,75 ms [M] dentro de la ventana de 31,7 ms y uno al
+    // cerrarla [L]; subida con τ 38,5 ms en la ventana y τ 0,42 s después [A]; reverberación Q37 (modos 18 y 123 ms) [L],
+    // su nivel [A]. Salida del OTA por C58 a tierra virtual: paso alto 1,94 kHz [L]
+    static constexpr double hcGap = 0.01175, hcWindow = 0.0317, hcRise = 0.0385, hcTail = 0.42, hcRev = 0.13;
+    static constexpr double hcKappa = 0.869, hcGain = 0.82345;
+    // Nivel fijo del kit (no es del aparato): iguala su golpe normal con el de la TR-808, como Tr606::kitTrim. Medido
+    // (2026-12-11, notas 36 38 37 39 45 48 a velocidad 90, mandos por defecto, máximo de la sonoridad K en 400 ms, media en
+    // potencia de las 6): TR-808 -28,7 LUFS, TR-909 -36,9 LUFS -> +8,2 dB. El acento del 909 (código 10 frente a 33 con
+    // Accent al 50 %) separa 9,4 dB el golpe normal del acentuado (la 808, 2,5 dB): con el acento al máximo, BD + SD llegan
+    // a +3,0 dBFS de pico
+    static constexpr float kitTrim = 2.570f; // 10^(8,2 / 20)
+};
+
+// TR-909: fila de mandos de instrumento (Params::d909, mismo orden que los IDs de Params.h)
+enum class Tr909Knob
+{
+    bdTune, bdLevel, bdAttack, bdDecay, sdTune, sdLevel, sdTone, sdSnappy, ltTune, ltLevel, ltDecay,
+    mtTune, mtLevel, mtDecay, htTune, htLevel, htDecay, rsLevel, hcLevel, count
+};
+static_assert ((size_t) Tr909Knob::count == std::tuple_size_v<decltype (Params::d909)>, "un puntero por mando del 909");
+
+// Paso bajo de un polo (transformada bilineal de un RC)
+struct OnePoleLp
+{
+    double b0 = 1.0, a1 = 0.0, x1 = 0.0, y1 = 0.0;
+    void set (double f, double sr)
+    {
+        const auto k = std::tan (juce::MathConstants<double>::pi * juce::jlimit (1.0, 0.45 * sr, f) / sr);
+        b0 = k / (1.0 + k);
+        a1 = (k - 1.0) / (k + 1.0);
+    }
+    double process (double x)
+    {
+        const auto y = b0 * (x + x1) - a1 * y1;
+        x1 = x;
+        y1 = y;
+        return y;
+    }
+};
+
 // Paso alto de un polo (transformada bilineal de un RC)
 struct OnePoleHp
 {
@@ -162,7 +300,13 @@ struct DrumKit
     // 1/3 en un paso normal y ACCENT / 3 en uno acentuado (2 y 6 Vpp, SN spec). La envolvente pasa por un VCA con umbral
     // (Tr606::gate): con menos carga cruza antes el umbral y el golpe dura menos. Las constantes de OH y CY se ajustaron con
     // acento fuerte (WA ac3), es decir, con charge = 1
-    struct Settings { double tune = 1.0, decay = 1.0; float tone = 0.5f, snappy = 0.5f; double charge = 1.0; };
+    // code / rot: TR-909, código del DAC de acento (puede ser fraccionario: pasos suaves 'o') y giro de los mandos de la voz
+    // (BD: TUNE, DECAY, ATTACK; SD: TUNE, TONE, SNAPPY; toms: TUNE, DECAY; RS: LEVEL, por su paso bajo)
+    struct Settings
+    {
+        double tune = 1.0, decay = 1.0; float tone = 0.5f, snappy = 0.5f; double charge = 1.0;
+        double code = 10.0; std::array<double, 3> rot { 0.5, 0.5, 0.5 };
+    };
 
     void prepare (double sr)
     {
@@ -268,6 +412,12 @@ private:
         OnePoleHp dc;                         // TR-606: quita la continua de los términos cuadráticos
         double release = -1.0, releaseLevel = 0.0; // TR-606 OH: instante del choke (-1: sin choke) y tensión de C45 entonces
         float fade = 1.0f, fadeStep = 0.0f;   // solo fantasmas (redisparo): ganancia de la rampa y su paso por muestra
+        // TR-909: tensiones de los integradores de los toms (VCO1, VCO3, VCO2) y su sentido; filtros de un polo y la tensión
+        // de envolvente inicial ya calculada (trigger)
+        std::array<double, 3> vco {}, dir {};
+        OnePoleHp hp2, hp3;
+        OnePoleLp lp1;
+        double v0 = 0.0;
     };
     static constexpr double ghostFadeS = 0.008; // rampa del fantasma: 8 ms (medio ciclo del BD de 58 Hz: sin escalón)
 
@@ -361,6 +511,50 @@ private:
             case DrumVoice::TAMP:  f[0].set (0, 4600.0, 3.0, sr); f[1].set (2, 3000.0, 0.7, sr); break;
             case DrumVoice::GUMP:  f[0].set (0, 4100.0, 3.0, sr); break;
             case DrumVoice::QUMP:  f[0].set (0, 2700.0, 4.0, sr); break;
+            // TR-909 (constantes en Tr909). v0: tensión inicial de la envolvente principal según el código de acento
+            case DrumVoice::BD909:
+            {
+                v.dc.set (20.0, sr); v.hp2.set (241.0, sr); f[0].set (1, 5300.0, 3.4, sr); v.lp1.set (339.0, sr);
+                v.phase[0] = 0.25;
+                // C8 con el codo de D8: +0,82 V por voltio de ac por encima de 3,2 V (Lemus bd.md §3) [L]
+                const auto c8 = [] (double a) { return a < 3.2 ? a - 0.43 : 2.77 + 0.82 * (a - 3.2); };
+                v.v0 = Tr909::comp (c8 (Tr909::ac (v.settings.code)), c8 (Tr909::ac (21.0)), Tr909::bdKappa);
+                break;
+            }
+            case DrumVoice::SD909:
+                v.dc.set (20.0, sr); f[0].set (1, 8500.0, 1.94, sr); v.hp2.set (1500.0, sr); f[1].set (2, 4000.0, 1.31, sr);
+                v.phase[0] = v.phase[1] = 0.25;
+                v.v0 = Tr909::comp (Tr909::ac (v.settings.code), Tr909::ac (21.0), Tr909::sdKappa); // ac comprimido
+                break;
+            case DrumVoice::LT909:
+            case DrumVoice::MT909:
+            case DrumVoice::HT909:
+            {
+                v.dc.set (20.0, sr); v.lp1.set (1500.0, sr); f[0].set (2, 722.0, 2.35, sr);
+                v.vco = { -0.7, -0.7, -0.7 }; // tras el disparo cada VCO baja de -0,7 V a -7 V (Lemus toms.md §2.3)
+                v.dir = { -1.0, -1.0, -1.0 };
+                // Búfer de acento de los toms: 3,173·V_dac + 0,682 V; G - 0,6 V tras el diodo de la envolvente [L]
+                const auto g = [] (double c) { return 3.173 * (5.0 * c / 63.0) + 0.682 - 0.6; };
+                v.v0 = Tr909::comp (std::max (0.0, g (v.settings.code)), g (21.0), Tr909::tomKappa);
+                break;
+            }
+            case DrumVoice::RS909:
+                for (int k = 0; k < 3; ++k)
+                    f[(size_t) k].set (0, Tr909::rsF[k], Tr909::rsQ[k], sr);
+                f[3].set (2, 229.0, 1.58, sr);
+                // LEVEL (VR19 100k) ∥ C120 220 pF: 14,5 kHz con el mando al centro, 7,2 kHz al máximo [L]
+                v.lp1.set (1.0 / (juce::MathConstants<double>::twoPi * std::max (100.0e3 * v.settings.rot[0], 1.0e3) * 220.0e-12), sr);
+                v.v0 = Tr909::comp (0.95 * Tr909::ac (v.settings.code), 0.95 * Tr909::ac (21.0), Tr909::rsKappa);
+                break;
+            case DrumVoice::HC909:
+            {
+                f[0].set (0, 963.0, 2.13, sr); v.hp2.set (181.0, sr); v.hp3.set (1940.0, sr);
+                f[1].set (2, 80.0, 0.707, sr); f[2].set (1, 440.0, 0.707, sr);
+                // IC26a: 3,23·V_dac + 1,5 V (R496 a -15 V) [L]
+                const auto a = [] (double c) { return 3.23 * (5.0 * c / 63.0) + 1.5; };
+                v.v0 = Tr909::comp (std::min (a (v.settings.code), 13.5), a (21.0), Tr909::hcKappa);
+                break;
+            }
             default: break;
         }
     }
@@ -609,6 +803,128 @@ private:
                 life = len;
                 break;
             }
+            // TR-909 (constantes y fuentes en Tr909). Mandos propios del panel (settings.rot); sin Tune / Decay / Tone /
+            // Snappy del motor
+            case DrumVoice::BD909:
+            {
+                const auto& r = v.settings.rot; // TUNE, DECAY, ATTACK
+                const auto tauT = Tr909::table4 (r[0], Tr909::bdTuneTau), tauD = Tr909::table4 (r[1], Tr909::bdDecayTau);
+                // VCO reiniciado en fase al disparar: el triángulo arranca en 0 subiendo
+                const auto body = Tr909::shape (Tr909::triangle (v.phase[0]), Tr909::bdShapeK, Tr909::bdAsym);
+                v.phase[0] += (Tr909::bdFEnd + Tr909::bdSweep * std::exp (-t / tauT)) / sr;
+                // C8 retenida hasta bdHold; después cae con τD, con el paso de Q4 a corte repartido en bdRelease
+                const auto u = t - Tr909::bdHold, rl = Tr909::bdRelease;
+                const auto expo = u <= 0.0 ? 0.0 : u < rl ? u * u / (2.0 * rl * tauD) : (u - 0.5 * rl) / tauD;
+                const auto gb = Tr909::softVca (v.v0 * std::exp (-expo));
+                // Clic: pulso de Q8 (cae con τ 0,15 ms y vuelve en seco a los 2,3 ms) y ruido; ATTACK (VR3 500 Ω, reóstato con
+                // R55 47 Ω y R56 330 Ω): ×2,3 de 0 a 10 [L]
+                const auto pulse = t < 0.0023 ? -(1.0 - std::exp (-t / 0.00015)) : 0.0;
+                const auto pc = v.filter[0].process (v.hp2.process (pulse));
+                const auto nz = v.lp1.process (noise());
+                const auto rr = 47.0 + 500.0 * (1.0 - r[2]);
+                const auto law = (330.0 * rr / (330.0 + rr)) * (47.0 / rr) / (330.0 * 47.0 / 377.0);
+                const auto acc = Tr909::comp (Tr909::ac (v.settings.code), Tr909::ac (21.0), Tr909::bdKappa);
+                const auto gc = Tr909::softVca (0.905 * acc * std::exp (-t / 0.0155));
+                y = Tr909::bdGain * v.dc.process (body * gb + law * gc * (Tr909::bdClick * pc + Tr909::bdClickNoise * nz));
+                life = Tr909::bdHold + rl + 7.0 * tauD; // la cola sigue a C8 con τD bajo el umbral: e^-7 = -61 dB
+                break;
+            }
+            case DrumVoice::SD909:
+            {
+                const auto& r = v.settings.rot; // TUNE, TONE, SNAPPY
+                const auto acc = v.v0, g0 = std::max (0.0, acc - 0.6);
+                const auto tau4 = Tr909::table4 (r[1], Tr909::sdTone);
+                // ENV4 llega al umbral del VCA (0,55 V, duro) en la caída hacia -0,1·ac: fin del ruido
+                life = std::max (7.0 * Tr909::sdTau1, Tr909::sdTrig + Tr909::sdHold4
+                                     + tau4 * std::log ((g0 + 0.1 * acc) / (0.5 + 0.1 * acc)) + 0.01);
+                if (t < Tr909::sdTrig) // Q46 / Q49 silencian los VCA durante el disparo; los VCO están en reset
+                    break;
+                const auto ts = t - Tr909::sdTrig;
+                const auto vdd = 1.25 * (1.0 + r[0]) + Tr909::sdBend * std::exp (-ts / Tr909::sdBendTau);
+                const auto f1 = Tr909::sdHzPerV * vdd;
+                v.phase[0] += f1 / sr;
+                v.phase[1] += Tr909::sdRatio * f1 / sr;
+                const auto s1 = Tr909::shape (Tr909::triangle (v.phase[0]), 2.3, 0.9);
+                const auto s2 = Tr909::shape (Tr909::triangle (v.phase[1]), 2.3, 0.9);
+                const auto drum = s1 * Tr909::softVca (g0 * std::exp (-ts / Tr909::sdTau1))
+                                + Tr909::sdW2 * s2 * Tr909::softVca (g0 * std::exp (-ts / Tr909::sdTau2));
+                const auto nz = v.filter[0].process (noise());
+                const auto a = v.hp2.process (nz), b = v.filter[1].process (nz);
+                const auto e4 = (g0 + 0.1 * acc) * std::exp (-std::max (0.0, ts - Tr909::sdHold4) / tau4) - 0.1 * acc;
+                const auto e5 = g0 * std::exp (-ts / 0.0001);
+                const auto sn = Tr909::sdSnappy * (a * Tr909::softVca (e4, 0.01) + 2.0 * b * Tr909::softVca (e5));
+                y = Tr909::sdGain * v.dc.process (drum + r[2] * sn);
+                break;
+            }
+            case DrumVoice::LT909:
+            case DrumVoice::MT909:
+            case DrumVoice::HT909:
+            {
+                const auto& p = id == DrumVoice::LT909 ? Tr909::lt : id == DrumVoice::MT909 ? Tr909::mt : Tr909::ht;
+                const auto& r = v.settings.rot; // TUNE, DECAY
+                const auto t1 = p.envScale * p.e1 * 470.0e3, t3 = p.envScale * p.e3 * 470.0e3;
+                const auto td = p.decayScale * p.e2 * (56.0e3 + p.decayR * r[1]), t37 = p.decayScale * p.e2 * 100.0e3;
+                life = Tr909::tomTrig + 7.0 * std::max ({ t1, td, t37 });
+                if (t < Tr909::tomTrig)
+                    break;
+                const auto ts = t - Tr909::tomTrig;
+                // Tres integradores: bajan con V_DD y suben con |V_SS| (la envolvente de tono acelera la subida), ±7 V
+                const auto vdd = 1.705 + 1.704 * r[0];
+                const auto vss = vdd + 0.0455 * 14.2 * std::exp (-ts / 0.22) + 0.213 * 14.2 * std::exp (-ts / 0.022);
+                const double caps[3] { p.c1, p.c3, p.c2 };
+                std::array<double, 3> o {};
+                for (size_t k = 0; k < 3; ++k)
+                {
+                    const auto step = (v.dir[k] > 0.0 ? vss : -vdd) / (47.0e3 * caps[k] * sr);
+                    auto x = v.vco[k] + step;
+                    if (x >= 7.0)       { x = 14.0 - x; v.dir[k] = -1.0; }
+                    else if (x <= -7.0) { x = -14.0 - x; v.dir[k] = 1.0; }
+                    v.vco[k] = x;
+                    o[k] = x / 7.0;
+                }
+                // VCO1: Q23 recorta en duro mientras C38 lo mantiene (de cuadrada a seno, Lemus toms.md §2.4)
+                const auto kc = 2.3 + Tr909::tomClipK * std::exp (-ts / p.clipTau);
+                const auto s1 = Tr909::shape (o[0], kc, 0.9), s3 = Tr909::shape (o[1], 2.3, 0.9), s2 = Tr909::shape (o[2], 2.3, 0.9);
+                // Envolventes: ENV1 (VCO1), ENV3 (VCO3), ENV2 = C35 (DECAY) que llena C37 por 100k; C37 alimenta VCO2 y,
+                // por R169, también VCO1
+                const auto e37 = std::abs (td - t37) < 1.0e-6 ? v.v0 * ts / t37 * std::exp (-ts / t37)
+                                                              : v.v0 * td / (td - t37) * (std::exp (-ts / td) - std::exp (-ts / t37));
+                const auto i1 = Tr909::softVca (v.v0 * std::exp (-ts / t1)) / 470.0e3 + Tr909::softVca (e37) / 220.0e3;
+                const auto i2 = Tr909::softVca (e37) / 220.0e3;
+                const auto i3 = Tr909::softVca (v.v0 * std::exp (-ts / t3)) / 470.0e3;
+                // Ruido de tom: fuga constante y ráfaga de ~0,4 ms tras el disparo; entra por 22k junto a VCO3 (2,2k)
+                const auto nz = v.filter[0].process (v.lp1.process (noise() * 5.03));
+                const auto burst = Tr909::softVca (v.v0 * std::exp (-ts / 0.00044)) / std::max (v.v0 - 0.55, 1.0e-3);
+                const auto tn = 0.05 * nz * (0.47 + 5.6 * burst);
+                y = p.gain * v.dc.process ((s1 * i1 + p.w2 * s2 * i2 + (s3 + tn) * i3) * 1.0e5);
+                break;
+            }
+            case DrumVoice::RS909:
+            {
+                const auto x = 2.11 * std::exp (-t / 0.00026); // flanco por D89
+                double s = 0.0;
+                for (size_t k = 0; k < 3; ++k)
+                    s += juce::jlimit (-13.5, 13.5, x + Tr909::rsG[k] * v.filter[k].process (x)) / 12.0;
+                const auto sh = std::tanh (s / 0.66); // D91 / D92: ±0,66 V, normalizado
+                const auto g = Tr909::softVca (v.v0 * std::exp (-t / 0.047));
+                y = Tr909::rsGain * v.filter[3].process (v.lp1.process (g * (sh > 0.0 ? sh : std::max (sh, -0.74))));
+                life = 0.2;
+                break;
+            }
+            case DrumVoice::HC909:
+            {
+                const auto nz = 1.6 * v.filter[0].process (noise());
+                // ENV1 (C65): golpe a -15 V en 0, hcGap, 2·hcGap y al cerrar la ventana; sube después
+                const auto last = t >= Tr909::hcWindow ? Tr909::hcWindow : std::floor (t / Tr909::hcGap) * Tr909::hcGap;
+                const auto env = -15.0 * std::exp (-(t - last) / (t >= Tr909::hcWindow ? Tr909::hcTail : Tr909::hcRise));
+                const auto vl = env * 15.0 / 485.0;
+                const auto frac = 1.0 / (1.0 + std::exp ((vl + 0.48) / 0.026)); // par Q38 frente a TM (-0,48 V)
+                const auto ota = v.hp3.process (v.hp2.process (nz) * frac * v.v0);
+                const auto rev = (std::exp (-t / 0.123) - std::exp (-t / 0.018)) * v.v0;
+                y = Tr909::hcGain * (ota + Tr909::hcRev * v.filter[2].process (v.filter[1].process (nz)) * rev);
+                life = 0.9;
+                break;
+            }
             // TR-606 (constantes y fuentes en Tr606). Sin Tune / Decay / Tone / Snappy: el aparato no tiene esos mandos
             case DrumVoice::BD606:
             {
@@ -692,8 +1008,10 @@ private:
         // life = T (caída a 1/10, -20 dB): la voz se apaga a 3T = -60 dB. Antes a 2T = -40 dB: la cola se cortaba con un
         // escalón del 1 % del pico, audible en las colas largas (808 BD con Decay alto, platillos). Las voces del TR-606 ya
         // dan su life para el factor 2 (life = 1,5 T en BD606: corte a 3T; puertas: fin de la envolvente)
+        // TR-909: life ya es la duración completa (cola bajo -60 dB)
         const auto tr606Voice = id >= DrumVoice::BD606 && id <= DrumVoice::CY606;
-        if (v.t > life * (tr606Voice ? 2.0 : 3.0) + 0.005)
+        const auto tr909Voice = id >= DrumVoice::BD909 && id <= DrumVoice::HC909;
+        if (v.t > life * (tr909Voice ? 1.0 : tr606Voice ? 2.0 : 3.0) + 0.005)
             v.active = false;
         return 0.5f * (float) y;
     }
@@ -844,13 +1162,19 @@ static int slotVoice (int kit, DrumSlot slot)
                               V::LT606, V::HT606, none, none, none, none, none,
                               none, none, none, none, none, none, none, none, none, none, none, none, none,
                               none, none };
+    // TR-909: voces analógicas; CP -> palmada. Charles y platillos (CH, OH, CY, RD) llegan con las ROM (fase 2): sin voz
+    static const V k909[] = { V::BD909, V::SD909, V::RS909, V::HC909, none, none, none, none,
+                              V::LT909, V::HT909, none, none, none, none, none,
+                              V::MT909, none, none, none, none, none, none, none, none, none, none, none, none,
+                              none, none };
     static_assert (std::size (k808) == numLanes && std::size (k78) == numLanes && std::size (kMP) == numLanes
-                       && std::size (k606) == numLanes,
+                       && std::size (k606) == numLanes && std::size (k909) == numLanes,
                    "una voz (o none) por carril de percusión");
     const auto i = (size_t) slot;
-    if (i >= numLanes || kit < kit808 || kit > kit606)
-        return -1; // Bass, o un kit sin voces todavía (909, 727: suenan en silencio)
-    const auto v = kit == kit808 ? k808[i] : kit == kitCR78 ? k78[i] : kit == kitMiniPops7 ? kMP[i] : k606[i];
+    if (i >= numLanes || kit < kit808 || kit > kit909)
+        return -1; // Bass, o un kit sin voces todavía (727: suena en silencio)
+    const auto v = kit == kit808 ? k808[i] : kit == kitCR78 ? k78[i] : kit == kitMiniPops7 ? kMP[i]
+                 : kit == kit606 ? k606[i] : k909[i];
     return v == none ? -1 : (int) v;
 }
 
@@ -1102,10 +1426,44 @@ struct DrumMachine
                 default: return 4; // CH606, OH606
             }
         };
+        // TR-909: el nivel que llega a fire es el código del DAC de acento (Tr909); aquí se lee la fila de mandos del panel
+        // (giro 0..1) y se devuelve la ganancia de su LEVEL. TOTAL ACCENT = Drum Accent, 32 posiciones como el firmware
+        const auto tr909 = kitIndex == kit909;
+        const auto ta909 = juce::roundToInt (31.0f * accent);
+        const auto panel909 = [&p] (int voice, DrumKit::Settings& vs) -> double
+        {
+            using K = Tr909Knob;
+            const auto k = [&p] (K i) { const auto* a = p.d909[(size_t) i]; return a != nullptr ? (double) a->load() : 0.5; };
+            const auto set = [&vs] (double a, double b, double c) { vs.rot = { a, b, c }; };
+            switch ((DrumVoice) voice)
+            {
+                case DrumVoice::BD909: set (k (K::bdTune), k (K::bdDecay), k (K::bdAttack)); return Tr909::levelGain (k (K::bdLevel));
+                case DrumVoice::SD909: set (k (K::sdTune), k (K::sdTone), k (K::sdSnappy)); return Tr909::levelGain (k (K::sdLevel));
+                case DrumVoice::LT909: set (k (K::ltTune), k (K::ltDecay), 0.5); return Tr909::levelGain (k (K::ltLevel));
+                case DrumVoice::MT909: set (k (K::mtTune), k (K::mtDecay), 0.5); return Tr909::levelGain (k (K::mtLevel));
+                case DrumVoice::HT909: set (k (K::htTune), k (K::htDecay), 0.5); return Tr909::levelGain (k (K::htLevel));
+                case DrumVoice::RS909: set (k (K::rsLevel), 0.5, 0.5); return Tr909::levelGain (k (K::rsLevel));
+                case DrumVoice::HC909: return Tr909::levelGain (k (K::hcLevel));
+                default: return 1.0;
+            }
+        };
+        // Código de un golpe: paso normal (base 0x32) o con acento (0x50 + TOTAL ACCENT); RS y HC siempre desde 0x50. vel < 0,75
+        // (pasos suaves 'o' de los patrones): el código baja en proporción (tensión del DAC menor)
+        const auto code909For = [&] (int voice, float vel, bool accented)
+        {
+            const auto rsHc = voice == (int) DrumVoice::RS909 || voice == (int) DrumVoice::HC909;
+            const auto c = accented ? Tr909::code (Tr909::baseAccent, ta909) : Tr909::code (rsHc ? Tr909::baseAccent : Tr909::baseNormal, 0);
+            return (float) c * (accented ? 1.0f : juce::jmin (1.0f, vel / 0.75f));
+        };
         const auto fire = [&] (int voice, float level)
         {
             auto vs = s;
-            if (kitIndex == kit808)
+            if (tr909)
+            {
+                vs.code = level;
+                level = (float) panel909 (voice, vs) * Tr909::kitTrim;
+            }
+            else if (kitIndex == kit808)
                 level *= panel808 (voice, vs);
             else if (kitIndex == kitMiniPops7 || kitIndex == kitCR78)
                 level *= balanceFor (voice);
@@ -1657,6 +2015,7 @@ struct DrumMachine
                                                                           : slotVoice (kitIndex, slot);
                                     voice >= 0 && numHits < (int) hits.size() && ! (preset && cancelled78 (voice)))
                                     hits[(size_t) numHits++] = { sample, voice, tr606 ? level606For (voice, vel, vel >= 1.0f)
+                                                                              : tr909 ? code909For (voice, vel, vel >= 1.0f)
                                                                                       : vel < 1.0f ? vel : 0.75f + 0.5f * accent };
                     }
                     // Mini Pops 7: QUIJADA, GUIRO y TAMBOURINE con su patrón fijo sobre el contador de 16 posiciones (c):
@@ -1682,7 +2041,10 @@ struct DrumMachine
                         // 100 (la 808 tiene un único nivel de acento global). Drum Velocity: continua (127 = acento)
                         const auto vel = m.getFloatVelocity();
                         const auto accented = m.getVelocity() >= 100;
-                        const auto level = continuousVelocity ? velocityLevel (voice, vel)
+                        // TR-909 con Velocity: la ley MIDI del aparato, código = tabla[v >> 1] >> 1 (Tr909::midiCode)
+                        const auto level = tr909 ? (continuousVelocity ? (float) Tr909::midiCode (m.getVelocity())
+                                                                       : code909For (voice, 0.75f, accented))
+                                         : continuousVelocity ? velocityLevel (voice, vel)
                                          : tr606 ? level606For (voice, 0.75f, accented)
                                                  : (accented ? 0.75f + 0.5f * accent : 0.75f);
                         fire (voice, level);
