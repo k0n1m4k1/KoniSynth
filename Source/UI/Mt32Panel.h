@@ -316,8 +316,10 @@ private:
         explicit SelectKnob (Mt32Panel& o) : owner (o)
         {
             WheelGate::enable (*this);
+            o.koni.midiLearn.takePanelClicks(); // pasos que llegaron sin el panel: se descartan
             setTooltip ("SELECT/VOLUME: turns what the lit key on its left chooses (SOUND GROUP, SOUND, VOLUME or MASTER VOLUME). "
-                        "Drag up or down, or use the mouse wheel.");
+                        "Drag up or down, or use the mouse wheel. Right-click: MIDI Learn (a knob of the controller turns it "
+                        "step by step).");
         }
         void paint (juce::Graphics& g) override
         {
@@ -353,8 +355,37 @@ private:
             const auto a = juce::degreesToRadians (-135.0f + 30.0f * (float) turns);
             g.setColour (juce::Colour (0xffd8d8d4));
             g.drawLine (juce::Line<float> (c, c + juce::Point<float> (std::sin (a), -std::cos (a)) * (radius - 10.0f * sc)), 3.0f * sc);
+            if (learning())
+            {
+                g.setColour (Skin::c (0xffffb000));
+                g.drawRect (getLocalBounds().toFloat().reduced (1.0f), 2.0f);
+            }
         }
-        void mouseDown (const juce::MouseEvent&) override { dragSteps = 0; }
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            dragSteps = 0;
+            if (! e.mods.isPopupMenu())
+                return;
+            // MIDI Learn (MidiLearn::panelMt32Select): el CC se toma como diferencia, como un encoder del FM-1
+            juce::PopupMenu m;
+            m.addSectionHeader (MidiLearn::panelName (MidiLearn::panelMt32Select));
+            addMidiLearnItems (m, owner.koni.midiLearn, MidiLearn::panelBase + MidiLearn::panelMt32Select);
+            m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this));
+        }
+        bool learning() const { return owner.koni.midiLearn.learning.load() == MidiLearn::panelBase + MidiLearn::panelMt32Select; }
+        // Pasos que llegan del CC asignado (Mt32Panel::timerCallback); marco ámbar mientras espera el CC
+        void tick()
+        {
+            const auto clicks = juce::jlimit (-64, 64, owner.koni.midiLearn.takePanelClicks());
+            for (int i = 0; i < std::abs (clicks); ++i)
+                step (clicks > 0 ? 1 : -1);
+            if (learning() != shownLearning)
+            {
+                shownLearning = learning();
+                repaint();
+            }
+        }
+        bool shownLearning = false;
         void mouseDrag (const juce::MouseEvent& e) override
         {
             if (e.mods.isPopupMenu())
@@ -610,6 +641,7 @@ private:
     {
         for (auto& c : controls)
             c->refresh();
+        select.tick();
         // Volumen de la parte cambiado (VOLUME + SELECT, menú, automatización, preset): 1,5 s en el LCD; el primer tick no cuenta
         if (const auto pv = intValue ("mt32PartVolume"); pv != shownPartVolume)
         {

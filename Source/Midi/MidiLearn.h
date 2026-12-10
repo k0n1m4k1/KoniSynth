@@ -47,6 +47,7 @@ struct MidiLearn
     MidiLearn()
     {
         for (auto& k : fm1KeyState) k = -1;
+        for (auto& v : panelValue) v = -1;
         for (auto& c : nrpnSel) c = -1;
         pendingPair.fill (-1);
         pendingNrpnTarget.fill (-1);
@@ -56,6 +57,7 @@ struct MidiLearn
     static bool isAction (int target) { return target >= actionBase && target < actionBase + numActions; }
     static bool isFm1 (int target) { return target >= fm1Base && target < fm1Base + fm1Count; }
     static bool isWheel (int target) { return target >= wheelBase && target < wheelBase + wheelCount; }
+    static bool isPanel (int target) { return target >= panelBase && target < panelBase + panelCount; }
     static bool isParam (int target) { return target >= 0 && target < actionBase; }
 
     // Motor actual: lo lee del parámetro "engine" (lo instala el procesador), así la UI ve el ámbito correcto aunque el
@@ -540,6 +542,62 @@ struct MidiLearn
             fm1MasterValue.store (juce::roundToInt ((float) v * 1023.0f / 127.0f));
     }
 
+    // Mandos de panel que no son parámetros: estado de edición de las caras de la Drum Machine (UI/DrumKitPanel.h) y el
+    // SELECT/VOLUME del MT-32 (UI/Mt32Panel.h). Destinos panelBase + k (tras las ruedas). Conmutadores: se guarda el último
+    // valor 0-127 y el panel lo reparte entre sus n posiciones; el SELECT, como los encoders del FM-1 (el valor absoluto
+    // como diferencia: kPanelEncSpan pasos de 0 a 127). Lo aplica el panel abierto, a 30 Hz: son mandos de edición, sin el
+    // panel no tienen efecto; al crearse el panel descarta lo pendiente. Se guardan por su id ("panel:<id>"); solo al final
+    enum Panel { panel808Mode = 0, panel808Inst, panel808PreScale, panel78Inst, panel78Lock, panel78Ab, panelMpRow,
+                 panelMt32Select, panelCount };
+    static constexpr int panelBase = (1 << 21) + 128;
+    static constexpr float kPanelEncSpan = 32.0f;
+    static const char* panelId (int k)
+    {
+        static const char* ids[panelCount] { "808mode", "808inst", "808prescale", "cr78inst", "cr78lock", "cr78ab", "minipopsrow",
+                                             "mt32select" };
+        return ids[k];
+    }
+    static int panelFromId (const juce::String& id)
+    {
+        if (id.startsWith ("panel:"))
+            for (int k = 0; k < panelCount; ++k)
+                if (id.fromFirstOccurrenceOf (":", false, false) == panelId (k))
+                    return k;
+        return -1;
+    }
+    static juce::String panelName (int k)
+    {
+        static const char* names[panelCount] { "TR-808 PATTERN WRITE", "TR-808 INSTRUMENT-SELECT", "TR-808 PRE-SCALE",
+                                               "CR-78 instrument", "CR-78 MEMORY W/D / PLAY / ALL", "CR-78 RHYTHM A / B",
+                                               "Mini Pops row", "MT-32 SELECT/VOLUME" };
+        return juce::isPositiveAndBelow (k, (int) panelCount) ? juce::String (names[k]) : juce::String ("?");
+    }
+    int takePanel (int k) { return panelValue[(size_t) k].exchange (-1); }
+    int takePanelClicks() { return panelClicks.exchange (0); }
+    std::array<std::atomic<int>, panelCount> panelValue; // último valor 0-127 pendiente; -1 nada (MidiLearn())
+    std::atomic<int> panelClicks { 0 };                  // pasos pendientes del SELECT/VOLUME del MT-32
+    int panelEncLast = -1;                               // (solo hilo de audio)
+    float panelEncAcc = 0.0f;
+
+    void handlePanel (int k, int v)
+    {
+        if (k != panelMt32Select)
+        {
+            panelValue[(size_t) k].store (v);
+            return;
+        }
+        if (panelEncLast >= 0)
+        {
+            panelEncAcc += (float) (v - panelEncLast) * kPanelEncSpan / 127.0f;
+            if (const auto d = (int) panelEncAcc; d != 0) // (hacia cero: el resto queda para el siguiente)
+            {
+                panelEncAcc -= (float) d;
+                panelClicks.fetch_add (d);
+            }
+        }
+        panelEncLast = v; // (el primer valor solo sitúa el mando)
+    }
+
     std::atomic<int> learning { -1 };     // destino esperando una fuente; -1 = ninguno
     std::atomic<int> learnLevel { levelEngine };
     std::atomic<int> rejectedCc { -1 };   // último CC 120-127 recibido durante MIDI Learn (lo consume la UI)
@@ -731,6 +789,8 @@ private:
         }
         else if (isFm1 (index))
             handleFm1 (index - fm1Base, raw7);
+        else if (isPanel (index))
+            handlePanel (index - panelBase, raw7);
         else if (isAction (index)) // botón de acción: se dispara al cruzar 64 hacia arriba
         {
             const auto k = (size_t) (index - actionBase);

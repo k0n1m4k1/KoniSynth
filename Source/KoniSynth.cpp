@@ -1894,6 +1894,8 @@ public:
             return MidiLearn::fm1Id (target - MidiLearn::fm1Base);
         if (MidiLearn::isWheel (target))
             return MidiLearn::wheelId (target - MidiLearn::wheelBase);
+        if (MidiLearn::isPanel (target))
+            return juce::String ("panel:") + MidiLearn::panelId (target - MidiLearn::panelBase);
         return {};
     }
     int learnTargetFromId (const juce::String& id) const
@@ -1908,6 +1910,8 @@ public:
             return MidiLearn::fm1Base + fk;
         if (const auto wk = MidiLearn::wheelFromId (id); wk >= 0)
             return MidiLearn::wheelBase + wk;
+        if (const auto pk = MidiLearn::panelFromId (id); pk >= 0)
+            return MidiLearn::panelBase + pk;
         return -1;
     }
     // Fuente guardada; un número suelto es un CC ("74", "1+33": el cc de antes de 1.1.0 y KoniBench --learn)

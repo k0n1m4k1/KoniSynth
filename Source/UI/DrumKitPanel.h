@@ -127,6 +127,15 @@ struct DkControl : juce::Component, public juce::SettableTooltipClient
         return *this;
     }
 
+    // MIDI Learn de un mando sin parámetro (MidiLearn::Panel): clic derecho = MIDI Learn / Clear MIDI; el valor que llega lo
+    // aplica refresh (30 Hz). Lo pendiente de antes de crear el mando se descarta
+    DkControl& learnable (int panelK)
+    {
+        panelTarget = panelK;
+        koni.midiLearn.takePanel (panelK);
+        return *this;
+    }
+
     bool interactive() const { return ! inert && (param != nullptr || setIndexFn != nullptr || onPress != nullptr); }
 
     int positionsCount() const
@@ -162,6 +171,11 @@ struct DkControl : juce::Component, public juce::SettableTooltipClient
             case Kind::key:    paintKey (g, op); break;
             case Kind::lever:  paintLever (g, op); break;
         }
+        if (learningNow()) // esperando un CC (MIDI Learn): marco ámbar, como el resto de mandos
+        {
+            g.setColour (Skin::c (0xffffb000));
+            g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (1.0f), 3.0f, 2.0f);
+        }
         // Valor distinto del preset cargado: punto del acento arriba a la izquierda del mando, parpadeando (como Knob)
         if (dotShown)
         {
@@ -177,13 +191,17 @@ struct DkControl : juce::Component, public juce::SettableTooltipClient
     // Repinta solo si cambió algo de lo que se ve (la cara lo llama a 30 Hz)
     void refresh()
     {
+        if (panelTarget >= 0 && setIndexFn) // valor del CC asignado: 0-127 repartido entre las posiciones
+            if (const auto cc = koni.midiLearn.takePanel (panelTarget); cc >= 0)
+                setIdx (juce::roundToInt ((float) cc * (float) (positionsCount() - 1) / 127.0f), false);
         const auto v = param != nullptr ? param->getValue() : 0.0f;
         auto modified = false;
         if (param != nullptr)
             if (const auto ref = koni.presetManager.presetValue (param->getParameterID()); ref.has_value())
                 modified = std::abs (v - *ref) > 1.0e-4f; // tolerancia de isDirty, en escala 0..1
-        const std::array<float, 7> now { v, (float) currentIndex(), lit && lit() ? 1.0f : 0.0f, down && down() ? 1.0f : 0.0f,
-                                         WheelGate::armed (*this) ? 1.0f : 0.0f, modified && Knob::blinkOn() ? 1.0f : 0.0f, opacity() };
+        const std::array<float, 8> now { v, (float) currentIndex(), lit && lit() ? 1.0f : 0.0f, down && down() ? 1.0f : 0.0f,
+                                         WheelGate::armed (*this) ? 1.0f : 0.0f, modified && Knob::blinkOn() ? 1.0f : 0.0f, opacity(),
+                                         learningNow() ? 1.0f : 0.0f };
         if (now != shown)
         {
             shown = now;
@@ -199,6 +217,14 @@ struct DkControl : juce::Component, public juce::SettableTooltipClient
 
     void mouseDown (const juce::MouseEvent& e) override
     {
+        if (e.mods.isPopupMenu() && param == nullptr && panelTarget >= 0 && ! inert)
+        {
+            juce::PopupMenu m;
+            m.addSectionHeader (MidiLearn::panelName (panelTarget));
+            addMidiLearnItems (m, koni.midiLearn, MidiLearn::panelBase + panelTarget);
+            m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this));
+            return;
+        }
         if (e.mods.isPopupMenu() || ! interactive())
             return; // el menú contextual lo abre ParamMenu
         dragged = false;
@@ -289,6 +315,7 @@ struct DkControl : juce::Component, public juce::SettableTooltipClient
     std::function<void (int)> setIndexFn;
     std::function<bool (int)> positionEnabled; // conmutador: posiciones sin efecto, rótulo atenuado
     std::function<bool()> dimmed;              // atenuado según el estado (tecla de un ritmo que no existe)
+    int panelTarget = -1;                      // MidiLearn::Panel del mando sin parámetro; -1 = sin MIDI Learn
 
     // Geometría en px de diseño; la cara pone la escala s y el centro (coordenadas locales)
     float s = 1.0f;
@@ -317,6 +344,8 @@ struct DkControl : juce::Component, public juce::SettableTooltipClient
     juce::Colour slot { 0xff1d1d1d }, thumb { 0xffe8e8e2 };
 
 private:
+    bool learningNow() const { return panelTarget >= 0 && koni.midiLearn.learning.load() == MidiLearn::panelBase + panelTarget; }
+
     // Semiextensión del cuerpo del mando (px de diseño), para el punto de preset
     juce::Point<float> extent() const
     {
@@ -574,7 +603,7 @@ private:
     bool hovered = false, gesture = false, dragged = false, pressed = false, dotShown = false;
     float dragStartValue = 0.0f;
     int dragStartIndex = 0;
-    std::array<float, 7> shown { -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f };
+    std::array<float, 8> shown { -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f };
 };
 
 //==============================================================================
@@ -1543,6 +1572,7 @@ struct Tr808Face : DkFace
                            { 100.0f, "COMPOSE", -1 }, { 180.0f, "CLEAR", 0 } };
         mode.positionEnabled = [] (int i) { return i != 4; };
         mode.bindState (6, [this] { return model.mode808; }, [this] (int i) { model.mode808 = i; });
+        mode.learnable (MidiLearn::panel808Mode);
 
         // INSTRUMENT-SELECT: el instrumento que escriben las teclas (AC = acento). Atenuados, los que el kit no tiene
         auto& inst = make (K::rotary, {}, "Instrument", "INSTRUMENT-SELECT (UI only): the instrument the step keys write and TAP "
@@ -1563,6 +1593,7 @@ struct Tr808Face : DkFace
                                  for (int i = 1; i < 12; ++i) if (lanes[i] == model.lane) return i;
                                  return 1; },
                         [this] (int i) { model.accentLane = i == 0; if (i > 0) model.lane = lanes[i]; });
+        inst.learnable (MidiLearn::panel808Inst);
 
         // CLEAR (STEP NO. / PRE-SCALE, OM p. 15-18, 23): en modo CLEAR borra el patrón con la rejilla de PRE-SCALE; en 1st /
         // 2nd PART arma STEP NO. (con el ratón no se puede mantener una tecla y pulsar otra: queda encendida hasta la tecla
@@ -1661,6 +1692,7 @@ struct Tr808Face : DkFace
                                 "1 = 3 steps per beat (eighth triplets), 2 = 6 (sixteenth triplets), 3 = 4 (sixteenths), 4 = 8 "
                                 "(thirty-seconds). Default: 3.");
         preScale.bindState (4, [this] { return model.preScale808; }, [this] (int i) { model.preScale808 = i; });
+        preScale.learnable (MidiLearn::panel808PreScale);
         addSteps (DkSteps::Style::keys808, 232, by + 76, 15.0f * 49.4f + 40.0f, 92);
         auto& ifVar = make (K::lever, "d808IfVar", "I/F Variation", {}, 1052, by + 34, 19.0f, 10.0f);
         ifVar.w = 30.0f;
@@ -1898,12 +1930,14 @@ struct Cr78Face : DkFace
                                  for (int i = 0; i < 10; ++i) if (lanes[i] == model.lane) return i;
                                  return 0; },
                         [this] (int i) { model.accentLane = i == 10; if (i < 10) model.lane = lanes[i]; });
+        inst.learnable (MidiLearn::panel78Inst);
         auto& lock = lever (417, 246, 14, 40, false, 3, "MEMORY W/D / PLAY / ALL (UI only): with MEMORY W/D the step strip writes and "
                             "CLEAR clears the selected instrument; with ALL, CLEAR clears the whole rhythm; with PLAY the strip only "
                             "shows. The labels of this switch are partly illegible in the photo of the panel.");
         lock.slot = juce::Colour (0xff2a2a2a);
         lock.thumb = juce::Colour (0xffcfcfc9);
         lock.bindState (3, [this] { return model.lock78; }, [this] (int i) { model.lock78 = i; });
+        lock.learnable (MidiLearn::panel78Lock);
         auto& clearKey = key (516, 240, 28, 28, cream, "CLEAR: clears the selected instrument (MEMORY W/D) or the whole rhythm (ALL) "
                               "of the rhythm that plays, after a confirmation. A factory rhythm is copied to a free User slot first.");
         clearKey.round = true;
@@ -1980,6 +2014,7 @@ struct Cr78Face : DkFace
         ab.slot = juce::Colour (0xff2a2a2a);
         ab.thumb = juce::Colour (0xffcfcfc9);
         ab.bindState (2, [this] { return model.dual78; }, [this] (int i) { model.dual78 = i; });
+        ab.learnable (MidiLearn::panel78Ab);
     }
 
     void paint (juce::Graphics& g) override
@@ -2252,6 +2287,7 @@ struct MiniPopsFace : DkFace
         row.slot = juce::Colour (0xff232323);
         row.thumb = chrome;
         row.bindState (2, [this] { return model.rowMp; }, [this] (int i) { model.rowMp = i; });
+        row.learnable (MidiLearn::panelMpRow);
 
         for (int i = 0; i < 10; ++i)
         {
