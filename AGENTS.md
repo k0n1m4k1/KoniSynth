@@ -102,7 +102,7 @@ cmake version 3.31.6-msvc6                                         (3.22 or late
 **4. Validate.**
 
 ```powershell
-pluginval --strictness-level 10 --validate-in-process build\KoniSynth_artefacts\Release\VST3\KoniSynth.vst3
+$env:PLUGINVAL = "<path>\pluginval.exe"; pwsh -File tools\run_pluginval.ps1   # strictness 10; waits for the result and stops a pluginval that stays open after SUCCESS
 clap-validator validate build\KoniSynth_artefacts\Release\CLAP\KoniSynth.clap
 python Tests\run_all.py                                   # needs KoniSynth_VST3 + KoniBench in Release and numpy
 $env:CLAP_VALIDATOR = "<path>\clap-validator.exe"; python Tests\run_all.py
