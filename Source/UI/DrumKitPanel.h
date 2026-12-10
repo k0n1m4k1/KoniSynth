@@ -6,7 +6,8 @@
 // §8, §10 y §11; maquetas tr808_v1, cr78_v1 y minipops7_v1, 1556 x 500 px lógicos; fotos y medidas en <kit>/Panel/SOURCES.md).
 // Un único componente (DrumKitPanel) con una cara por kit: al cambiar drumModel se muestra la que toca sin reabrir nada; los
 // kits sin cara (TR-606, TR-909, TR-727) siguen con las secciones Drum Kit y Pattern de siempre (Editor.h decide cuál se ve).
-// Cada cara reproduce la disposición del aparato (rack-original-layout) sin logotipos ni nombres comerciales (decisión 13).
+// Cada cara reproduce la disposición del aparato (rack-original-layout) con su serigrafía de marca y modelo en texto plano,
+// nunca el logotipo gráfico (la decisión 13, sin nombres comerciales, se anuló el 2026-12-10).
 // A la derecha, un bloque de software común: patrón, + Pattern, Sync, Swing y EXTRAS (Tune, Decay, Tone y, según el kit,
 // Snappy y Accent), atenuados mientras están en su valor neutro.
 // Mandos de la maqueta sin parámetro todavía (§10.2: niveles por voz, BALANCE, variaciones, fill-in...): dibujados al 35 %,
@@ -1874,8 +1875,17 @@ struct Tr808Face : DkFace
             text (g, cx, 213, col.name, 8.0f, creamInk);
         }
         line (g, cx0 + 12.0f * cw, 34, cx0 + 12.0f * cw, 226, separator, 1.2f);
-        line (g, cx0 + 6.0f, 240, cx0 + 12.0f * cw - 6.0f, 240, orange, 1.2f);
-        text (g, 650, 264, "TR-808", 15.0f, orange); // sin logotipo ni nombre comercial (decisión 13)
+        // Serigrafía de marca y modelo, medida en la foto de la S/N 051969 (TR-808/Panel; zona de instrumentos x 462-1440 px de
+        // la foto = cx0..cx0 + 12 cw, factor 0,834; y: LEVEL 697 px = 42, cajas 990 px = 218, factor 0,60):
+        // "Roland" alineado a la derecha de la última columna, con una línea fina debajo de lado a lado; "Rhythm Composer"
+        // (x 560-834) y "TR-808" (x 846-920) en la misma base, la línea naranja debajo (x 244-920) y "Computer Controlled"
+        // alineado con el final de TR-808. Texto plano sin el logotipo; tamaños >= 14 px para que silkPx no los altere
+        text (g, cx0 + 12.0f * cw - 2.0f, 26, "Roland", 20.0f, orange, true, 1);
+        line (g, cx0, 32, cx0 + 12.0f * cw, 32, separator, 1.0f);
+        text (g, 834, 256, "Rhythm Composer", 27.0f, orange, false, 1);
+        text (g, 846, 256, "TR-808", 18.0f, orange, true, -1);
+        line (g, cx0 + 2.0f, 264, 920, 264, orange, 1.2f);
+        text (g, 920, 281, "Computer Controlled", 14.0f, print, false, 1);
         text (g, 1090, 226, "MASTER", 7.5f, print);
         text (g, 1090, 235, "VOLUME", 7.5f, print);
         text (g, 1074, 282, "MIN", 6.5f, print, false);
@@ -2166,8 +2176,12 @@ struct Cr78Face : DkFace
         // Deslizadores
         text (g, 258, 40, "VOLUME", 9.5f, print);
         text (g, 312, 40, "BALANCE", 9.5f, print);
-        text (g, 470, 26, "ADD VOICE", 9.5f, print);
-        line (g, 420, 30, 520, 30, print, 0.8f);
+        // ADD VOICE abarca solo TAMBOURINE y GUIRO (foto de la S/N 935492): corchete con los extremos hacia abajo, sin pisar
+        // el rótulo CY HH / METALLIC BEAT de la columna de la izquierda
+        text (g, 500, 26, "ADD VOICE", 9.5f, print);
+        line (g, 446, 30, 554, 30, print, 0.8f);
+        line (g, 446, 30, 446, 34, print, 0.8f);
+        line (g, 554, 30, 554, 34, print, 0.8f);
         text (g, 410, 30, "CY HH", 7.5f, orange);
         text (g, 410, 39, "METALLIC", 7.5f, orange);
         text (g, 410, 48, "BEAT", 7.5f, orange);
@@ -2203,9 +2217,15 @@ struct Cr78Face : DkFace
         for (int i = 0; i < 4; ++i)
             text (g, 276 + 76.0f * (float) i, 346, roman[i], 9.0f, orange);
 
-        // Rótulo del modelo (sin logotipo ni nombre comercial, decisión 13), ACCENT, TEMPO
-        text (g, 830, 70, "CR-78", 26.0f, orange, false);
-        line (g, 600, 94, 970, 94, orange, 1.2f);
+        // Serigrafía de marca y modelo, medida en la foto de la S/N 935492 (CR-78/Panel; cara x 205-1410 px de la foto =
+        // 0-1130, factor 0,938; y: borde 180 px = 0, ACCENT 350 px = 114, factor 0,67): "Roland" (centro y 30), "CompuRhythm"
+        // (y 51) y "CR-78" (y 82) en una columna centrada en x 875; la línea naranja sale de la izquierda a media altura de
+        // "CR-78" (x 610-843) y una línea fina gris cierra el bloque sobre ACCENT y TEMPO. Texto plano, sin el logotipo
+        text (g, 875, 30, "Roland", 14.0f, print);
+        text (g, 875, 59, "CompuRhythm", 24.0f, orange, false);
+        text (g, 875, 89, "CR-78", 21.0f, orange, false);
+        line (g, 610, 82, 843, 82, orange, 1.4f);
+        line (g, 600, 99, 970, 99, print.withAlpha (0.6f), 1.0f);
         text (g, 670, 114, "ACCENT", 10.0f, print);
         text (g, 830, 114, "TEMPO", 10.0f, print);
         text (g, 640, 196, "OFF", 7.0f, print, false);
@@ -2333,7 +2353,7 @@ private:
 //==============================================================================
 // Mini Pops 7 (maqueta minipops7_v1; placa de la S/N 61376, Mini Pops 7/Panel/SOURCES.md): mejillas de nogal, placa de
 // aluminio champán, insignia, cinco deslizadores, TEMPO, POWER y dos filas de nombres sobre diez teclas blancas. Panel de
-// 1200 px (el aparato, 2,7 : 1). Sin la placa de características: lleva el nombre del fabricante (decisión 13)
+// 1200 px (el aparato, 2,7 : 1). La placa de características (KEIO ELECTRONIC LAB.) va debajo del aparato, no en el panel
 namespace MpLook
 {
     inline const juce::Colour wood { 0xff4a2a18 }, wood2 { 0xff5e3622 }, print { 0xff1e1e1e }, red { 0xffc8322a }, blue { 0xff3d6fae },
@@ -2436,6 +2456,10 @@ struct MiniPopsFace : DkFace
         box (g, 50, 72, 150, 50, juce::Colour (0xfff4f3ee), 3.0f);
         outline (g, 50, 72, 150, 50, edge, 1.5f, 3.0f);
         text (g, 125, 104, "MINI POPS", 20.0f, juce::Colour (0xff222222), false);
+        // Marca y modelo: en el aparato están en la placa de la base ("MODEL Mini Pops 7 / KEIO ELECTRONIC LAB.", foto 3 de la
+        // S/N 61376), no en el panel; se citan bajo la insignia en letra pequeña
+        text (g, 125, 140, "Mini Pops 7", 9.0f, juce::Colour (0xff3a3a3a), true);
+        text (g, 125, 154, "KEIO ELECTRONIC LAB.", 6.5f, juce::Colour (0xff3a3a3a), false);
 
         // Escalas de los deslizadores
         static const float xs[5] { 282, 382, 482, 604, 706 };
