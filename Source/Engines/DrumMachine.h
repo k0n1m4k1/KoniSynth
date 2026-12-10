@@ -28,6 +28,7 @@ enum class DrumVoice
     BDMP, SN1MP, SN2MP, HHMP, CY1MP, CY2MP, TAMP, CBMP, COMP, SBMP, LBMP, CLMP, RSMP, GUMP, QUMP,
     BD606, SD606, LT606, HT606, CH606, OH606, CY606,
     BD909, SD909, LT909, MT909, HT909, RS909, HC909,
+    CH909, OH909, CR909, RD909, // TR-909, voces de ROM (DrumKit::romTrigger; no pasan por renderVoice)
     count
 };
 
@@ -243,13 +244,127 @@ struct Tr909
     // Accent al 50 %) separa 9,4 dB el golpe normal del acentuado (la 808, 2,5 dB): con el acento al máximo, BD + SD llegan
     // a +3,0 dBFS de pico
     static constexpr float kitTrim = 2.570f; // 10^(8,2 / 20)
+
+    // Voces de ROM: charles (CH y OH), crash y ride. Datos: HARDWARE.md §1 y §9.4. Cada ROM (HN61256P, 32 KiB) guarda un
+    // código de 6 bits en los bits 7..2, binario desplazado (32 = cero) [V, leído en las ROM]; un contador la recorre a su
+    // reloj, el DAC de 6 bits retiene cada muestra (ZOH) y un VCA de par de transistores aplica envolvente y acento [L].
+    // - Charles: una ROM, un contador y un VCA para los dos: OH lee 0x0000-0x5FFF y CH 0x6000-0x7FFF (empieza con 65
+    //   ceros); un disparo nuevo pone el contador a cero y descarga C135, así que uno corta al otro en seco [L, SN p. 5].
+    //   Reloj fijo de 31,57 kHz [V: RR, AR y Lemus en otra unidad]
+    static constexpr double hhRate = 31570.0;
+    static constexpr int ohStart = 0x0000, ohEnd = 0x6000, chStart = 0x6000, chEnd = 0x8000;
+    // Envolvente: ganancia máxima durante el disparo (2 ms) y luego exponencial: C135 1 µF se carga por (100k + OH DECAY
+    // 1 MΩ A) ∥ R453 220k y, en el cerrado, además por 10k + CH DECAY 100 kΩ B [L, SN p. 11]. τ del OH medida en RR por
+    // giro 0 / 0,2 / ... / 1 [M] (de ahí la resistencia del OH, que también carga al CH); el CH con esa resistencia y su
+    // mando lineal da 21 / 30 / 36 / 41 / 44 ms en los giros 0,2-1 frente a 18 / 29 / 38 / 42 / 44 medidos en RR [C/M]
+    static constexpr double hhHold = 0.002, ohTau[6] { 0.074, 0.099, 0.122, 0.139, 0.171, 0.183 };
+    static double tauOh (double rot)
+    {
+        const auto x = juce::jlimit (0.0, 1.0, rot) * 5.0;
+        const auto i = std::min ((int) x, 4);
+        return std::exp (std::log (ohTau[i]) + (x - i) * (std::log (ohTau[i + 1]) - std::log (ohTau[i])));
+    }
+    static double tauCh (double chRot, double ohRot) // en MΩ·µF = s
+    {
+        const auto rOh = 1.0 / (1.0 / tauOh (ohRot) - 1.0 / 0.220);
+        const auto rCh = 0.010 + 0.100 * juce::jlimit (0.0, 1.0, chRot);
+        return 1.0 / (1.0 / rCh + 1.0 / rOh + 1.0 / 0.220);
+    }
+    // - Crash y ride: las 32 768 muestras siempre; TUNE cambia el reloj (y con él tono y duración): periodo del astable
+    //   T = 0,853 µs/kΩ·R + 3,49 µs, R = 6,8k + TUNE 10 kΩ B·(1 - giro), fs = 1/(2T), zona muerta de ~0,075 de giro en cada
+    //   extremo [L, Lemus cymbals.md]: 28,06 / 36,9 / 53,8 kHz (AR 28,06 / 36,54 / 53,84; RR 27,41 / - / 55,79) [C/M]
+    static double cymRate (double rot)
+    {
+        const auto r = juce::jlimit (0.0, 1.0, (rot - 0.075) / 0.85);
+        return 1.0 / (2.0 * (0.853e-6 * (6.8 + 10.0 * (1.0 - r)) + 3.49e-6));
+    }
+    // Envolvente por la dirección: los bits 9-14 del contador van a un DAC, 64 escalones de 512 muestras, ganancia
+    // ((63 - k) / 63)^γ; γ medido en RR, crash 1,08 / 1,03 y ride 0,97 / 0,89 (Lemus en AR, 1,10) [M]
+    static constexpr double crGamma = 1.055, rdGamma = 0.93;
+    // Acento: la tensión del DAC en la base del par da ganancia exponencial; medido por Lemus en AR, códigos 40 -> 55 (CH) y
+    // 32 -> 47 (OH, crash, ride): +7,08 / +7,29 / +8,2 / +7,6 dB [L] -> dB por código. Ganancia de cada voz: pico 1 con el
+    // código 47 y los mandos al centro, como las analógicas, calculado sobre las ROM [C]. Orden: CH, OH, crash, ride
+    static constexpr double romDbPerCode[4] { 7.08 / 15.0, 7.29 / 15.0, 8.2 / 15.0, 7.6 / 15.0 };
+    static constexpr double romGain[4] { 1.2056, 1.2206, 1.1417, 1.1429 };
+    // Códigos: tabla lineal de la ROM (0x1FC0: 02 02 04 06 ... 7E) [V]; CH con las bases de las demás voces (normal 0x32,
+    // acento 0x50 -> 25 / 40, + TOTAL ACCENT -> 55); OH, crash y ride siempre 0x40 (32; 47 con TA). Velocidad MIDI: v >> 1 [L]
+    static constexpr int baseOpen = 0x40;
+    static int codeLin (int base, int ta) { return std::max (1, juce::jlimit (0, 63, (base + ta) >> 1)); }
+    static int midiCodeLin (int velocity) { return std::max (1, juce::jlimit (0, 127, velocity) >> 1); }
+    // Paso bajo tras el VCA, igual en las tres: dos Sallen-Key (25,9 kHz Q 0,548 y 27,7 kHz Q 1,316), ≈ Butterworth de 4.º
+    // orden a 26,8 kHz [C, SN p. 11]. No quita las imágenes de 15,8-27 kHz del charles (parte de su brillo)
+    static constexpr double lpF[2] { 25900.0, 27700.0 }, lpQ[2] { 0.548, 1.316 };
+};
+
+// TR-909: las tres ROM de muestras que aporta el usuario (no se incluyen: principio 8). Se identifican por CRC32 (el de los
+// volcados de MAME, HARDWARE.md §1.1) y, si no coincide, por tamaño (32 KiB) y nombre (c42 / c43 / c44)
+struct Tr909Roms
+{
+    static constexpr int size = 32768;
+    enum { hihat, crash, ride };
+    std::array<std::array<unsigned char, size>, 3> data {};
+    std::array<bool, 3> present {};
+
+    static juce::uint32 crc32 (const unsigned char* p, size_t n)
+    {
+        juce::uint32 c = 0xFFFFFFFFu;
+        for (size_t i = 0; i < n; ++i)
+        {
+            c ^= p[i];
+            for (int k = 0; k < 8; ++k)
+                c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u)));
+        }
+        return ~c;
+    }
+
+    // Lee la carpeta (no en el hilo de audio). nullptr si no hay ninguna ROM; report: qué se encontró, para la UI
+    static std::unique_ptr<Tr909Roms> load (const juce::File& folder, juce::String& report)
+    {
+        static constexpr const char* names[3] { "hi-hat (HN61256P PC43)", "crash (PC42)", "ride (PC44)" };
+        static constexpr juce::uint32 crcs[3] { 0x2aaae11bu, 0xdc61cf1au, 0x01a9b435u };
+        static constexpr const char* tags[3] { "c43", "c42", "c44" };
+        auto roms = std::make_unique<Tr909Roms>();
+        std::array<bool, 3> byName {};
+        if (folder.isDirectory())
+            for (const auto& f : folder.findChildFiles (juce::File::findFiles, false))
+            {
+                if (f.getSize() != size)
+                    continue;
+                juce::MemoryBlock mb;
+                if (! f.loadFileAsData (mb) || mb.getSize() != (size_t) size)
+                    continue;
+                const auto* bytes = static_cast<const unsigned char*> (mb.getData());
+                const auto crc = crc32 (bytes, (size_t) size);
+                for (int k = 0; k < 3; ++k)
+                {
+                    const auto exact = crc == crcs[k];
+                    const auto named = f.getFileName().containsIgnoreCase (tags[k]);
+                    if ((exact && (! roms->present[(size_t) k] || byName[(size_t) k])) || (named && ! roms->present[(size_t) k]))
+                    {
+                        std::memcpy (roms->data[(size_t) k].data(), bytes, (size_t) size);
+                        roms->present[(size_t) k] = true;
+                        byName[(size_t) k] = ! exact;
+                    }
+                }
+            }
+        juce::StringArray found, missing;
+        for (int k = 0; k < 3; ++k)
+            (roms->present[(size_t) k] ? found : missing).add (juce::String (names[k]) + (byName[(size_t) k] ? " (CRC differs)" : ""));
+        report = ! folder.isDirectory() ? "TR-909 ROM folder not found: " + folder.getFullPathName()
+               : found.isEmpty() ? "No TR-909 ROMs in " + folder.getFullPathName()
+               : "TR-909 ROMs: " + found.joinIntoString (", ") + (missing.isEmpty() ? juce::String() : "; missing " + missing.joinIntoString (", "));
+        if (found.isEmpty())
+            return nullptr;
+        return roms;
+    }
 };
 
 // TR-909: fila de mandos de instrumento (Params::d909, mismo orden que los IDs de Params.h)
 enum class Tr909Knob
 {
     bdTune, bdLevel, bdAttack, bdDecay, sdTune, sdLevel, sdTone, sdSnappy, ltTune, ltLevel, ltDecay,
-    mtTune, mtLevel, mtDecay, htTune, htLevel, htDecay, rsLevel, hcLevel, count
+    mtTune, mtLevel, mtDecay, htTune, htLevel, htDecay, rsLevel, hcLevel,
+    hhLevel, chDecay, ohDecay, crLevel, crTune, rdLevel, rdTune, count
 };
 static_assert ((size_t) Tr909Knob::count == std::tuple_size_v<decltype (Params::d909)>, "un puntero por mando del 909");
 
@@ -333,6 +448,24 @@ struct DrumKit
         metalCyBand.set (0, Tr606::cyBandF, Tr606::cyBandQ, sr);
         metalHigh.set (2, Tr606::highF, Tr606::highQ, sr);
         hatBand = hatSource = cyBand = cySource = 0.0;
+        // TR-909, ROM: el buffer de escalones avanza de muestra en muestra (prepare (1): 1 + 32 coeficientes)
+        romBlep.prepare (1);
+        for (auto& c : romCh)
+            c = {};
+        romTail = 0;
+        for (int k = 0; k < 64; ++k)
+        {
+            crEnv[(size_t) k] = std::pow ((63.0 - k) / 63.0, Tr909::crGamma);
+            rdEnv[(size_t) k] = std::pow ((63.0 - k) / 63.0, Tr909::rdGamma);
+        }
+        // El paso bajo de 26,8 kHz solo cabe con fs >= 64 kHz; por debajo, su efecto en la banda audible es pequeño
+        // (-0,40 dB a 20 kHz, -1,06 dB a 24 kHz [C]) y no se aplica
+        romLpOn = sr >= 64000.0;
+        for (int k = 0; k < 2; ++k)
+        {
+            romLp[(size_t) k] = {};
+            romLp[(size_t) k].set (1, Tr909::lpF[k], Tr909::lpQ[k], sr);
+        }
     }
 
     void reset()
@@ -341,12 +474,28 @@ struct DrumKit
             v.active = false;
         for (auto& v : ghosts)
             v.active = false;
+        for (auto& c : romCh)
+            c.active = false;
+        romBlep.reset();
+        romTail = 0;
+        for (auto& c : romCh)
+            c.last = 0.0;
+        for (auto& f : romLp)
+            f.clear();
     }
+
+    // TR-909: las ROM publicadas (DrumMachine::rom909, DataSlot); nullptr = sin ROM: charles y platos callan
+    void setRoms909 (const Tr909Roms* r) noexcept { roms909 = r; }
 
     // Choke: el charles cerrado corta el abierto (Q23 en la 808). En el TR-606 no lo corta en seco: Q25 descarga la
     // envolvente del OH por R137 (Tr606::ohChokeTau)
     void trigger (DrumVoice id, float velocity, const Settings& s)
     {
+        if (id >= DrumVoice::CH909 && id <= DrumVoice::RD909)
+        {
+            romTrigger (id, velocity, s);
+            return;
+        }
         if (id == DrumVoice::CH808)
         {
             voices[(size_t) DrumVoice::OH808].active = false;
@@ -396,10 +545,110 @@ struct DrumKit
                 if (g.fade <= 0.0f)
                     g.active = false;
             }
+        if (romTail > 0)
+            sum += romRender();
         return sum;
     }
 
 private:
+    // TR-909, voces de ROM. Tres canales como en la placa: charles (un contador y un VCA para CH y OH), crash y ride. Cada
+    // muestra de la ROM es un escalón en su instante exacto (fracción de muestra) en un buffer de escalones de banda
+    // limitada (BlepBuffer): la retención del DAC con su caída sinc y sus imágenes hasta la Nyquist del host, sin remuestreo
+    // limpio (principio 1). Latencia de esas voces: 15,5 muestras (0,32 ms a 48 kHz) respecto a las analógicas
+    struct RomChannel
+    {
+        bool active = false;
+        int rom = 0, start = 0, end = 0, n = 0; // ROM, rango de direcciones y muestras leídas desde el disparo
+        int env = 0;                            // 0 charles (exponencial), 1 crash, 2 ride (por la dirección)
+        double next = 0.0, period = 1.0;        // instante de la próxima muestra (en muestras del host) y su separación
+        double rate = 1.0, tau = 0.1, gain = 0.0, last = 0.0;
+    };
+
+    void romTrigger (DrumVoice id, float level, const Settings& s)
+    {
+        const auto k = (int) id - (int) DrumVoice::CH909; // 0 CH, 1 OH, 2 crash, 3 ride
+        auto& c = romCh[(size_t) (k < 2 ? 0 : k - 1)];
+        if (roms909 == nullptr || ! roms909->present[(size_t) (k < 2 ? Tr909Roms::hihat : k == 2 ? Tr909Roms::crash : Tr909Roms::ride)])
+            return; // sin su ROM, la voz calla
+        c.active = true;
+        c.n = 0;
+        c.next = 0.0;
+        c.rom = k < 2 ? Tr909Roms::hihat : k == 2 ? Tr909Roms::crash : Tr909Roms::ride;
+        c.env = k < 2 ? 0 : k - 1;
+        c.start = k == 0 ? Tr909::chStart : k == 1 ? Tr909::ohStart : 0;
+        c.end = k == 0 ? Tr909::chEnd : k == 1 ? Tr909::ohEnd : Tr909Roms::size;
+        // rot: CH / OH {CH DECAY, OH DECAY}; crash / ride {TUNE}
+        c.rate = k < 2 ? Tr909::hhRate : Tr909::cymRate (s.rot[0]);
+        c.period = sampleRate / c.rate;
+        c.tau = k == 0 ? Tr909::tauCh (s.rot[0], s.rot[1]) : Tr909::tauOh (s.rot[1]);
+        c.gain = level * Tr909::romGain[k] * std::pow (10.0, Tr909::romDbPerCode[k] * (s.code - 47.0) / 20.0);
+        romTail = BlepBuffer::kTaps + 2;
+    }
+
+    float romRender()
+    {
+        auto any = false;
+        for (auto& c : romCh)
+        {
+            if (! c.active)
+                continue;
+            if (roms909 == nullptr || ! roms909->present[(size_t) c.rom])
+            {
+                // ROM retiradas o cambiadas mientras sonaba (Rescan, otra carpeta): la voz calla en ese instante
+                romBlep.addDelta (0.0, -c.last);
+                c.last = 0.0;
+                c.active = false;
+                continue;
+            }
+            any = true;
+            const auto& rom = roms909->data[(size_t) c.rom];
+            while (c.next < 1.0)
+            {
+                const auto addr = c.start + c.n;
+                double value = 0.0;
+                if (addr >= c.end)
+                    c.active = false; // el contador para: corte en seco
+                else
+                {
+                    const auto sample = ((double) (rom[(size_t) addr] >> 2) - 32.0) / 32.0;
+                    double env;
+                    if (c.env == 0)
+                    {
+                        const auto t = c.n / c.rate;
+                        env = t < Tr909::hhHold ? 1.0 : std::exp (-(t - Tr909::hhHold) / c.tau);
+                    }
+                    else
+                        env = (c.env == 1 ? crEnv : rdEnv)[(size_t) std::min (63, c.n >> 9)];
+                    value = c.gain * env * sample;
+                }
+                if (value != c.last)
+                {
+                    romBlep.addDelta (c.next, value - c.last);
+                    c.last = value;
+                }
+                if (! c.active)
+                    break;
+                ++c.n;
+                c.next += c.period;
+            }
+            c.next -= 1.0;
+        }
+        float out = 0.0f;
+        romBlep.read (1, &out);
+        if (any)
+            romTail = BlepBuffer::kTaps + 2;
+        else if (--romTail == 0)
+        {
+            romBlep.reset(); // cola del núcleo terminada: sin residuo de coma flotante en el integrador
+            for (auto& f : romLp)
+                f.clear();
+        }
+        auto y = (double) out;
+        if (romLpOn)
+            y = romLp[1].process (romLp[0].process (y));
+        return 0.5f * (float) y; // como renderVoice
+    }
+
     struct Voice
     {
         bool active = false;
@@ -1001,6 +1250,7 @@ private:
                 y *= cy ? Tr606::cyGain : Tr606::hatGain;
                 break;
             }
+            case DrumVoice::CH909: case DrumVoice::OH909: case DrumVoice::CR909: case DrumVoice::RD909: // (romTrigger)
             case DrumVoice::count: break;
         }
 
@@ -1027,6 +1277,14 @@ private:
     OnePoleHp metalHatHp, metalCyHp;
     Biquad metalHatBand, metalCyBand, metalHigh;
     double hatBand = 0.0, hatSource = 0.0, cyBand = 0.0, cySource = 0.0;
+    // TR-909, voces de ROM (romTrigger, romRender): romTail cuenta las muestras que quedan del núcleo tras el último escalón
+    const Tr909Roms* roms909 = nullptr;
+    std::array<RomChannel, 3> romCh {};
+    BlepBuffer romBlep;
+    int romTail = 0;
+    std::array<double, 64> crEnv {}, rdEnv {};
+    std::array<Biquad, 2> romLp;
+    bool romLpOn = false;
 };
 
 //==============================================================================
@@ -1162,10 +1420,10 @@ static int slotVoice (int kit, DrumSlot slot)
                               V::LT606, V::HT606, none, none, none, none, none,
                               none, none, none, none, none, none, none, none, none, none, none, none, none,
                               none, none };
-    // TR-909: voces analógicas; CP -> palmada. Charles y platillos (CH, OH, CY, RD) llegan con las ROM (fase 2): sin voz
-    static const V k909[] = { V::BD909, V::SD909, V::RS909, V::HC909, none, none, none, none,
+    // TR-909: CP -> palmada, CY -> crash, RD -> ride; charles y platillos suenan con las ROM del usuario (sin ellas, callan)
+    static const V k909[] = { V::BD909, V::SD909, V::RS909, V::HC909, V::CH909, V::OH909, V::CR909, none,
                               V::LT909, V::HT909, none, none, none, none, none,
-                              V::MT909, none, none, none, none, none, none, none, none, none, none, none, none,
+                              V::MT909, V::RD909, none, none, none, none, none, none, none, none, none, none, none,
                               none, none };
     static_assert (std::size (k808) == numLanes && std::size (k78) == numLanes && std::size (kMP) == numLanes
                        && std::size (k606) == numLanes && std::size (k909) == numLanes,
@@ -1335,6 +1593,9 @@ struct DrumMachine
     // PANIC (silencio total): el ritmo queda parado hasta la siguiente nota
     void stopRhythm() { rhythmStopped = true; }
 
+    // TR-909: ROM de charles y platillos que aporta el usuario (KoniSynth::rebuildTr909Roms las lee y las publica aquí)
+    DataSlot<Tr909Roms> rom909;
+
 
     // LED encendido de la fila de pasos (se lee desde la UI): posición en el compás del último paso, 0..15; -1 parado
     int currentLed() const noexcept { return ledStep.load (std::memory_order_relaxed); }
@@ -1358,6 +1619,7 @@ struct DrumMachine
                  const UserRhythms::Bank* memory606 = nullptr)
     {
         const auto kitIndex = kitFromModel (p.drumModel->load()); // drumKit (1.1.0) ya no elige kit: solo drumModel
+        kit.setRoms909 (rom909.current.load (std::memory_order_acquire)); // (vale todo el bloque: DataSlot)
         DrumKit::Settings s;
         s.tune = std::exp2 (p.drumTune->load() / 12.0);
         s.decay = std::exp2 (2.0 * p.drumDecay->load()); // -1..1 -> ×0,25..×4
@@ -1444,15 +1706,25 @@ struct DrumMachine
                 case DrumVoice::HT909: set (k (K::htTune), k (K::htDecay), 0.5); return Tr909::levelGain (k (K::htLevel));
                 case DrumVoice::RS909: set (k (K::rsLevel), 0.5, 0.5); return Tr909::levelGain (k (K::rsLevel));
                 case DrumVoice::HC909: return Tr909::levelGain (k (K::hcLevel));
+                case DrumVoice::CH909:
+                case DrumVoice::OH909: set (k (K::chDecay), k (K::ohDecay), 0.5); return Tr909::levelGain (k (K::hhLevel));
+                case DrumVoice::CR909: set (k (K::crTune), 0.5, 0.5); return Tr909::levelGain (k (K::crLevel));
+                case DrumVoice::RD909: set (k (K::rdTune), 0.5, 0.5); return Tr909::levelGain (k (K::rdLevel));
                 default: return 1.0;
             }
         };
         // Código de un golpe: paso normal (base 0x32) o con acento (0x50 + TOTAL ACCENT); RS y HC siempre desde 0x50. vel < 0,75
         // (pasos suaves 'o' de los patrones): el código baja en proporción (tensión del DAC menor)
+        // Charles y platillos: tabla lineal (Tr909::codeLin); CH como las demás, OH / crash / ride siempre desde 0x40
         const auto code909For = [&] (int voice, float vel, bool accented)
         {
             const auto rsHc = voice == (int) DrumVoice::RS909 || voice == (int) DrumVoice::HC909;
-            const auto c = accented ? Tr909::code (Tr909::baseAccent, ta909) : Tr909::code (rsHc ? Tr909::baseAccent : Tr909::baseNormal, 0);
+            const auto ch = voice == (int) DrumVoice::CH909;
+            const auto open = voice >= (int) DrumVoice::OH909 && voice <= (int) DrumVoice::RD909;
+            const auto c = open ? Tr909::codeLin (Tr909::baseOpen, accented ? ta909 : 0)
+                         : ch ? Tr909::codeLin (accented ? Tr909::baseAccent : Tr909::baseNormal, accented ? ta909 : 0)
+                         : accented ? Tr909::code (Tr909::baseAccent, ta909)
+                                    : Tr909::code (rsHc ? Tr909::baseAccent : Tr909::baseNormal, 0);
             return (float) c * (accented ? 1.0f : juce::jmin (1.0f, vel / 0.75f));
         };
         const auto fire = [&] (int voice, float level)
@@ -2042,7 +2314,9 @@ struct DrumMachine
                         const auto vel = m.getFloatVelocity();
                         const auto accented = m.getVelocity() >= 100;
                         // TR-909 con Velocity: la ley MIDI del aparato, código = tabla[v >> 1] >> 1 (Tr909::midiCode)
-                        const auto level = tr909 ? (continuousVelocity ? (float) Tr909::midiCode (m.getVelocity())
+                        const auto romVoice = voice >= (int) DrumVoice::CH909 && voice <= (int) DrumVoice::RD909;
+                        const auto level = tr909 ? (continuousVelocity ? (float) (romVoice ? Tr909::midiCodeLin (m.getVelocity())
+                                                                                           : Tr909::midiCode (m.getVelocity()))
                                                                        : code909For (voice, 0.75f, accented))
                                          : continuousVelocity ? velocityLevel (voice, vel)
                                          : tr606 ? level606For (voice, 0.75f, accented)

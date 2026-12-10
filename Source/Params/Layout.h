@@ -528,6 +528,13 @@ static APVTS::ParameterLayout createLayout()
         knob909 (ParameterID { "d909HtDecay", 1 }, "TR-909 HT Decay");
         knob909 (ParameterID { "d909RsLevel", 1 }, "TR-909 Rim Shot Level");
         knob909 (ParameterID { "d909HcLevel", 1 }, "TR-909 Hand Clap Level");
+        knob909 (ParameterID { "d909HhLevel", 1 }, "TR-909 Hi-Hat Level");
+        knob909 (ParameterID { "d909ChDecay", 1 }, "TR-909 CH Decay");
+        knob909 (ParameterID { "d909OhDecay", 1 }, "TR-909 OH Decay");
+        knob909 (ParameterID { "d909CrLevel", 1 }, "TR-909 Crash Level");
+        knob909 (ParameterID { "d909CrTune", 1 }, "TR-909 Crash Tune");
+        knob909 (ParameterID { "d909RdLevel", 1 }, "TR-909 Ride Level");
+        knob909 (ParameterID { "d909RdTune", 1 }, "TR-909 Ride Tune");
     }
     // TR-808: mandos de sonido del panel (leyes en DrumMachine.h Tr808Panel). Centro = sonido de fábrica del motor
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808BdLevel", 1 }, "TR-808 BD Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));

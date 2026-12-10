@@ -519,7 +519,13 @@ public:
                    .withKnob (s, "d909LtLevel", "LT Lvl").withKnob (s, "d909LtDecay", "LT Dec").withKnob (s, "d909MtTune", "MT Tune")
                    .withKnob (s, "d909MtLevel", "MT Lvl").withKnob (s, "d909MtDecay", "MT Dec").withKnob (s, "d909HtTune", "HT Tune")
                    .withKnob (s, "d909HtLevel", "HT Lvl").withKnob (s, "d909HtDecay", "HT Dec").withKnob (s, "d909RsLevel", "RS Lvl")
-                   .withKnob (s, "d909HcLevel", "HC Lvl")
+                   .withKnob (s, "d909HcLevel", "HC Lvl").withKnob (s, "d909HhLevel", "HH Lvl").withKnob (s, "d909ChDecay", "CH Dec")
+                   .withKnob (s, "d909OhDecay", "OH Dec").withKnob (s, "d909CrLevel", "CR Lvl").withKnob (s, "d909CrTune", "CR Tune")
+                   .withKnob (s, "d909RdLevel", "RD Lvl").withKnob (s, "d909RdTune", "RD Tune")
+                   // TR-909: carpeta de sus ROM de charles y platillos (solo visible con ese kit, updateInert)
+                   .withHeaderButton ("ROMs...", "TR-909 hi-hat, crash and ride ROMs: they are not included, you provide them "
+                                      "(HN61256P PC43, PC42 and PC44, 32 KiB each). Choose their folder, open it or rescan it. "
+                                      "Without them those voices are silent.", [this] { tr909RomMenu(); })
                    .withHeaderControl ({}, drumCh10Toggle, 120); // LED GM channel 10 (solo el canal de percusión GM)
         drumPatternSection.withHeaderButton ("Edit Rhythms...", "Open the rhythm editor: draw your own rhythms (User 1-8) on a grid of "
                                              "instrument lanes and steps. Each one is a MIDI file you can also edit elsewhere.",
@@ -1084,6 +1090,27 @@ private:
         m.addItem ("Open patch folder", [] { const auto f = gusPatchFolder(); f.createDirectory(); f.startAsProcess(); });
         m.addItem ("Rescan", [this] { koni.rebuildGus(); });
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&gusPanel));
+    }
+
+    // ROM de charles y platillos del TR-909: carpeta (global para todas las instancias), abrirla, volver a leerla y el estado
+    void tr909RomMenu()
+    {
+        juce::PopupMenu m;
+        const auto status = koni.getTr909RomStatus();
+        m.addSectionHeader (status.isEmpty() ? juce::String ("Not read yet") : status);
+        m.addItem ("Choose ROM folder...", [this]
+        {
+            fileChooser = std::make_unique<juce::FileChooser> ("TR-909 ROM folder (HN61256P PC42, PC43, PC44)", tr909RomFolder());
+            fileChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                [safe = SafePointer<KoniSynthEditor> (this)] (const juce::FileChooser& fc)
+                {
+                    if (safe != nullptr && fc.getResult() != juce::File())
+                        safe->koni.setTr909Folder (fc.getResult());
+                });
+        });
+        m.addItem ("Open ROM folder", [] { const auto f = tr909RomFolder(); f.createDirectory(); f.startAsProcess(); });
+        m.addItem ("Rescan", [this] { koni.rebuildTr909Roms(); });
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&drumSection));
     }
 
     // FM-1: el firmware es un fichero, como el .syx del DX7 (el preset guarda su ruta). Load .fwsc... abre el selector en la
@@ -2107,8 +2134,28 @@ private:
                 show (id, tr606);
             for (const char* id : { "d909BdTune", "d909BdLevel", "d909BdAttack", "d909BdDecay", "d909SdTune", "d909SdLevel",
                                     "d909SdTone", "d909SdSnappy", "d909LtTune", "d909LtLevel", "d909LtDecay", "d909MtTune",
-                                    "d909MtLevel", "d909MtDecay", "d909HtTune", "d909HtLevel", "d909HtDecay", "d909RsLevel", "d909HcLevel" })
+                                    "d909MtLevel", "d909MtDecay", "d909HtTune", "d909HtLevel", "d909HtDecay", "d909RsLevel", "d909HcLevel",
+                                    "d909HhLevel", "d909ChDecay", "d909OhDecay", "d909CrLevel", "d909CrTune", "d909RdLevel", "d909RdTune" })
                 show (id, tr909);
+            if (auto* b = drumSection.headerButton (0); b != nullptr && b->isVisible() != tr909)
+            {
+                b->setVisible (tr909);
+                changed = true;
+            }
+            // Sin ROM, los mandos de charles y platillos no actúan (atenuados) y el botón lo dice: "ROMs missing..." o cuántas hay
+            const auto roms = tr909 ? koni.tr909RomCount() : 3;
+            for (const char* id : { "d909HhLevel", "d909ChDecay", "d909OhDecay", "d909CrLevel", "d909CrTune", "d909RdLevel", "d909RdTune" })
+                dim (drumSection.knobFor (id), roms == 0);
+            if (auto* b = drumSection.headerButton (0))
+            {
+                const auto text = roms == 3 ? juce::String ("ROMs...") : roms == 0 ? juce::String ("ROMs missing...")
+                                                                         : "ROMs " + juce::String (roms) + "/3...";
+                if (b->getButtonText() != text)
+                {
+                    b->setButtonText (text);
+                    changed = true;
+                }
+            }
             for (const char* id : { "drumTune", "drumDecay", "drumTone", "drumSnappy" })
                 show (id, ! tr909);
             if (changed)

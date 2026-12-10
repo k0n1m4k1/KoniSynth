@@ -68,12 +68,11 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "Engines/Stylophone.h"
 
 #include "Dsp/Biquad.h"
+#include "Dsp/BlepBuffer.h" // antes de la caja de ritmos: las ROM del TR-909 se reconstruyen con escalones de banda limitada
 
 #include "Engines/DrumMachine.h"
 
 #include "Engines/Omnichord.h"
-
-#include "Dsp/BlepBuffer.h"
 
 #include "Engines/FmEngine.h"
 
@@ -428,6 +427,28 @@ public:
     }
     void setGusFolder (const juce::File& folder) { setGusPatchFolder (folder); rebuildGus(); }
 
+    // TR-909 (cualquier hilo salvo el de audio): lee las ROM de charles y platillos de su carpeta y las publica. Una vez al
+    // elegir ese kit; "Rescan" o una carpeta nueva lo repiten. Son 96 KiB: se quedan cargadas aunque se cambie de kit
+    void rebuildTr909Roms()
+    {
+        const juce::ScopedLock loadLock (engineLoadLock);
+        tr909RomsBuilt = true;
+        juce::String report;
+        drumMachine.rom909.replace (Tr909Roms::load (tr909RomFolder(), report));
+        const juce::ScopedLock sl (sampleInfoLock);
+        tr909RomStatus = report;
+    }
+    void setTr909Folder (const juce::File& folder) { setTr909RomFolder (folder); rebuildTr909Roms(); }
+    juce::String getTr909RomStatus() const { const juce::ScopedLock sl (sampleInfoLock); return tr909RomStatus; }
+    // Charles y platillos que suenan con las ROM cargadas (0 = ninguno; la UI avisa)
+    int tr909RomCount() const
+    {
+        int n = 0;
+        drumMachine.rom909.withCurrent ([&n] (const Tr909Roms* r) { if (r != nullptr) for (auto p : r->present) n += p ? 1 : 0; });
+        return n;
+    }
+    bool wantsTr909Roms() const { return (int) params.engine->load() == 5 && kitFromModel (params.drumModel->load()) == kit909; }
+
     // Banco DX7 (.syx) del motor FM: la ruta va en la propiedad de estado "dx7Bank" (preset y proyecto). Sus voces, en
     // dx7BankVoices (hilo de mensajes: lista del bloque FM) y, ya convertidas a parámetros, en dx7ProgramSlot para el Program
     // Change, que el DX7 usa para elegir voz (0-31 = voz 1-32)
@@ -619,6 +640,8 @@ public:
             rebuildMt32();
         if ((int) params.engine->load() == 15 && ! gusBuilt) // Gravis: los patches, la primera vez (también sin editor: KoniBench)
             rebuildGus();
+        if (wantsTr909Roms() && ! tr909RomsBuilt) // TR-909: sus ROM, la primera vez (también sin editor: KoniBench)
+            rebuildTr909Roms();
         if ((int) params.engine->load() == 16 && ! fm1Tried) // FM-1: el firmware, la primera vez (también sin editor)
             startFm1();
         updateAnsScore(); // la partitura existe antes del primer bloque (no espera al temporizador)
@@ -1749,6 +1772,7 @@ public:
         osc3WavetableSlot.blocksDone.fetch_add (1, std::memory_order_release);
         mt32Engine.slot.blocksDone.fetch_add (1, std::memory_order_release);
         gusEngine.slot.blocksDone.fetch_add (1, std::memory_order_release);
+        drumMachine.rom909.blocksDone.fetch_add (1, std::memory_order_release);
         dx7ProgramSlot.blocksDone.fetch_add (1, std::memory_order_release);
     }
 
@@ -3188,6 +3212,8 @@ private:
     Fm1Engine fm1Engine; // (su hilo se para en su destructor)
     bool fm1Tried = false; // se intentó arrancar el firmware con el motor elegido (Rescan lo repite)
     bool gusBuilt = false; // se intentó leer la carpeta de patches (una vez; Rescan lo repite)
+    bool tr909RomsBuilt = false; // se intentó leer la carpeta de ROM del TR-909 (una vez; Rescan lo repite)
+    juce::String tr909RomStatus; // protegido por sampleInfoLock
     double mt32Rate = 0.0;
     // rebuildMt32, rebuildGus y startFm1: los llaman prepareToPlay (algunos hosts lo hacen fuera del hilo de mensajes) y el
     // temporizador; como updateConsoleSources con consoleSourcesLock, no deben solaparse
@@ -3468,6 +3494,7 @@ private:
         snesMacroSlot.collect();
         mt32Engine.slot.collect();
         gusEngine.slot.collect();
+        drumMachine.rom909.collect();
         updateDx7Bank();
         for (auto& b : rhythmBanks) b.slot.collect();
         if (++rhythmPollTicks >= 10) // ficheros de ritmos de usuario: una vez por segundo
@@ -3481,6 +3508,8 @@ private:
             rebuildMt32(); // solo con el motor elegido: desactivado no carga ROM ni ocupa memoria
         if ((int) params.engine->load() == 15 && ! gusBuilt)
             rebuildGus(); // igual: los patches solo se leen con el Gravis elegido
+        if (wantsTr909Roms() && ! tr909RomsBuilt)
+            rebuildTr909Roms(); // y las ROM del TR-909, con ese kit elegido
         if ((int) params.engine->load() == 16)
         {
             if (! fm1Tried)
