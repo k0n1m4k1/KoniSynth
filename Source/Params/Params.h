@@ -115,8 +115,13 @@ struct Params
         d808BdTone = get ("d808BdTone"); d808BdDecay = get ("d808BdDecay"); d808SdTone = get ("d808SdTone"); d808SdSnappy = get ("d808SdSnappy"); d808LtTune = get ("d808LtTune");
         d808MtTune = get ("d808MtTune"); d808HtTune = get ("d808HtTune"); d808CyTone = get ("d808CyTone"); d808CyDecay = get ("d808CyDecay"); d808OhDecay = get ("d808OhDecay");
         d808Fine = get ("d808Fine");
+        drumQuijada = get ("drumQuijada"); drumGuiro = get ("drumGuiro"); drumTambourine = get ("drumTambourine"); drumBalance = get ("drumBalance");
+        cr78Row1 = get ("cr78Row1"); cr78Row2 = get ("cr78Row2"); cr78Ab = get ("cr78Ab"); cr78Variation = get ("cr78Variation");
+        cr78Measure = get ("cr78Measure"); cr78FillMode = get ("cr78FillMode"); cr78FadeIn = get ("cr78FadeIn");
+        cr78FadeOut = get ("cr78FadeOut"); cr78Metallic = get ("cr78Metallic");
+        cr78Cancel = { get ("cr78CancelCyHh"), get ("cr78CancelBd"), get ("cr78CancelSd"), get ("cr78CancelCbCl") };
         d808Basic = get ("d808Basic"); d808IfPattern = get ("d808IfPattern"); d808BasicVar = get ("d808BasicVar");
-        d808IfVar = get ("d808IfVar"); d808Measures = get ("d808Measures");
+        d808IfVar = get ("d808IfVar"); d808Measures = get ("d808Measures"); d808Track = get ("d808Track");
         { int d = 0; for (const auto* id : { "d808LtSel", "d808MtSel", "d808HtSel", "d808RsSel", "d808CpSel" }) d808Sel[(size_t) d++] = get (id); }
         chipModel = get ("chipModel"); chipVoice = get ("chipVoice"); chipDuty = get ("chipDuty"); chipVolume = get ("chipVolume");
         chipEnvelope = get ("chipEnvelope"); chipEnvRate = get ("chipEnvRate"); chipRelease = get ("chipRelease");
@@ -333,8 +338,13 @@ struct Params
     std::array<std::atomic<float>*, 5> d606Level {};  // TR-606: BD, SD, L/H TOM, CY, O/C HIHAT (DrumMachine.h Tr606::levelRs)
     std::array<std::atomic<float>*, 11> d808Level {}; // TR-808: LEVEL de BD, SD, LT/LC, MT/MC, HT/HC, RS/CL, CP/MA, CB, CY, OH, CH
     std::atomic<float>* d808BdTone {}, * d808BdDecay {}, * d808SdTone {}, * d808SdSnappy {}, * d808LtTune {}, * d808MtTune {}, * d808HtTune {}, * d808CyTone {}, * d808CyDecay {}, * d808OhDecay {}; // TR-808: TONE, DECAY, SNAPPY, TUNING
-    std::atomic<float>* d808Basic {}, * d808IfPattern {}, * d808BasicVar {}, * d808IfVar {}, * d808Measures {}; // TR-808: secuenciador
-    std::atomic<float>* d808Fine {};                  // TR-808: FINE (ajuste fino del tempo, DrumMachine.h Tr808Panel::fine)
+    std::atomic<float>* d808Basic {}, * d808IfPattern {}, * d808BasicVar {}, * d808IfVar {}, * d808Measures {}, * d808Track {}; // TR-808: secuenciador
+    std::atomic<float>* d808Fine {};
+    std::array<std::atomic<float>*, 4> cr78Cancel {}; // CR-78 CANCEL VOICE: CY/HH, BD, SD, CB/CL
+    // CR-78: teclas de ritmo, RHYTHM A/B, VARIATION, MEASURE, AUTO/MANUAL, FADE y METALLIC BEAT
+    std::atomic<float>* cr78Row1 {}, * cr78Row2 {}, * cr78Ab {}, * cr78Variation {}, * cr78Measure {}, * cr78FillMode {},
+        * cr78FadeIn {}, * cr78FadeOut {}, * cr78Metallic {};
+    std::atomic<float>* drumQuijada {}, * drumGuiro {}, * drumTambourine {}, * drumBalance {}; // Mini Pops 7: voces fijas y BALANCE                  // TR-808: FINE (ajuste fino del tempo, DrumMachine.h Tr808Panel::fine)
     std::array<std::atomic<float>*, 5> d808Sel {};    // TR-808: conmutadores LT/LC, MT/MC, HT/HC, RS/CL, CP/MA (0 = conga, claves, maracas)
     std::atomic<float> *oplModel {}, *oplFourOp {}, *oplGm {}, *oplAlgorithm {}, *oplFeedback {}, *oplDeepTremolo {}, *oplDeepVibrato {},
                        *oplVelocity {}, *oplPan {}, *oplOutput {},

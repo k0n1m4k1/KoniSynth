@@ -233,13 +233,13 @@ static const std::vector<FactoryPreset>& factoryPresets()
         { "808 Long Boom", "Drums", { { "outputGain", -2 }, { "engine", 5 }, { "drumKit", 2 }, { "drumDecay", 0.6f }, { "drumTone", 0.3f },
                           { "drumPattern", 6 }, { "drumTempo", 90.0f }, { "drumSwing", 0.12f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
         { "808 Synth Pop", "Drums", { { "outputGain", -0.6f }, { "engine", 5 }, { "drumKit", 2 }, { "drumPattern", 7 }, { "drumTempo", 118.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
-        { "CR-78 Rock", "Drums", { { "outputGain", -0.4f }, { "engine", 5 }, { "drumKit", 1 }, { "drumPattern", 1 }, { "drumTempo", 120.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
+        { "CR-78 Rock", "Drums", { { "outputGain", -1.5f }, { "engine", 5 }, { "drumKit", 1 }, { "cr78Row1", 1 }, { "drumTempo", 120.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
         // Mini Pops 7: Oxygène IV = Slow Rock + Rock sujetos con cinta; Oxygène VI = Rumba + Bossa Nova (entrevista a
         // Jarre en newagemusic.guide). Solo se combinan ritmos de la misma fila (manual de Bucket Pops) y en la de Slow Rock
         // están Rock 2 y Rock 4: se usa Rock 2 (deducción). Tempos estimados; patrones propios, no los del hardware
         { "Oxygene IV Rhythm", "Drums", { { "outputGain", -1.7f }, { "engine", 5 }, { "drumKit", 0 }, { "drumPattern", 19 }, { "drumPattern2", 2 }, { "drumTempo", 96.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
         { "Oxygene VI Rhythm", "Drums", { { "outputGain", -1.6f }, { "engine", 5 }, { "drumKit", 0 }, { "drumPattern", 22 }, { "drumPattern2", 8 }, { "drumTempo", 120.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
-        { "CR-78 Bossa", "Drums", { { "outputGain", 1.5f }, { "engine", 5 }, { "drumKit", 1 }, { "drumPattern", 8 }, { "drumTempo", 126.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
+        { "CR-78 Bossa", "Drums", { { "outputGain", -2.0f }, { "engine", 5 }, { "drumKit", 1 }, { "cr78Row2", 8 }, { "drumTempo", 126.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
         // FM 6-Op. E.Piano: algoritmo 5 con el modulador del "tine" a ratio 14 (Paul Colbert, One Two Testing, nov. 1983)
         // y niveles/decays de DecentSampler fm6op (portadoras 0,90/0,70/0,55; moduladores 0,55/0,40/0,30, decay 0,25-0,40 s, sustain 0).
         // Conversión a escala DX7 propia: no es el patch de ROM
@@ -765,7 +765,7 @@ static const std::vector<FactoryPreset>& factoryPresets()
         { "808 Dub Reggae", "Drums", { { "outputGain", 1.9f }, { "engine", 5 }, { "drumKit", 2 }, { "drumPattern", 14 }, { "drumTempo", 76.0f }, { "drumTune", -2.0f },
                           { "springOn", 1 }, { "springMix", 0.35f }, { "springDecay", 3.5f },
                           { "echoOn", 1 }, { "echoSync", 2 }, { "echoFeedback", 0.45f }, { "echoMix", 0.2f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
-        { "CR-78 Shuffle", "Drums", { { "outputGain", -1.3f }, { "engine", 5 }, { "drumKit", 1 }, { "drumPattern", 18 }, { "drumTempo", 100.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
+        { "CR-78 Shuffle", "Drums", { { "outputGain", -7.6f }, { "engine", 5 }, { "drumKit", 1 }, { "cr78Row2", 2 }, { "drumTempo", 100.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
         // Tom electrónico de pad hexagonal: triangular + ruido (arquitectura del módulo SDS-V: syntherjack.net/?p=89) con caída de
         // tono de +12 st, τ 120 ms. Tocar C2-C3. Cifras propias
         { "Hex Pad Tom", "Drums", { { "outputGain", -1.1f }, { "wave", 1 }, { "noiseLevel", 0.25f }, { "attack", 0.001f }, { "decay", 0.6f }, { "sustain", 0.0f }, { "release", 0.6f },
@@ -842,7 +842,7 @@ static const std::vector<FactoryPreset>& factoryPresets()
         // "Roland TR-808"; MusicRadar)
         { "808 Kit", "Drums", { { "outputGain", 0.6f }, { "engine", 5 }, { "drumKit", 2 }, { "drumDecay", 0.4f } }, {}, "Drum keys: C2 kick, D2 snare, F#2 closed hat, A#2 open hat", 35, 75 },
         // CR-78, preset Disco a 96 BPM (Phil Collins, "In the Air Tonight": Wikipedia "Roland CR-78" y "In the Air Tonight"; Reverb)
-        { "CR-78 Disco", "Drums", { { "outputGain", -2.4f }, { "engine", 5 }, { "drumKit", 1 }, { "drumPattern", 3 }, { "drumTempo", 96.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
+        { "CR-78 Disco", "Drums", { { "outputGain", -0.1f }, { "engine", 5 }, { "drumKit", 1 }, { "cr78Row1", 5 }, { "drumTempo", 96.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
         // CR-78, Cha-Cha + Rumba a la vez (Blondie, "Heart of Glass": Roland Cloud; happymag). Tempo no publicado: el por defecto
         { "CR-78 Cha-Cha + Rumba", "Drums", { { "outputGain", -2.8f }, { "engine", 5 }, { "drumKit", 1 }, { "drumPattern", 10 }, { "drumPattern2", 22 } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
         // Hoover de los 90: sierras desafinadas ±40 cents, una octava abajo, entra alta y cae (MusicRadar; musicproductionwiki)

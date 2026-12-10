@@ -514,6 +514,34 @@ static APVTS::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808CyDecay", 1 }, "TR-808 Cymbal Decay", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808OhDecay", 1 }, "TR-808 Open Hi-Hat Decay", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808Fine", 1 }, "TR-808 Fine Tempo", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    // Mini Pops 7 (User/Drum Machine/Mini Pops 7/HARDWARE.md): QUIJADA, GUIRO y TAMBOURINE = nivel de tres voces que suenan
+    // con su patrón fijo (0 = calladas, el cursor a masa); BALANCE = fundido BD <-> HH + CY1 + CY2 (centro = los dos enteros)
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "drumQuijada", 1 }, "Drum Quijada", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "drumGuiro", 1 }, "Drum Guiro", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "drumTambourine", 1 }, "Drum Tambourine", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "drumBalance", 1 }, "Drum Balance", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    // CR-78 (User/Drum Machine/CR-78/HARDWARE.md): teclas de ritmo por fila (Cr78Rhythms; Off = CANCEL de la fila), RHYTHM
+    // A/B, VARIATION (orden del mando, en sentido horario desde abajo), MEASURE, AUTO/MANUAL, FADE IN/OUT (orden de la palanca,
+    // de arriba abajo) y METALLIC BEAT. TAMBOURINE, GUIRO y BALANCE: drumTambourine, drumGuiro, drumBalance (como el Mini Pops)
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "cr78Row1", 1 }, "CR-78 Rhythm Row 1",
+                                                   StringArray { "Off", "Rock-1", "Rock-2", "Rock-3", "Rock-4", "Disco-1", "Disco-2" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "cr78Row2", 1 }, "CR-78 Rhythm Row 2",
+                                                   StringArray { "Off", "Waltz", "Shuffle", "Slow Rock", "Swing", "Fox Trot / Tango", "Boogie",
+                                                                 "Enka", "Bossa Nova", "Samba", "Mambo / Cha Cha", "Beguine / Rhumba" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "cr78Ab", 1 }, "CR-78 Rhythm A/B", StringArray { "A", "B" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "cr78Variation", 1 }, "CR-78 Variation",
+                                                   StringArray { "Off", "Rhythm A/B", "Break", "Fill In 1", "Fill In 2", "Fill In 3", "Fill In 4",
+                                                                 "Fill In 5", "Fill In 6", "Fill In 7", "Rolling HB", "Rolling SD" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "cr78Measure", 1 }, "CR-78 Measure", StringArray { "2", "4", "8", "12", "16" }, 1));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "cr78FillMode", 1 }, "CR-78 Auto/Manual", StringArray { "Auto", "Manual" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "cr78FadeIn", 1 }, "CR-78 Fade In", StringArray { "Long", "Short", "Off" }, 2));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "cr78FadeOut", 1 }, "CR-78 Fade Out", StringArray { "Long", "Short", "Off" }, 2));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "cr78Metallic", 1 }, "CR-78 Metallic Beat", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
+    // CR-78: CANCEL VOICE (4 teclas de enclavamiento, OM p. 3; SN PDF p. 9): callan un grupo en los ritmos preset, al instante
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "cr78CancelCyHh", 1 }, "CR-78 Cancel Cymbal/Hi-Hat", false));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "cr78CancelBd", 1 }, "CR-78 Cancel Bass Drum", false));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "cr78CancelSd", 1 }, "CR-78 Cancel Snare Drum", false));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "cr78CancelCbCl", 1 }, "CR-78 Cancel Cow Bell/Claves", false));
     // TR-808: secuenciador de la memoria (DrumMachine.h): BASIC RHYTHM (teclas 1-12 en PLAY), INTRO/FILL IN elegido (teclas
     // 13-16), BASIC-VARIATION, I/F-VARIATION y MEASURES / AUTO FILL IN, en el orden del panel
     {
@@ -522,6 +550,11 @@ static APVTS::ParameterLayout createLayout()
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d808Basic", 1 }, "TR-808 Basic Rhythm", basic, 0));
     }
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d808IfPattern", 1 }, "TR-808 Intro/Fill In", StringArray { "13", "14", "15", "16" }, 0));
+    {
+        StringArray tracks { "Off" }; // RHYTHM TRACK PLAY: la pista que suena (manda sobre el BASIC RHYTHM)
+        for (int i = 1; i <= 12; ++i) tracks.add ("Track " + String (i));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d808Track", 1 }, "TR-808 Rhythm Track", tracks, 0));
+    }
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d808BasicVar", 1 }, "TR-808 Basic Variation", StringArray { "A", "AB", "B" }, 0));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d808IfVar", 1 }, "TR-808 I/F Variation", StringArray { "A", "B" }, 0));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d808Measures", 1 }, "TR-808 Auto Fill In", StringArray { "Manual", "2", "4", "8", "12", "16" }, 0));

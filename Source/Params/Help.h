@@ -266,9 +266,44 @@ static juce::String paramHelp (const juce::String& id)
         { "d808CyTone", "TR-808 CYMBAL TONE knob: level of the highest band of the cymbal (the sizzle). Default: 50 %." },
         { "d808CyDecay", "TR-808 CYMBAL DECAY knob: 0 %: 350 ms, 50 %: 800 ms, 100 %: 1.2 s (time to -20 dB, Roland service notes). Default: 50 %." },
         { "d808OhDecay", "TR-808 OPEN HIHAT DECAY knob: 0 %: 90 ms, 50 %: 450 ms, 100 %: 600 ms (time to -20 dB, Roland service notes). Default: 50 %." },
+        { "drumQuijada", "Mini Pops 7 QUIJADA: level of the quijada, which plays its own fixed pattern with any rhythm (it does not "
+                       "follow the rhythm keys). 0 % mutes it, as the slider down on the original. Default: 0 %." },
+        { "drumGuiro", "GUIRO (Mini Pops 7 and CR-78 ADD VOICE): level of the guiro, which plays its own fixed pattern with any "
+                       "rhythm, also with no rhythm selected. 0 % mutes it. Default: 0 %." },
+        { "drumTambourine", "TAMBOURINE (Mini Pops 7 and CR-78 ADD VOICE): level of the tambourine, which plays its own fixed "
+                            "pattern (eighth notes on the CR-78) with any rhythm, also with no rhythm selected. 0 % mutes it. Default: 0 %." },
+        { "drumBalance", "BALANCE (Mini Pops 7 and CR-78): crossfade between the bass drum (down) and the high instruments (up): "
+                         "hi-hat and cymbals, and the maracas on the CR-78. The other instruments do not change. Centre: both at "
+                         "full level. Default: 50 %." },
+        { "cr78Row1", "CR-78 rhythm keys of the upper row (ROCK-1 to DISCO-2). A key of the lower row plays together with it. "
+                      "Off = CANCEL: the rhythm of the row stops at the end of the measure. Default: Off." },
+        { "cr78Row2", "CR-78 rhythm keys of the lower row (WALTZ to BEGUINE/RHUMBA). The dual keys play their first name with "
+                      "RHYTHM A and the second with RHYTHM B. Default: Off." },
+        { "cr78Ab", "CR-78 RHYTHM A / B: plays the A or the B version of every preset rhythm. Default: A." },
+        { "cr78Variation", "CR-78 VARIATION: what the variation measure plays (every MEASURE measures with AUTO, or after the "
+                           "MANUAL key): RHYTHM A/B = the other version, BREAK = the first beat and then silence, FILL IN 1-7 = "
+                           "one of the seven fills (1 is in 3/4, 2 and 3 in triplets), ROLLING HB / SD = a roll on the last two "
+                           "beats, added to the rhythm. Default: Off." },
+        { "cr78Measure", "CR-78 MEASURE: with AUTO, the variation plays on the last measure of every 2, 4, 8, 12 or 16. Default: 4." },
+        { "cr78FillMode", "CR-78 AUTO / MANUAL: AUTO plays the variation every MEASURE measures; MANUAL only when the MANUAL key "
+                          "is pressed (in the next measure). Default: Auto." },
+        { "cr78FadeIn", "CR-78 FADE IN: START raises the level from silence, SHORT about 4 s, LONG about 12 s (estimated). Default: Off." },
+        { "cr78FadeOut", "CR-78 FADE OUT: STOP fades the rhythm out and then stops it, SHORT about 4 s, LONG about 12 s (estimated); "
+                         "STOP again stops at once. Default: Off." },
+        { "cr78Metallic", "CR-78 ADD VOICE CY HH / METALLIC BEAT: level of a metallic beat that sounds with each hi-hat or cymbal "
+                          "hit; with CANCEL VOICE CYMBAL / HIGH HAT (or no rhythm) it plays steady eighth notes. Default: 0 %." },
+        { "cr78CancelCyHh", "CR-78 CANCEL VOICE CYMBAL / HIGH HAT: mutes the cymbal and the hi-hat of the preset rhythms at once (a "
+                            "latching key). The keyboard still plays them. Default: off." },
+        { "cr78CancelBd", "CR-78 CANCEL VOICE BASS DRUM: mutes the bass drum of the preset rhythms. Default: off." },
+        { "cr78CancelSd", "CR-78 CANCEL VOICE SNARE DRUM: mutes the snare drum of the preset rhythms. Default: off." },
+        { "cr78CancelCbCl", "CR-78 CANCEL VOICE COW BELL / CLAVES: mutes the cow bell and the claves of the preset rhythms. Default: off." },
         { "d808Basic", "TR-808 BASIC RHYTHM: which of the 12 rhythm memories plays (keys 1-12 in PLAY / MANUAL PLAY). The 808 keeps 32 "
                        "patterns: 12 BASIC RHYTHMS and 4 INTRO/FILL IN, each with an A and a B; they start empty, as on the original, "
                        "and you write them with the step keys in 1st / 2nd PART. Off: the rhythm of the Pattern list plays instead. Default: Off." },
+        { "d808Track", "TR-808 RHYTHM TRACK PLAY: the rhythm track that plays (mode PLAY, track chosen with INSTRUMENT/TRACK, then "
+                       "START). A track keeps the pattern number of each measure, recorded in COMPOSE; the variation is not kept, the "
+                       "VARIATION levers apply as it plays. A composition longer than 64 measures goes on in the next track, and at "
+                       "its end it starts again. It plays instead of the BASIC RHYTHM. Default: Off." },
         { "d808IfPattern", "TR-808 INTRO/FILL IN (keys 13-16 in PLAY): the pattern used as intro (TAP with the rhythm stopped) and as fill-in "
                            "(TAP while it runs, or AUTO FILL IN). Default: 13." },
         { "d808BasicVar", "TR-808 BASIC-VARIATION: A or B plays that variation of the rhythm; AB alternates them every measure, starting "

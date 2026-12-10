@@ -154,9 +154,47 @@ err = max((abs(g - w) for g, w in zip(got, want)), default=1.0)
 c.check(len(got) == len(want) and err < 0.012,
         '808: A a 4 por negra y B a 3 alternos: golpes a su hora (error máx. %.1f ms; %s)' % (1000 * err, ['%.3f' % g for g in got]))
 
+# RHYTHM TRACK PLAY (d808Track): la pista 1 graba los números 1, 13, 1 (memoria 1 A = golpe en el paso 0; 13 A = paso 4); al
+# final vuelve a empezar: compases de 2 s -> golpes en 0; 2 + 0,5; 4; y otra vez 6
+with open(os.path.join(TMP, 'TR-808', 'tracks.txt'), 'w') as f:
+    f.write('Track 1: 1 13 1\n')
+x, fs = render(['--param=d808Track=1'], 7.0, [], 'rh_808_track.wav', 'Drum Machine')
+got = onsets(x, fs)
+want = [0.0, 2.5, 4.0, 6.0]
+ok = len(got) == len(want) and all(abs(g - w) < 0.005 for g, w in zip(got, want))
+c.check(ok, '808: pista 1 = 1, 13, 1 y vuelta a empezar (golpes en %s s; esperado %s)' % (['%.3f' % g for g in got], want))
+
 # Sin BASIC RHYTHM (Off) la memoria no suena: la lista de Pattern en Off = silencio
 x, _ = render(['--param=d808Basic=0'], 1.0, [], 'rh_808_off.wav', 'Drum Machine')
 c.check(np.abs(x).max() == 0.0, '808: BASIC RHYTHM Off y Pattern Off = silencio')
+
+# CR-78 (Cr78Rhythms, 48 pulsos por compás): ROCK-1 A con CANCEL CY/HH y SD deja el bombo (pasos 0, 6 y 8 = 0, 0,75 y
+# 1,0 s a 120 BPM). VARIATION FILL IN 1 con MEASURE 2: el 2.º compás es el fill (3/4, 1,5 s; bombo en su paso 0 = 2,0 s)
+# y el 3.º empieza a los 3,5 s
+CR78 = ['--param=drumModel=1', '--param=drumPattern=0', '--param=cr78CancelCyHh=1', '--param=cr78CancelSd=1']
+x, fs = render(CR78 + ['--param=cr78Row1=1', '--param=cr78Variation=3', '--param=cr78Measure=0'], 4.8, [], 'rh_78_fill.wav', 'Drum Machine')
+got = onsets(x, fs)
+want = [0.0, 0.75, 1.0, 2.0, 3.5, 4.25, 4.5]
+ok = len(got) == len(want) and all(abs(g - w) < 0.005 for g, w in zip(got, want))
+c.check(ok, 'CR-78: ROCK-1 A + FILL IN 1 cada 2 = compás, fill de 3/4, compás (golpes en %s s; esperado %s)' % (['%.3f' % g for g in got], want))
+
+# ADD VOICE sin ritmo: la pandereta suena sola en corcheas (cada 0,25 s a 120 BPM)
+x, fs = render(['--param=drumModel=1', '--param=drumPattern=0', '--param=drumTambourine=1'], 1.1, [], 'rh_78_tamb.wav', 'Drum Machine')
+got = onsets(x, fs)
+want = [0.0, 0.25, 0.5, 0.75, 1.0]
+ok = len(got) == len(want) and all(abs(g - w) < 0.005 for g, w in zip(got, want))
+c.check(ok, 'CR-78: TAMBOURINE sin ritmo = corcheas (golpes en %s s)' % ['%.3f' % g for g in got])
+
+# Sin tecla, sin Pattern y con ADD VOICE a 0: silencio
+x, _ = render(['--param=drumModel=1', '--param=drumPattern=0'], 1.0, [], 'rh_78_off.wav', 'Drum Machine')
+c.check(np.abs(x).max() == 0.0, 'CR-78: sin ritmo ni ADD VOICE = silencio')
+
+# Mini Pops 7: GUIRO abierto sin ritmo = su patrón fijo, posiciones 8 y 16 del contador (0,875 y 1,875 s a 120 BPM) [E]
+x, fs = render(['--param=drumModel=0', '--param=drumPattern=0', '--param=drumGuiro=1'], 2.2, [], 'rh_mp_guiro.wav', 'Drum Machine')
+got = onsets(x, fs)
+want = [0.875, 1.875]  # el güiro tiene ataque de raspado: su cruce del 30 % llega ~15 ms después
+ok = len(got) == len(want) and all(0.0 <= g - w < 0.02 for g, w in zip(got, want))
+c.check(ok, 'Mini Pops 7: GUIRO sin ritmo = posiciones 8 y 16 (golpes en %s s)' % ['%.3f' % g for g in got])
 
 shutil.rmtree(TMP, ignore_errors=True)
 raise SystemExit(c.summary())

@@ -511,6 +511,7 @@ inline bool write (const Rhythm& r, const juce::File& file)
 
 // Carpeta del banco de un motor y fichero de una ranura (0..7)
 inline juce::File folder (Target t) { return rootFolder().getChildFile (spec (t).folder); }
+inline juce::File tracksFile() { return folder (Target::tr808).getChildFile ("tracks.txt"); }
 // Ficheros de un banco: 8 ranuras User; la 808, sus 16 memorias (01.mid ... 16.mid, cada una con A y B)
 inline int numFiles (Target t) { return t == Target::tr808 ? 16 : numSlots; }
 inline juce::File slotFile (Target t, int slot)
@@ -518,6 +519,46 @@ inline juce::File slotFile (Target t, int slot)
     if (t == Target::tr808) return folder (t).getChildFile (juce::String (slot + 1).paddedLeft ('0', 2) + ".mid");
     return folder (t).getChildFile ("User " + juce::String (slot + 1) + ".mid");
 }
+// Pistas de la 808 (RHYTHM TRACK, OM p. 19-22): 12 pistas de 64 compases = 768; cada compás guarda el número del patrón
+// (1-12 BASIC, 13-16 INTRO/FILL IN; la variación no se graba) y 0 marca el final. Una composición de más de 64 compases
+// sigue en la pista siguiente. Fichero rhythms/TR-808/tracks.txt, una línea por pista: "Track 1: 13 1 1 2"
+constexpr int numTracks = 12, trackMeasures = 64, trackSlots = numTracks * trackMeasures;
+using Tracks = std::array<juce::uint8, (size_t) trackSlots>;
+inline Tracks readTracks()
+{
+    Tracks tr {};
+    juce::StringArray lines;
+    tracksFile().readLines (lines);
+    for (const auto& line : lines)
+    {
+        if (! line.startsWithIgnoreCase ("Track")) continue;
+        const auto n = line.fromFirstOccurrenceOf ("Track", false, true).upToFirstOccurrenceOf (":", false, false).trim().getIntValue();
+        if (n < 1 || n > numTracks) continue;
+        auto tokens = juce::StringArray::fromTokens (line.fromFirstOccurrenceOf (":", false, false), " ", {});
+        tokens.removeEmptyStrings();
+        for (int i = 0; i < juce::jmin (trackMeasures, tokens.size()); ++i)
+            tr[(size_t) ((n - 1) * trackMeasures + i)] = (juce::uint8) juce::jlimit (0, 16, tokens[i].getIntValue());
+    }
+    return tr;
+}
+inline bool writeTracks (const Tracks& tr)
+{
+    juce::String text ("# TR-808 rhythm tracks (KoniSynth): pattern number per measure, 1-12 BASIC RHYTHM, 13-16 INTRO/FILL IN, "
+                       "0 = end. A composition longer than 64 measures goes on in the next track.\n");
+    for (int n = 0; n < numTracks; ++n)
+    {
+        int last = trackMeasures; // sin ceros finales
+        while (last > 0 && tr[(size_t) (n * trackMeasures + last - 1)] == 0) --last;
+        text << "Track " << (n + 1) << ":";
+        for (int i = 0; i < last; ++i) text << " " << (int) tr[(size_t) (n * trackMeasures + i)];
+        text << "\n";
+    }
+    const auto file = tracksFile();
+    file.getParentDirectory().createDirectory();
+    juce::TemporaryFile tmp (file); // escritura atómica
+    return tmp.getFile().replaceWithText (text) && tmp.overwriteTargetFileWithTemporary();
+}
+
 // Patrón de la 808: memoria 1-16 (1-12 BASIC, 13-16 INTRO/FILL IN) y variación 0 A / 1 B -> índice del banco (0..31)
 inline int memorySlot (int number, int variation) { return (number - 1) * 2 + variation; }
 constexpr int maxBankSlots = 32;
@@ -532,6 +573,7 @@ struct Bank
     std::array<juce::String, maxBankSlots> errors;
     std::array<std::string, maxBankSlots> names; // copia estable en std::string para RhythmPattern::name
     int count = numSlots;                        // ranuras de este banco (8; la 808, 32 patrones)
+    Tracks tracks {};                            // 808: sus pistas (RHYTHM TRACK)
 
     void buildViews()
     {
@@ -563,6 +605,7 @@ inline std::unique_ptr<Bank> loadBank (Target t)
     if (t == Target::tr808) // 16 memorias con A y B: el patrón 2n es A, 2n + 1 es B
     {
         bank->count = maxBankSlots;
+        bank->tracks = readTracks();
         for (int i = 0; i < numFiles (t); ++i)
         {
             const auto f = slotFile (t, i);
@@ -600,6 +643,9 @@ inline juce::String signature (Target t)
         const auto f = slotFile (t, i);
         s << (f.existsAsFile() ? juce::String (f.getSize()) + "@" + juce::String (f.getLastModificationTime().toMilliseconds()) : "-") << ";";
     }
+    if (t == Target::tr808)
+        if (const auto f = tracksFile(); f.existsAsFile())
+            s << "tracks" << f.getSize() << "@" << juce::String (f.getLastModificationTime().toMilliseconds());
     return s;
 }
 } // namespace UserRhythms

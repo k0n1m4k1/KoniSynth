@@ -12,7 +12,8 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "Params/Attributes.h"
 
 #include "Engines/RhythmPatterns.h"
-#include "Engines/UserRhythms.h"
+#include "Engines/UserRhythms.h"
+#include "Engines/Cr78Rhythms.h"
 
 #include "Dsp/ModMatrix.h"
 #include "Midi/GeneralMidi.h" // nombres de los programas GM (motor Gravis, reproductor MIDI)
@@ -505,6 +506,18 @@ public:
     // TAP de la 808 (DrumMachine::intro808 / fill808): intro = armar o desarmar la intro (parado); si no, pedir un fill-in
     void drum808Tap (bool intro) { if (intro) drumMachine.intro808.store (! drumMachine.intro808.load()); else drumMachine.fill808.store (true); }
     bool drum808IntroArmed() const { return drumMachine.intro808.load(); }
+    // COMPOSE de la 808 (DrumMachine: composeArm...): armar antes de arrancar, recoger los compases grabados
+    // CR-78: START/STOP (con FADE OUT, baja y luego para), tecla MANUAL de la variación y tiempo del compás (LED de TEMPO)
+    void cr78StartStop() { drumMachine.startStop78.store (true); }
+    void cr78Manual() { drumMachine.manual78.store (true); }
+    int get78Beat() const { return drumMachine.beat78.load (std::memory_order_relaxed); }
+    void arm808Compose (int start, bool edit) { drumMachine.composeEditArm.store (edit); drumMachine.composeArm.store (start); }
+    void cancel808Compose() { drumMachine.composeArm.store (-1); }
+    bool is808Composing() const { return drumMachine.composing.load(); }
+    bool take808ComposeEnded() { return drumMachine.composeEnded.exchange (false); }
+    int take808Composed (int i) { return drumMachine.composed[(size_t) i].exchange (0); }
+    int get808ComposeEnd() const { return drumMachine.composeEnd.load(); }
+    int get808Playing() const { return drumMachine.playing808.load (std::memory_order_relaxed); }
     // Kit interno que suena (DrumMachine.h DrumKitId, de drumModel): el editor de ritmos atenúa los carriles que no tiene
     int getDrumKit() const { return kitFromModel (params.drumModel->load()); }
     // Paso del ritmo que suena (-1 parado) para el editor de ritmos de cada motor

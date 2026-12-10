@@ -991,7 +991,7 @@ struct DrumMachine
 {
     void prepare (double sr) { sampleRate = sr; kit.prepare (sr); reset(); }
     void reseed (juce::int64 seed) { kit.reseed (seed); }
-    void reset() { kit.reset(); clock.restart(); pattern = pattern2 = -2; ledStep.store (-1, std::memory_order_relaxed); }
+    void reset() { kit.reset(); clock.restart(); pattern = pattern2 = -2; m808Running = m78Running = false; ledStep.store (-1, std::memory_order_relaxed); }
     // PANIC (silencio total): el ritmo queda parado hasta la siguiente nota
     void stopRhythm() { rhythmStopped = true; }
 
@@ -1067,6 +1067,8 @@ struct DrumMachine
             auto vs = s;
             if (kitIndex == kit808)
                 level *= panel808 (voice, vs);
+            else if (kitIndex == kitMiniPops7 || kitIndex == kitCR78)
+                level *= balanceFor (voice);
             kit.trigger ((DrumVoice) voice, level, vs);
         };
         // TR-606: mandos del panel. Paso normal = 1/3 del acento máximo (2 y 6 Vpp de las especificaciones; Tr606), acento =
@@ -1133,9 +1135,27 @@ struct DrumMachine
         // p. 5): los ritmos de vals saltan las posiciones 4-5 y 8-9; los de tresillo, una de cada 4 y van a 3 pasos por
         // tiempo. Con dos patrones se suman los golpes (matriz de diodos = OR) y los saltos (supuesto: OR, no publicado).
         // Así, Slow Rock + Rock suena con el Rock recorrido a saltos, que es el efecto de los ritmos de Oxygène.
+        // Mini Pops 7: voces fijas (QUIJADA, GUIRO, TAMBOURINE) y BALANCE (User/Drum Machine/Mini Pops 7/HARDWARE.md).
+        // Patrones [E] estimación, refinable (laguna 1: el esquema no deja leer en qué pasos suenan):
+        // - GUIRO: posiciones 8 y 16 del compás. La puerta es OR (A', B', a', b') del contador [V]; supuesto: FF1 divide el
+        //   oscilador entre 2 y FF2-FF4 cuentan pasos, así que la puerta cambia solo cuando los tres bits bajos del paso valen 1
+        //   (pasos 8 y 16)
+        // - TAMBOURINE: corcheas (posiciones 1, 3, 5... 15)
+        // - QUIJADA: posición 13 (4.º tiempo), una vez por compás
+        // El nivel del deslizador es lineal [E] (potenciómetro 50KB, curva B, al bus por 33k/68k/100k: falta la impedancia del bus)
+        const auto lvl = [] (const std::atomic<float>* a) { return a != nullptr ? a->load() : 0.0f; };
+        fixedMp = { { { DrumVoice::QUMP, lvl (p.drumQuijada), 1u << 12 },
+                      { DrumVoice::GUMP, lvl (p.drumGuiro), (1u << 7) | (1u << 15) },
+                      { DrumVoice::TAMP, lvl (p.drumTambourine), 0x5555u } } };
+        drumBalance = p.drumBalance != nullptr ? p.drumBalance->load() : 0.5f;
+        cancel78 = 0;
+        if (kitIndex == kitCR78)
+            for (size_t i = 0; i < p.cr78Cancel.size(); ++i)
+                if (p.cr78Cancel[i] != nullptr && p.cr78Cancel[i]->load() > 0.5f)
+                    cancel78 |= 1u << i;
         // TR-808 con BASIC RHYTHM 1-12 (d808Basic): suena su memoria (abajo), no los ritmos de la lista
         const auto basic808 = kitIndex == kit808 && p.d808Basic != nullptr ? juce::roundToInt (p.d808Basic->load()) : 0;
-        const auto memoryMode = basic808 > 0;
+        const auto memoryMode = basic808 > 0 || (kitIndex == kit808 && p.d808Track != nullptr && p.d808Track->load() > 0.5f);
         const std::array<const RhythmPattern*, 2> active { memoryMode ? nullptr : patternAt (pattern, userBank),
                                                            memoryMode ? nullptr : patternAt (pattern2, userBank) };
         std::array<unsigned, 2> ownSkips {};
@@ -1157,17 +1177,31 @@ struct DrumMachine
         const auto anyPattern = active[0] != nullptr || active[1] != nullptr;
         const auto tempo = (double) p.drumTempo->load() * (kitIndex == kit808 && p.d808Fine != nullptr ? Tr808Panel::fine (p.d808Fine->load()) : 1.0);
 
-        // TR-808: secuenciador de la memoria (User/Drum Machine/TR-808/HARDWARE.md §10, Owner's Manual p. 12-13). Cada compás
-        // es una sección entera (largo y PRE-SCALE propios): INTRO (TAP con el ritmo parado: el I/F elegido una vez, no cuenta),
-        // FILL IN (TAP en marcha, o AUTO FILL IN cada 2-16 compases: el último del ciclo) o el BASIC RHYTHM con su variación A,
-        // B o A/B alternos. Un cambio de ritmo o de variación entra en el compás siguiente. Simplificaciones [E]: el matiz del
-        // manual de que un ritmo elegido en el primer tiempo empieza en el segundo no se reproduce; si dos compases seguidos
-        // cambian de rejilla, el cambio de velocidad del reloj entra al bloque siguiente (como mucho un bloque de audio)
+        // TR-808: secuenciador de la memoria (User/Drum Machine/TR-808/HARDWARE.md §10, Owner's Manual p. 12-13, 19-21). Cada
+        // compás es una sección entera (largo y PRE-SCALE propios). De dónde sale el patrón de cada compás:
+        // - RHYTHM TRACK PLAY (d808Track 1-12): el número grabado en la pista; una composición sigue en la pista siguiente y
+        //   al llegar a su final vuelve a empezar (OM p. 20). Sin fills ni intro: los que se grabaron ya están en la pista
+        // - MANUAL PLAY / COMPOSE: INTRO (TAP parado: el I/F elegido una vez, no cuenta), FILL IN (TAP en marcha, o AUTO FILL
+        //   IN cada 2-16 compases: el último del ciclo) o el BASIC RHYTHM elegido
+        // La variación no se graba: A, B o AB alternos (BASIC) y A o B (I/F) se aplican al tocar (OM p. 20). COMPOSE graba el
+        // número de cada compás que suena desde START (composed[]; la UI lo recoge y guarda la pista). Sobre una pista con
+        // compases (sin CLEAR) es edición: suena la pista y, desde que se elige otro BASIC RHYTHM, se graba el elegido; un
+        // I/F elegido sustituye ese compás; el total de compases no cambia (OM p. 20-21). Un cambio entra en el compás
+        // siguiente. Simplificaciones [E]: el matiz de que un ritmo elegido en el primer tiempo empieza en el segundo no se
+        // reproduce; si dos compases seguidos cambian de rejilla, el cambio de velocidad del reloj entra al bloque siguiente
+        const auto track808 = kitIndex == kit808 && p.d808Track != nullptr ? juce::roundToInt (p.d808Track->load()) : 0;
         if (! memoryMode)
-            m808Basic = 0;
+        {
+            if (m808Running && composing.load())
+                composing.store (false); // parar termina la composición
+            m808Running = false;
+            playing808.store (0, std::memory_order_relaxed);
+        }
         else if (! rhythmStopped)
         {
-            if (m808Basic == 0) // arranque: desde el principio
+            const auto choice = [] (const std::atomic<float>* a) { return a != nullptr ? juce::roundToInt (a->load()) : 0; };
+            const auto ifNow = juce::jlimit (0, 3, choice (p.d808IfPattern));
+            if (! m808Running) // arranque: desde el principio
             {
                 clock.restart();
                 m808Pos = -1;
@@ -1175,34 +1209,91 @@ struct DrumMachine
                 m808Count = 0;
                 m808LastAb = 1;
                 m808Grid = 0;
+                m808TrackStart = m808TrackPos = juce::jlimit (0, UserRhythms::numTracks - 1, track808 - 1) * UserRhythms::trackMeasures;
+                if (const auto start = composeArm.exchange (-1); start >= 0 && track808 <= 0)
+                {
+                    m808ComposePos = start;
+                    m808ComposeEdit = composeEditArm.load();
+                    m808Editing = false;
+                    m808StartBasic = basic808;
+                    m808LastIf = ifNow;
+                    composeEnded.store (false);
+                    composing.store (true);
+                }
+                else
+                    composing.store (false);
+                m808Running = true;
             }
-            m808Basic = basic808;
-            const auto choice = [] (const std::atomic<float>* a) { return a != nullptr ? juce::roundToInt (a->load()) : 0; };
+            const auto* trackData = memory808 != nullptr ? &memory808->tracks : nullptr;
+            const auto trackAt = [&] (int i) { return trackData != nullptr && i >= 0 && i < UserRhythms::trackSlots ? (int) (*trackData)[(size_t) i] : 0; };
             const auto nextMeasure = [&]
             {
-                const auto ifSlot = UserRhythms::memorySlot (13 + juce::jlimit (0, 3, choice (p.d808IfPattern)), juce::jlimit (0, 1, choice (p.d808IfVar)));
-                if (m808Pos < 0 && intro808.exchange (false)) // INTRO
+                auto number = -1;
+                const auto isComposing = composing.load();
+                if (track808 > 0 && ! isComposing) // RHYTHM TRACK PLAY
                 {
-                    m808Slot = ifSlot;
-                    return;
+                    if (m808TrackPos >= UserRhythms::trackSlots || trackAt (m808TrackPos) == 0)
+                        m808TrackPos = m808TrackStart;
+                    number = trackAt (m808TrackPos++); // 0: pista vacía, compás en silencio
                 }
-                static constexpr int every[] { 0, 2, 4, 8, 12, 16 }; // MEASURES: MANUAL, 2, 4, 8, 12, 16
-                const auto n = every[juce::jlimit (0, 5, choice (p.d808Measures))];
-                const auto fill = fill808.exchange (false) || (n > 0 && (m808Count + 1) % n == 0);
-                ++m808Count;
-                if (fill)
+                else if (isComposing && m808ComposeEdit)
                 {
-                    m808Slot = ifSlot;
-                    return;
+                    if (trackAt (m808ComposePos) == 0) // final de la pista: la edición no cambia el total
+                    {
+                        composeEnded.store (true);
+                        composing.store (false);
+                    }
+                    else if (ifNow != m808LastIf) // I/F elegido: sustituye este compás
+                        number = 13 + ifNow;
+                    else if (m808Editing || basic808 != m808StartBasic)
+                        m808Editing = true; // desde aquí, lo elegido
+                    else
+                        number = trackAt (m808ComposePos);
                 }
-                const auto variation = choice (p.d808BasicVar); // 0 A, 1 AB, 2 B
-                const auto ab = variation == 1 ? 1 - m808LastAb : variation == 2 ? 1 : 0;
-                m808LastAb = ab;
-                m808Slot = UserRhythms::memorySlot (m808Basic, ab);
+                m808LastIf = ifNow;
+                if (number < 0) // MANUAL PLAY / COMPOSE: intro, fill o el BASIC RHYTHM elegido
+                {
+                    static constexpr int every[] { 0, 2, 4, 8, 12, 16 }; // MEASURES: MANUAL, 2, 4, 8, 12, 16
+                    const auto n = every[juce::jlimit (0, 5, choice (p.d808Measures))];
+                    if (m808Pos < 0 && intro808.exchange (false)) // INTRO (no cuenta para AUTO FILL IN)
+                        number = 13 + ifNow;
+                    else
+                    {
+                        const auto fill = fill808.exchange (false) || (n > 0 && (m808Count + 1) % n == 0);
+                        ++m808Count;
+                        number = fill ? 13 + ifNow : juce::jlimit (1, 12, basic808);
+                    }
+                }
+                // Número -> patrón con la variación de ahora (OM p. 20)
+                if (number <= 0)
+                    m808Slot = -2; // compás vacío
+                else if (number <= 12)
+                {
+                    const auto variation = choice (p.d808BasicVar); // 0 A, 1 AB, 2 B
+                    const auto ab = variation == 1 ? 1 - m808LastAb : variation == 2 ? 1 : 0;
+                    m808LastAb = ab;
+                    m808Slot = UserRhythms::memorySlot (number, ab);
+                }
+                else
+                    m808Slot = UserRhythms::memorySlot (number, juce::jlimit (0, 1, choice (p.d808IfVar)));
+                if (composing.load()) // COMPOSE: se graba el número del compás (la UI lo recoge)
+                {
+                    if (m808ComposePos < UserRhythms::trackSlots)
+                    {
+                        composed[(size_t) m808ComposePos].store (juce::jmax (0, number));
+                        composeEnd.store (++m808ComposePos);
+                    }
+                    else // 768 compases: memoria llena
+                    {
+                        composeEnded.store (true);
+                        composing.store (false);
+                    }
+                }
+                playing808.store (juce::jmax (0, number), std::memory_order_relaxed);
             };
-            // Sección en curso (borrada o sin escribir: 16 pasos de silencio, como la 808 tras CLEAR, OM p. 18)
+            // Sección en curso (borrada, sin escribir o compás vacío: 16 pasos de silencio, como la 808 tras CLEAR, OM p. 18)
             const auto section = [&]() -> const RhythmPattern* { return memory808 != nullptr ? memory808->pattern (m808Slot) : nullptr; };
-            if (m808Slot < 0)
+            if (m808Slot == -1)
                 nextMeasure();
             const auto* now = section();
             const auto grid = now != nullptr ? now->stepsPerBeat : 4;
@@ -1230,7 +1321,167 @@ struct DrumMachine
                 });
         }
 
-        if (anyPattern && numPlayable > 0 && ! rhythmStopped)
+        // Roland CR-78 (User/Drum Machine/CR-78/HARDWARE.md): secuenciador propio con el reloj del aparato, 48 pulsos por compás
+        // de 4/4 (SN PDF p. 9; 12 por negra: semicorchea = 3 pulsos, corchea de tresillo = 4, seisillo = 2). Así caben las
+        // rejillas de 4, 3 y 6 pasos por negra y dos ritmos combinados. Cada compás se decide al empezar (el aparato escanea los
+        // mandos por compás, SN PDF p. 9-10): una tecla, CANCEL o VARIATION nuevos entran en el compás siguiente.
+        // Qué suena: las teclas de ritmo (cr78Row1/2 + RHYTHM A/B: Cr78Rhythms) o, sin ninguna, Pattern y + Pattern (PROGRAM
+        // RHYTHM I-IV = User 1-4, o cualquier ritmo de la lista). Encima: VARIATION, ADD VOICE, METALLIC BEAT, CANCEL VOICE,
+        // BALANCE (fire) y FADE (salida)
+        const auto is78 = kitIndex == kitCR78;
+        const auto pick78 = [] (const std::atomic<float>* a) { return a != nullptr ? juce::roundToInt (a->load()) : 0; };
+        const auto level78 = [] (const std::atomic<float>* a) { return a != nullptr ? a->load() : 0.0f; };
+        const auto row1 = is78 ? pick78 (p.cr78Row1) : 0, row2 = is78 ? pick78 (p.cr78Row2) : 0;
+        const auto tamb78 = is78 ? level78 (p.drumTambourine) : 0.0f, guiro78 = is78 ? level78 (p.drumGuiro) : 0.0f,
+                   metal78 = is78 ? level78 (p.cr78Metallic) : 0.0f;
+        // Elegir otro ritmo arranca (como en el resto de kits); START/STOP (startStop78, hilo de mensajes) para y arranca
+        const std::array<int, 4> picked78 { row1, row2, pattern, pattern2 };
+        if (picked78 != last78)
+        {
+            if (row1 > 0 || row2 > 0 || anyPattern)
+                stopped78 = false;
+            last78 = picked78;
+        }
+        if (startStop78.exchange (false) && is78)
+        {
+            const auto out78 = pick78 (p.cr78FadeOut); // 0 LONG, 1 SHORT, 2 OFF (orden de la palanca)
+            if (! m78Running || stopped78)
+                stopped78 = false;
+            else if (out78 < 2 && fade78 >= 0) // FADE OUT: baja y luego para (SN PDF p. 11 punto 5, p. 13)
+            {
+                fade78 = -1;
+                fadeTau78 = out78 == 0 ? fadeLong78 : fadeShort78;
+            }
+            else // sin FADE OUT, o STOP otra vez durante el fundido: para ya
+                stopped78 = true;
+        }
+        const auto any78 = row1 > 0 || row2 > 0 || anyPattern || tamb78 > 0.0f || guiro78 > 0.0f || metal78 > 0.0f;
+        const auto mode78 = is78 && any78 && ! stopped78 && ! rhythmStopped;
+        if (! mode78)
+        {
+            m78Running = false;
+            fade78 = 0;
+            beat78.store (-1, std::memory_order_relaxed);
+        }
+        else
+        {
+            if (! m78Running) // arranque: desde el primer compás; FADE IN desde silencio
+            {
+                clock.restart();
+                m78Pulse = -1;
+                m78Count = 0;
+                m78Src = { -1, -1 };
+                m78Len = 48;
+                const auto in78 = pick78 (p.cr78FadeIn);
+                fade78 = in78 < 2 ? 1 : 0;
+                fadeTau78 = in78 == 0 ? fadeLong78 : fadeShort78;
+                fadeGain78 = in78 < 2 ? 0.0f : 1.0f;
+                m78Running = true;
+            }
+            const auto resolve = [&] (int code) -> const RhythmPattern*
+            {
+                if (code < 0) return nullptr;
+                if (code >= Cr78Rhythms::fillCode) return &Cr78Rhythms::fills()[(size_t) (code - Cr78Rhythms::fillCode)];
+                if (code >= Cr78Rhythms::presetCode) return &Cr78Rhythms::presets()[(size_t) (code - Cr78Rhythms::presetCode)];
+                return patternAt (code, userBank);
+            };
+            const auto pulsesPerStep = [] (const RhythmPattern& pat) { return juce::jmax (1, 12 / juce::jmax (1, pat.stepsPerBeat)); };
+            // Compás nuevo: fuentes, variación y largo (pulsos). VARIATION (OM p. 2-4; CA = manual de Cherry Audio [P]):
+            // - AUTO: la variación es el último compás de cada ciclo MEASURE (con 4: tres normales y la variación) [V OM p. 3-4]
+            // - MANUAL: la tecla MANUAL pide la variación en el compás siguiente, en su primer tiempo [V OM p. 3-4]
+            // - RHYTHM A/B: la versión contraria un compás [P CA p. 23]; BREAK: el primer paso y el resto en silencio [P CA p. 23];
+            //   FILL IN 1-7: el fill sustituye al ritmo [V OM p. 2]; ROLLING HB / SD: semicorcheas en los dos últimos tiempos,
+            //   sumadas al ritmo [P CA p. 23]. El fill se toca tal como se elige, también si su compás no es el del ritmo (el
+            //   aparato no lo impide, CA p. 22 [P]); con 3/4 dura 36 pulsos [E]
+            const auto next78 = [&]
+            {
+                static constexpr int every[] { 2, 4, 8, 12, 16 };
+                const auto variation = pick78 (p.cr78Variation); // 0 OFF, 1 A/B, 2 BREAK, 3-9 FILL IN 1-7, 10-11 ROLLING HB / SD
+                const auto n = every[juce::jlimit (0, 4, pick78 (p.cr78Measure))];
+                const auto manual = manual78.exchange (false);
+                const auto isVar = variation > 0 && (pick78 (p.cr78FillMode) == 0 ? (m78Count + 1) % n == 0 : manual);
+                ++m78Count;
+                const auto ab = juce::jlimit (0, 1, pick78 (p.cr78Ab));
+                const auto abNow = isVar && variation == 1 ? 1 - ab : ab;
+                std::array<int, 2> src { pattern, pattern2 }; // sin teclas: Pattern y + Pattern (índices de patternAt)
+                if (row1 > 0 || row2 > 0)
+                    src = { row1 > 0 ? Cr78Rhythms::code (row1 - 1, abNow) : -1, row2 > 0 ? Cr78Rhythms::code (6 + row2 - 1, abNow) : -1 };
+                if (isVar && variation >= 3 && variation <= 9 && (resolve (src[0]) != nullptr || resolve (src[1]) != nullptr))
+                    src = { Cr78Rhythms::fillCode + variation - 3, -1 };
+                m78Src = src;
+                m78Break = isVar && variation == 2;
+                m78Roll = isVar && variation >= 10 ? variation - 9 : 0;
+                m78Len = 0;
+                for (const auto code : src)
+                    if (const auto* pat = resolve (code))
+                        m78Len = juce::jmax (m78Len, pat->numSteps * pulsesPerStep (*pat));
+                if (m78Len <= 0)
+                    m78Len = 48; // solo ADD VOICE: compás de 4/4
+            };
+            const auto cancelHh = (cancel78 & 1) != 0;
+            const auto add = [&] (int sample, DrumVoice v, float level)
+            {
+                if (level > 0.0f && numHits < (int) hits.size() && ! cancelled78 ((int) v))
+                    hits[(size_t) numHits++] = { sample, (int) v, level };
+            };
+            clock.process (out.getNumSamples(), sampleRate, tempo, 12, 0.0, transport,
+                [&] (int sample, long long)
+                {
+                    if (m78Pulse < 0 || m78Pulse + 1 >= m78Len)
+                    {
+                        next78();
+                        m78Pulse = 0;
+                    }
+                    else
+                        ++m78Pulse;
+                    auto metalHit = false, anyRhythm = false;
+                    for (const auto code : m78Src)
+                    {
+                        const auto* pat = resolve (code);
+                        if (pat == nullptr)
+                            continue;
+                        anyRhythm = true;
+                        const auto per = pulsesPerStep (*pat);
+                        const auto idx = m78Pulse / per;
+                        if (m78Pulse % per != 0 || idx >= pat->numSteps || (m78Break && idx > 0))
+                            continue;
+                        // CANCEL VOICE calla los ritmos preset (tabla, fills y la lista de fábrica), no los de usuario [E]
+                        const auto preset = code >= Cr78Rhythms::presetCode || code < (int) drumPatterns().size();
+                        for (const auto& [slot, lane] : pat->lanes)
+                            if (const auto vel = stepVelocity (lane[(size_t) idx]); vel > 0.0f)
+                                if (const auto voice = slotVoice (kitCR78, slot);
+                                    voice >= 0 && numHits < (int) hits.size() && ! (preset && cancelled78 (voice)))
+                                {
+                                    hits[(size_t) numHits++] = { sample, voice, vel < 1.0f ? vel : 0.75f + 0.5f * accent };
+                                    metalHit = metalHit || voice == (int) DrumVoice::HH78 || voice == (int) DrumVoice::CY78;
+                                }
+                    }
+                    const auto eighth = m78Pulse % 6 == 0;
+                    if (m78Roll > 0 && m78Pulse >= m78Len - 24 && m78Pulse % 3 == 0) // ROLLING: semicorcheas, tiempos 3-4
+                        add (sample, m78Roll == 1 ? DrumVoice::HB78 : DrumVoice::SD78, 0.75f);
+                    // ADD VOICE: ritmo fijo "in no relation to the pre-set rhythms" (OM p. 2) [V]; suenan también sin ritmo
+                    // (SN PDF p. 30) [V]. TAMBOURINE en corcheas [P CA p. 42]. GUIRO [E] refinable (ninguna fuente da su
+                    // patrón; tiene dos golpes, H 125 Hz y L 77 Hz, SN PDF p. 30): L en los tiempos 1 y 3, H en 2 y 4
+                    if (eighth)
+                        add (sample, DrumVoice::TB78, tamb78);
+                    if (m78Pulse % 12 == 0)
+                        add (sample, (m78Pulse / 12) % 2 == 0 ? DrumVoice::GU78L : DrumVoice::GU78S, guiro78);
+                    // METALLIC BEAT: con cada golpe de HH o CY; con CANCEL CY/HH (o sin ritmo), corcheas ("8-beat", OM p. 2 [V];
+                    // corcheas [P CA p. 41-42])
+                    if (metalHit || ((cancelHh || ! anyRhythm) && eighth))
+                        if (metal78 > 0.0f && numHits < (int) hits.size())
+                            hits[(size_t) numHits++] = { sample, (int) DrumVoice::MB78, metal78 };
+                });
+            // LED de TEMPO: primer tiempo de cada compás (OM p. 2, elemento 9) [V]
+            beat78.store (clock.lastFired >= 0 && m78Pulse >= 0 ? m78Pulse / 12 : -1, std::memory_order_relaxed);
+        }
+        fadeCoef78 = (float) std::exp (-1.0 / (fadeTau78 * sampleRate));
+
+        // Mini Pops 7: con un deslizador de QUIJADA, GUIRO o TAMBOURINE abierto, el contador corre aunque no haya ritmo elegido
+        // (BP p.8: "always playing, even if no rhythm was selected")
+        const auto fixedOnly = kitIndex == kitMiniPops7 && ! memoryMode
+                               && std::any_of (fixedMp.begin(), fixedMp.end(), [] (const FixedVoice& f) { return f.level > 0.0f; });
+        if ((anyPattern || fixedOnly) && numPlayable > 0 && ! rhythmStopped && ! is78)
         {
             clock.process (out.getNumSamples(), sampleRate, tempo, stepsPerBeat,
                            stepsPerBeat == 4 ? (double) p.drumSwing->load() : 0.0, transport,
@@ -1249,14 +1500,21 @@ struct DrumMachine
                             rank += (ownSkips[k] >> q & 1u) == 0 ? 1 : 0;
                         const auto own = 16 - juce::countNumberOfBits (ownSkips[k]);
                         const auto idx = (size_t) stepMod (cycle * own + rank, pat.numSteps);
+                        const auto preset = (k == 0 ? pattern : pattern2) < (int) drumPatterns().size();
                         for (const auto& [slot, lane] : pat.lanes)
                             if (const auto vel = stepVelocity (lane[idx]); vel > 0.0f)
                                 if (const auto voice = kitIndex == kit808 ? channel808 (slotVoice (kitIndex, slot), switches808)
                                                                           : slotVoice (kitIndex, slot);
-                                    voice >= 0 && numHits < (int) hits.size())
+                                    voice >= 0 && numHits < (int) hits.size() && ! (preset && cancelled78 (voice)))
                                     hits[(size_t) numHits++] = { sample, voice, tr606 ? level606For (voice, vel, vel >= 1.0f)
                                                                                       : vel < 1.0f ? vel : 0.75f + 0.5f * accent };
                     }
+                    // Mini Pops 7: QUIJADA, GUIRO y TAMBOURINE con su patrón fijo sobre el contador de 16 posiciones (c):
+                    // en los ritmos que saltan posiciones se recorre a saltos, como el ritmo (HARDWARE.md §2)
+                    if (kitIndex == kitMiniPops7)
+                        for (const auto& [voice, lvl, mask] : fixedMp)
+                            if (lvl > 0.0f && (mask >> c & 1u) != 0 && numHits < (int) hits.size())
+                                hits[(size_t) numHits++] = { sample, (int) voice, lvl };
                 });
         }
 
@@ -1285,23 +1543,86 @@ struct DrumMachine
             for (; hit < numHits && hits[(size_t) hit].sample <= i; ++hit)
                 fire (hits[(size_t) hit].voice, hits[(size_t) hit].velocity);
 
-            const auto y = kit.render();
+            auto y = kit.render();
+            // CR-78 FADE: constante RC sobre el VCA de toda la mezcla (SN PDF p. 13) [V]; al acabar el FADE OUT para el ritmo
+            if (fade78 > 0)
+            {
+                fadeGain78 = 1.0f - (1.0f - fadeGain78) * fadeCoef78;
+                if (fadeGain78 > 0.999f)
+                {
+                    fadeGain78 = 1.0f;
+                    fade78 = 0;
+                }
+            }
+            else if (fade78 < 0)
+            {
+                fadeGain78 *= fadeCoef78;
+                if (fadeGain78 < 0.001f) // -60 dB: inaudible; las colas que quedan no vuelven a sonar al recuperar la ganancia
+                {
+                    fade78 = 0;
+                    fadeGain78 = 1.0f;
+                    stopped78 = true;
+                    kit.reset();
+                }
+            }
+            if (is78 && fadeGain78 < 1.0f)
+                y *= fadeGain78;
             for (int ch = 0; ch < out.getNumChannels(); ++ch)
                 out.addSample (ch, i, y);
         }
         // Luz que recorre los pasos: posición entre las que suenan (un compás de 12 pasos usa los LED 1-12, como la TR-808
         // con PRE-SCALE de tresillo). Parado sin patrón o con el transporte del host detenido
-        if (memoryMode) // 808: el LED es el paso dentro del compás (la cara lo reparte en 1st / 2nd PART)
+        if (m808Running) // 808: el LED es el paso dentro del compás (la cara lo reparte en 1st / 2nd PART)
         {
             const auto on = ! rhythmStopped && clock.lastFired >= 0 && m808Pos >= 0;
             ledStep.store (on ? m808Pos : -1, std::memory_order_relaxed);
             stepCount.store (on ? clock.lastFired : -1, std::memory_order_relaxed);
             return;
         }
-        const auto running = anyPattern && numPlayable > 0 && clock.lastFired >= 0;
+        if (m78Running) // CR-78: el paso del ritmo de Pattern (la tira del PROGRAMMER); con las teclas de ritmo, ninguno
+        {
+            const auto* pat = row1 > 0 || row2 > 0 ? nullptr : patternAt (m78Src[0], userBank);
+            const auto on = pat != nullptr && clock.lastFired >= 0 && m78Pulse >= 0;
+            ledStep.store (on ? m78Pulse / juce::jmax (1, 12 / juce::jmax (1, pat->stepsPerBeat)) : -1, std::memory_order_relaxed);
+            stepCount.store (on ? clock.lastFired : -1, std::memory_order_relaxed);
+            return;
+        }
+        const auto running = anyPattern && numPlayable > 0 && clock.lastFired >= 0 && ! is78;
         ledStep.store (running ? (int) (clock.lastFired % numPlayable) : -1, std::memory_order_relaxed);
         stepCount.store (running ? clock.lastFired : -1, std::memory_order_relaxed);
     }
+
+    // CR-78 CANCEL VOICE (OM p. 3, elemento 19; SN PDF p. 9 punto 4: se lee en cada ciclo, efecto inmediato): la voz de un
+    // golpe de ritmo preset que su tecla calla. Grupos del panel: CYMBAL + HIGH HAT, BASS DRUM, SNARE DRUM, COW BELL +
+    // CLAVES. Supuesto [E], refinable: los ritmos de usuario (los PROGRAM RHYTHM del aparato) no se callan, el OM solo nombra
+    // los preset (laguna 8 de CR-78/HARDWARE.md)
+    bool cancelled78 (int voice) const
+    {
+        if (cancel78 == 0) return false;
+        const auto v = (DrumVoice) voice;
+        return ((cancel78 & 1) != 0 && (v == DrumVoice::CY78 || v == DrumVoice::HH78))
+            || ((cancel78 & 2) != 0 && v == DrumVoice::BD78)
+            || ((cancel78 & 4) != 0 && v == DrumVoice::SD78)
+            || ((cancel78 & 8) != 0 && (v == DrumVoice::CB78 || v == DrumVoice::C78));
+    }
+    unsigned cancel78 = 0; // bits de CANCEL VOICE en este bloque (solo con el kit CR-78)
+
+    // BALANCE. Mini Pops 7 (HARDWARE.md §3): potenciómetro 50KB en fundido entre el bus del bombo (BT) y el de HH + CY1 + CY2
+    // (CT) [V]. CR-78 (HARDWARE.md §6): BD frente a HH, CY y M (el ajuste de fábrica mide BD con BALANCE al mínimo y HH, CY,
+    // M al máximo, SN PDF p. 30) [V]. Las demás voces no pasan por él. Ley [E], refinable: lineal, cada lado entero hasta el
+    // centro y a 0 en su extremo; abajo = bombo (CR-78 [V]; Mini Pops [E], no rotulado)
+    float balanceFor (int voice) const
+    {
+        const auto v = (DrumVoice) voice;
+        if (v == DrumVoice::BDMP || v == DrumVoice::BD78) return juce::jmin (1.0f, 2.0f * (1.0f - drumBalance));
+        if (v == DrumVoice::HHMP || v == DrumVoice::CY1MP || v == DrumVoice::CY2MP
+            || v == DrumVoice::HH78 || v == DrumVoice::CY78 || v == DrumVoice::M78)
+            return juce::jmin (1.0f, 2.0f * drumBalance);
+        return 1.0f;
+    }
+    struct FixedVoice { DrumVoice voice; float level; unsigned mask; }; // máscara: posiciones del contador de 16
+    std::array<FixedVoice, 3> fixedMp {};
+    float drumBalance = 0.5f;
 
     // Posiciones (de 16) que salta cada tipo de patrón: 12 pasos a 3 por tiempo = tresillo; 12 a 4 por tiempo = vals
     static unsigned skipMask (const RhythmPattern& pat)
@@ -1318,12 +1639,46 @@ struct DrumMachine
     bool rhythmStopped = false; // PANIC: sin ritmo hasta la siguiente nota
     // TR-808, memoria: BASIC RHYTHM que suena (0 = no), patrón del banco en curso (-1 = por elegir), paso dentro del
     // compás (-1 = arranque), compases contados para AUTO FILL IN (la intro no cuenta) y última variación (0 A, 1 B)
-    int m808Basic = 0, m808Slot = -1, m808Pos = -1, m808Count = 0, m808LastAb = 1;
+    // TR-808, memoria: secuenciador en marcha, patrón del banco en curso (-1 = por elegir, -2 = compás vacío), paso dentro del
+    // compás (-1 = arranque), compases contados para AUTO FILL IN (la intro no cuenta) y última variación (0 A, 1 B)
+    bool m808Running = false;
+    int m808Slot = -1, m808Pos = -1, m808Count = 0, m808LastAb = 1;
     int m808Grid = 0; // pasos por negra con los que corre el reloj (0 = arranque)
+    // Pistas: primer compás de la pista elegida y el que toca; COMPOSE: compás que se graba, si es edición (la pista tenía
+    // compases), si ya se graba lo elegido, el BASIC RHYTHM al empezar y el I/F visto en el compás anterior
+    int m808TrackStart = 0, m808TrackPos = 0, m808ComposePos = 0, m808StartBasic = 0, m808LastIf = 0;
+    bool m808ComposeEdit = false, m808Editing = false;
 
     // TAP de la 808 (hilo de mensajes): con el ritmo parado arma la INTRO (otra vez la desarma); en marcha pide un FILL IN
     // al final del compás en curso (OM p. 12-13)
     std::atomic<bool> intro808 { false }, fill808 { false };
+    // COMPOSE (hilo de mensajes -> audio): compás de inicio armado ((pista - 1)·64; -1 = no) y si es edición; se toma al
+    // arrancar. Audio -> mensajes: número grabado por compás (0 = nada pendiente; la UI lo recoge con exchange), siguiente
+    // compás por grabar (índice en las 768), si graba y si terminó solo (final de la pista al editar o memoria llena)
+    std::atomic<int> composeArm { -1 };
+    std::atomic<bool> composeEditArm { false };
+    std::array<std::atomic<int>, UserRhythms::trackSlots> composed {};
+    std::atomic<int> composeEnd { 0 };
+    std::atomic<bool> composing { false }, composeEnded { false };
+    std::atomic<int> playing808 { 0 }; // número 1-16 del compás que suena (0 = nada): LED de la tecla en RHYTHM TRACK PLAY
     std::atomic<int> ledStep { -1 };
     std::atomic<long long> stepCount { -1 };
+
+    // CR-78: secuenciador (render). Fuentes del compás en curso (códigos de Cr78Rhythms o índices de patternAt; -1 = nada),
+    // pulso dentro del compás (-1 = arranque), largo del compás en pulsos, compases contados para AUTO, BREAK y ROLLING
+    // (1 HB, 2 SD) de este compás; parado con START/STOP; elección vista en el bloque anterior
+    bool m78Running = false, m78Break = false, stopped78 = false;
+    std::array<int, 2> m78Src { -1, -1 };
+    int m78Pulse = -1, m78Len = 48, m78Count = 0, m78Roll = 0;
+    std::array<int, 4> last78 { -1, -1, -1, -1 };
+    // FADE: 1 subiendo, -1 bajando, 0 quieto; ganancia y coeficiente por muestra. Constantes de tiempo [E], refinables (ninguna
+    // fuente da las duraciones; HARDWARE.md §8): SHORT 0,6 s y LONG 1,8 s, -60 dB a los 4,1 s y 12,4 s
+    static constexpr double fadeShort78 = 0.6, fadeLong78 = 1.8;
+    int fade78 = 0;
+    double fadeTau78 = fadeShort78;
+    float fadeGain78 = 1.0f, fadeCoef78 = 0.0f;
+public:
+    // Hilo de mensajes -> audio: START/STOP y la tecla MANUAL del CR-78. Audio -> mensajes: tiempo del compás (-1 parado)
+    std::atomic<bool> startStop78 { false }, manual78 { false };
+    std::atomic<int> beat78 { -1 };
 };
