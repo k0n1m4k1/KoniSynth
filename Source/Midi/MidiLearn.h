@@ -548,13 +548,13 @@ struct MidiLearn
     // como diferencia: kPanelEncSpan pasos de 0 a 127). Lo aplica el panel abierto, a 30 Hz: son mandos de edición, sin el
     // panel no tienen efecto; al crearse el panel descarta lo pendiente. Se guardan por su id ("panel:<id>"); solo al final
     enum Panel { panel808Mode = 0, panel808Inst, panel808PreScale, panel78Inst, panel78Lock, panel78Ab, panelMpRow,
-                 panelMt32Select, panelCount };
+                 panelMt32Select, panel606Mode, panel606Inst, panel606Scale, panelCount };
     static constexpr int panelBase = (1 << 21) + 128;
     static constexpr float kPanelEncSpan = 32.0f;
     static const char* panelId (int k)
     {
         static const char* ids[panelCount] { "808mode", "808inst", "808prescale", "cr78inst", "cr78lock", "cr78ab", "minipopsrow",
-                                             "mt32select" };
+                                             "mt32select", "606mode", "606inst", "606scale" };
         return ids[k];
     }
     static int panelFromId (const juce::String& id)
@@ -569,7 +569,8 @@ struct MidiLearn
     {
         static const char* names[panelCount] { "TR-808 PATTERN WRITE", "TR-808 INSTRUMENT-SELECT", "TR-808 PRE-SCALE",
                                                "CR-78 instrument", "CR-78 MEMORY W/D / PLAY / ALL", "CR-78 RHYTHM A / B",
-                                               "Mini Pops row", "MT-32 SELECT/VOLUME" };
+                                               "Mini Pops row", "MT-32 SELECT/VOLUME", "TR-606 MODE", "TR-606 TRACK/INSTRUMENT",
+                                               "TR-606 SCALE" };
         return juce::isPositiveAndBelow (k, (int) panelCount) ? juce::String (names[k]) : juce::String ("?");
     }
     int takePanel (int k) { return panelValue[(size_t) k].exchange (-1); }

@@ -507,8 +507,8 @@ public:
         drumSection.withCombo (s, "drumModel").withExtraToggle (s, "drumVelocity", "Velocity <-> Accent")
                    .withKnob (s, "drumTune", "Tune").withKnob (s, "drumDecay", "Decay").withKnob (s, "drumTone", "Tone")
                    .withKnob (s, "drumSnappy", "Snappy").withKnob (s, "drumAccent", "Accent")
-                   // TR-606: sus seis mandos de nivel, en el orden del panel; solo visibles con ese kit (updateInert). El
-                   // panel propio del 606 llegará en otra fase
+                   // TR-606: sus seis mandos de nivel, en el orden del panel; solo visibles con ese kit (updateInert). Con el
+                   // panel propio del 606 (UI/DrumKitPanel.h) esta sección no se muestra; quedan para su caso general
                    .withKnob (s, "d606Accent", "AC").withKnob (s, "d606BdLevel", "BD").withKnob (s, "d606SdLevel", "SD")
                    .withKnob (s, "d606TomLevel", "L/H Tom").withKnob (s, "d606CyLevel", "CY").withKnob (s, "d606HatLevel", "O/C Hat")
                    .withHeaderControl ({}, drumCh10Toggle, 120); // LED GM channel 10 (solo el canal de percusión GM)
@@ -2369,7 +2369,7 @@ private:
     }
 
     // Filas del grupo Engine según el motor (la de fuentes del Synth pesa 1,35: pestañas + controles)
-    // Drum Machine con un kit que tiene panel propio (UI/DrumKitPanel.h: TR-808, CR-78, Mini Pops 7)
+    // Drum Machine con un kit que tiene panel propio (UI/DrumKitPanel.h: TR-808, CR-78, Mini Pops 7, TR-606)
     bool drumKitPanelShown() const
     {
         return engine == 5 && DrumKitPanel::hasPanel ((int) koni.apvts.getRawParameterValue ("drumModel")->load());

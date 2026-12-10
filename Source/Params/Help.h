@@ -230,7 +230,7 @@ static juce::String paramHelp (const juce::String& id)
                          "User 1-8: your own rhythms, one MIDI file each (drums on channel 10, General MIDI notes) in the KoniSynth "
                          "settings folder, rhythms/Drum Machine/User 1.mid ... User 8.mid; edit them in any sequencer and they reload by "
                          "themselves. An empty slot plays nothing." },
-        { "drumTempo", "Pattern tempo (with Sync on, the host tempo and position take over while the host plays)." },
+        { "drumTempo", "Pattern tempo, 30-300 BPM (default 120). With Sync on, the host tempo and position take over while the host plays." },
         { "drumSwing", "Delays every second 16th note. 0 = straight; 33 % = triplet feel." },
         { "drumTune", "Tunes all drums together, in semitones. No effect on the TR-606 (it has no tune knobs)." },
         { "drumDecay", "Scales all decay times (x0.25 to x4; x1 = the factory decay of each voice). No effect on the TR-606 (it has no decay knobs)." },
@@ -238,7 +238,19 @@ static juce::String paramHelp (const juce::String& id)
         { "drumSnappy", "Amount of snare wires (noise) in the snare. No effect on the TR-606." },
         { "drumAccent", "Level of accented steps and of notes played at full velocity. The TR-606 uses its own AC knob instead." },
         { "d606Accent", "TR-606 ACCENT knob: how much louder accented steps (and notes from velocity 100) are than normal ones. "
-                        "Minimum: same level; maximum: three times louder (+9.5 dB), as in the service notes (2 to 6 Vpp). Default: 50 % (x1.5)." },
+                        "Minimum: same level; maximum: three times louder (+9.5 dB), as in the service notes (2 to 6 Vpp). On the open "
+                        "hi-hat and the cymbal the accent also charges the decay further, so accented hits ring longer, as on the "
+                        "original. Default: 50 % (x1.5)." },
+        { "d606Pattern", "TR-606 pattern that plays (PATTERN PLAY / WRITE and TRACK WRITE): I-1 to I-16 and II-1 to II-16, the 32 "
+                         "patterns of the 606 memory. Each is one bar of 1-16 steps with its own SCALE; they start empty, as on the "
+                         "original, and you write them with the step keys in PATTERN WRITE. A change waits for the end of the bar. "
+                         "Off: stopped (the rhythm of the Pattern list plays instead). Default: Off." },
+        { "d606Chain", "TR-606 chain: how many patterns play one after another from the TR-606 pattern (2 to 4; on the original, "
+                       "two keys of one block of four pressed together). It stops at the end of the block. Default: 1." },
+        { "d606Track", "TR-606 TRACK PLAY: the track that plays (8 tracks; 1-7 hold 64 bars, 8 holds 256, and a longer song goes "
+                       "on in the next track, up to 256 bars). Each bar keeps its pattern; after the D.C. bar the track starts "
+                       "again from bar 1, and WRITE/NEXT (TAP) jumps to the D.S. bar at the end of the bar. It plays instead of the "
+                       "TR-606 pattern. Default: Off." },
         { "d606BdLevel", "TR-606 BD level knob: bass drum volume in the mix. Default: 50 % (the centre position)." },
         { "d606SdLevel", "TR-606 SD level knob: snare drum volume in the mix. Default: 50 % (the centre position)." },
         { "d606TomLevel", "TR-606 L/H TOM level knob: one knob for both toms, as on the original. Default: 50 % (the centre position)." },

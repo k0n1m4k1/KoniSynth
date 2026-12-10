@@ -467,7 +467,7 @@ static APVTS::ParameterLayout createLayout()
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "drumPattern", 1 }, "Drum Pattern", patterns, 0));
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "drumPattern2", 1 }, "Drum Pattern 2", patterns, 0));
     }
-    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "drumTempo", 1 },  "Drum Tempo", NormalisableRange<float> (60.0f, 240.0f, 1.0f), 120.0f, bpm));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "drumTempo", 1 },  "Drum Tempo", NormalisableRange<float> (30.0f, 300.0f, 1.0f), 120.0f, bpm)); // 30-300: cubre el TR-606 (40-300), el TR-909 (37-290) y el TR-727 (38-250)
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "drumSwing", 1 },  "Drum Swing", NormalisableRange<float> (0.0f, 0.5f), 0.0f, percent));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "drumTune", 1 },   "Drum Tune", NormalisableRange<float> (-12.0f, 12.0f), 0.0f,
         parsing (AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (v, 1) + " st"; }))));
@@ -491,6 +491,19 @@ static APVTS::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d606TomLevel", 1 }, "TR-606 L/H Tom Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d606CyLevel", 1 },  "TR-606 CY Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d606HatLevel", 1 }, "TR-606 O/C Hi-Hat Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    // TR-606: secuenciador de su memoria (DrumMachine.h; User/Drum Machine/TR-606/HARDWARE.md, Panel y funcionamiento §4):
+    // patrón que suena en PATTERN PLAY / WRITE y TRACK WRITE (el grupo I / II va en el valor; Off = parado), largo de la
+    // cadena desde él (recortada a su bloque de 4 teclas) y pista de TRACK PLAY (manda sobre el patrón)
+    {
+        StringArray patterns { "Off" };
+        for (const auto* group : { "I", "II" })
+            for (int i = 1; i <= 16; ++i) patterns.add (String (group) + "-" + String (i));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d606Pattern", 1 }, "TR-606 Pattern", patterns, 0));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d606Chain", 1 }, "TR-606 Chain", StringArray { "1", "2", "3", "4" }, 0));
+        StringArray tracks { "Off" };
+        for (int i = 1; i <= 8; ++i) tracks.add ("Track " + String (i));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d606Track", 1 }, "TR-606 Track", tracks, 0));
+    }
     // TR-808: mandos de sonido del panel (leyes en DrumMachine.h Tr808Panel). Centro = sonido de fábrica del motor
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808BdLevel", 1 }, "TR-808 BD Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808SdLevel", 1 }, "TR-808 SD Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));

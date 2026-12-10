@@ -632,6 +632,10 @@ struct DkModel
     int rowMp = 0;                 // 0 fila negra, 1 fila roja
     int dual78 = 0;                // RHYTHM A / B: nombre de las cuatro teclas dobles del CR-78
     std::array<int, 2> parked { 0, 0 }; // START/STOP: Pattern y + Pattern guardados al parar
+    bool last606 = true;                // kit 606: lo último que sonó fue su memoria (si no, la lista del lateral)
+    std::array<int, 2> lastList808 { 0, 0 };
+    bool last808 = true;                // 808: lo último que sonó fue su memoria o pista (si no, la lista del lateral)
+    std::array<int, 2> lastList606 { 0, 0 };
     int version = 0;               // cambia con cada lectura o edición del ritmo (las caras repintan)
 
     // TR-808, memoria de patrones (UserRhythms::Target::tr808; HARDWARE.md §10). Con un BASIC RHYTHM elegido (d808Basic) o
@@ -679,11 +683,37 @@ struct DkModel
     {
         const auto poll = ++ticks % 15 == 0; // 0,5 s: un fichero de usuario cambiado fuera (editor de ritmos, otro programa)
         pollCompose();
+        if (kit606Shown()) // 606: las teclas muestran y escriben su memoria
+        {
+            update606 (poll);
+            return;
+        }
+        if (memory606) // vuelta a otro kit: se releen los ritmos de la lista
+        {
+            memory606 = false;
+            views[0].index = views[1].index = -2;
+        }
         const auto basic = param808 ("d808Basic");
         if (basic != lastBasic808)
         {
             if (basic > 0) edit808 = basic;
+            if (basic > 0 && kit808Shown() && listRunning()) // memoria elegida con la lista sonando: se para la lista
+                parkList();
+            if (basic > 0) last808 = true;
             lastBasic808 = basic;
+        }
+        // Pattern / + Pattern elegidos en el lateral con la memoria o una pista de la 808 sonando: se paran (el motor daría
+        // prioridad a la memoria sin que se viera)
+        if (const std::array<int, 2> list { patternParam (0), patternParam (1) }; list != lastList808)
+        {
+            if ((list[0] > 0 || list[1] > 0) && kit808Shown() && running808())
+            {
+                parked808 = basic;
+                DkLook::setChoice (koni.apvts, "d808Basic", 0);
+                DkLook::setChoice (koni.apvts, "d808Track", 0);
+            }
+            if (list[0] > 0 || list[1] > 0) last808 = false;
+            lastList808 = list;
         }
         if (memoryShown())
         {
@@ -818,6 +848,519 @@ struct DkModel
             koni.updateUserRhythms (UserRhythms::Target::tr808, true);
         });
     }
+    //==========================================================================
+    // TR-606 (User/Drum Machine/TR-606/HARDWARE.md, Panel y funcionamiento; OM p. 13-31). Memoria UserRhythms::Target::tr606
+    // (32 patrones) y Tr606Tracks (8 pistas); suena con d606Pattern / d606Chain (PATTERN y TRACK WRITE) o d606Track (TRACK
+    // PLAY). Lo demás es estado de la interfaz, como en el aparato: MODE, TRACK/INSTRUMENT (una sola perilla: instrumento en
+    // PATTERN WRITE, pista en los modos TRACK), SCALE, grupo I / II, patrón o cadena elegidos, compás del cursor. Con el
+    // ratón no se pueden mantener dos teclas: FUNCTION y PATTERN CLEAR (parado en PATTERN WRITE) quedan encendidas hasta la
+    // tecla siguiente (FUNCTION en los modos TRACK, hasta pulsarla otra vez: la entrada de compás usa varias teclas), y una
+    // cadena se elige con clic en la primera tecla y Mayúsculas + clic en la última (HARDWARE.md §3)
+    int mode606 = 2;               // MODE: 0 TRACK WRITE, 1 TRACK PLAY, 2 PATTERN PLAY, 3 PATTERN WRITE (de arriba abajo)
+    int inst606 = 1;               // TRACK/INSTRUMENT 0-7: AC, BD, SD, LT, HT, CY, OH, CH = pistas 1-8
+    int scale606 = 0;              // SCALE 1-4 (índice 0-3) = 4, 8, 3, 6 pasos por negra (OM p. 24, 32)
+    int group606 = 0;              // PATTERN GROUP: 0 I, 1 II (cambia solo parado)
+    int sel606 = 1, chain606 = 1;  // patrón elegido (1-32) y largo de la cadena desde él (1-4)
+    int cursor606 = 1;             // compás del cursor en la pista, contado desde su principio (1-256)
+    bool function606 = false, clear606 = false;
+    int pendingMark606 = 0;        // TRACK WRITE en marcha: 1 D.S. o 2 D.C. pulsados; los graba el siguiente TAP (OM p. 30)
+    int entryHundreds606 = 0, entryRest606 = 0; // FUNCTION + teclas BAR: centenas y las dos últimas cifras
+    bool memory606 = false;        // views[0] es un patrón de la memoria del 606
+    int edit606 = 0;               // patrón cargado en views[0] (1-32)
+    int lastPattern606 = -1;       // d606Pattern visto: si cambia fuera (automatización, preset), la elección lo sigue
+    UserRhythms::Tr606Tracks::Data tracksView606 {}; // copia de las pistas para la lectura (se relee cada 0,5 s y al escribir)
+    bool tracksLoaded606 = false;
+
+    static constexpr int numTracks606 = UserRhythms::Tr606Tracks::numTracks;
+    bool kit606Shown() const { return koni.getDrumKit() == kit606; }
+    bool running606() const { return param808 ("d606Pattern") > 0 || param808 ("d606Track") > 0; }
+    bool trackMode606() const { return mode606 <= 1; }
+    int track606() const { return inst606 + 1; }
+    static int grid606 (int scale) { static constexpr int g[] { 4, 8, 3, 6 }; return g[juce::jlimit (0, 3, scale)]; }
+    static juce::String patternName606 (int n) { return n < 1 ? juce::String ("-") : juce::String (n <= 16 ? "I-" : "II-") + juce::String ((n - 1) % 16 + 1); }
+    // Grupo que se ve: el del patrón que suena (en marcha no cambia) o el elegido
+    int shownGroup606() const
+    {
+        if (const auto p = param808 ("d606Pattern"); p > 0) return (p - 1) / 16;
+        if (const auto playing = koni.get606Playing(); playing > 0 && param808 ("d606Track") > 0) return (playing - 1) / 16;
+        return group606;
+    }
+    int songLength606() const { return UserRhythms::Tr606Tracks::songLength (track606()); }
+    // Compás que suena en TRACK PLAY, contado desde el principio de la pista; -1 si no suena una pista
+    int playingBar606() const
+    {
+        const auto idx = koni.get606Bar();
+        return idx < 0 || param808 ("d606Track") <= 0 ? -1 : idx - UserRhythms::Tr606Tracks::base (param808 ("d606Track")) + 1;
+    }
+
+    void setMode606 (int i)
+    {
+        if (i == mode606) return;
+        if (running606()) // otro modo: el ritmo se para (con el aparato hay que pararlo para pasar de patrones a pistas)
+        {
+            DkLook::setChoice (koni.apvts, "d606Pattern", 0);
+            DkLook::setChoice (koni.apvts, "d606Track", 0);
+        }
+        mode606 = i;
+        function606 = clear606 = false;
+        pendingMark606 = 0;
+    }
+    void setInst606 (int i)
+    {
+        static const DrumSlot lanes606[8] { DrumSlot::BD, DrumSlot::BD, DrumSlot::SD, DrumSlot::LT, DrumSlot::HT, DrumSlot::CY,
+                                            DrumSlot::OH, DrumSlot::CH }; // [0] = AC
+        inst606 = juce::jlimit (0, 7, i);
+        accentLane = inst606 == 0;
+        if (inst606 > 0) lane = lanes606[inst606];
+        cursor606 = juce::jlimit (1, songLength606(), cursor606);
+    }
+
+    // RUN/STOP. TRACK PLAY: la pista desde el compás del cursor; al parar, el cursor queda en el compás que sonaba. Los demás
+    // modos: el patrón o la cadena elegidos; TRACK WRITE arranca con el compás del cursor si ya tiene patrón (OM p. 29)
+    void startStop606()
+    {
+        namespace T6 = UserRhythms::Tr606Tracks;
+        if (mode606 == 1)
+        {
+            if (param808 ("d606Track") > 0)
+            {
+                if (const auto bar = playingBar606(); bar > 0) cursor606 = bar;
+                DkLook::setChoice (koni.apvts, "d606Track", 0);
+                return;
+            }
+            DkLook::setChoice (koni.apvts, "d606Pattern", 0);
+            koni.set606TrackStart (T6::base (track606()) + cursor606 - 1);
+            DkLook::setChoice (koni.apvts, "d606Track", track606());
+            return;
+        }
+        if (param808 ("d606Track") > 0 || param808 ("d606Pattern") > 0) // sonando (una pista, en otro modo): se para
+        {
+            stopMemory606();
+            return;
+        }
+        if (mode606 == 0)
+            if (const auto stored = trackBar606 (T6::read(), cursor606); stored > 0)
+            {
+                sel606 = stored;
+                chain606 = 1;
+                group606 = (stored - 1) / 16;
+            }
+        function606 = clear606 = false;
+        DkLook::setChoice (koni.apvts, "d606Chain", chain606 - 1);
+        DkLook::setChoice (koni.apvts, "d606Pattern", sel606);
+    }
+    // Para la memoria del 606 (pista o patrón). Una pista en TRACK PLAY deja el cursor en el compás que sonaba
+    void stopMemory606()
+    {
+        if (param808 ("d606Track") > 0)
+        {
+            if (const auto bar = playingBar606(); mode606 == 1 && bar > 0) cursor606 = bar;
+            DkLook::setChoice (koni.apvts, "d606Track", 0);
+        }
+        DkLook::setChoice (koni.apvts, "d606Pattern", 0);
+        pendingMark606 = 0;
+    }
+    int trackBar606 (const UserRhythms::Tr606Tracks::Data& d, int bar) const
+    {
+        const auto i = UserRhythms::Tr606Tracks::base (track606()) + bar - 1;
+        return bar >= 1 && bar <= songLength606() ? (int) d.bars[(size_t) i] : 0;
+    }
+
+    // Tecla SELECTOR i (0..15)
+    void key606 (int i, bool shift)
+    {
+        const auto run = running606();
+        if (function606) { functionKey606 (i); return; }
+        if (clear606) { clear606 = false; confirmClearPattern606 (group606 * 16 + i + 1); return; }
+        if (mode606 == 1) return; // TRACK PLAY: las teclas solo muestran
+        if (mode606 == 3 && run)  // PATTERN WRITE en marcha: paso sí / no del instrumento (AC: acento)
+        {
+            if (i < numSteps()) toggleStep (i, shift);
+            else if (notify)
+                notify ("Beyond the last step", "This key is past the last step of the pattern. To lengthen it: FUNCTION, then the "
+                        "key of the new last step (LAST STEP row).");
+            return;
+        }
+        // Elegir patrón o cadena: parado (PATTERN PLAY / WRITE, TRACK WRITE) o en marcha (PATTERN PLAY, TRACK WRITE: entra
+        // al acabar el compás). Cadena: Mayúsculas + clic en la última tecla del mismo bloque de 4 (OM p. 13, 26)
+        const auto n = shownGroup606() * 16 + i + 1;
+        if (shift && (n - 1) / 4 == (sel606 - 1) / 4 && n > sel606)
+            chain606 = n - sel606 + 1;
+        else
+        {
+            sel606 = n;
+            chain606 = 1;
+        }
+        if (run)
+        {
+            DkLook::setChoice (koni.apvts, "d606Chain", chain606 - 1);
+            DkLook::setChoice (koni.apvts, "d606Pattern", sel606);
+        }
+    }
+
+    // FUNCTION + tecla. PATTERN WRITE en marcha: último paso (fila LAST STEP). Modos TRACK parados: número de compás con la
+    // fila BAR (1-9, 0, 100, 200; 115 = 100, 1, 5: OM p. 31), DEL e INS (TRACK WRITE). Teclas 13 y 14 ("/"): sin función
+    // descrita en el OM (laguna 1)
+    void functionKey606 (int i)
+    {
+        if (mode606 == 3 && running606())
+        {
+            function606 = false;
+            setLength606 (i + 1);
+            return;
+        }
+        if (! trackMode606() || running606())
+        {
+            function606 = false;
+            return;
+        }
+        if (i <= 9)
+            entryRest606 = (entryRest606 * 10 + (i == 9 ? 0 : i + 1)) % 100;
+        else if (i <= 11)
+        {
+            entryHundreds606 = i - 9;
+            entryRest606 = 0;
+        }
+        else if (i <= 13)
+        {
+            if (notify) notify ("\"/\" keys", "The owner's manual does not describe these two keys of the BAR row; they do nothing here.");
+            return;
+        }
+        else
+        {
+            if (mode606 == 0) delIns606 (i == 15);
+            else if (notify) notify (i == 15 ? "INS" : "DEL", "Bars are deleted and inserted in TRACK WRITE, stopped.");
+            return;
+        }
+        cursor606 = juce::jlimit (1, songLength606(), entryHundreds606 * 100 + entryRest606);
+    }
+
+    void pressFunction606()
+    {
+        if (mode606 == 3 && running606()) // memoriza SCALE en el patrón que suena y espera la tecla del último paso
+        {
+            if (! function606) setScale606();
+            function606 = ! function606;
+            return;
+        }
+        if (trackMode606() && ! running606())
+        {
+            function606 = ! function606;
+            entryHundreds606 = entryRest606 = 0;
+            return;
+        }
+        function606 = false;
+        if (notify)
+            notify ("FUNCTION", "FUNCTION works in PATTERN WRITE while running (it stores SCALE in the pattern, shows the beats, and "
+                    "with a key sets the last step) and in the TRACK modes while stopped (bar number with the BAR keys, DEL / INS, "
+                    "D.S. and D.C. bar with PATTERN GROUP and CLEAR).");
+    }
+
+    // CLEAR/RESET (D.C. / BAR RESET / PATTERN CLEAR)
+    void pressClear606()
+    {
+        const auto run = running606();
+        if (mode606 == 3) // PATTERN WRITE: parado, + tecla = borrar ese patrón; en marcha, el instrumento elegido
+        {
+            if (run) confirmClear (false);
+            else clear606 = ! clear606;
+            return;
+        }
+        if (mode606 == 2) return; // PATTERN PLAY: sin función
+        if (! run)
+        {
+            if (function606) // muestra el compás D.C.
+            {
+                const auto dc = UserRhythms::Tr606Tracks::read().dc[(size_t) (track606() - 1)];
+                if (dc > 0) cursor606 = dc;
+                else if (notify) notify ("D.C.", "Track " + juce::String (track606()) + " has no D.C. bar.");
+                return;
+            }
+            cursor606 = 1; // BAR RESET
+            return;
+        }
+        if (mode606 == 0) pendingMark606 = pendingMark606 == 2 ? 0 : 2; // D.C.: lo graba el siguiente TAP
+    }
+
+    // PATTERN GROUP (segno)
+    void pressGroup606()
+    {
+        const auto run = running606();
+        if (mode606 == 0 && run) { pendingMark606 = pendingMark606 == 1 ? 0 : 1; return; } // D.S.: lo graba el siguiente TAP
+        if (run)
+        {
+            if (notify) notify ("PATTERN GROUP", mode606 == 1 ? "In TRACK PLAY the group comes from the track."
+                                                              : "The pattern group changes only while the rhythm is stopped.");
+            return;
+        }
+        if (function606 && trackMode606()) // muestra el compás D.S.
+        {
+            const auto ds = UserRhythms::Tr606Tracks::read().segno[(size_t) (track606() - 1)];
+            if (ds > 0) cursor606 = ds;
+            else if (notify) notify ("D.S.", "Track " + juce::String (track606()) + " has no D.S. bar.");
+            return;
+        }
+        if (mode606 == 1)
+        {
+            if (notify) notify ("PATTERN GROUP", "In TRACK PLAY the group comes from the track.");
+            return;
+        }
+        group606 = 1 - group606;
+        sel606 = group606 * 16 + (sel606 - 1) % 16 + 1;
+    }
+
+    // WRITE/NEXT (D.S. / TAP / STEP RESET)
+    void pressTap606()
+    {
+        const auto run = running606();
+        if (mode606 == 3) { if (run) tapWrite606(); return; } // TAP: escritura en tiempo real
+        if (mode606 == 2) { if (run) koni.drum606StepReset(); return; }
+        if (! run) { cursor606 = juce::jmin (songLength606(), cursor606 + 1); return; } // TRACK parado: compás siguiente
+        if (mode606 == 1) { koni.drum606Segno(); return; } // salto al D.S. al acabar el compás
+        writeBars606();
+    }
+
+    // TRACK WRITE en marcha: TAP escribe el patrón (o la cadena entera) que suena en el compás del cursor y avanza los
+    // compases que ocupe; con D.S. / D.C. pulsados antes, marca el compás (D.S.: el primero escrito; D.C.: el último). El
+    // compás siguiente suena con lo que ya tenía (OM p. 29); si está vacío, sigue lo elegido
+    void writeBars606()
+    {
+        namespace T6 = UserRhythms::Tr606Tracks;
+        auto d = T6::read();
+        const auto t = track606(), base = T6::base (t), len = songLength606();
+        const auto first = juce::jmax (1, param808 ("d606Pattern"));
+        const auto blockEnd = (first - 1) / 4 * 4 + 4;
+        const auto chain = juce::jlimit (1, blockEnd - first + 1, param808 ("d606Chain") + 1);
+        for (int k = 0; k < chain && cursor606 + k <= len; ++k)
+            d.bars[(size_t) (base + cursor606 - 1 + k)] = (juce::uint8) (first + k);
+        if (pendingMark606 == 1) d.segno[(size_t) (t - 1)] = cursor606;
+        if (pendingMark606 == 2) d.dc[(size_t) (t - 1)] = juce::jmin (len, cursor606 + chain - 1);
+        pendingMark606 = 0;
+        cursor606 = juce::jmin (len, cursor606 + chain);
+        if (! T6::write (d))
+        {
+            if (notify) notify ("Could not save", "Could not write " + T6::file().getFullPathName() + ".");
+            return;
+        }
+        tracksView606 = d;
+        koni.updateUserRhythms (UserRhythms::Target::tr606, true);
+        if (const auto next = trackBar606 (d, cursor606); next > 0)
+        {
+            sel606 = next;
+            chain606 = 1;
+            DkLook::setChoice (koni.apvts, "d606Chain", 0);
+            DkLook::setChoice (koni.apvts, "d606Pattern", next);
+        }
+    }
+
+    // DEL / INS en el compás del cursor (TRACK WRITE parado, OM p. 31). INS duplica el compás y desplaza el resto uno a la
+    // derecha (el último de la canción se pierde si estaba lleno). Las marcas D.S. / D.C. detrás del cursor se desplazan con
+    // sus compases [E: el OM no lo dice]
+    void delIns606 (bool insert)
+    {
+        namespace T6 = UserRhythms::Tr606Tracks;
+        auto d = T6::read();
+        const auto t = track606(), base = T6::base (t), len = songLength606(), at = base + cursor606 - 1;
+        if (insert)
+            for (int i = base + len - 1; i > at; --i) d.bars[(size_t) i] = d.bars[(size_t) (i - 1)];
+        else
+        {
+            for (int i = at; i < base + len - 1; ++i) d.bars[(size_t) i] = d.bars[(size_t) (i + 1)];
+            d.bars[(size_t) (base + len - 1)] = 0;
+        }
+        for (auto* mark : { &d.segno[(size_t) (t - 1)], &d.dc[(size_t) (t - 1)] })
+            if (*mark > cursor606) *mark = juce::jlimit (1, len, *mark + (insert ? 1 : -1));
+        if (! T6::write (d))
+        {
+            if (notify) notify ("Could not save", "Could not write " + T6::file().getFullPathName() + ".");
+            return;
+        }
+        tracksView606 = d;
+        koni.updateUserRhythms (UserRhythms::Target::tr606, true);
+    }
+
+    // PATTERN CLEAR + tecla (PATTERN WRITE parado): borra los golpes del patrón; conserva SCALE y último paso (OM p. 17)
+    void confirmClearPattern606 (int n)
+    {
+        if (! confirm) return;
+        confirm ("Clear", "Clear pattern " + patternName606 (n) + "? Its SCALE and last step stay.", "Clear", [this, n]
+        {
+            const auto file = UserRhythms::slotFile (UserRhythms::Target::tr606, n - 1);
+            UserRhythms::Sections secs;
+            juce::String error;
+            if (! file.existsAsFile() || ! UserRhythms::readSections (file, secs, error) || ! secs.has[(size_t) UserRhythms::secA])
+                return; // sin escribir: ya está vacío
+            auto& r = secs.sec[(size_t) UserRhythms::secA];
+            for (auto& l : r.lanes) l.clear();
+            if (! UserRhythms::writeSections (secs, "TR-606 " + patternName606 (n), file))
+            {
+                if (notify) notify ("Could not save", "Could not write " + file.getFullPathName() + ".");
+                return;
+            }
+            koni.updateUserRhythms (UserRhythms::Target::tr606, true);
+            if (memory606 && edit606 == n) loadMemory606 (n);
+        });
+    }
+
+    // Último paso (FUNCTION + tecla) y SCALE (FUNCTION) del patrón que suena, conservando los golpes que caben
+    void setLength606 (int steps)
+    {
+        auto* r = writable();
+        if (r == nullptr) return;
+        for (auto& l : r->lanes)
+            if (! l.empty()) l.resize ((size_t) steps, '.');
+        r->numSteps = steps;
+        r->part1 = 0;
+        save();
+    }
+    void setScale606()
+    {
+        auto* r = writable();
+        if (r == nullptr) return;
+        r->stepsPerBeat = grid606 (scale606);
+        save();
+    }
+
+    // TAP en PATTERN WRITE en marcha: golpe (o acento, con AC) del instrumento elegido en el paso que suena. Cuantización al
+    // paso en curso [E: laguna 4, el OM no la describe]
+    void tapWrite606()
+    {
+        auto* r = writable();
+        if (r == nullptr || led < 0 || led >= r->numSteps) return;
+        if (accentLane)
+        {
+            for (int s = 0; s < (int) DrumSlot::Bass; ++s)
+                if (auto& l = r->lanes[(size_t) s]; l.size() > (size_t) led && l[(size_t) led] != '.')
+                    l[(size_t) led] = 'X';
+        }
+        else
+        {
+            auto& l = r->lanes[(size_t) lane];
+            if (l.size() != (size_t) r->numSteps) l.resize ((size_t) r->numSteps, '.');
+            if (l[(size_t) led] != '.') return;
+            l[(size_t) led] = accentAt (led) ? 'X' : 'x';
+        }
+        save();
+    }
+
+    // LED de la tecla i: 0 apagado, 1 encendido, 2 parpadeando
+    int keyLed606 (int i) const
+    {
+        const auto run = running606();
+        if (trackMode606() && (! run || mode606 == 1 || function606)) // número de compás: centenas y decenas fijas, unidades
+        {                                                             // parpadeando (OM p. 31)
+            const auto bar = mode606 == 1 && run && playingBar606() > 0 ? playingBar606() : cursor606;
+            const auto keyOf = [] (int digit) { return digit == 0 ? 9 : digit - 1; };
+            const auto hundreds = bar / 100, tens = bar % 100 / 10, units = bar % 10;
+            if (i == keyOf (units)) return 2; // decenas = unidades (11, 22...): parpadea [E: laguna 5]
+            if (hundreds > 0 && i == 9 + hundreds) return 1;
+            if ((tens > 0 || hundreds > 0) && i == keyOf (tens)) return 1;
+            return 0;
+        }
+        if (mode606 == 3 && run)
+        {
+            if (function606) return i < numSteps() && i % juce::jmax (1, stepsPerBeat()) == 0 ? 1 : 0; // tiempos (OM p. 18)
+            return i < numSteps() && shownCell (i) != '.' ? 1 : 0;
+        }
+        // Patrón o cadena: parado, el primero parpadea y los demás fijos (OM p. 13); en marcha, parpadea el que suena
+        const auto first = run ? param808 ("d606Pattern") : sel606;
+        const auto blockEnd = (first - 1) / 4 * 4 + 4;
+        const auto chain = juce::jlimit (1, juce::jmax (1, blockEnd - first + 1), run ? param808 ("d606Chain") + 1 : chain606);
+        const auto n = shownGroup606() * 16 + i + 1;
+        if (n < first || n >= first + chain) return 0;
+        const auto blinking = run ? koni.get606Playing() : first;
+        return n == blinking ? 2 : 1;
+    }
+    bool stepFrame606() const { return ! (trackMode606() && (! running606() || mode606 == 1 || function606)); }
+
+    // Lectura del estado (lateral TRACK READOUT; en el aparato se lee en los LED): modo, patrón, último paso y SCALE; pista y
+    // compás; D.S., D.C., grupo y marca pendiente
+    juce::StringArray readout606() const
+    {
+        static const char* modes[4] { "TRACK WRITE", "TRACK PLAY", "PATTERN PLAY", "PATTERN WRITE" };
+        const auto run = running606();
+        const auto playing = koni.get606Playing();
+        const auto pattern = run && playing > 0 ? playing : sel606;
+        const auto steps = views[0].present ? views[0].rhythm.numSteps : 16;
+        const auto grid = views[0].present ? views[0].rhythm.stepsPerBeat : 4;
+        const auto scale = grid == 8 ? 2 : grid == 3 ? 3 : grid == 6 ? 4 : 1;
+        const auto chain = run ? param808 ("d606Chain") + 1 : chain606;
+        auto line1 = juce::String (modes[mode606]) + (run ? " RUN" : "");
+        if (! run && listRunning()) // suena la lista del lateral, no la memoria
+            if (auto* p = koni.apvts.getParameter ("drumPattern"))
+                line1 = "LIST RUN: " + (patternParam (0) > 0 ? p->getCurrentValueAsText() : juce::String ("+ Pattern"));
+        auto right = patternName606 (pattern) + (chain > 1 ? "+" + juce::String (chain - 1) : juce::String()) + "  "
+                   + juce::String (steps) + "/16 S" + juce::String (scale);
+        const auto& d = tracksView606;
+        const auto t = (size_t) (track606() - 1);
+        const auto bar = mode606 == 1 && run && playingBar606() > 0 ? playingBar606() : cursor606;
+        const auto three = [] (int v) { return v > 0 ? juce::String (v).paddedLeft ('0', 3) : juce::String ("---"); };
+        auto line3 = DkLook::utf8 ("\xc2\xa7 ") + three (d.segno[t]) + "   D.C. " + three (d.dc[t]) + "   GRP " + (shownGroup606() == 0 ? "I" : "II");
+        if (pendingMark606 > 0) line3 << (pendingMark606 == 1 ? "  [D.S.]" : "  [D.C.]");
+        return { line1, right, "TRACK " + juce::String (track606()) + "  BAR " + three (bar)
+                                   + (function606 ? "  FUNC" : clear606 ? "  CLEAR" : ""), line3 };
+    }
+
+    void loadMemory606 (int n)
+    {
+        memory606 = true;
+        edit606 = n;
+        auto& v = views[0];
+        v = View();
+        v.index = 2000 + n; // positivo: hay patrón elegido (no es un índice de la lista)
+        v.user = true;
+        v.slot = n - 1;
+        views[1] = View();
+        views[1].index = 0;
+        ++version;
+        const auto file = UserRhythms::slotFile (UserRhythms::Target::tr606, n - 1);
+        v.fileTime = file.getLastModificationTime();
+        UserRhythms::Sections secs;
+        juce::String error;
+        if (file.existsAsFile() && UserRhythms::readSections (file, secs, error) && secs.has[(size_t) UserRhythms::secA])
+        {
+            v.rhythm = secs.sec[(size_t) UserRhythms::secA];
+            v.present = true;
+        }
+        v.rhythm.name = "TR-606 " + patternName606 (n);
+    }
+
+    void update606 (bool poll)
+    {
+        // Pattern / + Pattern elegidos en el lateral con la memoria sonando: se para la memoria y suena lo elegido
+        if (const std::array<int, 2> list { patternParam (0), patternParam (1) }; list != lastList606)
+        {
+            if ((list[0] > 0 || list[1] > 0) && running606())
+                stopMemory606();
+            if (list[0] > 0 || list[1] > 0)
+                last606 = false;
+            lastList606 = list;
+        }
+        // d606Pattern cambiado fuera (automatización, preset, lateral): la elección lo sigue
+        if (const auto p = param808 ("d606Pattern"); p != lastPattern606)
+        {
+            if (p > 0)
+            {
+                sel606 = p;
+                chain606 = param808 ("d606Chain") + 1;
+                group606 = (p - 1) / 16;
+            }
+            lastPattern606 = p;
+        }
+        if (poll || ! tracksLoaded606)
+        {
+            tracksView606 = UserRhythms::Tr606Tracks::read();
+            tracksLoaded606 = true;
+        }
+        const auto playing = koni.get606Playing();
+        const auto shown = running606() && playing > 0 ? playing : sel606;
+        const auto file = UserRhythms::slotFile (UserRhythms::Target::tr606, shown - 1);
+        if (! memory606 || shown != edit606 || (poll && file.getLastModificationTime() != views[0].fileTime))
+            loadMemory606 (shown);
+        led = koni.getDrumLed();
+        step = koni.getRhythmStep (UserRhythms::Target::drums);
+    }
+
     int memVariation() const { return edit808 <= 12 ? (param808 ("d808BasicVar") == 2 ? 1 : 0) : param808 ("d808IfVar"); }
     static int grid808 (int preScale) { static constexpr int g[] { 3, 6, 4, 8 }; return g[juce::jlimit (0, 3, preScale)]; }
     juce::String memoryName() const
@@ -999,43 +1542,99 @@ struct DkModel
     }
     bool beatLit() const { return led >= 0 && led % juce::jmax (1, stepsPerBeat()) == 0; }
 
-    bool running() const { return patternParam (0) > 0 || patternParam (1) > 0; }
+    bool listRunning() const { return patternParam (0) > 0 || patternParam (1) > 0; }
+    // Lo que suena, para el botón Play/Stop del lateral. 606 y 808: su memoria o pista (panel) o la lista del lateral
+    // (Pattern / + Pattern). CR-78: lo dice el motor (sus teclas de ritmo no son la lista, y su START/STOP para sin quitarlas)
+    bool running() const
+    {
+        if (kit606Shown()) return running606() || listRunning();
+        if (kit808Shown()) return running808() || listRunning();
+        if (koni.getDrumKit() == kitCR78) return koni.is78Running();
+        return listRunning();
+    }
+
+    // RUN/STOP del panel del 606: solo su memoria, como el aparato. Al arrancarla se para la lista del lateral (se guarda
+    // para Play/Stop): las dos fuentes no suenan a la vez (el motor daría prioridad a la memoria sin que se viera)
+    void runStop606()
+    {
+        if (! running606() && listRunning())
+            parkList();
+        last606 = true;
+        startStop606();
+    }
 
     // START / STOP: parar = Pattern y + Pattern a Off (se guardan); arrancar = los guardados
     void startStop()
     {
+        if (kit606Shown()) // 606: para lo que suene (memoria o lista); parado, arranca lo último que sonó (al principio, la memoria)
+        {
+            if (running606())
+            {
+                last606 = true;
+                startStop606();
+            }
+            else if (listRunning())
+            {
+                last606 = false;
+                parkList();
+            }
+            else if (! last606 && (parked[0] > 0 || parked[1] > 0))
+            {
+                DkLook::setChoice (koni.apvts, "drumPattern", parked[0]);
+                DkLook::setChoice (koni.apvts, "drumPattern2", parked[1]);
+            }
+            else
+                startStop606();
+            return;
+        }
         if (koni.getDrumKit() == kitCR78) // CR-78: START/STOP del aparato (FADE OUT incluido), sin tocar las teclas
         {
             koni.cr78StartStop();
             return;
         }
-        if (kit808Shown() && trackModes()) // PLAY (pista) y COMPOSE
+        // 808: para lo que suene (memoria o pista, o la lista del lateral); parada, arranca lo último que sonó
+        if (kit808Shown())
         {
-            startStop808Track();
-            return;
-        }
-        if (kit808Shown() && param808 ("d808Track") > 0) // una pista sonando, en otro modo: se para
-        {
-            DkLook::setChoice (koni.apvts, "d808Track", 0);
-            return;
-        }
-        if (kit808Shown() && (param808 ("d808Basic") > 0 || parked808 > 0)) // 808 con la memoria: BASIC RHYTHM a Off y vuelta
-        {
-            if (parked808 > 0) { DkLook::setChoice (koni.apvts, "d808Basic", parked808); parked808 = 0; }
-            else { parked808 = param808 ("d808Basic"); DkLook::setChoice (koni.apvts, "d808Basic", 0); }
-            return;
+            if (running808() || composeUi)
+            {
+                last808 = true;
+                if (trackModes()) startStop808Track();                                  // PLAY (pista) y COMPOSE
+                else if (param808 ("d808Track") > 0) DkLook::setChoice (koni.apvts, "d808Track", 0); // pista, en otro modo
+                else { parked808 = param808 ("d808Basic"); DkLook::setChoice (koni.apvts, "d808Basic", 0); }
+                return;
+            }
+            if (listRunning())
+            {
+                last808 = false;
+                parkList();
+                return;
+            }
+            if (trackModes())
+            {
+                startStop808Track();
+                return;
+            }
+            if (parked808 > 0 && (last808 || (parked[0] == 0 && parked[1] == 0)))
+            {
+                DkLook::setChoice (koni.apvts, "d808Basic", parked808);
+                parked808 = 0;
+                return;
+            }
         }
         if (running())
-        {
-            parked = { patternParam (0), patternParam (1) };
-            DkLook::setChoice (koni.apvts, "drumPattern", 0);
-            DkLook::setChoice (koni.apvts, "drumPattern2", 0);
-        }
+            parkList();
         else if (parked[0] > 0 || parked[1] > 0)
         {
             DkLook::setChoice (koni.apvts, "drumPattern", parked[0]);
             DkLook::setChoice (koni.apvts, "drumPattern2", parked[1]);
         }
+    }
+
+    void parkList()
+    {
+        parked = { patternParam (0), patternParam (1) };
+        DkLook::setChoice (koni.apvts, "drumPattern", 0);
+        DkLook::setChoice (koni.apvts, "drumPattern2", 0);
     }
 
     // Tecla de ritmo del CR-78 o de la 808 (PLAY): Pattern; con second, + Pattern (el mismo otra vez lo quita)
@@ -1119,6 +1718,8 @@ struct DkModel
             if (l.size() != (size_t) r->numSteps) l.resize ((size_t) r->numSteps, '.');
             auto& c = l[(size_t) i];
             c = accent ? (c == 'X' ? 'x' : 'X') : (c == '.' ? 'x' : '.');
+            // 606: el acento es del paso (pista AC), no del golpe: un golpe nuevo en un paso acentuado nace acentuado
+            if (memory606 && c == 'x' && ! accent && accentAt (i)) c = 'X';
         }
         save();
     }
@@ -1164,6 +1765,17 @@ private:
     UserRhythms::Rhythm* writable()
     {
         auto& v = views[0];
+        if (memory606) // 606: patrón de su memoria; sin escribir, 16 pasos con SCALE 1 (como lo toca el motor)
+        {
+            if (! v.present)
+            {
+                v.rhythm = {};
+                v.rhythm.clear (16, 4);
+                v.rhythm.name = "TR-606 " + patternName606 (edit606);
+                v.present = true;
+            }
+            return &v.rhythm;
+        }
         if (memory) // 808: patrón de la memoria; sin escribir, 16 pasos a la rejilla de PRE-SCALE
         {
             if (! v.present)
@@ -1234,6 +1846,22 @@ private:
     void save()
     {
         auto& v = views[0];
+        if (memory606)
+        {
+            UserRhythms::Sections secs;
+            secs.sec[(size_t) UserRhythms::secA] = v.rhythm;
+            secs.has[(size_t) UserRhythms::secA] = true;
+            const auto file = UserRhythms::slotFile (UserRhythms::Target::tr606, edit606 - 1);
+            if (! UserRhythms::writeSections (secs, v.rhythm.name, file))
+            {
+                if (notify) notify ("Could not save", "Could not write " + file.getFullPathName() + ".");
+                return;
+            }
+            v.fileTime = file.getLastModificationTime();
+            koni.updateUserRhythms (UserRhythms::Target::tr606, true);
+            ++version;
+            return;
+        }
         if (memory)
         {
             const auto k = (size_t) (memVariation() == 0 ? UserRhythms::secA : UserRhythms::secB);
@@ -1270,7 +1898,7 @@ private:
 // esquina; la cara pone sx, sy (posiciones) y s (tamaños)
 struct DkSteps : juce::Component, public juce::SettableTooltipClient
 {
-    enum class Style { keys808, strip78, counterMp };
+    enum class Style { keys808, strip78, counterMp, keys606 };
 
     DkSteps (DkModel& m, Style st) : model (m), style (st)
     {
@@ -1282,6 +1910,14 @@ struct DkSteps : juce::Component, public juce::SettableTooltipClient
                         "lever. After CLEAR in 1st / 2nd PART, a key sets the length of that part (STEP NO.). CLEAR mode: a click "
                         "clears the selected instrument. The green frame is the running step. Without a memory chosen, the keys "
                         "edit the Pattern rhythm (a factory rhythm is copied to a free User slot first).");
+        else if (style == Style::keys606)
+            setTooltip ("SELECTOR keys. PATTERN PLAY / WRITE stopped, PATTERN PLAY and TRACK WRITE running: a click chooses pattern 1-16 "
+                        "of the group (its LED blinks); Shift-click on a later key of the same block of four makes a chain (on the "
+                        "606, the first and last key held together). PATTERN WRITE running: a click adds or removes a hit of the "
+                        "selected instrument (Shift-click: accent; AC: accent of the step). After FUNCTION: last step (LAST STEP "
+                        "row) in PATTERN WRITE, bar number and DEL / INS (BAR row) in the TRACK modes. After PATTERN CLEAR (PATTERN "
+                        "WRITE stopped): the pattern to clear. TRACK modes: the LEDs show the bar (hundreds and tens lit, units "
+                        "blinking). The green frame is the running step.");
         else if (style == Style::strip78)
             setTooltip ("Step strip of the selected instrument (KoniSynth addition: the CR-78 writes by tapping). With the switch at "
                         "MEMORY W/D a click adds or removes a hit (Shift-click: accent). The green frame is the running step. A "
@@ -1298,6 +1934,7 @@ struct DkSteps : juce::Component, public juce::SettableTooltipClient
     {
         const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
         if (style == Style::keys808) paintKeys (g);
+        else if (style == Style::keys606) paintKeys606 (g);
         else if (style == Style::strip78) paintStrip (g);
         else paintCounter (g);
     }
@@ -1308,6 +1945,9 @@ struct DkSteps : juce::Component, public juce::SettableTooltipClient
         auto lit = 0;
         if (style == Style::keys808)
             for (int i = 0; i < 16; ++i) lit |= model.keyLit808 (i) ? 1 << i : 0;
+        if (style == Style::keys606) // LED encendidos, con la fase del parpadeo
+            for (int i = 0; i < 16; ++i)
+                if (const auto l = model.keyLed606 (i); l == 1 || (l == 2 && Knob::blinkOn())) lit |= 1 << i;
         const std::array<int, 10> now { model.version, model.led, part, (int) model.lane, model.accentLane ? 1 : 0, model.mode808,
                                         model.numSteps(), (int) model.skips(), lit, model.firstPart() };
         if (now != shown)
@@ -1324,6 +1964,11 @@ struct DkSteps : juce::Component, public juce::SettableTooltipClient
         const auto i = keyAt (e.position);
         if (i < 0)
             return;
+        if (style == Style::keys606)
+        {
+            model.key606 (i, e.mods.isShiftDown());
+            return;
+        }
         if (style == Style::keys808)
         {
             switch (model.mode808)
@@ -1358,6 +2003,9 @@ struct DkSteps : juce::Component, public juce::SettableTooltipClient
 
 private:
     static constexpr float kp808 = 49.4f, kw808 = 40.0f, pitch78 = 10.5f, cell78 = 8.0f;
+    // 606 (maqueta tr606 v2, gen_mockup.py): teclas cada 53,5 px; el componente empieza medio paso antes de la primera.
+    // LED a 8 px del borde de arriba, tecla de 18 x 44 desde 20 px
+    static constexpr float kp606 = 53.5f, kx606 = 26.75f;
 
     juce::Rectangle<float> r (float x, float y, float w, float h) const { return { x * sx, y * sy, w * s, h * s }; }
 
@@ -1366,6 +2014,7 @@ private:
         for (int i = 0; i < 16; ++i)
         {
             const auto area = style == Style::keys808 ? r ((float) i * kp808, 16.0f, kw808, 58.0f)
+                            : style == Style::keys606 ? r (kx606 + (float) i * kp606 - 14.0f, 0.0f, 28.0f, 68.0f)
                                                       : r ((float) i * pitch78 - 1.0f, 0.0f, pitch78, 12.0f);
             if (area.contains (p)) return i;
         }
@@ -1421,6 +2070,48 @@ private:
         {
             g.setColour (juce::Colour (0xff77787a).withAlpha (0.18f));
             g.fillRect (r (0.0f, 16.0f, 15.0f * kp808 + kw808, 58.0f));
+        }
+    }
+
+    // 606: LED rojo encima de cada tecla (lo que toque: patrón elegido, pasos del instrumento, tiempos o el número de compás;
+    // DkModel::keyLed606) y la tecla gris del aparato. Paso en curso: marco verde (monitor, MonitorLed)
+    void paintKeys606 (juce::Graphics& g) const
+    {
+        const auto frame = model.stepFrame606();
+        const auto part = model.shownPart (false);
+        for (int i = 0; i < 16; ++i)
+        {
+            const auto x = kx606 + (float) i * kp606;
+            const auto l = model.keyLed606 (i);
+            const auto on = l == 1 || (l == 2 && Knob::blinkOn());
+            const auto ledCentre = juce::Point<float> (x * sx, 8.0f * sy);
+            if (on)
+            {
+                g.setColour (juce::Colour (0xffff2a1a).withAlpha (0.25f));
+                g.fillEllipse (juce::Rectangle<float> (14.0f * s, 14.0f * s).withCentre (ledCentre));
+            }
+            g.setColour (on ? juce::Colour (0xffff2a1a) : juce::Colour (0xff5a2a24));
+            g.fillEllipse (juce::Rectangle<float> (7.2f * s, 7.2f * s).withCentre (ledCentre));
+            g.setColour (juce::Colour (0xff2a0a08));
+            g.drawEllipse (juce::Rectangle<float> (7.2f * s, 7.2f * s).withCentre (ledCentre), 0.8f);
+            // Acento del paso (PATTERN WRITE en marcha): aro claro
+            if (model.mode606 == 3 && model.running606() && ! model.function606 && i < model.numSteps() && model.shownCell (i) == 'X')
+            {
+                g.setColour (juce::Colour (0xffffd0a0));
+                g.drawEllipse (juce::Rectangle<float> (12.0f * s, 12.0f * s).withCentre (ledCentre), 1.4f * s);
+            }
+            const auto key = juce::Rectangle<float> (18.0f * s, 44.0f * s).withCentre ({ x * sx, 20.0f * sy + 22.0f * s });
+            g.setColour (juce::Colour (0xff6e6a5c));
+            g.fillRoundedRectangle (key, 2.0f * s);
+            g.setColour (juce::Colour (0xff8a8676));
+            g.fillRoundedRectangle (key.withHeight (key.getHeight() * 0.42f).reduced (2.0f * s, 2.0f * s), 1.5f * s);
+            g.setColour (juce::Colour (0xff2e2c25));
+            g.drawRoundedRectangle (key, 2.0f * s, 1.0f);
+            if (frame && model.runningAt (i, part))
+            {
+                g.setColour (MonitorLed::on);
+                g.drawRoundedRectangle (key.expanded (3.0f * s), 2.0f * s, 1.6f * s);
+            }
         }
     }
 
@@ -1968,6 +2659,363 @@ private:
     }
 
     juce::int64 decor() const override { return model.shownPart (true); }
+};
+
+//==============================================================================
+// TR-606 (maqueta v2, User/Drum Machine/TR-606/Panel/gen_mockup.py; foto Panel/wikimedia-roland-tr-606.jpg estirada de 2,02 : 1
+// a 2,4 : 1): panel gris plata con los rótulos de las tomas traseras arriba, los seis mandos de nivel entre "Roland" y el
+// nombre del modelo, TEMPO, TRACK/INSTRUMENT, MODE y VOLUME; banda inferior oscura con CLEAR/RESET, RUN/STOP, SCALE,
+// FUNCTION, las 16 teclas SELECTOR en 4 bloques con las filas de valores de nota, LAST STEP y BAR, PATTERN GROUP y
+// WRITE/NEXT. Panel de 1200 px. Los rótulos de la maqueta están en px de pantalla: se pasan divididos por 1,3 (silkPx)
+namespace Tr606Look
+{
+    inline const juce::Colour panel { 0xffcfcec7 }, strip { 0xffbdbcb4 }, ink { 0xff1c1c1c }, ink2 { 0xff4a4a46 }, band { 0xff141512 },
+                              plate { 0xffbdbcb5 }, plateEdge { 0xff8d8c85 }, key { 0xff6e6a5c }, keyEdge { 0xff2e2c25 },
+                              red { 0xffe0442a }, light { 0xffe8e8e0 }, boxEdge { 0xff9a9a92 }, note { 0xffecebe4 };
+    // Cuerpo que pasar a DkLook::text para que en pantalla mida px (los de 14 o más no se escalan)
+    inline float px (float shown) { return shown < 18.2f ? shown / 1.3f : shown; }
+}
+
+struct Tr606Face : DkFace
+{
+    explicit Tr606Face (DkModel& m) : DkFace (m, 1200.0f)
+    {
+        using namespace Tr606Look;
+        const auto silver = [] (DkControl& c)
+        {
+            c.skirt = juce::Colour (0xff5b5f5d);
+            c.cap = juce::Colour (0xffd9dcd8);
+            c.pointer = juce::Colour (0xff202020);
+            c.arc = juce::Colour (0xffd8742a);
+            c.tick = ink2;
+            return &c;
+        };
+        // Los seis mandos de nivel (los únicos mandos de sonido del 606): una perilla para los dos toms y otra para los charles
+        static const std::pair<const char*, const char*> levels[6] { { "ACCENT", "d606Accent" }, { "BASS DRUM", "d606BdLevel" },
+                                                                      { "SNARE DRUM", "d606SdLevel" }, { "L.H.TOM", "d606TomLevel" },
+                                                                      { "CYMBAL", "d606CyLevel" }, { "O.C.HIHAT", "d606HatLevel" } };
+        for (int i = 0; i < 6; ++i)
+            silver (knob (levels[i].second, levelX (i), 66, 20, levels[i].first));
+        silver (knob ("drumTempo", 180, 182, 32, "Tempo"));
+        silver (knob ("outputGain", 1060, 182, 32, "Volume"));
+
+        const auto rotaryLook = [] (DkControl& c)
+        {
+            c.r = 30.0f;
+            c.skirt = juce::Colour (0xff3d3f3e);
+            c.cap = juce::Colour (0xffd9dbd8);
+            c.pointer = juce::Colour (0xffc42a20);
+            c.labelColour = c.selColour = juce::Colours::transparentBlack; // rótulos dibujados por la cara (recuadros numerados)
+        };
+        // TRACK/INSTRUMENT: instrumento que escriben las teclas en PATTERN WRITE (AC = acento); pista en los modos TRACK
+        auto& inst = make (K::rotary, {}, "Track/Instrument", "TRACK/INSTRUMENT (UI only). PATTERN WRITE: the instrument the step keys "
+                           "and TAP write (AC: the accent of the step). TRACK WRITE / TRACK PLAY: the track, 1-8 (tracks 1-7 hold 64 "
+                           "bars, track 8 holds 256).", 368, 186, 36, 36);
+        rotaryLook (inst);
+        static const char* instNames[8] { "AC (Track 1)", "BD (Track 2)", "SD (Track 3)", "LT (Track 4)", "HT (Track 5)",
+                                          "CY (Track 6)", "OH (Track 7)", "CH (Track 8)" };
+        for (int i = 0; i < 8; ++i)
+            inst.positions.push_back ({ instAngle (i), instNames[i], 0 });
+        inst.bindState (8, [this] { return model.inst606; }, [this] (int i) { model.setInst606 (i); });
+        inst.learnable (MidiLearn::panel606Inst);
+
+        auto& mode = make (K::rotary, {}, "Mode", "MODE (UI only). PATTERN PLAY: RUN/STOP plays the chosen pattern or chain (keys "
+                           "choose it; a change waits for the end of the bar); WRITE/NEXT is STEP RESET. PATTERN WRITE: stopped, the "
+                           "keys choose the pattern to write; running, they write the steps of the selected instrument, TAP writes "
+                           "in real time, FUNCTION stores SCALE and, with a key, the last step. TRACK WRITE: choose a pattern while "
+                           "running and press WRITE/NEXT to write it in the bar and go to the next (PATTERN GROUP / CLEAR before it "
+                           "mark the D.S. / D.C. bar). TRACK PLAY: plays the track from the bar shown; WRITE/NEXT jumps to the D.S. "
+                           "bar.", 548, 186, 36, 36);
+        rotaryLook (mode);
+        static const char* modeNames[4] { "TRACK WRITE", "TRACK PLAY", "PATTERN PLAY", "PATTERN WRITE" };
+        for (int i = 0; i < 4; ++i)
+            mode.positions.push_back ({ modeAngle (i), modeNames[i], 0 });
+        mode.bindState (4, [this] { return model.mode606; }, [this] (int i) { model.setMode606 (i); });
+        mode.learnable (MidiLearn::panel606Mode);
+
+        const auto bandKey = [&] (float x, float y, float w, float h, const juce::String& tip) -> DkControl&
+        {
+            auto& k = key (x, y, w, h, Tr606Look::key, tip);
+            k.frame = keyEdge;
+            return k;
+        };
+        auto& clear = bandKey (77, by + 69, 42, 26, "CLEAR/RESET (D.C. / BAR RESET / PATTERN CLEAR). PATTERN WRITE stopped: lights; "
+                               "the next SELECTOR key clears that pattern (SCALE and last step stay). PATTERN WRITE running: clears "
+                               "the selected instrument (AC: the accents). TRACK modes stopped: back to bar 1 (BAR RESET); after "
+                               "FUNCTION, shows the D.C. bar. TRACK WRITE running: marks the bar that WRITE/NEXT writes next as the "
+                               "D.C. bar (the track starts again after it).");
+        clear.lit = [this] { return model.clear606 || model.pendingMark606 == 2; };
+        clear.onPress = [this] (const juce::MouseEvent&) { model.pressClear606(); };
+        auto& run = bandKey (77, by + 158, 86, 52, "RUN/STOP: starts and stops the rhythm. PATTERN modes and TRACK WRITE: the chosen "
+                             "pattern or chain (TRACK WRITE starts with the pattern of the bar shown, if it has one). TRACK PLAY: the "
+                             "track from the bar shown. With Sync on, the host transport also starts and stops it.");
+        run.onPress = [this] (const juce::MouseEvent&) { model.runStop606(); };
+        auto& scale = lever (167, by + 50, 14, 80, false, 4, "SCALE (UI only, as on the 606): steps per quarter note. 1 = 4 "
+                             "(sixteenths), 2 = 8 (thirty-seconds), 3 = 3 (eighth triplets), 4 = 6 (sixteenth triplets). It is "
+                             "stored in the pattern when FUNCTION is pressed in PATTERN WRITE while running. Default: 1.");
+        scale.bindState (4, [this] { return 3 - model.scale606; }, [this] (int i) { model.scale606 = 3 - i; });
+        scale.learnable (MidiLearn::panel606Scale);
+        scale.slot = juce::Colour (0xff050505);
+        scale.thumb = juce::Colour (0xffc9c8c0);
+        auto& function = bandKey (167, by + 152, 22, 40, "FUNCTION (lights until the next key; on the 606 it is held). PATTERN WRITE "
+                                  "running: stores SCALE in the pattern and shows the beats; the next SELECTOR key sets the last step. "
+                                  "TRACK modes stopped: the SELECTOR keys enter a bar number (BAR row: 1-9, 0, 100, 200; 115 = 100, "
+                                  "1, 5), DEL / INS delete or insert the bar (TRACK WRITE), PATTERN GROUP / CLEAR show the D.S. / "
+                                  "D.C. bar. Press again to finish.");
+        function.lit = [this] { return model.function606; };
+        function.onPress = [this] (const juce::MouseEvent&) { model.pressFunction606(); };
+        addSteps (DkSteps::Style::keys606, 214.25f, by + 96, 16.0f * 53.5f, 70);
+        auto& group = bandKey (rx + 57, by + 76, 42, 20, "PATTERN GROUP (segno). Stopped: group I or II of the 16 SELECTOR keys. "
+                               "TRACK WRITE running: marks the bar that WRITE/NEXT writes next as the D.S. bar. TRACK PLAY: the "
+                               "group comes from the track. After FUNCTION in the TRACK modes: shows the D.S. bar.");
+        group.lit = [this] { return model.pendingMark606 == 1; };
+        group.onPress = [this] (const juce::MouseEvent&) { model.pressGroup606(); };
+        auto& tap = bandKey (rx + 57, by + 152, 82, 48, "WRITE/NEXT (D.S. / TAP / STEP RESET). PATTERN WRITE running: writes the "
+                             "selected instrument on the running step (TAP). PATTERN PLAY running: back to the first step of the "
+                             "pattern (STEP RESET). TRACK modes stopped: next bar. TRACK WRITE running: writes the pattern or chain "
+                             "that plays in the bar shown and goes on to the next. TRACK PLAY running: jumps to the D.S. bar at the "
+                             "end of the bar.");
+        tap.onPress = [this] (const juce::MouseEvent&) { model.pressTap606(); };
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
+        using namespace Tr606Look;
+        box (g, 0, 0, designW, designH, panel, 4.0f);
+        outline (g, 0, 0, designW, designH, juce::Colour (0xff77766f), 2.0f, 4.0f);
+        box (g, 4, 4, designW - 8, 40, strip.withAlpha (0.6f), 3.0f);
+
+        // Rótulos de las tomas traseras, impresos arriba (no son mandos)
+        const auto up = DkLook::utf8 ("\xe2\x96\xb2");
+        text (g, 30, 16, up, px (8), ink2, true, -1);
+        text (g, 30, 31, "RUN/STOP (DP-2)", px (8.5f), ink2, true, -1);
+        text (g, 150, 31, "INPUT", px (8.5f), ink2);
+        text (g, 178, 31, up, px (8), ink2);
+        text (g, 208, 31, "OUTPUT", px (8.5f), ink2);
+        line (g, 150, 22, 150, 18, ink2, 0.9f);
+        line (g, 150, 18, 208, 18, ink2, 0.9f);
+        line (g, 208, 18, 208, 22, ink2, 0.9f);
+        text (g, 262, 16, up, px (8), ink2);
+        text (g, 262, 31, "SYNC", px (8.5f), ink2);
+        text (g, 890, 14, up + " LT", px (8), ink2);
+        text (g, 930, 14, up + " HT", px (8), ink2);
+        text (g, 910, 31, "TRIGGER OUT", px (8.5f), ink2);
+        for (const auto& [x, t] : { std::pair<float, const char*> { 995.0f, "HEADPHONE" }, { 1068.0f, "OUTPUT" }, { 1140.0f, "DC 9V" } })
+        {
+            text (g, x, 15, up, px (8), ink2);
+            text (g, x, 31, t, px (8.5f), ink2);
+        }
+        line (g, 308, 12, 308, 104, juce::Colour (0xff55544e), 1.5f);
+        line (g, 862, 12, 862, 104, juce::Colour (0xff55544e), 1.5f);
+
+        // Marca y modelo en texto plano (sin logotipos), en su sitio de la foto: "Roland" arriba a la izquierda; "TR-606" y
+        // "Computer Controlled" a la derecha de MODE, con la raya entre los dos
+        text (g, 150, 80, "Roland", 34.0f, ink, true);
+        static const char* levelNames[6] { "ACCENT", "BASS DRUM", "SNARE DRUM", "L.H.TOM", "CYMBAL", "O.C.HIHAT" };
+        for (int i = 0; i < 6; ++i)
+            text (g, levelX (i), 24, levelNames[i], px (10), ink);
+        line (g, 4, 108, designW - 4, 108, juce::Colour (0xffa9a8a0), 1.5f);
+        text (g, 880, 190, "TR-606", 34.0f, ink, false);
+        line (g, 770, 202, 990, 202, ink, 1.6f);
+        text (g, 880, 224, "Computer Controlled", 20.0f, ink, false);
+
+        // TEMPO y VOLUME (POWER SW: el interruptor del mando, sin función en software)
+        text (g, 180, 128, "TEMPO", px (11), ink);
+        text (g, 140, 240, "SLOW", px (8.5f), ink);
+        text (g, 222, 240, "FAST", px (8.5f), ink);
+        text (g, 1060, 128, "VOLUME", px (11), ink);
+        text (g, 1030, 240, "POWER SW", px (8.5f), ink.withAlpha (0.45f), true, 1);
+        text (g, 1044, 240, "OFF", px (8), ink.withAlpha (0.45f));
+        text (g, 1104, 240, "MAX", px (8), ink);
+
+        // TRACK/INSTRUMENT: número en recuadro negro pegado al mando y nombre por fuera, como la serigrafía. Rojo: la posición
+        // elegida (el nombre en PATTERN; el número, que es la pista, en los modos TRACK)
+        box (g, 286, 120, 50, 15, ink, 1.0f);
+        text (g, 311, 132, "TRACK", px (10.5f), panel);
+        text (g, 390, 132, "INSTRUMENT", px (10.5f), ink);
+        static const char* instShort[8] { "AC", "BD", "SD", "LT", "HT", "CY", "OH", "CH" };
+        const auto tracks = model.trackMode606();
+        for (int i = 0; i < 8; ++i)
+        {
+            const auto a = juce::degreesToRadians (instAngle (i));
+            const auto x = 368.0f + 52.0f * std::sin (a), y = 186.0f - 52.0f * std::cos (a);
+            const auto left = i < 4, sel = i == model.inst606;
+            const auto bx = left ? x - 12.0f : x + 1.0f;
+            box (g, bx, y - 6, 11, 11, sel && tracks ? red : ink, 1.0f);
+            text (g, bx + 5.5f, y + 3.5f, juce::String (i + 1), px (8.5f), panel);
+            text (g, left ? x - 15.0f : x + 15.0f, y + 4, instShort[i], px (9.5f), sel && ! tracks ? red : ink, true, left ? 1 : -1);
+        }
+
+        // MODE: WRITE / PLAY de TRACK en recuadro negro, los de PATTERN en negro; llaves TRACK / PATTERN
+        text (g, 548, 132, "MODE", px (11), ink);
+        std::array<juce::Point<float>, 4> at;
+        for (int i = 0; i < 4; ++i)
+        {
+            const auto a = juce::degreesToRadians (modeAngle (i));
+            at[(size_t) i] = { 548.0f + 40.0f * std::sin (a), 186.0f - 40.0f * std::cos (a) };
+            const auto [x, y] = std::pair<float, float> { at[(size_t) i].x, at[(size_t) i].y };
+            const auto sel = i == model.mode606;
+            g.setColour (ink);
+            g.fillEllipse (juce::Rectangle<float> (4.0f * s, 4.0f * s).withCentre (d (x + 2.0f, y)));
+            const auto name = i == 0 || i == 3 ? "WRITE" : "PLAY";
+            if (i <= 1)
+            {
+                const auto w = i == 0 ? 44.0f : 36.0f;
+                box (g, x + 7, y - 8, w, 13, sel ? red : ink, 1.0f);
+                text (g, x + 7 + w * 0.5f, y + 2, name, px (9.5f), panel);
+            }
+            else
+                text (g, x + 8, y + 4, name, px (9.5f), sel ? red : ink, true, -1);
+        }
+        {
+            const auto [p1, p2, p3, p4] = at;
+            const auto bx = juce::jmax (p1.x, p2.x) + 56.0f, my = (p1.y + p2.y) * 0.5f;
+            line (g, p1.x + 52, p1.y, bx, p1.y, ink, 1.2f);
+            line (g, bx, p1.y, bx, p2.y, ink, 1.2f);
+            line (g, p2.x + 44, p2.y, bx, p2.y, ink, 1.2f);
+            line (g, bx, my, bx + 8, my, ink, 1.2f);
+            box (g, bx + 9, my - 7, 44, 13, ink, 1.0f);
+            text (g, bx + 31, my + 3, "TRACK", px (9.5f), panel);
+            const auto bx2 = juce::jmax (p3.x, p4.x) + 54.0f, my2 = (p3.y + p4.y) * 0.5f;
+            line (g, p3.x + 40, p3.y, bx2, p3.y, ink, 1.2f);
+            line (g, bx2, p3.y, bx2, p4.y, ink, 1.2f);
+            line (g, p4.x + 50, p4.y, bx2, p4.y, ink, 1.2f);
+            line (g, bx2, my2, bx2 + 8, my2, ink, 1.2f);
+            text (g, bx2 + 11, my2 + 4, "PATTERN", px (9.5f), ink, true, -1);
+        }
+
+        // Banda inferior
+        box (g, 10, by, designW - 20, designH - by - 10, band, 3.0f);
+        outline (g, 10, by, designW - 20, designH - by - 10, juce::Colours::black, 1.5f, 3.0f);
+        // D.C. / BAR RESET / PATTERN CLEAR
+        outline (g, 18, by + 8, 118, 84, boxEdge, 1.0f);
+        outline (g, 26, by + 16, 34, 16, light, 1.0f, 1.0f);
+        text (g, 43, by + 28, "D.C.", px (10), light);
+        outline (g, 64, by + 16, 64, 16, light, 1.0f, 1.0f);
+        text (g, 96, by + 28, "BAR RESET", px (8.5f), light);
+        text (g, 77, by + 48, "PATTERN CLEAR", px (9.5f), light);
+        // RUN/STOP y el LED RUN / BATTERY (en marcha; el aviso de pilas no se emula)
+        outline (g, 18, by + 98, 118, 132, boxEdge, 1.0f);
+        text (g, 56, by + 118, "RUN", px (8.5f), light, true, 1);
+        led (g, 68, by + 114, model.running606(), 3.6f);
+        text (g, 78, by + 118, "BATTERY", px (8.5f), light, true, -1);
+        text (g, 77, by + 206, "RUN/STOP", px (10), light);
+        // SCALE (1 abajo) y FUNCTION
+        for (int i = 0; i < 4; ++i)
+            text (g, 152, by + 22 + 19.0f * (float) i, juce::String (4 - i) + DkLook::utf8 ("\xe2\x80\xa2"), px (9), light, true, 1);
+        text (g, 167, by + 104, "SCALE", px (9.5f), light);
+        text (g, 167, by + 124, "FUNCTION", px (9), light);
+
+        // Filas de valores de nota (SCALE 4, 3, 2, 1 de arriba abajo): (pasos por negra, nota dibujada cada n pasos)
+        const auto nx0 = kcx (0) - kp * 0.5f + 4.0f, nx1 = kcx (15) + kp * 0.5f - 4.0f;
+        static constexpr int rows[4][3] { { 4, 6, 2 }, { 3, 3, 1 }, { 2, 8, 8 }, { 1, 4, 4 } };
+        for (int r = 0; r < 4; ++r)
+        {
+            const auto [sc, per, every] = std::array<int, 3> { rows[r][0], rows[r][1], rows[r][2] };
+            const auto y = by + 10.0f + 20.0f * (float) r;
+            box (g, nx0, y, nx1 - nx0, 17, juce::Colour (0xff050505), 0.0f);
+            outline (g, nx0, y, nx1 - nx0, 17, juce::Colour (0xff3a3a3a), 0.8f, 0.0f);
+            for (int q = per; q < 16; q += per)
+                line (g, kcx (q) - kp * 0.5f, y, kcx (q) - kp * 0.5f, y + 17, juce::Colour (0xffd8d8d0), 1.0f);
+            const auto sym = DkLook::utf8 (sc >= 3 ? "\xe2\x99\xaa" : "\xe2\x99\xa9");
+            for (int k = 0; k < 16; k += every)
+                text (g, kcx (k) - 10, y + 14, sym, px (13), note, false, -1);
+            if (sc >= 3) // ligadura de tresillo sobre cada negra
+                for (int q = 0; q < 16; q += per)
+                    line (g, kcx (q) - 2, y + 4, kcx (juce::jmin (15, sc == 3 ? q + per - 1 : q + 4)) - 2, y + 4, note, 0.8f);
+        }
+        // Placas de los 4 bloques de teclas (bloques de encadenado)
+        for (int b = 0; b < 4; ++b)
+        {
+            const auto x0 = kcx (b * 4) - kp * 0.5f + 2.0f;
+            box (g, x0, by + 92, kp * 4.0f - 4.0f, 74, plate, 1.0f);
+            outline (g, x0, by + 92, kp * 4.0f - 4.0f, 74, plateEdge, 1.0f, 1.0f);
+        }
+        // LAST STEP (rojo) y BAR (1-9, 0, 100, 200, dos barras, DEL, INS)
+        box (g, nx0, by + 170, nx1 - nx0, 18, juce::Colour (0xff050505), 0.0f);
+        {
+            juce::Path arrow;
+            const auto x = kcx (0) - 74.0f;
+            arrow.startNewSubPath (d (x, by + 171));
+            arrow.lineTo (d (x + 58, by + 171));
+            arrow.lineTo (d (x + 66, by + 179));
+            arrow.lineTo (d (x + 58, by + 187));
+            arrow.lineTo (d (x, by + 187));
+            arrow.closeSubPath();
+            g.setColour (red);
+            g.strokePath (arrow, juce::PathStrokeType (1.2f * s));
+            text (g, kcx (0) - 48, by + 183, "LAST STEP", px (9), red);
+        }
+        for (int i = 0; i < 16; ++i)
+            text (g, kcx (i), by + 184, juce::String (i + 1), px (10.5f), red);
+        box (g, nx0, by + 191, nx1 - nx0, 24, plate, 1.0f);
+        outline (g, nx0, by + 191, nx1 - nx0, 24, plateEdge, 1.0f, 1.0f);
+        {
+            juce::Path arrow;
+            const auto x = kcx (0) - 74.0f;
+            arrow.startNewSubPath (d (x, by + 195));
+            arrow.lineTo (d (x + 50, by + 195));
+            arrow.lineTo (d (x + 58, by + 203));
+            arrow.lineTo (d (x + 50, by + 211));
+            arrow.lineTo (d (x, by + 211));
+            arrow.closeSubPath();
+            g.setColour (juce::Colour (0xff050505));
+            g.fillPath (arrow);
+            text (g, kcx (0) - 52, by + 207, "BAR", px (9), light);
+        }
+        static const char* bars[16] { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "100", "200", "/", "/", "DEL", "INS" };
+        for (int i = 0; i < 16; ++i)
+        {
+            const auto w = juce::String (bars[i]).length() <= 1 ? 22.0f : 30.0f;
+            box (g, kcx (i) - w * 0.5f, by + 195, w, 16, juce::Colour (0xff050505), 2.0f);
+            text (g, kcx (i), by + 207, bars[i], px (juce::String (bars[i]).length() < 3 ? 10.0f : 9.0f), juce::Colour (0xfff0f0ea));
+        }
+
+        // PATTERN GROUP (segno) con los LED I / II
+        outline (g, rx, by + 8, 114, 84, boxEdge, 1.0f);
+        outline (g, rx + 42, by + 14, 30, 16, light, 1.0f, 1.0f);
+        segno (g, rx + 57, by + 22);
+        const auto group = model.shownGroup606();
+        text (g, rx + 30, by + 45, "I", px (10), light);
+        led (g, rx + 42, by + 41, group == 0, 3.6f);
+        led (g, rx + 74, by + 41, group == 1, 3.6f);
+        text (g, rx + 86, by + 45, "II", px (10), light);
+        text (g, rx + 57, by + 60, "PATTERN GROUP", px (9), light);
+        // D.S. y WRITE/NEXT (TAP / STEP RESET)
+        outline (g, rx, by + 98, 114, 132, boxEdge, 1.0f);
+        outline (g, rx + 40, by + 106, 34, 16, light, 1.0f, 1.0f);
+        text (g, rx + 57, by + 118, "D.S.", px (10), light);
+        outline (g, rx + 14, by + 182, 86, 16, light, 1.0f, 1.0f);
+        text (g, rx + 57, by + 194, "WRITE/NEXT", px (9), light);
+        text (g, rx + 57, by + 210, "TAP", px (9.5f), light);
+        text (g, rx + 57, by + 222, "STEP RESET", px (9), light);
+    }
+
+private:
+    static constexpr float by = 252.0f, rx = 1066.0f, kp = 53.5f;
+    static float kcx (int i) { return 241.0f + kp * (float) i; }
+    static float levelX (int i) { return 348.0f + 89.3f * (float) i; }
+    // Ángulos de las posiciones (grados, 0 = 12 en punto), medidos en la maqueta
+    static float instAngle (int i) { static constexpr float a[8] { -125, -98, -68, -32, 32, 68, 98, 125 }; return a[juce::jlimit (0, 7, i)]; }
+    static float modeAngle (int i) { static constexpr float a[4] { 38, 64, 104, 132 }; return a[juce::jlimit (0, 3, i)]; }
+
+    // Signo de segno dibujado (la fuente de los rótulos no tiene el carácter U+1D10B): S con raya diagonal y dos puntos
+    void segno (juce::Graphics& g, float x, float y) const
+    {
+        using namespace Tr606Look;
+        text (g, x, y + 5, "S", px (12), light, false);
+        line (g, x - 5, y + 5, x + 5, y - 5, light, 1.0f);
+        g.setColour (light);
+        for (const auto dx : { -5.0f, 5.0f })
+            g.fillEllipse (juce::Rectangle<float> (2.2f * s, 2.2f * s).withCentre (d (x + dx, y + (dx < 0 ? -1.5f : 1.5f))));
+    }
+
+    juce::int64 decor() const override
+    {
+        return (juce::int64) model.mode606 | (juce::int64) model.inst606 << 2 | (juce::int64) model.shownGroup606() << 5
+             | (juce::int64) (model.running606() ? 1 : 0) << 6;
+    }
 };
 
 //==============================================================================
@@ -2670,7 +3718,7 @@ struct DkSoftware : juce::Component
     // Texto de una opción del selector de kit (índice de drumModel): los kits pendientes, marcados desde el editor
     void setKitItemText (int index, const juce::String& text) { kitBox.changeItemText (index + 1, text); }
 
-    // drumModel con cara: 0 Mini Pops 7, 1 CR-78, 2 TR-808
+    // drumModel con cara: 0 Mini Pops 7, 1 CR-78, 2 TR-808, 3 TR-606
     void setKit (int modelIndex)
     {
         kit = modelIndex;
@@ -2682,10 +3730,11 @@ struct DkSoftware : juce::Component
             tip.add (k);
         keys.setTooltip (tip.joinIntoString ("\n"));
         // EXTRAS que actúan en el kit (User/Drum Machine/review-2026-12-09/matrix.txt): TR-808 Tune, Decay, Tone (BD, SD y
-        // CY); CR-78 además Snappy (SD; Tone solo en BD); Mini Pops 7 sin Tone (no actúa en ninguna voz) y con Accent
+        // CY); CR-78 además Snappy (SD; Tone solo en BD); Mini Pops 7 sin Tone (no actúa en ninguna voz) y con Accent; TR-606
+        // ninguno (sus voces no tienen esos mandos, DrumMachine.h; su acento es ACCENT del panel)
         static constexpr std::array<int, 5> order808 { 0, 1, 2, -1, -1 }, orderCR78 { 0, 1, 2, 3, -1 }, orderMp7 { 0, 1, 3, 4, -1 };
         order = kit == 2 ? order808 : kit == 1 ? orderCR78 : orderMp7;
-        numExtras = kit == 2 ? 3 : 4;
+        numExtras = kit == 3 ? 0 : kit == 2 ? 3 : 4;
         for (int i = 0; i < 5; ++i)
             extras[(size_t) i]->setVisible (std::find (order.begin(), order.begin() + numExtras, i) != order.begin() + numExtras);
         resized();
@@ -2743,6 +3792,27 @@ struct DkSoftware : juce::Component
         static const char* names[5] { "TUNE", "DECAY", "TONE", "SNAPPY", "ACCENT" };
         for (int i = 0; i < numExtras; ++i)
             label (i + 1, names[order[(size_t) i]], extras[(size_t) order[(size_t) i]]->opacity());
+        if (kit == 3) // TR-606: lectura del estado (en el aparato se lee en los 16 LED). Tipografía de pantalla, verde de fósforo
+        {
+            const auto lines = model.readout606();
+            text (16, 362, "TRACK READOUT", 9.5f, juce::Colour (0xffdddddd), true, -1);
+            const auto screen = rect (12, 370, 216, 74);
+            g.setColour (juce::Colour (0xff101410));
+            g.fillRoundedRectangle (screen, 3.0f * s);
+            g.setColour (juce::Colour (0xff3a4a3a));
+            g.drawRoundedRectangle (screen, 3.0f * s, 1.0f);
+            g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 10.0f * s, juce::Font::bold));
+            const auto row = [&] (float y, const juce::String& t, juce::Colour c, juce::Justification j)
+            {
+                g.setColour (c);
+                g.drawText (t, rect (20, y - 11, 200, 14), j, false);
+            };
+            const auto bright = juce::Colour (0xff9fe08a), dim = juce::Colour (0xff6f9a62);
+            row (388, lines[0], bright, juce::Justification::centredLeft);
+            row (404, lines[1], bright, juce::Justification::centredRight);
+            row (420, lines[2], dim, juce::Justification::centredLeft);
+            row (436, lines[3], dim, juce::Justification::centredLeft);
+        }
         rule (466);
     }
 
@@ -2763,6 +3833,12 @@ struct DkSoftware : juce::Component
             changed = changed || o != shownOpacity[(size_t) i];
             shownOpacity[(size_t) i] = o;
         }
+        if (kit == 3) // TR-606: la lectura del estado
+            if (const auto now = model.readout606().joinIntoString ("|"); now != shownReadout)
+            {
+                shownReadout = now;
+                changed = true;
+            }
         if (changed) repaint(); // rótulos de EXTRAS con la misma atenuación que su perilla
     }
 
@@ -2772,7 +3848,7 @@ private:
     // Mapas de teclas (DrumMachine.h gmVoice; C4 = 60) y notas de cada kit
     const KitInfo& info() const
     {
-        static const KitInfo kits[3] {
+        static const KitInfo kits[4] {
             { "The rhythm keys latch up to two rhythms (Pattern and", "+ Pattern), as holding two keys on the Mini Pops.",
               "Triplet rhythms ignore swing.", "", "not on the Mini Pops 7, neutral = original",
               { "Keys: C2 BD, D2 Sn1, D#2/E2 Sn2, F#2 HH, A#2 Cy1", "C#3 Cy2, F#3 TB, G#3 CB, A#3/A#4 quijada, C4-C#4/F2-D3 bongos",
@@ -2785,8 +3861,12 @@ private:
               "Swing delays every second", "sixteenth.", "not on the TR-808, neutral = original",
               { "Keys: C2 BD, D2/E2 SD, D#2 CP, F2 LT, B2 MT, D3 HT", "F#2 CH, A#2 OH, C#3 CY, G#3 CB, C#2 RS, D#5 CL",
                 "D4/D#4/E4 congas, A#4 MA (GM drum map)", "Accent: velocity >= 100 (Velocity off) or the AC lane" } },
+            { "The SELECTOR keys choose and write the 32 patterns", "of the 606 memory (I-1 ... II-16); these lists are apart.",
+              "Swing delays every second sixteenth", "(SCALE 1 patterns only).", "not on the TR-606",
+              { "Keys: C2 BD, D2 SD, F2/A2 LT, C3/D3 HT", "F#2 CH, A#2 OH, C#3 CY (GM drum map; no MIDI on the 606)",
+                "Accent: velocity >= 100 (Velocity off) or the AC track", "OH written over CH plays the CH accented (as on the 606)" } },
         };
-        return kits[juce::jlimit (0, 2, kit)];
+        return kits[juce::jlimit (0, 3, kit)];
     }
 
     std::vector<DkControl*> allKnobs()
@@ -2819,6 +3899,7 @@ private:
     juce::TextButton playStop, editRhythms { "Edit Rhythms..." };
     juce::Label keys;
     bool shownRunning = false;
+    juce::String shownReadout;
     int kit = 2, numExtras = 3;
     std::array<int, 5> order { 0, 1, 2, -1, -1 }; // índices de extras visibles, en orden (setKit)
     float designW = auxW, sx = 1.0f, sy = 1.0f, s = 1.0f;
@@ -2839,10 +3920,11 @@ public:
     void setKitItemText (int index, const juce::String& text) { software.setKitItemText (index, text); }
     std::function<void()>& onEditRhythms() { return software.onEditRhythms; }
 
-    // Valores de drumModel con cara propia: 0 Mini Pops 7, 1 CR-78, 2 TR-808 (TR-606, TR-909 y TR-727: secciones de siempre)
-    static bool hasPanel (int drumModel) { return drumModel >= 0 && drumModel <= 2; }
+    // Valores de drumModel con cara propia: 0 Mini Pops 7, 1 CR-78, 2 TR-808, 3 TR-606 (TR-909 y TR-727: secciones de siempre)
+    static bool hasPanel (int drumModel) { return drumModel >= 0 && drumModel <= 3; }
 
-    explicit DrumKitPanel (KoniSynthProcessor& p) : koni (p), model (p), tr808 (model), cr78 (model), miniPops (model), software (model)
+    explicit DrumKitPanel (KoniSynthProcessor& p)
+        : koni (p), model (p), tr808 (model), cr78 (model), miniPops (model), tr606 (model), software (model)
     {
         model.notify = [this] (const juce::String& title, const juce::String& message)
         {
@@ -2876,8 +3958,8 @@ public:
     }
 
 private:
-    std::array<DkFace*, 3> faces() { return { &miniPops, &cr78, &tr808 }; }
-    DkFace& face() { return *faces()[(size_t) juce::jlimit (0, 2, shownKit)]; }
+    std::array<DkFace*, 4> faces() { return { &miniPops, &cr78, &tr808, &tr606 }; }
+    DkFace& face() { return *faces()[(size_t) juce::jlimit (0, 3, shownKit)]; }
 
     void syncKit()
     {
@@ -2906,6 +3988,7 @@ private:
     Tr808Face tr808;
     Cr78Face cr78;
     MiniPopsFace miniPops;
+    Tr606Face tr606;
     DkSoftware software;
     std::unique_ptr<Overlay> overlay;
     int shownKit = -1;

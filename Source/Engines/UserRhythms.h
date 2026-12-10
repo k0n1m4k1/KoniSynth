@@ -30,7 +30,8 @@ constexpr int ticksPerQuarter = 96;
 constexpr int bassChannel = 2;
 inline const juce::String gridMark { "KoniSynth rhythm:" }; // meta de texto con la rejilla exacta (ver read)
 
-enum class Target { drums, omnichord, vl1, tr808, count }; // tr808: memoria de patrones del panel de la 808 (no es User 1-8)
+// tr808 / tr606: memoria de patrones del panel de la 808 / del 606 (no son User 1-8)
+enum class Target { drums, omnichord, vl1, tr808, tr606, count };
 
 // Secciones de un ritmo (formato ampliado). Los nombres son los marcadores del fichero
 constexpr int numSections = 5;
@@ -72,7 +73,11 @@ inline const Spec& spec (Target t)
         { "Omnichord",    legacyDrumLanes | splitLanes | laneBit (DrumSlot::Bass),      true,  true,  true,  false },
         { "Casio VL-1",   laneBit (DrumSlot::BD) | laneBit (DrumSlot::RS) | laneBit (DrumSlot::CH), false, false, false, true },
         { "TR-808",       allDrumLanes,                                                 true,  false, true,  false, true },
+        // TR-606: sus 7 instrumentos (el acento va en los golpes, 'X'); un patrón borrado es válido, como en la 808
+        { "TR-606",       laneBit (DrumSlot::BD) | laneBit (DrumSlot::SD) | laneBit (DrumSlot::LT) | laneBit (DrumSlot::HT)
+                              | laneBit (DrumSlot::CY) | laneBit (DrumSlot::OH) | laneBit (DrumSlot::CH), true, false, true, false, true },
     };
+    static_assert (sizeof (specs) / sizeof (specs[0]) == (size_t) Target::count, "una Spec por banco");
     return specs[(size_t) t];
 }
 
@@ -512,11 +517,12 @@ inline bool write (const Rhythm& r, const juce::File& file)
 // Carpeta del banco de un motor y fichero de una ranura (0..7)
 inline juce::File folder (Target t) { return rootFolder().getChildFile (spec (t).folder); }
 inline juce::File tracksFile() { return folder (Target::tr808).getChildFile ("tracks.txt"); }
-// Ficheros de un banco: 8 ranuras User; la 808, sus 16 memorias (01.mid ... 16.mid, cada una con A y B)
-inline int numFiles (Target t) { return t == Target::tr808 ? 16 : numSlots; }
+// Ficheros de un banco: 8 ranuras User; la 808, sus 16 memorias (01.mid ... 16.mid, cada una con A y B); el 606, sus 32
+// patrones (01.mid ... 32.mid: 1-16 grupo I, 17-32 grupo II; solo la sección A)
+inline int numFiles (Target t) { return t == Target::tr808 ? 16 : t == Target::tr606 ? 32 : numSlots; }
 inline juce::File slotFile (Target t, int slot)
 {
-    if (t == Target::tr808) return folder (t).getChildFile (juce::String (slot + 1).paddedLeft ('0', 2) + ".mid");
+    if (t == Target::tr808 || t == Target::tr606) return folder (t).getChildFile (juce::String (slot + 1).paddedLeft ('0', 2) + ".mid");
     return folder (t).getChildFile ("User " + juce::String (slot + 1) + ".mid");
 }
 // Pistas de la 808 (RHYTHM TRACK, OM p. 19-22): 12 pistas de 64 compases = 768; cada compás guarda el número del patrón
@@ -563,6 +569,145 @@ inline bool writeTracks (const Tracks& tr)
 inline int memorySlot (int number, int variation) { return (number - 1) * 2 + variation; }
 constexpr int maxBankSlots = 32;
 
+// Pistas del TR-606 (OM p. 29-31; User/Drum Machine/TR-606/HARDWARE.md, Panel y funcionamiento §2): 8 pistas, 1-7 de 64
+// compases y la 8 de 256, en una memoria lineal de 704 compases; una canción que llena su pista sigue sola en la siguiente,
+// hasta 256 compases (4 pistas). Cada compás guarda su patrón, 1-32 (1-16 = I-1 ... I-16, 17-32 = II-1 ... II-16; una
+// cadena ocupa un compás por patrón); 0 marca el final. Por pista, un compás D.S. (segno) y uno D.C. (1-256 contados desde
+// el principio de la pista; 0 = ninguno). Fichero rhythms/TR-606/tracks.txt: "Track 1: 1 1 2 3" y "Marks 1: DS 3 DC 8"
+namespace Tr606Tracks
+{
+    constexpr int numTracks = 8, shortMeasures = 64, maxSong = 256, slots = 7 * shortMeasures + maxSong; // 704
+    inline int base (int track) { return (juce::jlimit (1, numTracks, track) - 1) * shortMeasures; }
+    inline int ownLength (int track) { return track >= numTracks ? maxSong : shortMeasures; }
+    // Compases que puede ocupar una canción que empieza en la pista: 256, o lo que quede de memoria
+    inline int songLength (int track) { return juce::jmin (maxSong, slots - base (track)); }
+    inline juce::File file() { return folder (Target::tr606).getChildFile ("tracks.txt"); }
+
+    struct Data
+    {
+        std::array<juce::uint8, (size_t) slots> bars {};
+        std::array<int, numTracks> segno {}, dc {};
+    };
+
+    inline Data read()
+    {
+        Data d;
+        juce::StringArray lines;
+        file().readLines (lines);
+        for (const auto& line : lines)
+        {
+            const auto isTrack = line.startsWithIgnoreCase ("Track"), isMarks = line.startsWithIgnoreCase ("Marks");
+            if (! isTrack && ! isMarks) continue;
+            const auto n = line.fromFirstOccurrenceOf (isTrack ? "Track" : "Marks", false, true).upToFirstOccurrenceOf (":", false, false).trim().getIntValue();
+            if (n < 1 || n > numTracks) continue;
+            auto tokens = juce::StringArray::fromTokens (line.fromFirstOccurrenceOf (":", false, false), " ", {});
+            tokens.removeEmptyStrings();
+            if (isTrack)
+            {
+                for (int i = 0; i < juce::jmin (ownLength (n), tokens.size()); ++i)
+                    d.bars[(size_t) (base (n) + i)] = (juce::uint8) juce::jlimit (0, 32, tokens[i].getIntValue());
+                continue;
+            }
+            for (int i = 0; i + 1 < tokens.size(); i += 2)
+            {
+                const auto bar = juce::jlimit (0, songLength (n), tokens[i + 1].getIntValue());
+                if (tokens[i].equalsIgnoreCase ("DS")) d.segno[(size_t) (n - 1)] = bar;
+                else if (tokens[i].equalsIgnoreCase ("DC")) d.dc[(size_t) (n - 1)] = bar;
+            }
+        }
+        return d;
+    }
+
+    inline bool write (const Data& d)
+    {
+        juce::String text ("# TR-606 tracks (KoniSynth): pattern per bar, 1-16 = I-1 ... I-16, 17-32 = II-1 ... II-16, 0 = end. "
+                           "Tracks 1-7 hold 64 bars, track 8 holds 256; a longer song goes on in the next track (256 bars at "
+                           "most). Marks: D.S. and D.C. bar of each track, counted from its first bar (0 = none).\n");
+        for (int n = 1; n <= numTracks; ++n)
+        {
+            auto last = ownLength (n); // sin ceros finales
+            while (last > 0 && d.bars[(size_t) (base (n) + last - 1)] == 0) --last;
+            text << "Track " << n << ":";
+            for (int i = 0; i < last; ++i) text << " " << (int) d.bars[(size_t) (base (n) + i)];
+            text << "\n";
+            if (d.segno[(size_t) (n - 1)] > 0 || d.dc[(size_t) (n - 1)] > 0)
+                text << "Marks " << n << ": DS " << d.segno[(size_t) (n - 1)] << " DC " << d.dc[(size_t) (n - 1)] << "\n";
+        }
+        const auto f = file();
+        f.getParentDirectory().createDirectory();
+        juce::TemporaryFile tmp (f); // escritura atómica
+        return tmp.getFile().replaceWithText (text) && tmp.overwriteTargetFileWithTemporary();
+    }
+}
+
+// Memoria de fábrica del TR-606: los ejemplos "SAMPLE RHYTHMS" del Owner's Manual (p. 34-40), transcritos de sus rejillas
+// de pasos (User/Drum Machine/TR-606/HARDWARE.md, laguna 8: el contenido de la memoria del aparato al salir de fábrica no
+// consta; estos son del manual, no de una ROM). Acento: 'X' en los pasos de la fila AC. Los ejemplos de dos o tres compases
+// van en teclas seguidas del mismo bloque de 4, para tocarlos como cadena. Nombres: Rock 1 = ej. 10, Rock 2 = 11, Intro/Fill
+// In 3 = 12, Rock 3 = 18, Rock 4 = 19 (su variante de la derecha no cabe en las 32 teclas), Two Scales 1/2 = 20/21. Se
+// escribe una vez, si la carpeta TR-606 no existe; después la memoria es del usuario
+namespace Tr606Factory
+{
+    inline const std::vector<RhythmPattern>& patterns()
+    {
+        using S = DrumSlot;
+        static const std::vector<RhythmPattern> list {
+            { "Tango", 16, 4, { { S::BD, "x...x...x...x.X." }, { S::SD, "x...x...x...x.X." } } }, // I-1, SCALE 1
+            { "Enka", 16, 4, { { S::BD, "X.....x.X...x..." }, { S::SD, "..xxx.....x...x." }, { S::CH, "X.x.x.x.X.x.x.x." } } }, // I-2, SCALE 1
+            { "Habanera", 16, 4, { { S::BD, "x.....X.x.....X." }, { S::SD, "x..xx.X.x..xx.X." }, { S::CH, "x...x...x...x..." } } }, // I-3, SCALE 1
+            { "Mambo", 16, 4, { { S::BD, "X.....X.X.....X." }, { S::LT, "............x.X." }, { S::HT, "......X.X......." }, { S::OH, "X...x...X...x..." }, { S::CH, "X.x.x.X.X.x.x.X." } } }, // I-4, SCALE 1
+            { "Disco", 16, 4, { { S::BD, "X......xX......." }, { S::SD, "....X.......X..." }, { S::OH, ".............X.." }, { S::CH, "X.x.X.x.X.x.X.x." } } }, // I-5, SCALE 1
+            { "Rock'n Roll", 16, 4, { { S::BD, "X.....X.X......." }, { S::SD, "....x.X.....X..." }, { S::CH, "X.x.x.X.X.x.X.x." } } }, // I-6, SCALE 1
+            { "Intro/Fill In 1", 16, 4, { { S::BD, ".X...X...X.x.x.." }, { S::SD, "X..xX..xX......X" }, { S::OH, ".X...X...X.x.x.." }, { S::CH, "X.x...x...x.x.x." } } }, // I-7, SCALE 1
+            { "Intro/Fill In 2", 16, 4, { { S::BD, "X...X...X...X..." }, { S::SD, "Xxxx....Xx......" }, { S::LT, "............Xxxx" }, { S::HT, "....Xxxx..xx...." } } }, // I-8, SCALE 1
+            { "Bossa Nova A", 16, 4, { { S::BD, "x..xx..Xx..xx..X" }, { S::SD, "x..x..x...x..x.." }, { S::OH, "..X......X....xX" }, { S::CH, "xxXxxxxXxXxxxxxX" } } }, // I-9, SCALE 1
+            { "Bossa Nova B", 16, 4, { { S::BD, "x..xx..Xx..xx..X" }, { S::SD, "x.x..x..x..x..x." }, { S::OH, ".X.....X.X...X.X" }, { S::CH, "xXxxxxxXxXxxxXxX" } } }, // I-10, SCALE 1
+            { "Rock 1 (1/2)", 16, 8, { { S::BD, "X.............x." }, { S::SD, "........X......." }, { S::OH, "....X.......X..." }, { S::CH, "X.x...x.Xxx...x." } } }, // I-11, SCALE 2
+            { "Rock 1 (2/2)", 16, 8, { { S::BD, "X...X.....X....." }, { S::SD, "........X...Xxx." }, { S::OH, "....X.......X..." }, { S::CH, "X.x...x.X.X..xxx" } } }, // I-12, SCALE 2
+            { "Rock 2 (1/2)", 16, 8, { { S::BD, "X..............." }, { S::SD, "....x.....x....." }, { S::OH, "X..............." }, { S::CH, ".xxx..x.X.x.x.x." } } }, // I-13, SCALE 2
+            { "Rock 2 (2/2)", 16, 8, { { S::BD, "........X......." }, { S::SD, "X..............." }, { S::OH, "....x.......x..." }, { S::CH, "X.x...x.X.x...x." } } }, // I-14, SCALE 2
+            { "Intro/Fill In 3 (1/2)", 16, 8, { { S::SD, "Xxxxx.x.X.x.x.x." } } }, // I-15, SCALE 2
+            { "Intro/Fill In 3 (2/2)", 16, 8, { { S::BD, "....x.X.....x.X." }, { S::SD, "X..............." }, { S::LT, "..........x....." }, { S::HT, "..x.....X......." } } }, // I-16, SCALE 2
+            { "Rock 7/4 (1/2)", 12, 3, { { S::BD, "x.......xx.." }, { S::SD, "..X..xXxx..X" }, { S::CH, "x.Xx.xX.xx.X" } } }, // II-1, SCALE 3
+            { "Rock 7/4 (2/2)", 9, 3, { { S::BD, "........x" }, { S::SD, ".x.X.XXx." }, { S::CH, "x.XX.XX.x" } } }, // II-2, SCALE 3
+            { "Slow Rock", 12, 3, { { S::BD, "X....xX...xx" }, { S::SD, "...X.....X.." }, { S::CH, "XxxXxxXxxXxx" } } }, // II-3, SCALE 3
+            { "Shuffle", 12, 3, { { S::BD, "X....xX....." }, { S::SD, "...X.....X.." }, { S::CH, "X.xX.xX.xX.x" } } }, // II-4, SCALE 3
+            { "Rock 3 (1/2)", 12, 6, { { S::BD, "X..........." }, { S::SD, "......X....." }, { S::OH, "X..........." }, { S::CH, ".xxxxxXxxxxx" } } }, // II-5, SCALE 4
+            { "Rock 3 (2/2)", 12, 6, { { S::BD, "X......x...." }, { S::SD, "......X....." }, { S::OH, "X..........." }, { S::CH, ".xxxxxXxxxxx" } } }, // II-6, SCALE 4
+            { "Rock 4 (1/2)", 12, 6, { { S::BD, "X..........x" }, { S::SD, "......X....." }, { S::CH, "X..X.....X.." } } }, // II-7, SCALE 4
+            { "Rock 4 (2/2)", 12, 6, { { S::BD, "X..........X" }, { S::SD, "......X..X.." }, { S::OH, "...........X" }, { S::CH, "...x.....X.." } } }, // II-8, SCALE 4
+            { "Two Scales 1 (1/2)", 16, 8, { { S::SD, "Xxxxxxxxxxxxxxx." } } }, // II-9, SCALE 2
+            { "Two Scales 1 (2/2)", 12, 6, { { S::BD, "......X....." }, { S::LT, "...xxx......" }, { S::HT, "Xxx........." }, { S::CY, "......X....." } } }, // II-10, SCALE 4
+            { "Rock 5/4 A", 15, 3, { { S::BD, "X.......xX..X.." }, { S::SD, "..X...X...xX.xX" }, { S::CY, "X.X..xX.xX..X.." } } }, // II-11, SCALE 3
+            { "Rock 5/4 B", 15, 3, { { S::BD, "X.......xX..X.." }, { S::SD, "..X...X...xX..." }, { S::LT, ".............xX" }, { S::CY, "X.X..xX.xX..X.." } } }, // II-12, SCALE 3
+            { "Two Scales 2 (1/3)", 4, 4, { { S::BD, "x..." }, { S::OH, "..X." }, { S::CH, "xx.." } } }, // II-13, SCALE 1
+            { "Two Scales 2 (2/3)", 6, 6, { { S::SD, "x....." }, { S::OH, "...X.." }, { S::CH, "xxx..." } } }, // II-14, SCALE 4
+            { "Two Scales 2 (3/3)", 16, 8, { { S::BD, "x...X..........." }, { S::SD, "........x......." }, { S::LT, "............X..." }, { S::HT, "..........x....." }, { S::OH, "........x......." }, { S::CH, "xxxxXxxx....X.xx" } } }, // II-15, SCALE 2
+            { "Boogie", 12, 3, { { S::BD, "X.....X.x..." }, { S::SD, "...x.....x.." }, { S::OH, "X..x..X..x.." } } }, // II-16, SCALE 3
+        };
+        return list;
+    }
+
+    inline void seedIfMissing()
+    {
+        const auto dir = folder (Target::tr606);
+        if (dir.isDirectory() || ! dir.createDirectory())
+            return;
+        const auto& list = patterns();
+        for (int i = 0; i < juce::jmin ((int) list.size(), numFiles (Target::tr606)); ++i)
+        {
+            const auto& p = list[(size_t) i];
+            Sections secs;
+            auto& r = secs.sec[(size_t) secA];
+            r.clear (p.numSteps, p.stepsPerBeat);
+            r.name = p.name;
+            for (const auto& [slot, cells] : p.lanes)
+                r.lanes[(size_t) slot] = cells;
+            secs.has[(size_t) secA] = true;
+            writeSections (secs, r.name, slotFile (Target::tr606, i));
+        }
+    }
+}
 // Banco publicado al hilo de audio (DataSlot): ritmos leídos y su vista como RhythmPattern (punteros a sus cadenas; el
 // banco no cambia tras publicarse)
 struct Bank
@@ -572,8 +717,9 @@ struct Bank
     std::array<RhythmPattern, maxBankSlots> views;
     std::array<juce::String, maxBankSlots> errors;
     std::array<std::string, maxBankSlots> names; // copia estable en std::string para RhythmPattern::name
-    int count = numSlots;                        // ranuras de este banco (8; la 808, 32 patrones)
+    int count = numSlots;                        // ranuras de este banco (8; la 808 y el 606, 32 patrones)
     Tracks tracks {};                            // 808: sus pistas (RHYTHM TRACK)
+    Tr606Tracks::Data tracks606 {};              // 606: sus pistas y marcas D.S. / D.C.
 
     void buildViews()
     {
@@ -624,6 +770,24 @@ inline std::unique_ptr<Bank> loadBank (Target t)
         bank->buildViews();
         return bank;
     }
+    if (t == Target::tr606) // 32 patrones, la sección A de cada fichero
+    {
+        bank->count = maxBankSlots;
+        Tr606Factory::seedIfMissing(); // primera vez: los ejemplos del OM
+        bank->tracks606 = Tr606Tracks::read();
+        for (int i = 0; i < numFiles (t); ++i)
+        {
+            const auto f = slotFile (t, i);
+            Sections secs;
+            auto& r = bank->rhythms[(size_t) i];
+            if (! f.existsAsFile() || ! readSections (f, secs, bank->errors[(size_t) i]) || ! secs.has[(size_t) secA])
+                continue;
+            r = secs.sec[(size_t) secA];
+            bank->present[(size_t) i] = restrict (r, spec (t), bank->errors[(size_t) i]);
+        }
+        bank->buildViews();
+        return bank;
+    }
     for (int i = 0; i < numSlots; ++i)
     {
         const auto f = slotFile (t, i);
@@ -643,8 +807,8 @@ inline juce::String signature (Target t)
         const auto f = slotFile (t, i);
         s << (f.existsAsFile() ? juce::String (f.getSize()) + "@" + juce::String (f.getLastModificationTime().toMilliseconds()) : "-") << ";";
     }
-    if (t == Target::tr808)
-        if (const auto f = tracksFile(); f.existsAsFile())
+    if (t == Target::tr808 || t == Target::tr606)
+        if (const auto f = t == Target::tr808 ? tracksFile() : Tr606Tracks::file(); f.existsAsFile())
             s << "tracks" << f.getSize() << "@" << juce::String (f.getLastModificationTime().toMilliseconds());
     return s;
 }

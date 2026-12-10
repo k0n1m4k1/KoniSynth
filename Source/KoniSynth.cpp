@@ -511,6 +511,7 @@ public:
     void cr78StartStop() { drumMachine.startStop78.store (true); }
     void cr78Manual() { drumMachine.manual78.store (true); }
     int get78Beat() const { return drumMachine.beat78.load (std::memory_order_relaxed); }
+    bool is78Running() const { return drumMachine.running78.load (std::memory_order_relaxed); }
     void arm808Compose (int start, bool edit) { drumMachine.composeEditArm.store (edit); drumMachine.composeArm.store (start); }
     void cancel808Compose() { drumMachine.composeArm.store (-1); }
     bool is808Composing() const { return drumMachine.composing.load(); }
@@ -518,6 +519,13 @@ public:
     int take808Composed (int i) { return drumMachine.composed[(size_t) i].exchange (0); }
     int get808ComposeEnd() const { return drumMachine.composeEnd.load(); }
     int get808Playing() const { return drumMachine.playing808.load (std::memory_order_relaxed); }
+    // TR-606 (DrumMachine: stepReset606...): STEP RESET, salto al D.S., compás de arranque de TRACK PLAY (índice en la memoria
+    // de 704), patrón que suena (1-32; 0 nada) y compás de la pista que suena (índice; -1 fuera de TRACK PLAY)
+    void drum606StepReset() { drumMachine.stepReset606.store (true); }
+    void drum606Segno() { drumMachine.segno606.store (true); }
+    void set606TrackStart (int index) { drumMachine.trackStart606.store (index); }
+    int get606Playing() const { return drumMachine.playing606.load (std::memory_order_relaxed); }
+    int get606Bar() const { return drumMachine.bar606.load (std::memory_order_relaxed); }
     // Kit interno que suena (DrumMachine.h DrumKitId, de drumModel): el editor de ritmos atenúa los carriles que no tiene
     int getDrumKit() const { return kitFromModel (params.drumModel->load()); }
     // Paso del ritmo que suena (-1 parado) para el editor de ritmos de cada motor
@@ -1126,7 +1134,8 @@ public:
                 allVoicesOff();
                 drumMachine.reset();
             }
-            drumMachine.render (buffer, midi, params, transport, rhythmBank (UserRhythms::Target::drums), rhythmBank (UserRhythms::Target::tr808));
+            drumMachine.render (buffer, midi, params, transport, rhythmBank (UserRhythms::Target::drums), rhythmBank (UserRhythms::Target::tr808),
+                                rhythmBank (UserRhythms::Target::tr606));
         }
         else if (fmOn)
         {

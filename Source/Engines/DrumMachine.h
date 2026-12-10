@@ -97,6 +97,11 @@ struct Tr606
     static constexpr double direct = 0.05655, high = 0.4096, highF = 9885.0, highQ = 0.598;      // [A]
     static constexpr double outHp = 4080.0, outHpQ = 0.5, imd = 4.535;                           // [C] / [E] / [A]
     static constexpr double metalClick = 0.0442, metalClickTau = 0.00445;                        // [A]
+    // Nivel fijo del kit (no es del aparato): iguala su golpe típico con el de la TR-808, la referencia de los kits. Medido
+    // (2026-12-10, notas BD SD LT CH OH CY a velocidad 90, mandos por defecto, máximo de la sonoridad K en 400 ms, media en
+    // potencia de las 6): TR-808 -28,6 LUFS, TR-606 -35,4 LUFS -> +6,8 dB. Se aplica tras el reparto acento / carga, así
+    // el acento sigue relativo. Los kits que vengan se calibran igual contra la 808
+    static constexpr float kitTrim = 2.188f; // 10^(6,8 / 20)
     static constexpr double chTau = 0.05062, chTh = 0.06715;                                     // [A]
     static constexpr double ohTau = 2.203, ohTh = 0.1222, ohChokeTau = 0.091;                    // [A] / [C]
     static constexpr double cyTau = 1.096, cyTh = 0.0884, cyFast = 0.4009, cyFastTau = 0.03045;  // [A]
@@ -153,7 +158,11 @@ struct DrumKit
     // Aleatoriedad reproducible (Dsp/RandomClock.h): el procesador la resiembra en cada anclaje del transporte
     void reseed (juce::int64 seed) { random.setSeed (seed); }
 
-    struct Settings { double tune = 1.0, decay = 1.0; float tone = 0.5f, snappy = 0.5f; };
+    // charge: TR-606 OH y CY, tensión del disparo que carga la envolvente (C45 en el OH) respecto a la del acento máximo:
+    // 1/3 en un paso normal y ACCENT / 3 en uno acentuado (2 y 6 Vpp, SN spec). La envolvente pasa por un VCA con umbral
+    // (Tr606::gate): con menos carga cruza antes el umbral y el golpe dura menos. Las constantes de OH y CY se ajustaron con
+    // acento fuerte (WA ac3), es decir, con charge = 1
+    struct Settings { double tune = 1.0, decay = 1.0; float tone = 0.5f, snappy = 0.5f; double charge = 1.0; };
 
     void prepare (double sr)
     {
@@ -204,7 +213,7 @@ struct DrumKit
                 if (oh->active && oh->release < 0.0)
                 {
                     oh->release = oh->t;
-                    oh->releaseLevel = std::exp (-oh->t / Tr606::ohTau);
+                    oh->releaseLevel = oh->settings.charge * std::exp (-oh->t / Tr606::ohTau);
                 }
         auto& v = voices[(size_t) id];
         // Redisparo con la voz sonando: antes se ponía a cero (v = {}) y el corte daba un salto de hasta x15 el del ataque
@@ -649,23 +658,30 @@ private:
                 else if (id == DrumVoice::OH606)
                 {
                     // Tras el choke, C45 se descarga desde la tensión que tenía con la constante de R137 ∥ R167
-                    const auto e = v.release < 0.0 ? std::exp (-t / Tr606::ohTau)
+                    const auto charge = v.settings.charge;
+                    const auto e = v.release < 0.0 ? charge * std::exp (-t / Tr606::ohTau)
                                                    : v.releaseLevel * std::exp (-(t - v.release) / Tr606::ohChokeTau);
                     a = Tr606::gate (e, Tr606::ohTh);
-                    life = v.release < 0.0 ? 0.5 * Tr606::ohTau * std::log (1.0 / Tr606::ohTh) + 0.01
+                    life = v.release < 0.0 ? 0.5 * Tr606::ohTau * std::log (std::max (charge, Tr606::ohTh) / Tr606::ohTh) + 0.01
                                            : 0.5 * (v.release + Tr606::ohChokeTau * std::log (std::max (v.releaseLevel, Tr606::ohTh) / Tr606::ohTh)) + 0.01;
                 }
                 else
                 {
-                    // Dos envolventes (Q35 lenta, Q38 rápida, ambas en el esquema): parte rápida y cola con umbral [A]
-                    a = Tr606::cyFast * std::exp (-t / Tr606::cyFastTau)
-                      + (1.0 - Tr606::cyFast) * Tr606::gate (std::exp (-t / Tr606::cyTau), Tr606::cyTh);
-                    life = 0.5 * Tr606::cyTau * std::log (1.0 / Tr606::cyTh) + 0.01;
+                    // Dos envolventes (Q35 lenta, Q38 rápida, ambas en el esquema): parte rápida y cola con umbral [A]. La carga
+                    // del disparo escala las dos; solo la cola tiene umbral, así que el acento alarga la cola [E: el reparto de
+                    // la carga entre Q35 y Q38 no se ha derivado del esquema]
+                    const auto charge = v.settings.charge;
+                    a = Tr606::cyFast * charge * std::exp (-t / Tr606::cyFastTau)
+                      + (1.0 - Tr606::cyFast) * Tr606::gate (charge * std::exp (-t / Tr606::cyTau), Tr606::cyTh);
+                    life = std::max (0.5 * Tr606::cyTau * std::log (std::max (charge, Tr606::cyTh) / Tr606::cyTh) + 0.01,
+                                     2.5 * Tr606::cyFastTau); // corte a 2·life: la parte rápida queda por debajo de -14 dB
                 }
                 const auto cy = id == DrumVoice::CY606;
                 const auto band = (cy ? cyBand : hatBand) * a;
+                // Clic del disparo: proporcional a su tensión, como la carga [E]; con charge = 1 (CH, y OH/CY con acento
+                // máximo) es el valor ajustado. Sin escalarlo, un golpe normal de OH/CY lo tendría 3 veces más alto (+9,5 dB)
                 y = v.filter[0].process ((cy ? cySource : hatSource) * a) + v.dc.process (Tr606::imd * band * band)
-                  + Tr606::metalClick * std::exp (-t / Tr606::metalClickTau);
+                  + Tr606::metalClick * v.settings.charge * std::exp (-t / Tr606::metalClickTau);
                 y *= cy ? Tr606::cyGain : Tr606::hatGain;
                 break;
             }
@@ -991,7 +1007,7 @@ struct DrumMachine
 {
     void prepare (double sr) { sampleRate = sr; kit.prepare (sr); reset(); }
     void reseed (juce::int64 seed) { kit.reseed (seed); }
-    void reset() { kit.reset(); clock.restart(); pattern = pattern2 = -2; m808Running = m78Running = false; ledStep.store (-1, std::memory_order_relaxed); }
+    void reset() { kit.reset(); clock.restart(); pattern = pattern2 = -2; m808Running = m78Running = m606Running = false; ledStep.store (-1, std::memory_order_relaxed); }
     // PANIC (silencio total): el ritmo queda parado hasta la siguiente nota
     void stopRhythm() { rhythmStopped = true; }
 
@@ -1011,9 +1027,11 @@ struct DrumMachine
         return userBank != nullptr ? userBank->pattern (index - factory) : nullptr;
     }
 
-    // memory808: la memoria de patrones de la 808 (UserRhythms::Target::tr808); suena con el kit 808 y un BASIC RHYTHM elegido
+    // memory808: la memoria de patrones de la 808 (UserRhythms::Target::tr808); suena con el kit 808 y un BASIC RHYTHM elegido.
+    // memory606: la del 606 (Target::tr606); suena con el kit 606 y un patrón (d606Pattern) o una pista (d606Track) elegidos
     void render (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi, const Params& p, const StepClock::Transport& transport,
-                 const UserRhythms::Bank* userBank, const UserRhythms::Bank* memory808 = nullptr)
+                 const UserRhythms::Bank* userBank, const UserRhythms::Bank* memory808 = nullptr,
+                 const UserRhythms::Bank* memory606 = nullptr)
     {
         const auto kitIndex = kitFromModel (p.drumModel->load()); // drumKit (1.1.0) ya no elige kit: solo drumModel
         DrumKit::Settings s;
@@ -1062,15 +1080,6 @@ struct DrumMachine
                 default: return 1.0f;
             }
         };
-        const auto fire = [&] (int voice, float level)
-        {
-            auto vs = s;
-            if (kitIndex == kit808)
-                level *= panel808 (voice, vs);
-            else if (kitIndex == kitMiniPops7 || kitIndex == kitCR78)
-                level *= balanceFor (voice);
-            kit.trigger ((DrumVoice) voice, level, vs);
-        };
         // TR-606: mandos del panel. Paso normal = 1/3 del acento máximo (2 y 6 Vpp de las especificaciones; Tr606), acento =
         // ganancia de ACCENT / 3, y el nivel de su grupo (BD, SD, L/H TOM, CY, O/C HAT). Los demás kits no pasan por aquí
         const auto tr606 = kitIndex == kit606;
@@ -1092,6 +1101,29 @@ struct DrumMachine
                 case DrumVoice::CY606: return 3;
                 default: return 4; // CH606, OH606
             }
+        };
+        const auto fire = [&] (int voice, float level)
+        {
+            auto vs = s;
+            if (kitIndex == kit808)
+                level *= panel808 (voice, vs);
+            else if (kitIndex == kitMiniPops7 || kitIndex == kitCR78)
+                level *= balanceFor (voice);
+            else if (tr606 && (voice == (int) DrumVoice::OH606 || voice == (int) DrumVoice::CY606))
+            {
+                // OH y CY: el acento (o la velocidad) es la carga de la envolvente (DrumKit::Settings::charge), que alarga
+                // el golpe además de subirlo; a la salida solo queda el nivel de la mezcla. Medido en otra unidad (HARDWARE.md
+                // §6): OH a 0,5 s, -22 dB normal frente a -8 dB acentuado; acento +11,7 dB de pico (con charge 1/3 frente
+                // a 1, el umbral de 0,122 da +12,4 dB al inicio y la cola, 2,2 s frente a 4,6 s)
+                if (const auto mix = level606[(size_t) group606 (voice)]; mix > 0.0f)
+                {
+                    vs.charge = juce::jlimit (0.0, 1.0, (double) (level / mix));
+                    level = mix;
+                }
+            }
+            if (tr606)
+                level *= Tr606::kitTrim;
+            kit.trigger ((DrumVoice) voice, level, vs);
         };
         // vel: 0,75 = paso normal ('x'), menos = más suave ('o'); accented: paso o nota acentuada
         const auto level606For = [&] (int voice, float vel, bool accented)
@@ -1155,7 +1187,13 @@ struct DrumMachine
                     cancel78 |= 1u << i;
         // TR-808 con BASIC RHYTHM 1-12 (d808Basic): suena su memoria (abajo), no los ritmos de la lista
         const auto basic808 = kitIndex == kit808 && p.d808Basic != nullptr ? juce::roundToInt (p.d808Basic->load()) : 0;
-        const auto memoryMode = basic808 > 0 || (kitIndex == kit808 && p.d808Track != nullptr && p.d808Track->load() > 0.5f);
+        // TR-606 con un patrón (d606Pattern) o una pista (d606Track) elegidos: suena su memoria (abajo)
+        const auto choice606 = [&p] (const std::atomic<float>* a) { return a != nullptr ? juce::roundToInt (a->load()) : 0; };
+        const auto pattern606 = tr606 ? juce::jlimit (0, 32, choice606 (p.d606Pattern)) : 0;
+        const auto track606 = tr606 ? juce::jlimit (0, UserRhythms::Tr606Tracks::numTracks, choice606 (p.d606Track)) : 0;
+        const auto mode606 = pattern606 > 0 || track606 > 0;
+        const auto mode808 = basic808 > 0 || (kitIndex == kit808 && p.d808Track != nullptr && p.d808Track->load() > 0.5f);
+        const auto memoryMode = mode808 || mode606; // la lista de ritmos (Pattern, + Pattern) calla
         const std::array<const RhythmPattern*, 2> active { memoryMode ? nullptr : patternAt (pattern, userBank),
                                                            memoryMode ? nullptr : patternAt (pattern2, userBank) };
         std::array<unsigned, 2> ownSkips {};
@@ -1190,7 +1228,7 @@ struct DrumMachine
         // siguiente. Simplificaciones [E]: el matiz de que un ritmo elegido en el primer tiempo empieza en el segundo no se
         // reproduce; si dos compases seguidos cambian de rejilla, el cambio de velocidad del reloj entra al bloque siguiente
         const auto track808 = kitIndex == kit808 && p.d808Track != nullptr ? juce::roundToInt (p.d808Track->load()) : 0;
-        if (! memoryMode)
+        if (! mode808)
         {
             if (m808Running && composing.load())
                 composing.store (false); // parar termina la composición
@@ -1321,6 +1359,117 @@ struct DrumMachine
                 });
         }
 
+        // TR-606: secuenciador de su memoria (User/Drum Machine/TR-606/HARDWARE.md, Panel y funcionamiento §2; OM p. 23-31).
+        // Cada compás es un patrón entero (largo 1-16 y SCALE propios). De dónde sale:
+        // - TRACK PLAY (d606Track): el patrón grabado en ese compás de la pista. Tras el compás D.C. vuelve al compás 1; TAP
+        //   (segno606) salta al compás D.S. al acabar el compás en curso (OM p. 30; la p. 19 dice "immediately": laguna 3, se
+        //   sigue la p. 30, que lo detalla). Arranca en el compás que la UI deja en trackStart606 (BAR RESET, FUNCTION + BAR).
+        //   Pista sin D.C. que se acaba (compás vacío o fin de la memoria de la canción): vuelve al compás 1 [E: el OM no lo dice]
+        // - PATTERN PLAY / WRITE y TRACK WRITE (d606Pattern + d606Chain): el patrón y, en cadena, los siguientes de su bloque
+        //   de 4 teclas. Un cambio entra al acabar el compás (OM p. 23); un patrón o una cadena nuevos empiezan por su primer
+        //   patrón [E: laguna 10]. En TRACK WRITE la UI escribe la pista con TAP: el motor solo toca lo elegido
+        // Patrón sin escribir: 16 pasos de silencio con SCALE 1 [E: el estado de fábrica no consta, laguna 8]. STEP RESET
+        // (stepReset606): el patrón en curso vuelve a su primer paso (OM p. 18 "first Step of the current Rhythm"; laguna 2).
+        // OH escrito sobre CH en el mismo paso: suena el CH con acento (OM p. 9, nota de la fig. 2) y el OH no
+        if (! mode606)
+        {
+            m606Running = false;
+            playing606.store (0, std::memory_order_relaxed);
+            bar606.store (-1, std::memory_order_relaxed);
+        }
+        else if (! rhythmStopped)
+        {
+            namespace T6 = UserRhythms::Tr606Tracks;
+            const auto* data606 = memory606 != nullptr ? &memory606->tracks606 : nullptr;
+            const auto barAt = [&] (int i) { return data606 != nullptr && i >= 0 && i < T6::slots ? (int) data606->bars[(size_t) i] : 0; };
+            if (! m606Running || track606 != m606Track) // arranque (u otra pista): desde el compás que dejó la UI
+            {
+                clock.restart();
+                m606Pos = -1;
+                m606Slot = -1;
+                m606Grid = 0;
+                m606Track = track606;
+                m606Source = { -1, -1 };
+                m606ChainPos = 0;
+                m606TrackPos = -1;
+                m606Running = true;
+            }
+            const auto nextBar = [&]
+            {
+                if (track606 > 0) // TRACK PLAY
+                {
+                    const auto base = T6::base (track606), end = base + T6::songLength (track606);
+                    const auto t = (size_t) (track606 - 1);
+                    const auto segno = data606 != nullptr ? data606->segno[t] : 0, dc = data606 != nullptr ? data606->dc[t] : 0;
+                    auto pos = m606TrackPos;
+                    if (pos < 0)
+                        pos = juce::jlimit (base, end - 1, trackStart606.load());
+                    else if (segno606.exchange (false) && segno > 0)
+                        pos = base + segno - 1;
+                    else if (dc > 0 && pos == base + dc - 1)
+                        pos = base;
+                    else
+                        ++pos;
+                    if (pos >= end || barAt (pos) == 0)
+                        pos = base;
+                    m606TrackPos = pos;
+                    m606Slot = barAt (pos) > 0 ? barAt (pos) - 1 : -2; // pista vacía: compás en silencio
+                    bar606.store (pos, std::memory_order_relaxed);
+                }
+                else // PATTERN PLAY / WRITE, TRACK WRITE
+                {
+                    const auto blockEnd = (pattern606 - 1) / 4 * 4 + 4; // último patrón (1-32) del bloque de 4 teclas
+                    const auto chain = juce::jlimit (1, blockEnd - pattern606 + 1, choice606 (p.d606Chain) + 1);
+                    const std::array<int, 2> source { pattern606, chain };
+                    m606ChainPos = source != m606Source ? 0 : (m606ChainPos + 1) % chain;
+                    m606Source = source;
+                    m606Slot = pattern606 - 1 + m606ChainPos;
+                    bar606.store (-1, std::memory_order_relaxed);
+                }
+                playing606.store (m606Slot >= 0 ? m606Slot + 1 : 0, std::memory_order_relaxed);
+            };
+            const auto section = [&]() -> const RhythmPattern* { return memory606 != nullptr ? memory606->pattern (m606Slot) : nullptr; };
+            if (m606Slot == -1)
+                nextBar();
+            const auto* now = section();
+            const auto grid = now != nullptr ? now->stepsPerBeat : 4;
+            // SCALE nueva: la fracción del paso en curso pasa a la nueva escala (como la PRE-SCALE de la 808)
+            if (m606Grid > 0 && grid != m606Grid && clock.lastFired >= 0)
+                clock.pos = (double) clock.lastFired + (clock.pos - (double) clock.lastFired) * grid / m606Grid;
+            m606Grid = grid;
+            clock.process (out.getNumSamples(), sampleRate, tempo, grid, grid == 4 ? (double) p.drumSwing->load() : 0.0, transport,
+                [&] (int sample, long long)
+                {
+                    const auto* sec = section();
+                    if (stepReset606.exchange (false))
+                        m606Pos = -1;
+                    if (++m606Pos >= (sec != nullptr ? sec->numSteps : 16))
+                    {
+                        nextBar();
+                        m606Pos = 0;
+                        sec = section();
+                    }
+                    if (sec == nullptr)
+                        return;
+                    const auto cellOf = [&] (DrumSlot which)
+                    {
+                        for (const auto& [slot, lane] : sec->lanes)
+                            if (slot == which) return lane[(size_t) m606Pos];
+                        return '.';
+                    };
+                    const auto ohOnCh = cellOf (DrumSlot::OH) != '.' && cellOf (DrumSlot::CH) != '.';
+                    for (const auto& [slot, lane] : sec->lanes)
+                    {
+                        const auto vel = stepVelocity (lane[(size_t) m606Pos]);
+                        if (vel <= 0.0f || (ohOnCh && slot == DrumSlot::OH))
+                            continue;
+                        const auto accented = vel >= 1.0f || (ohOnCh && slot == DrumSlot::CH);
+                        if (const auto voice = slotVoice (kit606, slot); voice >= 0 && numHits < (int) hits.size())
+                            hits[(size_t) numHits++] = { sample, voice, level606For (voice, accented ? 1.0f : vel, accented) };
+                    }
+                });
+        }
+
         // Roland CR-78 (User/Drum Machine/CR-78/HARDWARE.md): secuenciador propio con el reloj del aparato, 48 pulsos por compás
         // de 4/4 (SN PDF p. 9; 12 por negra: semicorchea = 3 pulsos, corchea de tresillo = 4, seisillo = 2). Así caben las
         // rejillas de 4, 3 y 6 pasos por negra y dos ritmos combinados. Cada compás se decide al empezar (el aparato escanea los
@@ -1357,6 +1506,7 @@ struct DrumMachine
         }
         const auto any78 = row1 > 0 || row2 > 0 || anyPattern || tamb78 > 0.0f || guiro78 > 0.0f || metal78 > 0.0f;
         const auto mode78 = is78 && any78 && ! stopped78 && ! rhythmStopped;
+        running78.store (mode78, std::memory_order_relaxed); // la UI: el botón Play/Stop sigue lo que suena
         if (! mode78)
         {
             m78Running = false;
@@ -1579,6 +1729,13 @@ struct DrumMachine
             stepCount.store (on ? clock.lastFired : -1, std::memory_order_relaxed);
             return;
         }
+        if (m606Running) // 606: el paso dentro del compás (patrón) en curso
+        {
+            const auto on = ! rhythmStopped && clock.lastFired >= 0 && m606Pos >= 0;
+            ledStep.store (on ? m606Pos : -1, std::memory_order_relaxed);
+            stepCount.store (on ? clock.lastFired : -1, std::memory_order_relaxed);
+            return;
+        }
         if (m78Running) // CR-78: el paso del ritmo de Pattern (la tira del PROGRAMMER); con las teclas de ritmo, ninguno
         {
             const auto* pat = row1 > 0 || row2 > 0 ? nullptr : patternAt (m78Src[0], userBank);
@@ -1661,6 +1818,17 @@ struct DrumMachine
     std::atomic<int> composeEnd { 0 };
     std::atomic<bool> composing { false }, composeEnded { false };
     std::atomic<int> playing808 { 0 }; // número 1-16 del compás que suena (0 = nada): LED de la tecla en RHYTHM TRACK PLAY
+    // TR-606, memoria (render): secuenciador en marcha, paso dentro del compás (-1 = arranque), patrón del banco en curso
+    // (0..31; -1 = por elegir, -2 = compás vacío), rejilla del reloj (0 = arranque), pista que suena (0 = patrón), patrón y
+    // largo de la cadena vistos, posición en la cadena y compás de la pista (índice en la memoria de 704; -1 = arranque)
+    bool m606Running = false;
+    int m606Pos = -1, m606Slot = -1, m606Grid = 0, m606Track = 0, m606ChainPos = 0, m606TrackPos = -1;
+    std::array<int, 2> m606Source { -1, -1 };
+    // TR-606 (hilo de mensajes -> audio): STEP RESET, salto al D.S. al acabar el compás y compás de arranque de TRACK PLAY
+    // (índice en la memoria de 704, se toma al arrancar). Audio -> mensajes: patrón que suena (1-32; 0 nada) y compás de la
+    // pista (índice; -1 fuera de TRACK PLAY)
+    std::atomic<bool> stepReset606 { false }, segno606 { false };
+    std::atomic<int> trackStart606 { 0 }, playing606 { 0 }, bar606 { -1 };
     std::atomic<int> ledStep { -1 };
     std::atomic<long long> stepCount { -1 };
 
@@ -1681,4 +1849,5 @@ public:
     // Hilo de mensajes -> audio: START/STOP y la tecla MANUAL del CR-78. Audio -> mensajes: tiempo del compás (-1 parado)
     std::atomic<bool> startStop78 { false }, manual78 { false };
     std::atomic<int> beat78 { -1 };
+    std::atomic<bool> running78 { false }; // CR-78 sonando (con ritmo elegido y sin START/STOP en parada)
 };
