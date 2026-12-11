@@ -511,8 +511,8 @@ public:
                    // panel propio del 606 (UI/DrumKitPanel.h) esta sección no se muestra; quedan para su caso general
                    .withKnob (s, "d606Accent", "AC").withKnob (s, "d606BdLevel", "BD").withKnob (s, "d606SdLevel", "SD")
                    .withKnob (s, "d606TomLevel", "L/H Tom").withKnob (s, "d606CyLevel", "CY").withKnob (s, "d606HatLevel", "O/C Hat")
-                   // TR-909: la fila de mandos de instrumento de las voces analógicas, en el orden del panel; solo con ese kit,
-                   // hasta que tenga panel propio (UI/DrumKitPanel.h)
+                   // TR-909: la fila de mandos de instrumento, en el orden del panel; solo con ese kit. Con su panel propio
+                   // (UI/DrumKitPanel.h) esta sección no se muestra; quedan para su caso general, como los del 606
                    .withKnob (s, "d909BdTune", "BD Tune").withKnob (s, "d909BdLevel", "BD Lvl").withKnob (s, "d909BdAttack", "BD Att")
                    .withKnob (s, "d909BdDecay", "BD Dec").withKnob (s, "d909SdTune", "SD Tune").withKnob (s, "d909SdLevel", "SD Lvl")
                    .withKnob (s, "d909SdTone", "SD Tone").withKnob (s, "d909SdSnappy", "Snappy").withKnob (s, "d909LtTune", "LT Tune")
@@ -606,17 +606,17 @@ public:
         // (cuerpo de ~497 px de alto en el rack: 1300 x 525 / 497 = 1373 -> 1375). La columna de СЕТЬ, ensanchada para RANGE,
         // DRIFT y el pedal ПЕДАЛЬ, lleva el diseño a 1577,2 px (1375 x 1577,2 / 1428 = 1518,6 -> 1520)
         pvSection.withBody (polivoksPanel, 0, 1520);
-        // Drum Machine con TR-808, CR-78 o Mini Pops 7: un solo módulo con el panel del kit (UI/DrumKitPanel.h; cambia con
-        // drumModel). Con TR-606, TR-909 y TR-727, las secciones Drum Kit y Pattern de siempre (drumKitPanelShown)
+        // Drum Machine con un kit con panel (todos salvo el TR-727): un solo módulo con el panel del kit (UI/DrumKitPanel.h; cambia con
+        // drumModel). Con el TR-727, las secciones Drum Kit y Pattern de siempre (drumKitPanelShown)
         // Selector de kit, Velocity <-> Accent, GM channel 10 y Edit Rhythms... van en el lateral auxiliar del panel
         // (DkSoftware), no en la cabecera. A ras del marco y estirada hasta el borde visible (placeRack): la cara crece
         drumKitSection.bodyFlush = true;
         drumKitSection.withBody (drumKitPanel, 0, (int) DrumKitPanel::designW);
         drumKitPanel.onEditRhythms() = [this] { openPanel ("Rhythm Editor", std::make_unique<RhythmEditor> (koni, UserRhythms::Target::drums), 1300, 560); };
+        drumKitPanel.onRomMenu() = [this] (juce::Component& button) { tr909RomMenu (&button); }; // Locate... del lateral del 909
         // Kits pendientes de incorporar (sin voces todavía: suenan en silencio, DrumMachine.h slotVoice): marcados en los dos
         // selectores. Al construir sus voces, quitar su línea
-        drumSection.withComboItemText (4, "Roland TR-909 (1983) - coming soon").withComboItemText (5, "Roland TR-727 (1985) - coming soon");
-        drumKitPanel.setKitItemText (4, "Roland TR-909 (1983) - coming soon");
+        drumSection.withComboItemText (5, "Roland TR-727 (1985) - coming soon");
         drumKitPanel.setKitItemText (5, "Roland TR-727 (1985) - coming soon");
         // MT-32: un solo módulo de 2U con el frontal del aparato (UI/Mt32Panel.h, maqueta aprobada: User/MT-32/Panel); ROMs... en
         // el juego de ROM del panel
@@ -1093,7 +1093,7 @@ private:
     }
 
     // ROM de charles y platillos del TR-909: carpeta (global para todas las instancias), abrirla, volver a leerla y el estado
-    void tr909RomMenu()
+    void tr909RomMenu (juce::Component* target = nullptr)
     {
         juce::PopupMenu m;
         const auto status = koni.getTr909RomStatus();
@@ -1110,7 +1110,7 @@ private:
         });
         m.addItem ("Open ROM folder", [] { const auto f = tr909RomFolder(); f.createDirectory(); f.startAsProcess(); });
         m.addItem ("Rescan", [this] { koni.rebuildTr909Roms(); });
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&drumSection));
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target != nullptr ? target : &drumSection));
     }
 
     // FM-1: el firmware es un fichero, como el .syx del DX7 (el preset guarda su ruta). Load .fwsc... abre el selector en la
@@ -2435,7 +2435,7 @@ private:
     }
 
     // Filas del grupo Engine según el motor (la de fuentes del Synth pesa 1,35: pestañas + controles)
-    // Drum Machine con un kit que tiene panel propio (UI/DrumKitPanel.h: TR-808, CR-78, Mini Pops 7, TR-606)
+    // Drum Machine con un kit que tiene panel propio (UI/DrumKitPanel.h: TR-808, CR-78, Mini Pops 7, TR-606, TR-909)
     bool drumKitPanelShown() const
     {
         return engine == 5 && DrumKitPanel::hasPanel ((int) koni.apvts.getRawParameterValue ("drumModel")->load());
