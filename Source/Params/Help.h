@@ -251,6 +251,14 @@ static juce::String paramHelp (const juce::String& id)
                        "on in the next track, up to 256 bars). Each bar keeps its pattern; after the D.C. bar the track starts "
                        "again from bar 1, and WRITE/NEXT (TAP) jumps to the D.S. bar at the end of the bar. It plays instead of the "
                        "TR-606 pattern. Default: Off." },
+        { "d909Pattern", "TR-909 pattern that plays (PATTERN PLAY): bank I or II, pattern group 1-3 and key 1-16, the 96 patterns "
+                         "of the 909 memory (\"I 1-5\" = bank I, group 1, key 5). Each holds 1-16 steps with its own scale, shuffle, "
+                         "flam and TOTAL ACCENT row; a chained pattern plays its whole chain. A change waits for the end of the bar. "
+                         "With the original's v1.0 program ROM in the TR-909 ROM folder, bank I starts with the factory patterns "
+                         "(I 1-1 to I 1-8). Off: stopped (the rhythm of the Pattern list plays instead). Default: Off." },
+        { "d909Track", "TR-909 TRACK PLAY: the track that plays (4 per bank, sharing the bank's 896 bars). Each bar keeps its "
+                       "pattern; the track stops at its end, as on the original. It plays instead of the TR-909 pattern. With the "
+                       "v1.0 program ROM, I Track 1 holds the factory demo (65 bars, stored tempo 110 BPM). Default: Off." },
         { "d606BdLevel", "TR-606 BD level knob: bass drum volume in the mix. Default: 50 % (the centre position)." },
         { "d606SdLevel", "TR-606 SD level knob: snare drum volume in the mix. Default: 50 % (the centre position)." },
         { "d606TomLevel", "TR-606 L/H TOM level knob: one knob for both toms, as on the original. Default: 50 % (the centre position)." },

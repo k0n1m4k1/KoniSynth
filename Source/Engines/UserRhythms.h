@@ -22,6 +22,10 @@
 //   p. 16-19). Un fichero sin marcadores es solo la sección A (los de antes)
 //   Memoria de la TR-808 (banco tr808): rhythms/TR-808/01.mid ... 16.mid (1-12 BASIC RHYTHM, 13-16 INTRO/FILL IN), cada uno
 //   con A y B: los 32 patrones del aparato (OM p. 19, 22). Vacía al principio, como la 808
+//   Memoria del TR-909 (banco tr909): rhythms/TR-909/01.mid ... 96.mid (1-48 banco I, 49-96 banco II; 16 por grupo de
+//   patrones) y tracks.txt. La cabecera del patrón va en el meta de rejilla ("..., shuffle 3, flam 4, chained"), TOTAL ACCENT
+//   en un meta de texto ("KoniSynth accent: X...X..."), y un flam son dos notas: la de adorno (95) en el paso y la principal
+//   (127) dos ticks después
 // Un banco por motor con ritmos (Spec): carriles que admite, si tiene niveles, bajo y rejilla de tresillo
 namespace UserRhythms
 {
@@ -29,9 +33,10 @@ constexpr int numSlots = 8;
 constexpr int ticksPerQuarter = 96;
 constexpr int bassChannel = 2;
 inline const juce::String gridMark { "KoniSynth rhythm:" }; // meta de texto con la rejilla exacta (ver read)
+inline const juce::String accentMark { "KoniSynth accent:" }; // meta de texto con la fila TOTAL ACCENT del TR-909
 
-// tr808 / tr606: memoria de patrones del panel de la 808 / del 606 (no son User 1-8)
-enum class Target { drums, omnichord, vl1, tr808, tr606, count };
+// tr808 / tr606 / tr909: memoria de patrones del panel de la 808 / del 606 / del 909 (no son User 1-8). Solo al final
+enum class Target { drums, omnichord, vl1, tr808, tr606, tr909, count };
 
 // Secciones de un ritmo (formato ampliado). Los nombres son los marcadores del fichero
 constexpr int numSections = 5;
@@ -55,6 +60,7 @@ struct Spec
     bool onePerStep;      // VL-1 sin Poly: un solo sonido por paso (un único generador de ritmo). Lo aplican el motor al
                           // tocar (VL1::hitUserStep) y el editor al dibujar; el fichero guarda todos los golpes
     bool emptyAllowed = false; // 808: un patrón borrado (sin golpes) es válido: tiene largo y rejilla
+    bool tr909 = false;        // 909: flam ('F'), TOTAL ACCENT y cabecera (shuffle, flam, cadena); en los demás se quitan
 };
 
 // Carriles nuevos (MT, RD, conga alta apagada / abierta, quijada) cuyas notas GM caían antes en otro carril (47 en HT; 51 y
@@ -76,6 +82,10 @@ inline const Spec& spec (Target t)
         // TR-606: sus 7 instrumentos (el acento va en los golpes, 'X'); un patrón borrado es válido, como en la 808
         { "TR-606",       laneBit (DrumSlot::BD) | laneBit (DrumSlot::SD) | laneBit (DrumSlot::LT) | laneBit (DrumSlot::HT)
                               | laneBit (DrumSlot::CY) | laneBit (DrumSlot::OH) | laneBit (DrumSlot::CH), true, false, true, false, true },
+        // TR-909: sus 11 instrumentos (HC en el carril CP, crash en CY, ride en RD; DrumMachine.h slotVoice)
+        { "TR-909",       laneBit (DrumSlot::BD) | laneBit (DrumSlot::SD) | laneBit (DrumSlot::LT) | laneBit (DrumSlot::MT)
+                              | laneBit (DrumSlot::HT) | laneBit (DrumSlot::RS) | laneBit (DrumSlot::CP) | laneBit (DrumSlot::CH)
+                              | laneBit (DrumSlot::OH) | laneBit (DrumSlot::CY) | laneBit (DrumSlot::RD), true, false, true, false, true, true },
     };
     static_assert (sizeof (specs) / sizeof (specs[0]) == (size_t) Target::count, "una Spec por banco");
     return specs[(size_t) t];
@@ -99,13 +109,19 @@ struct Rhythm
     juce::String name;
     int numSteps = 16, stepsPerBeat = 4;          // 16/32 a 4 por tiempo; 12 a 4 (vals) o a 3 (tresillo); 808: 1-32 a 3/4/6/8
     int part1 = 0;                                // 808: pasos de la 1.ª parte (1-16); 0 = sin partes (hasta 16, todo es 1.ª)
-    std::array<std::string, (size_t) DrumSlot::count> lanes; // un carácter por paso ('.', 'o', 'x', 'X'); vacío = sin carril
+    std::array<std::string, (size_t) DrumSlot::count> lanes; // un carácter por paso ('.', 'o', 'x', 'X'; 909: 'F' flam); vacío = sin carril
     int ignored = 0;                              // notas descartadas al leer
+    // 909: cabecera (shuffle = tecla - 1, flam = tecla - 9; tras CLEAR, 0 y 4: tecla 13) y TOTAL ACCENT ('X' por paso; vacío = ninguno)
+    int shuffle = 0, flam = 4;
+    bool chained = false;
+    std::string totalAccent;
 
     bool isWaltz() const { return numSteps == 12 && stepsPerBeat == 4; }
     void clear (int steps, int perBeat)
     {
         numSteps = steps; stepsPerBeat = perBeat; part1 = 0;
+        shuffle = 0; flam = 4; chained = false;
+        totalAccent.clear();
         for (auto& l : lanes) l.clear();
     }
     // Largo de la 1.ª parte (808): part1, o todo hasta 16 pasos
@@ -116,13 +132,14 @@ struct Rhythm
         numSteps = juce::jlimit (1, maxSteps, steps);
         for (auto& l : lanes)
             if (! l.empty()) l.resize ((size_t) numSteps, '.');
+        if (! totalAccent.empty()) totalAccent.resize ((size_t) numSteps, '.');
     }
     void set (DrumSlot slot, int step, char level)
     {
         auto& l = lanes[(size_t) slot];
         if (l.empty()) l.assign ((size_t) numSteps, '.');
         auto& c = l[(size_t) step];
-        const auto rank = [] (char ch) { return ch == 'X' ? 3 : ch == 'x' ? 2 : ch == 'o' ? 1 : 0; };
+        const auto rank = [] (char ch) { return ch == 'F' ? 4 : ch == 'X' ? 3 : ch == 'x' ? 2 : ch == 'o' ? 1 : 0; };
         if (rank (level) > rank (c)) c = level; // dos notas en el mismo paso: la más fuerte
     }
     void setBass (int step, char c) // dos notas de bajo en el mismo paso: la última
@@ -228,6 +245,9 @@ inline bool readSections (juce::InputStream& in, const juce::String& fallbackNam
         double start = 0.0;
         bool seen = false;
         int markSteps = 0, markPerBeat = 0, markPart1 = 0;
+        int markShuffle = 0, markFlam = 4; // 909: cabecera (por defecto, la de CLEAR)
+        bool markChained = false;
+        juce::String accent;               // 909: fila TOTAL ACCENT
         std::vector<std::pair<double, std::pair<int, int>>> notes; // (tick relativo, (nota, velocity)) del canal 10
         std::vector<std::pair<double, int>> bass;                  // (tick relativo, nota) del canal 2
     };
@@ -264,7 +284,13 @@ inline bool readSections (juce::InputStream& in, const juce::String& fallbackNam
             r.markSteps = txt.upToFirstOccurrenceOf ("steps", false, false).trim().getIntValue();
             r.markPerBeat = txt.fromFirstOccurrenceOf (",", false, false).trim().getIntValue();
             r.markPart1 = txt.contains ("part1") ? txt.fromFirstOccurrenceOf ("part1", false, false).trim().getIntValue() : 0;
+            // 909: ", shuffle s, flam f, chained" (ausentes: los de CLEAR)
+            if (txt.contains ("shuffle")) r.markShuffle = juce::jlimit (0, 6, txt.fromFirstOccurrenceOf ("shuffle", false, false).trim().getIntValue());
+            if (txt.contains ("flam")) r.markFlam = juce::jlimit (0, 7, txt.fromFirstOccurrenceOf ("flam", false, false).trim().getIntValue());
+            r.markChained = txt.contains ("chained");
         }
+        else if (m.isTextMetaEvent() && m.getTextFromTextMetaEvent().startsWith (accentMark))
+            raw[(size_t) cur].accent = m.getTextFromTextMetaEvent().fromFirstOccurrenceOf (":", false, false).trim();
         else if (m.isNoteOn() && m.getChannel() == 10) raw[(size_t) cur].notes.push_back ({ tick - raw[(size_t) cur].start, { m.getNoteNumber(), m.getVelocity() } });
         else if (m.isNoteOn() && m.getChannel() == bassChannel) raw[(size_t) cur].bass.push_back ({ tick - raw[(size_t) cur].start, m.getNoteNumber() });
     }
@@ -301,12 +327,29 @@ inline bool readSections (juce::InputStream& in, const juce::String& fallbackNam
         }
         const auto stepTicks = (double) tpq / s.stepsPerBeat;
         s.ignored = 0;
+        s.shuffle = r.markShuffle;
+        s.flam = r.markFlam;
+        s.chained = r.markChained;
+        if (r.accent.isNotEmpty())
+        {
+            s.totalAccent.assign ((size_t) s.numSteps, '.');
+            for (int i = 0; i < juce::jmin (s.numSteps, r.accent.length()); ++i)
+                if (r.accent[i] == 'X') s.totalAccent[(size_t) i] = 'X';
+        }
+        // Flam: dos notas del mismo carril en un paso, la primera sin acento y la segunda, más tarde, con acento -> 'F'.
+        // first[(carril, paso)] = (tick, nivel) de la primera nota leída
+        std::map<std::pair<int, int>, std::pair<double, char>> first;
         for (const auto& [tick, nv] : r.notes)
         {
             const auto step = (int) std::round (tick / stepTicks);
             const auto slot = slotForNote (nv.first);
             if (slot < 0 || step < 0 || step >= s.numSteps) { ++s.ignored; continue; }
-            s.set ((DrumSlot) slot, step, levelFor (nv.second));
+            const auto level = levelFor (nv.second);
+            const auto [it, isFirst] = first.insert ({ { slot, step }, { tick, level } });
+            if (! isFirst && level == 'X' && it->second.second != 'X' && tick > it->second.first)
+                s.lanes[(size_t) slot][(size_t) step] = 'F';
+            else
+                s.set ((DrumSlot) slot, step, level);
         }
         for (const auto& [tick, note] : r.bass)
         {
@@ -366,7 +409,31 @@ inline bool restrict (Rhythm& r, const Spec& s, juce::String& error)
         {
             for (auto& c : l) if (c != '.') c = 'x';
         }
+        else if (! s.tr909)
+        {
+            for (auto& c : l) if (c == 'F') c = 'X'; // flam: solo el 909; en los demás, la nota principal
+        }
     }
+    if (! s.tr909)
+    {
+        r.totalAccent.clear();
+        r.shuffle = 0;
+        r.flam = 4;
+        r.chained = false;
+    }
+    else // 909: RS, HC, OH, crash y ride solo tienen golpe (sí / no); flam solo en BD, SD y toms
+        for (int k = 0; k < (int) DrumSlot::count; ++k)
+        {
+            const auto slot = (DrumSlot) k;
+            const auto onOff = slot == DrumSlot::RS || slot == DrumSlot::CP || slot == DrumSlot::OH || slot == DrumSlot::CY
+                            || slot == DrumSlot::RD;
+            const auto noFlam = onOff || slot == DrumSlot::CH;
+            for (auto& c : r.lanes[(size_t) k])
+                if (c != '.' && (onOff || (noFlam && c == 'F')))
+                    c = onOff ? 'x' : 'X';
+                else if (c == 'o') // sin nivel suave: normal
+                    c = 'x';
+        }
     if (r.hits() == 0 && ! s.emptyAllowed) { error = "no notes this engine can play"; return false; }
     return true;
 }
@@ -413,9 +480,16 @@ inline double addSection (const Rhythm& r, juce::MidiMessageSequence& seq, doubl
 {
     if (marker != nullptr)
         seq.addEvent (juce::MidiMessage::textMetaEvent (6, marker), at);
+    // Cabecera del 909: solo si no es la de CLEAR (los ficheros de los demás bancos no cambian)
+    const auto header = (r.shuffle != 0 ? ", shuffle " + juce::String (r.shuffle) : juce::String())
+                      + (r.flam != 4 ? ", flam " + juce::String (r.flam) : juce::String())
+                      + (r.chained ? ", chained" : "");
     seq.addEvent (juce::MidiMessage::textMetaEvent (1, gridMark + " " + juce::String (r.numSteps) + " steps, "
                                                        + juce::String (r.stepsPerBeat) + " per beat"
-                                                       + (r.part1 > 0 ? ", part1 " + juce::String (r.part1) : juce::String())), at);
+                                                       + (r.part1 > 0 ? ", part1 " + juce::String (r.part1) : juce::String())
+                                                       + header), at);
+    if (r.totalAccent.find ('X') != std::string::npos)
+        seq.addEvent (juce::MidiMessage::textMetaEvent (1, accentMark + " " + juce::String (r.totalAccent)), at);
     const auto stepTicks = (double) ticksPerQuarter / juce::jmax (1, r.stepsPerBeat);
     for (int s = 0; s < (int) DrumSlot::count; ++s)
     {
@@ -423,7 +497,14 @@ inline double addSection (const Rhythm& r, juce::MidiMessageSequence& seq, doubl
         const auto note = gmNote ((DrumSlot) s);
         if (lane.empty() || note < 0) continue;
         for (int i = 0; i < r.numSteps && i < (int) lane.size(); ++i)
-            if (const auto v = velocityFor (lane[(size_t) i]); v > 0)
+            if (lane[(size_t) i] == 'F') // flam: adorno normal en el paso y la principal con acento 2 ticks después
+            {
+                seq.addEvent (juce::MidiMessage::noteOn (10, note, (juce::uint8) velocityFor ('x')), at + i * stepTicks);
+                seq.addEvent (juce::MidiMessage::noteOff (10, note), at + i * stepTicks + 1.0);
+                seq.addEvent (juce::MidiMessage::noteOn (10, note, (juce::uint8) velocityFor ('X')), at + i * stepTicks + 2.0);
+                seq.addEvent (juce::MidiMessage::noteOff (10, note), at + (i + 0.5) * stepTicks);
+            }
+            else if (const auto v = velocityFor (lane[(size_t) i]); v > 0)
             {
                 seq.addEvent (juce::MidiMessage::noteOn (10, note, (juce::uint8) v), at + i * stepTicks);
                 seq.addEvent (juce::MidiMessage::noteOff (10, note), at + (i + 0.5) * stepTicks);
@@ -518,11 +599,13 @@ inline bool write (const Rhythm& r, const juce::File& file)
 inline juce::File folder (Target t) { return rootFolder().getChildFile (spec (t).folder); }
 inline juce::File tracksFile() { return folder (Target::tr808).getChildFile ("tracks.txt"); }
 // Ficheros de un banco: 8 ranuras User; la 808, sus 16 memorias (01.mid ... 16.mid, cada una con A y B); el 606, sus 32
-// patrones (01.mid ... 32.mid: 1-16 grupo I, 17-32 grupo II; solo la sección A)
-inline int numFiles (Target t) { return t == Target::tr808 ? 16 : t == Target::tr606 ? 32 : numSlots; }
+// patrones (01.mid ... 32.mid: 1-16 grupo I, 17-32 grupo II; solo la sección A); el 909, sus 96 (01.mid ... 96.mid: banco I
+// grupos 1-3 y banco II grupos 1-3, 16 cada uno; solo la sección A)
+inline int numFiles (Target t) { return t == Target::tr808 ? 16 : t == Target::tr606 ? 32 : t == Target::tr909 ? 96 : numSlots; }
 inline juce::File slotFile (Target t, int slot)
 {
-    if (t == Target::tr808 || t == Target::tr606) return folder (t).getChildFile (juce::String (slot + 1).paddedLeft ('0', 2) + ".mid");
+    if (t == Target::tr808 || t == Target::tr606 || t == Target::tr909)
+        return folder (t).getChildFile (juce::String (slot + 1).paddedLeft ('0', 2) + ".mid");
     return folder (t).getChildFile ("User " + juce::String (slot + 1) + ".mid");
 }
 // Pistas de la 808 (RHYTHM TRACK, OM p. 19-22): 12 pistas de 64 compases = 768; cada compás guarda el número del patrón
@@ -567,7 +650,7 @@ inline bool writeTracks (const Tracks& tr)
 
 // Patrón de la 808: memoria 1-16 (1-12 BASIC, 13-16 INTRO/FILL IN) y variación 0 A / 1 B -> índice del banco (0..31)
 inline int memorySlot (int number, int variation) { return (number - 1) * 2 + variation; }
-constexpr int maxBankSlots = 32;
+constexpr int maxBankSlots = 96; // los 96 patrones del 909 (la 808 y el 606 usan 32)
 
 // Pistas del TR-606 (OM p. 29-31; User/Drum Machine/TR-606/HARDWARE.md, Panel y funcionamiento §2): 8 pistas, 1-7 de 64
 // compases y la 8 de 256, en una memoria lineal de 704 compases; una canción que llena su pista sigue sola en la siguiente,
@@ -708,6 +791,230 @@ namespace Tr606Factory
         }
     }
 }
+
+// Pistas del TR-909 (OM p. 15-18; User/Drum Machine/TR-909/HARDWARE.md §3): 4 por banco, que comparten los 896 compases del
+// banco (en el aparato van seguidas desde C00h; firmware.md "RAM layout"). Cada compás guarda un patrón de su banco, 1-48
+// (grupo 1-3 × tecla 1-16: (grupo - 1)·16 + tecla). Cada pista guarda además un tempo (TEMPO + ENTER), en BPM. Pistas
+// 0-3 = banco I (I-1 ... I-4), 4-7 = banco II. Fichero rhythms/TR-909/tracks.txt: "Track I-1: 5 1 2" y "Tempo I-1: 110"
+namespace Tr909Tracks
+{
+    constexpr int numBanks = 2, perBank = 4, numTracks = numBanks * perBank, bankMeasures = 896, perBankPatterns = 48;
+    inline juce::File file() { return folder (Target::tr909).getChildFile ("tracks.txt"); }
+    inline juce::String name (int track) { return juce::String (track < perBank ? "I-" : "II-") + juce::String (track % perBank + 1); }
+    // Patrón (0..95) de un compás de la pista: el código 1-48 dentro del banco de la pista; -1 si no hay
+    inline int slotOf (int track, int code) { return code >= 1 && code <= perBankPatterns ? track / perBank * perBankPatterns + code - 1 : -1; }
+
+    struct Data
+    {
+        std::array<std::array<juce::uint8, (size_t) bankMeasures>, (size_t) numTracks> bars {};
+        std::array<int, numTracks> length {}; // compases escritos
+        std::array<int, numTracks> tempo {};  // tempo guardado (BPM, 0 = ninguno)
+        // Compases que ocupan las 4 pistas del banco (de 896)
+        int used (int bank) const
+        {
+            int n = 0;
+            for (int k = 0; k < perBank; ++k) n += length[(size_t) (bank * perBank + k)];
+            return n;
+        }
+    };
+
+    inline Data read()
+    {
+        Data d;
+        juce::StringArray lines;
+        file().readLines (lines);
+        for (const auto& line : lines)
+        {
+            const auto isTrack = line.startsWithIgnoreCase ("Track"), isTempo = line.startsWithIgnoreCase ("Tempo");
+            if (! isTrack && ! isTempo) continue;
+            const auto id = line.fromFirstOccurrenceOf (isTrack ? "Track" : "Tempo", false, true).upToFirstOccurrenceOf (":", false, false).trim();
+            int t = -1;
+            for (int k = 0; k < numTracks; ++k)
+                if (id.equalsIgnoreCase (name (k))) t = k;
+            if (t < 0) continue;
+            auto tokens = juce::StringArray::fromTokens (line.fromFirstOccurrenceOf (":", false, false), " ", {});
+            tokens.removeEmptyStrings();
+            if (isTempo)
+            {
+                d.tempo[(size_t) t] = tokens.isEmpty() ? 0 : juce::jlimit (0, 300, tokens[0].getIntValue());
+                continue;
+            }
+            // Lo que no cabe en los 896 compases del banco se descarta (memoria llena, OM p. 17)
+            d.length[(size_t) t] = 0;
+            const auto room = bankMeasures - d.used (t / perBank);
+            int n = 0;
+            for (const auto& tok : tokens)
+                if (const auto code = tok.getIntValue(); code >= 1 && code <= perBankPatterns && n < room)
+                    d.bars[(size_t) t][(size_t) n++] = (juce::uint8) code;
+            d.length[(size_t) t] = n;
+        }
+        return d;
+    }
+
+    inline bool write (const Data& d)
+    {
+        juce::String text ("# TR-909 tracks (KoniSynth): pattern per bar, 1-48 = group 1-3 x key 1-16 of the track's bank "
+                           "((group - 1) x 16 + key). The 4 tracks of a bank share its 896 bars. Tempo: the tempo stored in "
+                           "the track (BPM).\n");
+        for (int t = 0; t < numTracks; ++t)
+        {
+            text << "Track " << name (t) << ":";
+            for (int i = 0; i < d.length[(size_t) t]; ++i) text << " " << (int) d.bars[(size_t) t][(size_t) i];
+            text << "\n";
+            if (d.tempo[(size_t) t] > 0)
+                text << "Tempo " << name (t) << ": " << d.tempo[(size_t) t] << "\n";
+        }
+        const auto f = file();
+        f.getParentDirectory().createDirectory();
+        juce::TemporaryFile tmp (f); // escritura atómica
+        return tmp.getFile().replaceWithText (text) && tmp.overwriteTargetFileWithTemporary();
+    }
+}
+
+// Memoria de fábrica del TR-909. El aparato salía de fábrica con los patrones 1-8 del grupo 1 del banco I y la pista I-1
+// ("BANK I, TRACK 1", SN p. 7; "simple demonstration data", OM p. 7); TRACK 1 + PATTERN 1 al encender la recarga. Esos
+// datos están en el ROM de programa v1.0 (tr909_v1.ic609, 8 KiB, CRC32 bfb9682b), no en el manual: la v4.0 los quitó. Aquí
+// se leen del ROM que aporte el usuario (principio 8: no se incluyen). Formato (Lemus, docs/firmware.md "RAM layout" y
+// "Factory patterns"; comprobado con el ROM: 65 compases desde el patrón 5, tempo 110 BPM, como dice Lemus):
+// - 1D8Eh: 128 bytes de BD / SD / LT / MT (2 bits cada uno: 2 normal, 1 acento, 3 flam), 16 por patrón
+// - 1E0Eh: 128 de HT (2 bits), RS (bit 2), HC (bit 3), charles (bits 4-5: 2 CH, 1 CH con acento, 3 OH), crash (6), ride (7)
+// - 1E8Eh: 128 bytes de C00h: bit 0 TOTAL ACCENT; los bits 7-2 son además los compases de la pista (7-4 patrón - 1, 3-2
+//   grupo - 1)
+// - 1F0Eh: cabeceras de los patrones 1-8, 2 bytes (byte 0: bit 7 cadena, 5-4 escala, 3-0 último paso - 1; byte 1: 6-4 flam,
+//   2-0 shuffle); 1F1Eh: 8 pares de F86h + 8p: fin de la pista I-1 (16 bits LE, dirección de su último compás) y en el par
+//   1 su tempo (valor del A/D; BPM = valor + 36, sequencer.md §5)
+namespace Tr909Factory
+{
+    constexpr juce::uint32 romV1Crc = 0xbfb9682bu;
+    constexpr int romSize = 8192;
+
+    inline juce::uint32 crc32 (const juce::uint8* p, size_t n)
+    {
+        juce::uint32 c = 0xffffffffu;
+        for (size_t i = 0; i < n; ++i)
+        {
+            c ^= p[i];
+            for (int k = 0; k < 8; ++k)
+                c = (c >> 1) ^ (0xedb88320u & (0u - (c & 1u)));
+        }
+        return ~c;
+    }
+
+    // El ROM v1.0 en la carpeta (cualquier nombre: se reconoce por tamaño y CRC). Vacío si no está
+    inline juce::MemoryBlock findV1 (const juce::File& romFolder)
+    {
+        if (! romFolder.isDirectory())
+            return {};
+        for (const auto& f : romFolder.findChildFiles (juce::File::findFiles, false))
+            if (f.getSize() == romSize)
+            {
+                juce::MemoryBlock mb;
+                if (f.loadFileAsData (mb) && crc32 ((const juce::uint8*) mb.getData(), mb.getSize()) == romV1Crc)
+                    return mb;
+            }
+        return {};
+    }
+
+    struct Memory
+    {
+        std::array<Rhythm, 8> patterns;
+        std::vector<juce::uint8> track; // compases de la pista I-1 (1-48)
+        int tempo = 0;                  // BPM
+    };
+
+    inline bool decode (const juce::MemoryBlock& rom, Memory& m)
+    {
+        if (rom.getSize() != (size_t) romSize || crc32 ((const juce::uint8*) rom.getData(), rom.getSize()) != romV1Crc)
+            return false;
+        const auto* b = (const juce::uint8*) rom.getData();
+        const auto* v1 = b + 0x1D8E;
+        const auto* v2 = b + 0x1E0E;
+        const auto* ac = b + 0x1E8E;
+        const auto* hdr = b + 0x1F0E;
+        const auto* ends = b + 0x1F1E;
+        using S = DrumSlot;
+        const auto two = [] (int bits) { return bits == 1 ? 'X' : bits == 2 ? 'x' : bits == 3 ? 'F' : '.'; };
+        static constexpr int perBeat[4] { 4, 8, 3, 6 }; // 16th, 32nd, tresillo de corchea, tresillo de semicorchea
+        for (int p = 0; p < 8; ++p)
+        {
+            auto& r = m.patterns[(size_t) p];
+            const auto h0 = hdr[2 * p], h1 = hdr[2 * p + 1];
+            r.clear (16, perBeat[(h0 >> 4) & 3]);
+            r.name = "Factory " + juce::String (p + 1);
+            r.chained = (h0 & 0x80) != 0;
+            r.flam = (h1 >> 4) & 7;
+            r.shuffle = juce::jmin (6, h1 & 7);
+            for (const auto s : { S::BD, S::SD, S::LT, S::MT, S::HT, S::RS, S::CP, S::CH, S::OH, S::CY, S::RD })
+                r.lanes[(size_t) s].assign (16, '.');
+            r.totalAccent.assign (16, '.');
+            for (int i = 0; i < 16; ++i)
+            {
+                const auto a = v1[16 * p + i], c = v2[16 * p + i];
+                const auto at = (size_t) i;
+                r.lanes[(size_t) S::BD][at] = two (a & 3);
+                r.lanes[(size_t) S::SD][at] = two ((a >> 2) & 3);
+                r.lanes[(size_t) S::LT][at] = two ((a >> 4) & 3);
+                r.lanes[(size_t) S::MT][at] = two ((a >> 6) & 3);
+                r.lanes[(size_t) S::HT][at] = two (c & 3);
+                if ((c & 0x04) != 0) r.lanes[(size_t) S::RS][at] = 'x';
+                if ((c & 0x08) != 0) r.lanes[(size_t) S::CP][at] = 'x';
+                if (const auto hh = (c >> 4) & 3; hh == 3) r.lanes[(size_t) S::OH][at] = 'x';
+                else if (hh != 0) r.lanes[(size_t) S::CH][at] = hh == 1 ? 'X' : 'x';
+                if ((c & 0x40) != 0) r.lanes[(size_t) S::CY][at] = 'x';
+                if ((c & 0x80) != 0) r.lanes[(size_t) S::RD][at] = 'x';
+                if ((ac[16 * p + i] & 1) != 0) r.totalAccent[at] = 'X';
+            }
+            r.resize ((h0 & 0x0f) + 1);
+            for (auto& l : r.lanes) // carriles sin golpes: fuera (el fichero solo lleva los que suenan)
+                if (l.find_first_not_of ('.') == std::string::npos) l.clear();
+            if (r.totalAccent.find ('X') == std::string::npos) r.totalAccent.clear();
+        }
+        // Pista I-1: desde C00h hasta su fin (incluido); como mucho los 128 bytes leídos
+        const auto end = (int) (ends[0] | (ends[1] << 8));
+        for (int i = 0; i <= end - 0x0C00 && i < 128; ++i)
+            m.track.push_back ((juce::uint8) (((ac[i] >> 2) & 3) * 16 + (ac[i] >> 4) + 1));
+        m.tempo = ends[2] + 36; // par 1 = F8Eh, tempo de la pista 1
+        return true;
+    }
+
+    // Como TRACK 1 + PATTERN 1 al encender (SN p. 7): borra el banco I (sus 48 patrones y sus 4 pistas) y escribe la memoria
+    // de fábrica. false (sin tocar nada) si la carpeta no tiene el ROM v1.0
+    inline bool loadFactory (const juce::File& romFolder)
+    {
+        Memory m;
+        if (! decode (findV1 (romFolder), m))
+            return false;
+        for (int i = 0; i < Tr909Tracks::perBankPatterns; ++i)
+            slotFile (Target::tr909, i).deleteFile();
+        for (int p = 0; p < 8; ++p)
+        {
+            Sections secs;
+            secs.sec[(size_t) secA] = m.patterns[(size_t) p];
+            secs.has[(size_t) secA] = true;
+            writeSections (secs, m.patterns[(size_t) p].name, slotFile (Target::tr909, p));
+        }
+        auto d = Tr909Tracks::read();
+        for (int t = 0; t < Tr909Tracks::perBank; ++t)
+        {
+            d.length[(size_t) t] = 0;
+            d.tempo[(size_t) t] = 0;
+        }
+        for (size_t i = 0; i < m.track.size(); ++i)
+            d.bars[0][i] = m.track[i];
+        d.length[0] = (int) m.track.size();
+        d.tempo[0] = m.tempo;
+        return Tr909Tracks::write (d);
+    }
+
+    // Primera vez (sin carpeta TR-909): la memoria de fábrica si está el ROM v1.0. Después la memoria es del usuario
+    inline void seedIfMissing (const juce::File& romFolder)
+    {
+        const auto dir = folder (Target::tr909);
+        if (dir.isDirectory() || ! dir.createDirectory())
+            return;
+        loadFactory (romFolder);
+    }
+}
 // Banco publicado al hilo de audio (DataSlot): ritmos leídos y su vista como RhythmPattern (punteros a sus cadenas; el
 // banco no cambia tras publicarse)
 struct Bank
@@ -717,9 +1024,10 @@ struct Bank
     std::array<RhythmPattern, maxBankSlots> views;
     std::array<juce::String, maxBankSlots> errors;
     std::array<std::string, maxBankSlots> names; // copia estable en std::string para RhythmPattern::name
-    int count = numSlots;                        // ranuras de este banco (8; la 808 y el 606, 32 patrones)
+    int count = numSlots;                        // ranuras de este banco (8; la 808 y el 606, 32 patrones; el 909, 96)
     Tracks tracks {};                            // 808: sus pistas (RHYTHM TRACK)
     Tr606Tracks::Data tracks606 {};              // 606: sus pistas y marcas D.S. / D.C.
+    Tr909Tracks::Data tracks909 {};              // 909: sus 8 pistas y sus tempos
 
     void buildViews()
     {
@@ -731,6 +1039,10 @@ struct Bank
             v.name = names[(size_t) i].c_str();
             v.numSteps = r.numSteps;
             v.stepsPerBeat = r.stepsPerBeat;
+            v.shuffle = r.shuffle;
+            v.flam = r.flam;
+            v.chained = r.chained;
+            v.totalAccent = r.totalAccent.empty() ? nullptr : r.totalAccent.c_str();
             v.lanes.clear();
             if (present[(size_t) i])
                 for (int s = 0; s < (int) DrumSlot::count; ++s)
@@ -770,11 +1082,16 @@ inline std::unique_ptr<Bank> loadBank (Target t)
         bank->buildViews();
         return bank;
     }
-    if (t == Target::tr606) // 32 patrones, la sección A de cada fichero
+    if (t == Target::tr606 || t == Target::tr909) // 32 / 96 patrones, la sección A de cada fichero
     {
-        bank->count = maxBankSlots;
-        Tr606Factory::seedIfMissing(); // primera vez: los ejemplos del OM
-        bank->tracks606 = Tr606Tracks::read();
+        bank->count = numFiles (t);
+        if (t == Target::tr606)
+        {
+            Tr606Factory::seedIfMissing(); // primera vez: los ejemplos del OM
+            bank->tracks606 = Tr606Tracks::read();
+        }
+        else // 909: la memoria de fábrica la siembra el procesador (necesita la carpeta de ROM: Tr909Factory::seedIfMissing)
+            bank->tracks909 = Tr909Tracks::read();
         for (int i = 0; i < numFiles (t); ++i)
         {
             const auto f = slotFile (t, i);
@@ -807,8 +1124,8 @@ inline juce::String signature (Target t)
         const auto f = slotFile (t, i);
         s << (f.existsAsFile() ? juce::String (f.getSize()) + "@" + juce::String (f.getLastModificationTime().toMilliseconds()) : "-") << ";";
     }
-    if (t == Target::tr808 || t == Target::tr606)
-        if (const auto f = t == Target::tr808 ? tracksFile() : Tr606Tracks::file(); f.existsAsFile())
+    if (t == Target::tr808 || t == Target::tr606 || t == Target::tr909)
+        if (const auto f = t == Target::tr808 ? tracksFile() : t == Target::tr606 ? Tr606Tracks::file() : Tr909Tracks::file(); f.existsAsFile())
             s << "tracks" << f.getSize() << "@" << juce::String (f.getLastModificationTime().toMilliseconds());
     return s;
 }

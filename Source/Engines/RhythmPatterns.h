@@ -32,6 +32,11 @@ struct RhythmPattern
     // Solo Omnichord: golpes de la voz de acordes en modo AUTO BASS ('x'; salida 6 del AY-5-1315 en el OM-27, esquema).
     // nullptr: un golpe en cada parte sin nota de bajo (ritmos de usuario; Engines/Omnichord.h)
     const char* chord = nullptr;
+    // Solo memoria del TR-909 (UserRhythms::Target::tr909): cabecera del patrón y fila TOTAL ACCENT ('X' en los pasos que la
+    // llevan; nullptr = ninguno). shuffle = tecla - 1 (0-6), flam = tecla - 9 (0-7); chained: encadenado con el siguiente
+    int shuffle = 0, flam = 4;
+    bool chained = false;
+    const char* totalAccent = nullptr;
 };
 
 static const std::vector<RhythmPattern>& drumPatterns()

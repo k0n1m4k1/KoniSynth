@@ -1589,7 +1589,7 @@ struct DrumMachine
 {
     void prepare (double sr) { sampleRate = sr; kit.prepare (sr); reset(); }
     void reseed (juce::int64 seed) { kit.reseed (seed); }
-    void reset() { kit.reset(); clock.restart(); pattern = pattern2 = -2; m808Running = m78Running = m606Running = false; ledStep.store (-1, std::memory_order_relaxed); }
+    void reset() { kit.reset(); clock.restart(); pattern = pattern2 = -2; m808Running = m78Running = m606Running = m909Running = false; numFlam909 = 0; ledStep.store (-1, std::memory_order_relaxed); }
     // PANIC (silencio total): el ritmo queda parado hasta la siguiente nota
     void stopRhythm() { rhythmStopped = true; }
 
@@ -1613,10 +1613,11 @@ struct DrumMachine
     }
 
     // memory808: la memoria de patrones de la 808 (UserRhythms::Target::tr808); suena con el kit 808 y un BASIC RHYTHM elegido.
-    // memory606: la del 606 (Target::tr606); suena con el kit 606 y un patrón (d606Pattern) o una pista (d606Track) elegidos
+    // memory606: la del 606 (Target::tr606); suena con el kit 606 y un patrón (d606Pattern) o una pista (d606Track) elegidos.
+    // memory909: la del 909 (Target::tr909), igual con d909Pattern / d909Track
     void render (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi, const Params& p, const StepClock::Transport& transport,
                  const UserRhythms::Bank* userBank, const UserRhythms::Bank* memory808 = nullptr,
-                 const UserRhythms::Bank* memory606 = nullptr)
+                 const UserRhythms::Bank* memory606 = nullptr, const UserRhythms::Bank* memory909 = nullptr)
     {
         const auto kitIndex = kitFromModel (p.drumModel->load()); // drumKit (1.1.0) ya no elige kit: solo drumModel
         kit.setRoms909 (rom909.current.load (std::memory_order_acquire)); // (vale todo el bloque: DataSlot)
@@ -1823,7 +1824,11 @@ struct DrumMachine
         const auto track606 = tr606 ? juce::jlimit (0, UserRhythms::Tr606Tracks::numTracks, choice606 (p.d606Track)) : 0;
         const auto mode606 = pattern606 > 0 || track606 > 0;
         const auto mode808 = basic808 > 0 || (kitIndex == kit808 && p.d808Track != nullptr && p.d808Track->load() > 0.5f);
-        const auto memoryMode = mode808 || mode606; // la lista de ritmos (Pattern, + Pattern) calla
+        // TR-909 con un patrón (d909Pattern) o una pista (d909Track) elegidos: suena su memoria (abajo)
+        const auto pattern909 = tr909 ? juce::jlimit (0, 96, choice606 (p.d909Pattern)) : 0;
+        const auto track909 = tr909 ? juce::jlimit (0, UserRhythms::Tr909Tracks::numTracks, choice606 (p.d909Track)) : 0;
+        const auto mode909 = pattern909 > 0 || track909 > 0;
+        const auto memoryMode = mode808 || mode606 || mode909; // la lista de ritmos (Pattern, + Pattern) calla
         const std::array<const RhythmPattern*, 2> active { memoryMode ? nullptr : patternAt (pattern, userBank),
                                                            memoryMode ? nullptr : patternAt (pattern2, userBank) };
         std::array<unsigned, 2> ownSkips {};
@@ -2100,6 +2105,181 @@ struct DrumMachine
                 });
         }
 
+        // TR-909: secuenciador de su memoria (User/Drum Machine/TR-909/HARDWARE.md §3; Lemus docs/sequencer.md y firmware.md).
+        // Cada compás es un patrón entero (último paso 1-16, escala, shuffle y flam propios). De dónde sale:
+        // - TRACK PLAY (d909Track): el patrón de cada compás de la pista; al acabar, para (OM p. 18), o vuelve al compás 1 con
+        //   CYCLE (cycle909). Arranca en el compás que deja la UI (trackStart909)
+        // - PATTERN PLAY (d909Pattern): el patrón y, si está encadenado, toda su cadena desde el primero (OM p. 28); con dos
+        //   teclas a la vez (block909), los patrones entre ellas por turno (OM p. 14). Un cambio entra al acabar el compás
+        // STOP/CONT: la UI pone el parámetro a Off; con cont909 el arranque siguiente sigue donde se paró (OM p. 14).
+        // Niveles: código del DAC = tabla[(base + TA) >> 1] >> 1, TA = TOTAL ACCENT (0-31) solo en los pasos de su fila
+        // (firmware.md "Accent codes"). Shuffle (firmware.md "Timing"): en semicorcheas el 2.º paso de cada par se retrasa s
+        // ticks de 1/48 de negra (s = tecla - 1); en fusas, s / 2 (entero); en tresillos, nada; con un último paso impar, el
+        // último no se retrasa. Flam: el adorno en el paso con el código normal y la principal N periodos de grupo después
+        // (≈ 4,06 ms) con el de acento; N = f + 5 en HT y en el primer flam tras START, si no f + 4 o f + 5 según la fase del
+        // paso frente al barrido. Simplificaciones [E]: esa fase se toma del barrido de 2,03 ms contado desde START; los dos
+        // grupos de disparo (2 ms entre BD/SD/LT/MT y el resto) no se reproducen; un cambio de rejilla entra al bloque siguiente
+        if (! mode909)
+        {
+            if (m909Running)
+                clock.swingBase = 0;
+            m909Running = false;
+            playing909.store (0, std::memory_order_relaxed);
+            bar909.store (-1, std::memory_order_relaxed);
+        }
+        else if (! rhythmStopped)
+        {
+            namespace T9 = UserRhythms::Tr909Tracks;
+            const auto* data909 = memory909 != nullptr ? &memory909->tracks909 : nullptr;
+            const auto patternAt909 = [&] (int slot) -> const RhythmPattern* { return memory909 != nullptr ? memory909->pattern (slot) : nullptr; };
+            const auto chainedAt = [&] (int slot) { const auto* q = patternAt909 (slot); return q != nullptr && q->chained; };
+            if (! m909Running || track909 != m909Track)
+            {
+                clock.restart();
+                const auto resume = cont909.exchange (false) && m909Running == false && m909Track == track909 && m909Slot >= 0
+                                    && ! m909Ended;
+                if (resume) // STOP/CONT: el paso siguiente al último que sonó, con la paridad del shuffle de su compás
+                    clock.swingBase = -(long long) (m909Pos + 1);
+                else
+                {
+                    m909Pos = -1;
+                    m909Slot = -1;
+                    m909Source = { -1, -1 };
+                    m909TrackPos = -1;
+                    m909Ended = false;
+                    ended909.store (false);
+                }
+                m909Grid = 0;
+                m909Track = track909;
+                m909FirstFlam = true;
+                m909Samples = 0;
+                numFlam909 = 0;
+                m909Running = true;
+            }
+            const auto nextBar = [&]
+            {
+                if (track909 > 0) // TRACK PLAY
+                {
+                    const auto t = (size_t) (track909 - 1);
+                    const auto length = data909 != nullptr ? data909->length[t] : 0;
+                    auto pos = m909TrackPos < 0 ? juce::jmax (0, trackStart909.load()) : m909TrackPos + 1;
+                    if (pos >= length)
+                    {
+                        if (cycle909.load() && length > 0)
+                            pos = 0;
+                        else
+                        {
+                            m909Ended = true; // final de la pista: para
+                            ended909.store (true);
+                            m909Slot = -2;
+                            bar909.store (-1, std::memory_order_relaxed);
+                            playing909.store (0, std::memory_order_relaxed);
+                            return;
+                        }
+                    }
+                    m909TrackPos = pos;
+                    m909Slot = T9::slotOf (track909 - 1, data909->bars[t][(size_t) pos]);
+                    bar909.store (pos, std::memory_order_relaxed);
+                }
+                else // PATTERN PLAY: el patrón, su cadena o el bloque elegido
+                {
+                    const auto first = pattern909 - 1;
+                    const auto groupStart = first / 16 * 16, groupEnd = groupStart + 15;
+                    auto a = first, b = first;
+                    if (const auto blk = block909.load() - 1; blk > first && blk <= groupEnd)
+                        b = blk;
+                    else
+                    {
+                        while (a > groupStart && chainedAt (a - 1)) --a;
+                        while (b < groupEnd && chainedAt (b)) ++b;
+                    }
+                    const std::array<int, 2> source { a, b };
+                    m909Slot = source != m909Source || m909Slot < a || m909Slot >= b ? a : m909Slot + 1;
+                    m909Source = source;
+                    bar909.store (-1, std::memory_order_relaxed);
+                }
+                playing909.store (m909Slot >= 0 ? m909Slot + 1 : 0, std::memory_order_relaxed);
+            };
+            const auto section = [&]() { return m909Slot >= 0 ? patternAt909 (m909Slot) : nullptr; };
+            if (m909Slot == -1)
+                nextBar();
+            const auto* now = section();
+            const auto grid = now != nullptr ? now->stepsPerBeat : 4;
+            const auto shuffle = now != nullptr ? now->shuffle : 0;
+            const auto swing = grid == 4 ? shuffle / 12.0 : grid == 8 ? (shuffle / 2) / 6.0 : 0.0;
+            if (m909Grid > 0 && grid != m909Grid && clock.lastFired >= 0)
+                clock.pos = (double) clock.lastFired + (clock.pos - (double) clock.lastFired) * grid / m909Grid;
+            m909Grid = grid;
+            const auto scanSamples = sampleRate * 2.03e-3, groupSamples = sampleRate * 4.06e-3;
+            const auto code909Seq = [&] (int voice, bool accented, int ta)
+            {
+                const auto rsHc = voice == (int) DrumVoice::RS909 || voice == (int) DrumVoice::HC909;
+                const auto open = voice >= (int) DrumVoice::OH909 && voice <= (int) DrumVoice::RD909;
+                return (float) (open ? Tr909::codeLin (Tr909::baseOpen, ta)
+                              : voice == (int) DrumVoice::CH909 ? Tr909::codeLin (accented ? Tr909::baseAccent : Tr909::baseNormal, ta)
+                              : Tr909::code (rsHc || accented ? Tr909::baseAccent : Tr909::baseNormal, ta));
+            };
+            clock.process (out.getNumSamples(), sampleRate, tempo, grid, swing, transport,
+                [&] (int sample, long long step)
+                {
+                    if (m909Ended)
+                        return;
+                    const auto* sec = section();
+                    if (++m909Pos >= (sec != nullptr ? sec->numSteps : 16))
+                    {
+                        nextBar();
+                        m909Pos = 0;
+                        sec = section();
+                    }
+                    if (m909Pos == 0)
+                        clock.swingBase = step; // cada compás empieza en par
+                    if (sec == nullptr || m909Ended)
+                        return;
+                    const auto pos = (size_t) m909Pos;
+                    const auto ta = sec->totalAccent != nullptr && sec->totalAccent[pos] == 'X' ? ta909 : 0;
+                    // El charles guarda uno por paso (bits 4-5: CH, CH con acento u OH); si un fichero trae los dos, OH
+                    auto open = false;
+                    for (const auto& [slot, lane] : sec->lanes)
+                        open = open || (slot == DrumSlot::OH && lane[pos] != '.');
+                    for (const auto& [slot, lane] : sec->lanes)
+                    {
+                        const auto c = lane[pos];
+                        const auto voice = slotVoice (kit909, slot);
+                        if (c == '.' || voice < 0 || (open && slot == DrumSlot::CH) || numHits >= (int) hits.size())
+                            continue;
+                        if (c != 'F')
+                        {
+                            hits[(size_t) numHits++] = { sample, voice, code909Seq (voice, c == 'X', ta) };
+                            continue;
+                        }
+                        hits[(size_t) numHits++] = { sample, voice, code909Seq (voice, false, ta) };
+                        const auto scan = (long long) ((double) (m909Samples + sample) / scanSamples);
+                        const auto n = sec->flam + (m909FirstFlam || voice == (int) DrumVoice::HT909 ? 5 : 4 + (int) (scan & 1));
+                        m909FirstFlam = false;
+                        if (numFlam909 < (int) flam909.size())
+                            flam909[(size_t) numFlam909++] = { sample + juce::roundToInt (n * groupSamples), voice, code909Seq (voice, true, ta) };
+                    }
+                });
+            // Notas principales de los flam que caen en este bloque; las demás, al siguiente
+            for (int k = 0; k < numFlam909;)
+            {
+                auto& f = flam909[(size_t) k];
+                if (f.due < out.getNumSamples())
+                {
+                    if (numHits < (int) hits.size())
+                        hits[(size_t) numHits++] = { juce::jmax (0, f.due), f.voice, f.code };
+                    f = flam909[(size_t) --numFlam909];
+                }
+                else
+                {
+                    f.due -= out.getNumSamples();
+                    ++k;
+                }
+            }
+            std::stable_sort (hits.begin(), hits.begin() + numHits, [] (const Hit& x, const Hit& y) { return x.sample < y.sample; });
+            m909Samples += out.getNumSamples();
+        }
+
         // Roland CR-78 (User/Drum Machine/CR-78/HARDWARE.md): secuenciador propio con el reloj del aparato, 48 pulsos por compás
         // de 4/4 (SN PDF p. 9; 12 por negra: semicorchea = 3 pulsos, corchea de tresillo = 4, seisillo = 2). Así caben las
         // rejillas de 4, 3 y 6 pasos por negra y dos ritmos combinados. Cada compás se decide al empezar (el aparato escanea los
@@ -2365,6 +2545,13 @@ struct DrumMachine
             stepCount.store (on ? clock.lastFired : -1, std::memory_order_relaxed);
             return;
         }
+        if (m909Running) // 909: el paso dentro del compás (patrón) en curso
+        {
+            const auto on = ! rhythmStopped && ! m909Ended && clock.lastFired >= 0 && m909Pos >= 0;
+            ledStep.store (on ? m909Pos : -1, std::memory_order_relaxed);
+            stepCount.store (on ? clock.lastFired : -1, std::memory_order_relaxed);
+            return;
+        }
         if (m606Running) // 606: el paso dentro del compás (patrón) en curso
         {
             const auto on = ! rhythmStopped && clock.lastFired >= 0 && m606Pos >= 0;
@@ -2465,6 +2652,22 @@ struct DrumMachine
     // pista (índice; -1 fuera de TRACK PLAY)
     std::atomic<bool> stepReset606 { false }, segno606 { false };
     std::atomic<int> trackStart606 { 0 }, playing606 { 0 }, bar606 { -1 };
+    // TR-909, memoria (render): en marcha, pista acabada (para hasta otro arranque), paso dentro del compás (-1 = arranque),
+    // patrón en curso (0..95; -1 por elegir, -2 compás vacío), rejilla del reloj, pista (0 = patrón), compás de la pista,
+    // cadena o bloque vistos (primer y último patrón), si el siguiente flam es el primero tras START y muestras desde START
+    bool m909Running = false, m909Ended = false, m909FirstFlam = true;
+    int m909Pos = -1, m909Slot = -1, m909Grid = 0, m909Track = 0, m909TrackPos = -1;
+    std::array<int, 2> m909Source { -1, -1 };
+    long long m909Samples = 0;
+    // Notas principales de flam pendientes: muestra relativa al bloque siguiente, voz y código
+    struct Flam909 { int due, voice; float code; };
+    std::array<Flam909, 16> flam909 {};
+    int numFlam909 = 0;
+    // TR-909 (hilo de mensajes -> audio): último patrón (1-96) del bloque de dos teclas (0 = ninguno), STOP/CONT (el arranque
+    // siguiente sigue donde se paró), CYCLE y compás de arranque de TRACK PLAY. Audio -> mensajes: patrón que suena (1-96;
+    // 0 nada), compás de la pista (-1 fuera de TRACK PLAY) y si la pista acabó
+    std::atomic<int> block909 { 0 }, trackStart909 { 0 }, playing909 { 0 }, bar909 { -1 };
+    std::atomic<bool> cont909 { false }, cycle909 { false }, ended909 { false };
     std::atomic<int> ledStep { -1 };
     std::atomic<long long> stepCount { -1 };
 

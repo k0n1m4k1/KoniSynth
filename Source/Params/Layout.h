@@ -536,6 +536,20 @@ static APVTS::ParameterLayout createLayout()
         knob909 (ParameterID { "d909RdLevel", 1 }, "TR-909 Ride Level");
         knob909 (ParameterID { "d909RdTune", 1 }, "TR-909 Ride Tune");
     }
+    // TR-909: secuenciador de su memoria (DrumMachine.h; User/Drum Machine/TR-909/HARDWARE.md §3): patrón de PATTERN PLAY
+    // (banco, grupo y tecla van en el valor: "I 1-5" = banco I, grupo 1, tecla 5; Off = parado) y pista de TRACK PLAY
+    // (manda sobre el patrón)
+    {
+        StringArray patterns { "Off" };
+        for (const auto* bank : { "I", "II" })
+            for (int g = 1; g <= 3; ++g)
+                for (int i = 1; i <= 16; ++i) patterns.add (String (bank) + " " + String (g) + "-" + String (i));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d909Pattern", 1 }, "TR-909 Pattern", patterns, 0));
+        StringArray tracks { "Off" };
+        for (const auto* bank : { "I", "II" })
+            for (int i = 1; i <= 4; ++i) tracks.add (String (bank) + " Track " + String (i));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d909Track", 1 }, "TR-909 Track", tracks, 0));
+    }
     // TR-808: mandos de sonido del panel (leyes en DrumMachine.h Tr808Panel). Centro = sonido de fábrica del motor
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808BdLevel", 1 }, "TR-808 BD Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808SdLevel", 1 }, "TR-808 SD Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));

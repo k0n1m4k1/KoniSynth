@@ -688,9 +688,14 @@ struct DkModel
             update606 (poll);
             return;
         }
-        if (memory606) // vuelta a otro kit: se releen los ritmos de la lista
+        if (kit909Shown()) // 909: las teclas muestran su memoria
         {
-            memory606 = false;
+            update909 (poll);
+            return;
+        }
+        if (memory606 || memory909) // vuelta a otro kit: se releen los ritmos de la lista
+        {
+            memory606 = memory909 = false;
             views[0].index = views[1].index = -2;
         }
         const auto basic = param808 ("d808Basic");
@@ -1548,6 +1553,7 @@ struct DkModel
     bool running() const
     {
         if (kit606Shown()) return running606() || listRunning();
+        if (kit909Shown()) return running909() || listRunning();
         if (kit808Shown()) return running808() || listRunning();
         if (koni.getDrumKit() == kitCR78) return koni.is78Running();
         return listRunning();
@@ -1585,6 +1591,27 @@ struct DkModel
             }
             else
                 startStop606();
+            return;
+        }
+        if (kit909Shown()) // 909: como el 606 (memoria o lista; parado, lo último que sonó)
+        {
+            if (running909())
+            {
+                last909 = true;
+                stop909();
+            }
+            else if (listRunning())
+            {
+                last909 = false;
+                parkList();
+            }
+            else if (! last909 && (parked[0] > 0 || parked[1] > 0))
+            {
+                DkLook::setChoice (koni.apvts, "drumPattern", parked[0]);
+                DkLook::setChoice (koni.apvts, "drumPattern2", parked[1]);
+            }
+            else
+                start909 (false);
             return;
         }
         if (koni.getDrumKit() == kitCR78) // CR-78: START/STOP del aparato (FADE OUT incluido), sin tocar las teclas
@@ -1692,11 +1719,214 @@ struct DkModel
         else koni.keyboardState.noteOff (10, note, 0.0f);
     }
 
-    // TR-909: INSTRUMENT SELECT pulsada; la siguiente tecla de paso elige el instrumento (ENTER: TOTAL ACCENT). Mientras
-    // no esté su memoria de patrones (fase 4), las teclas escriben el ritmo Pattern del lateral, como la 808 sin memoria
-    bool select909 = false;
-    void key909 (int i, bool shift)
+    //==========================================================================
+    // TR-909 (User/Drum Machine/TR-909/HARDWARE.md §3; Lemus docs/sequencer.md §3). Memoria UserRhythms::Target::tr909 (96
+    // patrones) y Tr909Tracks (8 pistas); suena con d909Pattern (PATTERN PLAY) o d909Track (TRACK PLAY). Lo demás es estado
+    // de la interfaz, como en el aparato: modo, banco, grupo, patrón y pista elegidos, SHIFT. Con el ratón no se pueden
+    // mantener dos teclas: SHIFT queda encendida hasta la tecla siguiente (o Mayúsculas + clic), y dos teclas de patrón a la
+    // vez (bloque, OM p. 14) son clic en la primera y Ctrl + clic en la última
+    int mode909 = 0;               // 0 PATTERN PLAY, 1 TRACK PLAY (los modos de escritura llegan en las fases 4b-4d)
+    int bank909 = 0, group909 = 0; // banco (0 I, 1 II) y grupo de patrones (0-2) elegidos
+    int sel909 = 1;                // patrón elegido (1-96)
+    int track909 = 1;              // pista elegida (1-8: I-1 ... II-4)
+    bool shift909 = false;
+    bool showTempo909 = false;     // TEMPO pulsada: el visor muestra el tempo en TRACK PLAY
+    bool memory909 = false;        // views[0] es un patrón de la memoria del 909
+    int edit909 = 0;               // patrón cargado en views[0] (1-96)
+    int lastPattern909 = -1, lastTrack909 = -1; // parámetros vistos: si cambian fuera (automatización, preset), la elección los sigue
+    int stopped909 = 0;            // STOP/CONT: lo que sonaba al parar (1 patrón, 2 pista; 0 nada: CONT arranca de nuevo)
+    bool last909 = true;           // lo último que sonó fue su memoria (si no, la lista del lateral)
+    std::array<int, 2> lastList909 { 0, 0 };
+    UserRhythms::Tr909Tracks::Data tracksView909 {}; // copia de las pistas (se relee cada 0,5 s)
+    bool tracksLoaded909 = false;
+
+    bool kit909Shown() const { return koni.getDrumKit() == kit909; }
+    // Suena la memoria: un patrón, o una pista que no ha llegado a su final
+    bool running909() const { return param808 ("d909Pattern") > 0 || (param808 ("d909Track") > 0 && ! koni.get909Ended()); }
+    static juce::String patternName909 (int n)
     {
+        if (n < 1) return "-";
+        return juce::String (n <= 48 ? "I " : "II ") + juce::String ((n - 1) % 48 / 16 + 1) + "-" + juce::String ((n - 1) % 16 + 1);
+    }
+    // Patrón que se ve en las teclas y en la escala: el que suena o el elegido (TRACK PLAY parado: el del primer compás)
+    int shown909() const
+    {
+        if (const auto playing = koni.get909Playing(); playing > 0 && running909()) return playing;
+        if (mode909 == 1)
+        {
+            const auto t = (size_t) (track909 - 1);
+            if (tracksView909.length[t] > 0)
+                return UserRhythms::Tr909Tracks::slotOf (track909 - 1, tracksView909.bars[t][0]) + 1;
+        }
+        return sel909;
+    }
+    // Visor MEAS/TEMPO: en TRACK PLAY, el compás (el que suena; parado, 1, o 0 si la pista está vacía: OM p. 18); si no, o
+    // con TEMPO, el tempo
+    int display909() const
+    {
+        const auto tempo = juce::roundToInt (koni.apvts.getRawParameterValue ("drumTempo")->load());
+        if (mode909 != 1 || showTempo909) return tempo;
+        if (const auto bar = koni.get909Bar(); bar >= 0 && running909()) return bar + 1;
+        return tracksView909.length[(size_t) (track909 - 1)] > 0 ? 1 : 0;
+    }
+
+    void start909 (bool cont)
+    {
+        if (listRunning())
+            parkList();
+        last909 = true;
+        if (cont)
+            koni.drum909Continue();
+        if (mode909 == 1)
+        {
+            koni.set909TrackStart (0);
+            DkLook::setChoice (koni.apvts, "d909Pattern", 0);
+            DkLook::setChoice (koni.apvts, "d909Track", track909);
+        }
+        else
+        {
+            DkLook::setChoice (koni.apvts, "d909Track", 0);
+            DkLook::setChoice (koni.apvts, "d909Pattern", sel909);
+        }
+        stopped909 = 0;
+    }
+    void stop909()
+    {
+        stopped909 = param808 ("d909Track") > 0 ? 2 : param808 ("d909Pattern") > 0 ? 1 : 0;
+        DkLook::setChoice (koni.apvts, "d909Pattern", 0);
+        DkLook::setChoice (koni.apvts, "d909Track", 0);
+    }
+    // START: desde el principio (en marcha, nada). STOP/CONT: para; parado, sigue donde se paró (OM p. 14, 18)
+    void startKey909()
+    {
+        if (! running909())
+            start909 (false);
+    }
+    void stopCont909()
+    {
+        if (running909())
+            stop909();
+        else
+            start909 (stopped909 == (mode909 == 1 ? 2 : 1));
+    }
+    // PATTERN PLAY grupo g (0-2) / TRACK PLAY n (1-4). Pasar de patrones a pistas, o al revés, para lo que suene
+    void group909Key (int g)
+    {
+        if (mode909 != 0 && running909()) stop909();
+        mode909 = 0;
+        group909 = juce::jlimit (0, 2, g);
+        shift909 = false;
+    }
+    void track909Key (int n)
+    {
+        if (mode909 != 1 && running909()) stop909();
+        mode909 = 1;
+        track909 = bank909 * 4 + juce::jlimit (1, 4, n);
+        stopped909 = 0;
+        if (param808 ("d909Track") > 0) // sonando: la pista nueva desde su primer compás
+            DkLook::setChoice (koni.apvts, "d909Track", track909);
+        shift909 = false;
+    }
+    // SHIFT + FWD (BANK I) / AVAILABLE MEAS (BANK II). Lo elegido pasa al banco nuevo; lo que suena sigue hasta la tecla
+    // siguiente. Sin SHIFT, esas teclas son de la edición de pistas (fase 4d)
+    void bank909Key (int b, bool shift)
+    {
+        if (! (shift || shift909)) return;
+        bank909 = juce::jlimit (0, 1, b);
+        sel909 = bank909 * 48 + (sel909 - 1) % 48 + 1;
+        track909 = bank909 * 4 + (track909 - 1) % 4 + 1;
+        shift909 = false;
+    }
+    void cycle909Key() { if (mode909 == 1) koni.set909Cycle (! koni.get909Cycle()); }
+
+    // LED de las teclas de paso en PATTERN PLAY: 2 el patrón elegido, 1 los demás del bloque o la cadena que suena (el que
+    // suena, si es otro); -1 = las teclas muestran los pasos (INSTRUMENT SELECT)
+    int keyLed909 (int i) const
+    {
+        if (select909) return -1;
+        if (mode909 != 0) return 0;
+        const auto n = bank909 * 48 + group909 * 16 + i + 1;
+        if (n == sel909) return 2;
+        return running909() && n == koni.get909Playing() ? 1 : 0;
+    }
+
+    void loadMemory909 (int n)
+    {
+        memory909 = true;
+        edit909 = n;
+        auto& v = views[0];
+        v = View();
+        v.index = 3000 + n; // positivo: hay patrón elegido (no es un índice de la lista)
+        v.user = true;
+        v.slot = n - 1;
+        views[1] = View();
+        views[1].index = 0;
+        ++version;
+        const auto file = UserRhythms::slotFile (UserRhythms::Target::tr909, n - 1);
+        v.fileTime = file.getLastModificationTime();
+        UserRhythms::Sections secs;
+        juce::String error;
+        if (file.existsAsFile() && UserRhythms::readSections (file, secs, error) && secs.has[(size_t) UserRhythms::secA])
+        {
+            v.rhythm = secs.sec[(size_t) UserRhythms::secA];
+            v.present = UserRhythms::restrict (v.rhythm, UserRhythms::spec (UserRhythms::Target::tr909), error);
+        }
+        v.rhythm.name = "TR-909 " + patternName909 (n);
+    }
+
+    void update909 (bool poll)
+    {
+        // Pattern / + Pattern elegidos en el lateral con la memoria sonando: se para la memoria y suena lo elegido
+        if (const std::array<int, 2> list { patternParam (0), patternParam (1) }; list != lastList909)
+        {
+            if ((list[0] > 0 || list[1] > 0) && running909())
+                stop909();
+            if (list[0] > 0 || list[1] > 0)
+                last909 = false;
+            lastList909 = list;
+        }
+        // Parámetros cambiados fuera (automatización, preset, lateral): la elección los sigue
+        if (const auto p = param808 ("d909Pattern"); p != lastPattern909)
+        {
+            if (p > 0)
+            {
+                sel909 = p;
+                bank909 = (p - 1) / 48;
+                group909 = (p - 1) % 48 / 16;
+                mode909 = 0;
+            }
+            lastPattern909 = p;
+        }
+        if (const auto t = param808 ("d909Track"); t != lastTrack909)
+        {
+            if (t > 0)
+            {
+                track909 = t;
+                bank909 = (t - 1) / 4;
+                mode909 = 1;
+            }
+            lastTrack909 = t;
+        }
+        if (poll || ! tracksLoaded909)
+        {
+            tracksView909 = UserRhythms::Tr909Tracks::read();
+            tracksLoaded909 = true;
+        }
+        const auto shown = juce::jlimit (1, 96, shown909());
+        const auto file = UserRhythms::slotFile (UserRhythms::Target::tr909, shown - 1);
+        if (! memory909 || shown != edit909 || (poll && file.getLastModificationTime() != views[0].fileTime))
+            loadMemory909 (shown);
+        led = koni.getDrumLed();
+        step = koni.getRhythmStep (UserRhythms::Target::drums);
+    }
+
+    // TR-909: INSTRUMENT SELECT pulsada; la siguiente tecla de paso elige el instrumento (ENTER: TOTAL ACCENT). En PATTERN
+    // PLAY, una tecla elige el patrón de su grupo (en marcha entra al acabar el compás; OM p. 14); Ctrl + clic, el final del
+    // bloque. La escritura de pasos (PATTERN WRITE) llega en la fase 4b
+    bool select909 = false;
+    void key909 (int i, bool shift, bool blockEnd = false)
+    {
+        juce::ignoreUnused (shift);
         if (select909) // INSTRUMENT SELECT + tecla (serigrafía de los recuadros bajo las teclas)
         {
             using S = DrumSlot;
@@ -1707,8 +1937,21 @@ struct DkModel
             select909 = false;
             return;
         }
-        if (const auto at = stepFor (i, shownPart (false)); at >= 0)
-            toggleStep (at, shift);
+        shift909 = false;
+        if (mode909 != 0)
+            return; // TRACK PLAY: las teclas de paso son de la entrada de compás (fase 4d)
+        const auto n = bank909 * 48 + group909 * 16 + juce::jlimit (0, 15, i) + 1;
+        if (blockEnd && n > sel909 && (n - 1) / 16 == (sel909 - 1) / 16)
+        {
+            koni.set909Block (n);
+            ++version;
+            return;
+        }
+        koni.set909Block (0);
+        sel909 = n;
+        if (param808 ("d909Pattern") > 0)
+            DkLook::setChoice (koni.apvts, "d909Pattern", n);
+        ++version;
     }
     void enter909()
     {
@@ -1801,6 +2044,17 @@ private:
             }
             return &v.rhythm;
         }
+        if (memory909) // 909: patrón de su memoria; sin escribir, el de CLEAR (16 pasos de semicorchea)
+        {
+            if (! v.present)
+            {
+                v.rhythm = {};
+                v.rhythm.clear (16, 4);
+                v.rhythm.name = "TR-909 " + patternName909 (edit909);
+                v.present = true;
+            }
+            return &v.rhythm;
+        }
         if (memory) // 808: patrón de la memoria; sin escribir, 16 pasos a la rejilla de PRE-SCALE
         {
             if (! v.present)
@@ -1871,19 +2125,20 @@ private:
     void save()
     {
         auto& v = views[0];
-        if (memory606)
+        if (memory606 || memory909)
         {
             UserRhythms::Sections secs;
             secs.sec[(size_t) UserRhythms::secA] = v.rhythm;
             secs.has[(size_t) UserRhythms::secA] = true;
-            const auto file = UserRhythms::slotFile (UserRhythms::Target::tr606, edit606 - 1);
+            const auto target = memory909 ? UserRhythms::Target::tr909 : UserRhythms::Target::tr606;
+            const auto file = UserRhythms::slotFile (target, (memory909 ? edit909 : edit606) - 1);
             if (! UserRhythms::writeSections (secs, v.rhythm.name, file))
             {
                 if (notify) notify ("Could not save", "Could not write " + file.getFullPathName() + ".");
                 return;
             }
             v.fileTime = file.getLastModificationTime();
-            koni.updateUserRhythms (UserRhythms::Target::tr606, true);
+            koni.updateUserRhythms (target, true);
             ++version;
             return;
         }
@@ -1980,6 +2235,9 @@ struct DkSteps : juce::Component, public juce::SettableTooltipClient
         if (style == Style::keys606) // LED encendidos, con la fase del parpadeo
             for (int i = 0; i < 16; ++i)
                 if (const auto l = model.keyLed606 (i); l == 1 || (l == 2 && Knob::blinkOn())) lit |= 1 << i;
+        if (style == Style::keys909) // LED de patrón: vivo en los 16 bits bajos, tenue en los altos
+            for (int i = 0; i < 16; ++i)
+                if (const auto l = model.keyLed909 (i); l > 0) lit |= 1 << (i + (l == 1 ? 16 : 0));
         const std::array<int, 10> now { model.version, model.led, part, (int) model.lane,
                                         (model.accentLane ? 1 : 0) + (model.select909 ? 2 : 0), model.mode808,
                                         model.numSteps(), (int) model.skips(), lit, model.firstPart() };
@@ -2004,7 +2262,7 @@ struct DkSteps : juce::Component, public juce::SettableTooltipClient
         }
         if (style == Style::keys909)
         {
-            model.key909 (i, e.mods.isShiftDown());
+            model.key909 (i, e.mods.isShiftDown(), e.mods.isCtrlDown() || e.mods.isCommandDown());
             return;
         }
         if (style == Style::keys808)
@@ -2163,15 +2421,17 @@ private:
         }
     }
 
-    // 909: tecla gris de dos tonos en su hueco negro, con el LED rectangular arriba (golpe del instrumento elegido: tenue =
-    // normal, vivo = acento). Teclas fuera del largo del ritmo al 35 %. Paso en curso: marco verde (monitor, MonitorLed)
+    // 909: tecla gris de dos tonos en su hueco negro, con el LED rectangular arriba. PATTERN PLAY: el LED del patrón elegido
+    // (vivo) y el del que suena (tenue); con INSTRUMENT SELECT, el golpe del instrumento elegido (tenue = normal, vivo =
+    // acento). Teclas fuera del largo del patrón al 35 %. Paso en curso: marco verde (monitor, MonitorLed)
     void paintKeys909 (juce::Graphics& g) const
     {
         const auto part = model.shownPart (false);
         for (int i = 0; i < 16; ++i)
         {
             const auto step = model.stepFor (i, part);
-            const auto op = step >= 0 ? 1.0f : 0.35f;
+            const auto patternLed = model.keyLed909 (i);
+            const auto op = step >= 0 || patternLed >= 0 ? 1.0f : 0.35f;
             const auto k = key909 (i);
             g.setColour (juce::Colour (0xff141414));
             g.fillRoundedRectangle (k, 2.0f * s);
@@ -2181,7 +2441,7 @@ private:
             const auto top = juce::Rectangle<float> (k.getX() + 8.0f * s, k.getY() + 5.0f * s, k.getWidth() - 16.0f * s, k.getHeight() - 14.0f * s);
             g.setColour (juce::Colour (0xffdcd8cc).withMultipliedAlpha (op));
             g.fillRoundedRectangle (top, 2.0f * s);
-            const auto c = step >= 0 ? model.shownCell (step) : '.';
+            const auto c = patternLed >= 0 ? (patternLed == 2 ? 'X' : patternLed == 1 ? 'x' : '.') : step >= 0 ? model.shownCell (step) : '.';
             const auto ledArea = juce::Rectangle<float> (16.0f * s, 6.0f * s).withCentre ({ k.getCentreX(), k.getY() + 11.0f * s });
             if (c == 'X')
             {
@@ -3164,36 +3424,45 @@ struct Tr909Face : DkFace
         look (knob ("drumTempo", X (160.30f), Y (178.66f), 27.0f, "Tempo"));
         look (knob ("outputGain", X (425.46f), Y (178.66f), 27.0f, "Volume"));
 
-        // START y STOP/CONT: teclas color marfil. Arrancan y paran el ritmo del lateral (Pattern y + Pattern)
+        // START y STOP/CONT: teclas color marfil. Tocan la memoria del 909 (PATTERN PLAY o TRACK PLAY)
         const auto bigW = 18.85f * 2.92f - 6.0f, bigH = 19.0f * 2.62f - 6.0f;
-        auto& start = key (X (50.52f), Y (178.90f), bigW, bigH, ivory, "START: starts the rhythm (Pattern and + Pattern of the side "
-                           "panel). Running, it does nothing.");
+        auto& start = key (X (50.52f), Y (178.90f), bigW, bigH, ivory, "START: plays the selected pattern (PATTERN PLAY) or track "
+                           "(TRACK PLAY) from its beginning. Running, it does nothing.");
         start.frame = hole;
-        start.onPress = [this] (const juce::MouseEvent&) { if (! model.running()) model.startStop(); };
-        auto& stop = key (X (75.60f), Y (178.94f), bigW, bigH, ivory, "STOP/CONT: stops the rhythm; pressed again, it starts it "
-                          "again (the Pattern and + Pattern that were playing).");
+        start.onPress = [this] (const juce::MouseEvent&) { model.startKey909(); };
+        auto& stop = key (X (75.60f), Y (178.94f), bigW, bigH, ivory, "STOP/CONT: stops; pressed again, it continues from where it "
+                          "stopped.");
         stop.frame = hole;
-        stop.onPress = [this] (const juce::MouseEvent&) { model.startStop(); };
+        stop.onPress = [this] (const juce::MouseEvent&) { model.stopCont909(); };
 
         // Teclas pequeñas: las dibuja paint (con su LED); aquí, una zona transparente con el tooltip y, si actúa, la pulsación
-        const juce::String later = " Not active yet: it belongs to the 909 pattern memory, which is not built yet.";
-        static const std::pair<float, const char*> mid[] {
-            { 193.58f, "TRACK PLAY 1 (SHIFT: TRACK WRITE 1): plays or writes track 1." },
-            { 205.58f, "TRACK PLAY 2 (SHIFT: TRACK WRITE 2): plays or writes track 2." },
-            { 217.58f, "TRACK PLAY 3 (SHIFT: TRACK WRITE 3): plays or writes track 3." },
-            { 229.58f, "TRACK PLAY 4 (SHIFT: TRACK WRITE 4): plays or writes track 4." },
-            { 247.41f, "PATTERN PLAY group 1 (SHIFT: PATTERN WRITE group 1)." },
-            { 259.41f, "PATTERN PLAY group 2 (SHIFT: PATTERN WRITE group 2)." },
-            { 271.41f, "PATTERN PLAY group 3 (SHIFT: PATTERN WRITE group 3)." },
-            { 283.41f, "EXT INST (with SHIFT, in pattern write: external instruments over MIDI)." },
-            { 301.33f, "TEMPO: shows the tempo on MEAS/TEMPO (SHIFT: STEP write mode)." },
-            { 313.33f, "BACK: previous measure (SHIFT: TAP write mode)." },
-            { 325.33f, "FWD: next measure (SHIFT: BANK I)." },
-            { 337.33f, "AVAILABLE MEAS: measures left (SHIFT: BANK II)." },
-            { 351.24f, "CYCLE (track play) / GUIDE (tap write) (SHIFT: LAST MEAS)." },
-            { 363.24f, "TAPE SYNC (SHIFT: TEMPO MODE, internal / MIDI / DIN sync; KoniSynth follows the host with Sync)." } };
-        for (const auto& [x, tip] : mid)
-            zone (x, 173.61f, 24, 24, tip + later).makeInert();
+        const juce::String later = " Not active yet: it comes with the next steps of the 909 sequencer (pattern and track write).";
+        for (int n = 1; n <= 4; ++n)
+            zone (193.58f + 12.0f * (float) (n - 1), 173.61f, 24, 24, "TRACK PLAY " + juce::String (n) + ": selects track " + juce::String (n)
+                  + " of the bank (I or II) at its first measure; START plays it to its end (with CYCLE, again and again). "
+                    "SHIFT + this key (TRACK WRITE) is not active yet.")
+                .onPress = [this, n] (const juce::MouseEvent&) { model.track909Key (n); };
+        for (int gk = 0; gk < 3; ++gk)
+            zone (247.41f + 12.0f * (float) gk, 173.61f, 24, 24, "PATTERN PLAY group " + juce::String (gk + 1) + ": the step keys then "
+                  "choose one of its 16 patterns (click the first and Ctrl + click the last to play a block of them in turn). SHIFT "
+                  "+ this key (PATTERN WRITE) is not active yet.")
+                .onPress = [this, gk] (const juce::MouseEvent&) { model.group909Key (gk); };
+        zone (283.41f, 173.61f, 24, 24, juce::String ("EXT INST (with SHIFT, in pattern write: external instruments over MIDI).") + later).makeInert();
+        zone (301.33f, 173.61f, 24, 24, "TEMPO: in TRACK PLAY, MEAS/TEMPO shows the tempo instead of the measure (click again to go "
+                                        "back). SHIFT + TEMPO (STEP write mode) and the tempo memory are not active yet.")
+            .onPress = [this] (const juce::MouseEvent&) { model.showTempo909 = ! model.showTempo909; };
+        zone (313.33f, 173.61f, 24, 24, juce::String ("BACK: previous measure (SHIFT: TAP write mode).") + later).makeInert();
+        zone (325.33f, 173.61f, 24, 24, "FWD (SHIFT: BANK I). SHIFT + this key chooses bank I (its LED lights). FWD, the next measure "
+                                        "in track write, is not active yet.")
+            .onPress = [this] (const juce::MouseEvent& e) { model.bank909Key (0, e.mods.isShiftDown()); };
+        zone (337.33f, 173.61f, 24, 24, "AVAILABLE MEAS (SHIFT: BANK II). SHIFT + this key chooses bank II (its LED lights). AVAILABLE "
+                                        "MEAS, the measures left of the bank's 896, is not active yet.")
+            .onPress = [this] (const juce::MouseEvent& e) { model.bank909Key (1, e.mods.isShiftDown()); };
+        zone (351.24f, 173.61f, 24, 24, "CYCLE: in TRACK PLAY, the track starts again at its end (LED lit); click again to stop at "
+                                        "the end. GUIDE (tap write) and LAST MEAS are not active yet.")
+            .onPress = [this] (const juce::MouseEvent&) { model.cycle909Key(); };
+        zone (363.24f, 173.61f, 24, 24, "TAPE SYNC (SHIFT: TEMPO MODE, internal / MIDI / DIN sync). No use in software: KoniSynth "
+                                        "follows the host tempo and transport with Sync.").makeInert();
         auto& enter = zone (386.15f, 178.63f, bigW + 6.0f, bigH + 6.0f, "CARTRIDGE/ENTER. INSTRUMENT SELECT, then ENTER: the step keys "
                             "write TOTAL ACCENT. ENTER of the track and pattern memory is not built yet; the M-64C cartridge has no "
                             "use in software.");
@@ -3206,14 +3475,16 @@ struct Tr909Face : DkFace
         zone (60.69f, 206.89f, 24, 24, "SCALE: 16th notes, 32nd notes, 8th triplets, 16th triplets (the LED of the bar shows the scale "
                                        "of the Pattern rhythm)." + later).makeInert();
         zone (45.65f, box6[1].first, 24, 24, juce::String (box6[1].second) + later).makeInert();
-        auto& clear = zone (60.69f, 224.94f, 24, 24, "CLEAR: clears the selected instrument (or the TOTAL ACCENT steps) in the Pattern "
-                            "rhythm, after a confirmation. CLEAR + step key (clear a pattern of the memory) is not built yet.");
+        auto& clear = zone (60.69f, 224.94f, 24, 24, "CLEAR: clears the selected instrument (or the TOTAL ACCENT steps) in the pattern "
+                            "shown, after a confirmation. CLEAR + step key (clear a whole pattern) is not active yet.");
         clear.onPress = [this] (const juce::MouseEvent&) { model.confirmClear (false); };
         auto& instSelect = zone (45.65f, 243.00f, 24, 24, "INSTRUMENT SELECT: its LED lights; the next step key chooses the instrument "
                              "that the keys write (the boxes under the keys), ENTER chooses TOTAL ACCENT. Click again to cancel.");
         instSelect.onPress = [this] (const juce::MouseEvent&) { model.select909 = ! model.select909; };
         zone (60.69f, 243.00f, 24, 24, "SHIFT: second functions (orange boxes, and the white legends 0-9, COPY, INS, DEL, SAVE, "
-                                       "VERIFY, LOAD under the keys)." + later).makeInert();
+                                       "VERIFY, LOAD under the keys). With the mouse it stays on until the next key (lit); "
+                                       "Shift + click on a key does the same. Active now: SHIFT + FWD / AVAILABLE MEAS (BANK I / II).")
+            .onPress = [this] (const juce::MouseEvent&) { model.shift909 = ! model.shift909; };
 
         addSteps (DkSteps::Style::keys909, X (82.28f) - DkSteps::kp909 * 0.5f, Y (242.85f) - DkSteps::kh909 * 0.5f - 2.0f,
                   16.0f * DkSteps::kp909, DkSteps::kh909 + 4.0f);
@@ -3229,8 +3500,8 @@ struct Tr909Face : DkFace
 
         // Marca y modelo en texto plano (sin logotipos)
         text (g, X (36), 21, "Roland", 15.0f, juce::Colour (0xffe8812a), true, -1);
-        text (g, X (36) + 62, 22, "TR-909", 19.0f, dark, true, -1);
-        text (g, X (438), 21, "RHYTHM COMPOSER", px (13), dark, true, 1);
+        text (g, X (36) + 62, 22, "TR-909", 25.0f, dark, true, -1);
+        text (g, X (438), 21, "RHYTHM COMPOSER", 15.0f, dark, true, 1);
         if (romCount < 3) // aviso de la ROM de charles y platillos (añadido de KoniSynth: el aparato las lleva dentro)
             text (g, X (237), 19, romCount == 0 ? juce::String ("Hi-hat and cymbals: ROM not found (side panel: Locate...)")
                                                 : "Hi-hat and cymbals: " + juce::String (romCount) + " of 3 ROMs found",
@@ -3280,19 +3551,19 @@ struct Tr909Face : DkFace
         text (g, X (147.52f), Y (192.76f) + 3, "SLOW", px (7.5f), dark, true, 0);
         text (g, X (172.82f), Y (192.76f) + 3, "FAST", px (7.5f), dark, true, 0);
 
-        // Teclas de la memoria (aún sin función: al 35 %) y sus rótulos
+        // Teclas de la memoria y sus rótulos (LED: modo y pista o grupo elegidos, banco, CYCLE; las que aún no actúan, al 35 %)
         text (g, X (211.40f), Y (163.45f) + 3, "TRACK PLAY", px (7.5f), dark, true, 0);
         text (g, X (259.25f), Y (163.46f) + 3, "PATTERN PLAY", px (7.5f), dark, true, 0);
         int n = 1;
         for (const auto xm : { 193.58f, 205.58f, 217.58f, 229.58f })
         {
-            smallButton (g, xm, 173.61f, 0, 0.35f);
+            smallButton (g, xm, 173.61f, model.mode909 == 1 && (model.track909 - 1) % 4 == n - 1 ? 1 : 0, 1.0f);
             text (g, X (xm), Y (181.5f) + 3, juce::String (n++), px (7), dark, true, 0);
         }
         n = 1;
         for (const auto xm : { 247.41f, 259.41f, 271.41f })
         {
-            smallButton (g, xm, 173.61f, 0, 0.35f);
+            smallButton (g, xm, 173.61f, model.mode909 == 0 && model.group909 == n - 1 ? 1 : 0, 1.0f);
             text (g, X (xm), Y (181.5f) + 3, juce::String (n++), px (7), dark, true, 0);
         }
         smallButton (g, 283.41f, 173.61f, 0, 0.35f);
@@ -3302,7 +3573,10 @@ struct Tr909Face : DkFace
                                     { 363.24f, "TAPE", "SYNC", nullptr } };
         for (const auto& k : memKeys)
         {
-            smallButton (g, k.x, 173.61f, 0, 0.35f);
+            const auto lit = (k.x == 301.33f && model.showTempo909 && model.mode909 == 1) || (k.x == 325.33f && model.bank909 == 0)
+                          || (k.x == 337.33f && model.bank909 == 1) || (k.x == 351.24f && model.koni.get909Cycle());
+            const auto active = k.x != 313.33f && k.x != 363.24f;
+            smallButton (g, k.x, 173.61f, lit ? 1 : 0, active ? 1.0f : 0.35f);
             if (k.top2 != nullptr)
             {
                 text (g, X (k.x), Y (161.0f) + 3, k.top, px (6.2f), dark, true, 0);
@@ -3355,7 +3629,7 @@ struct Tr909Face : DkFace
         smallButton (g, 45.65f, 224.94f, -1, 0.35f);
         smallButton (g, 60.69f, 224.94f, -1, 1.0f);                     // CLEAR
         smallButton (g, 45.65f, 243.00f, model.select909 ? 1 : 0, 1.0f); // INSTRUMENT SELECT: LED mientras espera la tecla
-        smallButton (g, 60.69f, 243.00f, -1, 0.35f);
+        smallButton (g, 60.69f, 243.00f, model.shift909 ? 1 : -1, 1.0f); // SHIFT (sin LED; encendida mientras queda pulsada con el ratón)
         const auto legend = [&] (float xm, float ym, const char* a, const char* b)
         {
             text (g, X (xm), Y (ym + 7.6f) + 2.5f, a, px (6.2f), dark, true, 0);
@@ -3501,9 +3775,12 @@ private:
     juce::int64 decor() const override
     {
         romCount = model.koni.tr909RomCount();
-        tempoShown = juce::roundToInt (model.koni.apvts.getRawParameterValue ("drumTempo")->load());
+        tempoShown = model.display909(); // MEAS/TEMPO: el compás en TRACK PLAY, si no el tempo
+        const auto state = (model.mode909 ? 1 : 0) | model.bank909 << 1 | model.group909 << 2 | (model.track909 - 1) << 4
+                         | (model.koni.get909Cycle() ? 1 : 0) << 7 | (model.shift909 ? 1 : 0) << 8 | (model.showTempo909 ? 1 : 0) << 9;
         return (juce::int64) romCount | (juce::int64) (model.select909 ? 1 : 0) << 2 | (juce::int64) (model.accentLane ? 1 : 0) << 3
-             | (juce::int64) model.lane << 4 | (juce::int64) model.stepsPerBeat() << 10 | (juce::int64) tempoShown << 16;
+             | (juce::int64) model.lane << 4 | (juce::int64) model.stepsPerBeat() << 10 | (juce::int64) tempoShown << 16
+             | (juce::int64) state << 32;
     }
 
     mutable int romCount = 3, tempoShown = 120;
@@ -4450,6 +4727,20 @@ public:
     void setKitItemText (int index, const juce::String& text) { software.setKitItemText (index, text); }
     std::function<void()>& onEditRhythms() { return software.onEditRhythms; }
     std::function<void (juce::Component&)>& onRomMenu() { return software.onRomMenu; }
+    // TR-909: como TRACK 1 + PATTERN 1 al encender (SN p. 7), tras confirmar: el banco I vuelve a la memoria de fábrica del
+    // ROM de programa v1.0 (se borran sus 48 patrones y sus 4 pistas)
+    void reload909Factory()
+    {
+        if (! model.confirm) return;
+        model.confirm ("Factory patterns", "Bank I goes back to the factory memory of the v1.0 program ROM: patterns 1-8 of "
+                       "group 1 and track 1 (65 bars, stored tempo 110 BPM). Its 48 patterns and 4 tracks are erased first, as on "
+                       "the original (TRACK 1 + PATTERN 1 at power-on). Bank II is kept.", "Reload", [this]
+        {
+            if (! model.koni.load909Factory() && model.notify)
+                model.notify ("ROM not found", "The TR-909 ROM folder has no v1.0 program ROM (tr909_v1.ic609, 8 KB). Only the "
+                              "v1.0 firmware holds the factory patterns; v4.0 dropped them.");
+        });
+    }
 
     // Valores de drumModel con cara propia: 0 Mini Pops 7, 1 CR-78, 2 TR-808, 3 TR-606, 4 TR-909 (TR-727: secciones de siempre)
     static bool hasPanel (int drumModel) { return drumModel >= 0 && drumModel <= 4; }

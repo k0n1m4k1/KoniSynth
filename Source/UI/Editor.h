@@ -1110,6 +1110,8 @@ private:
         });
         m.addItem ("Open ROM folder", [] { const auto f = tr909RomFolder(); f.createDirectory(); f.startAsProcess(); });
         m.addItem ("Rescan", [this] { koni.rebuildTr909Roms(); });
+        m.addSeparator();
+        m.addItem ("Reload factory patterns (v1.0 ROM)...", koni.has909FactoryRom(), false, [this] { drumKitPanel.reload909Factory(); });
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target != nullptr ? target : &drumSection));
     }
 

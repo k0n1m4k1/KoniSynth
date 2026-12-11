@@ -15,7 +15,7 @@ struct StepClock
 {
     struct Transport { std::optional<double> bpm, ppq; bool playing = false; };
 
-    void restart() { pos = -1.0e-9; lastFired = -1; }
+    void restart() { pos = -1.0e-9; lastFired = -1; swingBase = 0; }
 
     // Llama a fire (muestra, índice de paso absoluto) por cada paso que empieza dentro del bloque
     template <typename Fire>
@@ -40,7 +40,7 @@ struct StepClock
         for (int i = 0; i < numSamples; ++i)
         {
             const auto next = lastFired + 1;
-            const auto threshold = (double) next + ((next & 1) != 0 ? swing : 0.0);
+            const auto threshold = (double) next + (((next - swingBase) & 1) != 0 ? swing : 0.0);
             if (pos >= threshold)
             {
                 fire (i, next);
@@ -52,4 +52,8 @@ struct StepClock
 
     double pos = -1.0e-9;
     long long lastFired = -1;
+    // Paso (absoluto) que cuenta como par para el swing: los pasos (next - swingBase) impares se retrasan. 0 = los impares
+    // absolutos, como siempre. El TR-909 lo pone en el primer paso de cada compás: con un último paso impar, el compás
+    // siguiente empieza otra vez en par (sequencer.md "shuffle off on an odd last step")
+    long long swingBase = 0;
 };

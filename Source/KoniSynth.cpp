@@ -547,6 +547,27 @@ public:
     void set606TrackStart (int index) { drumMachine.trackStart606.store (index); }
     int get606Playing() const { return drumMachine.playing606.load (std::memory_order_relaxed); }
     int get606Bar() const { return drumMachine.bar606.load (std::memory_order_relaxed); }
+    // TR-909 (DrumMachine: block909...): bloque de dos teclas (último patrón 1-96; 0 ninguno), STOP/CONT (el siguiente arranque
+    // sigue donde se paró), CYCLE, compás de arranque de TRACK PLAY; patrón que suena (1-96; 0 nada), compás de la pista (-1
+    // fuera de TRACK PLAY) y si la pista acabó
+    void set909Block (int last) { drumMachine.block909.store (last); }
+    void drum909Continue() { drumMachine.cont909.store (true); }
+    void set909Cycle (bool on) { drumMachine.cycle909.store (on); }
+    bool get909Cycle() const { return drumMachine.cycle909.load(); }
+    void set909TrackStart (int bar) { drumMachine.trackStart909.store (bar); }
+    int get909Playing() const { return drumMachine.playing909.load (std::memory_order_relaxed); }
+    int get909Bar() const { return drumMachine.bar909.load (std::memory_order_relaxed); }
+    bool get909Ended() const { return drumMachine.ended909.load (std::memory_order_relaxed); }
+    // Como TRACK 1 + PATTERN 1 al encender el aparato: el banco I vuelve a la memoria de fábrica del ROM v1.0 (borra sus 48
+    // patrones y sus 4 pistas). false si la carpeta de ROM no tiene ese ROM
+    bool load909Factory()
+    {
+        const auto ok = UserRhythms::Tr909Factory::loadFactory (tr909RomFolder());
+        if (ok)
+            updateUserRhythms (UserRhythms::Target::tr909, true);
+        return ok;
+    }
+    bool has909FactoryRom() const { return UserRhythms::Tr909Factory::findV1 (tr909RomFolder()).getSize() > 0; }
     // Kit interno que suena (DrumMachine.h DrumKitId, de drumModel): el editor de ritmos atenúa los carriles que no tiene
     int getDrumKit() const { return kitFromModel (params.drumModel->load()); }
     // Paso del ritmo que suena (-1 parado) para el editor de ritmos de cada motor
@@ -1158,7 +1179,7 @@ public:
                 drumMachine.reset();
             }
             drumMachine.render (buffer, midi, params, transport, rhythmBank (UserRhythms::Target::drums), rhythmBank (UserRhythms::Target::tr808),
-                                rhythmBank (UserRhythms::Target::tr606));
+                                rhythmBank (UserRhythms::Target::tr606), rhythmBank (UserRhythms::Target::tr909));
         }
         else if (fmOn)
         {
@@ -3558,6 +3579,10 @@ public:
     void updateUserRhythms (UserRhythms::Target t, bool force)
     {
         auto& b = rhythmBanks[(size_t) t];
+        // Primera vez (sin carpeta TR-909): la memoria de fábrica, si la carpeta de ROM tiene el ROM v1.0. La carpeta de ROM
+        // (config.settings) solo se lee entonces: esto se llama en cada sondeo de los ficheros
+        if (t == UserRhythms::Target::tr909 && ! UserRhythms::folder (t).isDirectory())
+            UserRhythms::Tr909Factory::seedIfMissing (tr909RomFolder());
         const auto sig = UserRhythms::signature (t);
         if (! force && sig == b.signature && b.slot.current.load() != nullptr)
             return;

@@ -111,6 +111,7 @@ struct Params
         drumAccent = get ("drumAccent"); drumVelocity = get ("drumVelocity"); drumCh10 = get ("drumCh10");
         d606Accent = get ("d606Accent");
         d606Pattern = get ("d606Pattern"); d606Chain = get ("d606Chain"); d606Track = get ("d606Track");
+        d909Pattern = get ("d909Pattern"); d909Track = get ("d909Track");
         { int d = 0; for (const auto* id : { "d606BdLevel", "d606SdLevel", "d606TomLevel", "d606CyLevel", "d606HatLevel" }) d606Level[(size_t) d++] = get (id); }
         { int d = 0; for (const auto* id : { "d909BdTune", "d909BdLevel", "d909BdAttack", "d909BdDecay", "d909SdTune", "d909SdLevel", "d909SdTone", "d909SdSnappy", "d909LtTune", "d909LtLevel", "d909LtDecay", "d909MtTune", "d909MtLevel", "d909MtDecay", "d909HtTune", "d909HtLevel", "d909HtDecay", "d909RsLevel", "d909HcLevel", "d909HhLevel", "d909ChDecay", "d909OhDecay", "d909CrLevel", "d909CrTune", "d909RdLevel", "d909RdTune" }) d909[(size_t) d++] = get (id); }
         { int d = 0; for (const auto* id : { "d808BdLevel", "d808SdLevel", "d808LtLevel", "d808MtLevel", "d808HtLevel", "d808RsLevel", "d808CpLevel", "d808CbLevel", "d808CyLevel", "d808OhLevel", "d808ChLevel" }) d808Level[(size_t) d++] = get (id); }
@@ -338,6 +339,7 @@ struct Params
     std::array<std::atomic<float>*, 5> oplDrumTl {}; // BD, SD, TOM, CY (TC), HH
     std::atomic<float>* d606Accent {};                // TR-606: ACCENT del panel
     std::atomic<float>* d606Pattern {}, * d606Chain {}, * d606Track {}; // TR-606: secuenciador de la memoria
+    std::atomic<float>* d909Pattern {}, * d909Track {};                 // TR-909: secuenciador de la memoria
     std::array<std::atomic<float>*, 5> d606Level {};  // TR-606: BD, SD, L/H TOM, CY, O/C HIHAT (DrumMachine.h Tr606::levelRs)
     std::array<std::atomic<float>*, 26> d909 {};       // TR-909: fila de mandos de instrumento (DrumMachine.h Tr909Knob)
     std::array<std::atomic<float>*, 11> d808Level {}; // TR-808: LEVEL de BD, SD, LT/LC, MT/MC, HT/HC, RS/CL, CP/MA, CB, CY, OH, CH
