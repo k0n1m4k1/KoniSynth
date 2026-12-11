@@ -65,6 +65,8 @@ struct Params
         osc2WtPosition = get ("osc2WtPosition"); osc2WtTable = get ("osc2WtTable"); osc3Wave = get ("osc3Wave"); osc3Semi = get ("osc3Semi"); osc3Fine = get ("osc3Fine");
         osc1TriSym = get ("osc1TriSym"); osc1TriRound = get ("osc1TriRound"); osc2TriSym = get ("osc2TriSym"); osc2TriRound = get ("osc2TriRound");
         osc3TriSym = get ("osc3TriSym"); osc3TriRound = get ("osc3TriRound");
+        osc2UnisonVoices = get ("osc2UnisonVoices"); osc2UnisonDetune = get ("osc2UnisonDetune"); osc2UnisonSpread = get ("osc2UnisonSpread");
+        osc3UnisonVoices = get ("osc3UnisonVoices"); osc3UnisonDetune = get ("osc3UnisonDetune"); osc3UnisonSpread = get ("osc3UnisonSpread");
         noiseLevel = get ("noiseLevel"); noiseColor = get ("noiseColor");
         noiseTone = get ("noiseTone"); noiseBand = get ("noiseBand"); noiseWidth = get ("noiseWidth");
         noiseAttack = get ("noiseAttack"); noiseDecay = get ("noiseDecay"); noisePath = get ("noisePath");
@@ -388,6 +390,7 @@ struct Params
                        *osc2Level {}, *osc2Sync {}, *subLevel {}, *osc3Octave {}, *noiseLevel {}, *noiseColor {}, *noiseTone {}, *noiseBand {}, *noiseWidth {}, *noiseAttack {}, *noiseDecay {}, *noisePath {}, *osc2WtLevel {}, *osc2SampleLevel {}, *osc2WtMute {}, *osc2SampleMute {},
                        *osc3WtLevel {}, *osc3SampleLevel {}, *osc3WtMute {}, *osc3SampleMute {}, *osc2WtPosition {}, *osc2WtTable {}, *osc3Wave {}, *osc3Semi {}, *osc3Fine {},
                        *osc1TriSym {}, *osc1TriRound {}, *osc2TriSym {}, *osc2TriRound {}, *osc3TriSym {}, *osc3TriRound {},
+                       *osc2UnisonVoices {}, *osc2UnisonDetune {}, *osc2UnisonSpread {}, *osc3UnisonVoices {}, *osc3UnisonDetune {}, *osc3UnisonSpread {},
                        *wtLevel {}, *wtTable {}, *wtPosition {},
                        *stringLevel {}, *stringDecay {}, *stringBright {}, *stringPick {},
                        *sampleLevel {}, *sampleLength {}, *sampleRoot {}, *sampleStart {}, *sampleLoop {}, *inputGain {}, *inputMonitor {},

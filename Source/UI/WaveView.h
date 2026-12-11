@@ -524,11 +524,13 @@ private:
         g.strokePath (full, juce::PathStrokeType (1.0f));
         strokeTrace (g, p, alpha);
 
-        // Unísono de Osc 1: un punto por oscilador en su posición de panorama (±Spread, Synth.h)
-        if (view == osc1 && (int) value ("unisonVoices") > 1)
+        // Unísono de Osc 1 (y de Osc 2 / Osc 3, sus propios mandos): un punto por oscilador en su posición de panorama (±Spread, Synth.h)
+        const auto* voicesId = view == osc1 ? "unisonVoices" : view == osc2 ? "osc2UnisonVoices" : view == osc3 ? "osc3UnisonVoices" : nullptr;
+        const auto* spreadId = view == osc1 ? "unisonSpread" : view == osc2 ? "osc2UnisonSpread" : "osc3UnisonSpread";
+        if (voicesId != nullptr && (int) value (voicesId) > 1)
         {
-            const auto n1 = (int) value ("unisonVoices");
-            const auto spread = value ("unisonSpread");
+            const auto n1 = (int) value (voicesId);
+            const auto spread = value (spreadId);
             const auto y = screen.getBottom() - 30.0f; // por encima del nombre de la forma (abajo a la derecha)
             g.setColour (Skin::trace().withAlpha (0.25f));
             g.drawHorizontalLine (juce::roundToInt (y), r.getX(), r.getRight());
@@ -1237,6 +1239,8 @@ private:
             case osc2:
                 lines.add ("OCT " + text ("osc2Octave") + " | SEMI " + text ("osc2Semi") + " | FINE " + text ("osc2Fine"));
                 lines.add ("RATIO x" + juce::String (spec (osc2).ratio, 3) + " | LEVEL " + pct ("osc2Level"));
+                if ((int) value ("osc2UnisonVoices") > 1)
+                    lines.add ("VOICES " + juce::String ((int) value ("osc2UnisonVoices")) + " | DETUNE " + text ("osc2UnisonDetune") + " | SPREAD " + pct ("osc2UnisonSpread"));
                 if (value ("osc2WtLevel") > 0.0f || value ("osc2SampleLevel") > 0.0f)
                     lines.add ("WT " + pct ("osc2WtLevel") + " (POS " + pct ("osc2WtPosition") + ") | SMP " + pct ("osc2SampleLevel"));
                 info = text ("osc2Wave");
@@ -1244,6 +1248,8 @@ private:
             case osc3:
                 lines.add ("OCT " + text ("osc3Octave") + " | SEMI " + text ("osc3Semi") + " | FINE " + text ("osc3Fine"));
                 lines.add ("RATIO x" + juce::String (spec (osc3).ratio, 3) + " | LEVEL " + pct ("subLevel"));
+                if ((int) value ("osc3UnisonVoices") > 1)
+                    lines.add ("VOICES " + juce::String ((int) value ("osc3UnisonVoices")) + " | DETUNE " + text ("osc3UnisonDetune") + " | SPREAD " + pct ("osc3UnisonSpread"));
                 if (value ("osc3WtLevel") > 0.0f || value ("osc3SampleLevel") > 0.0f)
                     lines.add ("WT " + pct ("osc3WtLevel") + " (POS " + pct ("osc3WtPosition") + ") | SMP " + pct ("osc3SampleLevel"));
                 info = text ("osc3Wave");
@@ -1514,6 +1520,7 @@ private:
         "wave", "osc1Level", "unisonVoices", "unisonDetune", "unisonSpread", "pulseWidth", "pwmDepth", "drift", "osc1TriSym", "osc1TriRound",
         "osc2Wave", "osc2Level", "osc2Octave", "osc2Semi", "osc2Fine", "osc2WtPosition", "osc2WtTable", "osc2TriSym", "osc2TriRound",
         "osc3Wave", "subLevel", "osc3Octave", "osc3Semi", "osc3Fine", "osc3WtPosition", "osc3WtTable", "osc3TriSym", "osc3TriRound", "noiseColor", "noiseLevel",
+        "osc2UnisonVoices", "osc2UnisonDetune", "osc2UnisonSpread", "osc3UnisonVoices", "osc3UnisonDetune", "osc3UnisonSpread",
         "noiseTone", "noiseBand", "noiseWidth",
         "wtTable", "wtLevel", "wtPosition", "sampleLevel", "sampleStart", "sampleLength", "sampleLoop", "sampleRoot",
         "stringLevel", "stringDecay", "stringBright", "stringPick", "stringPickup", "stringExcite", "stringDamping", "stringHarmonic",

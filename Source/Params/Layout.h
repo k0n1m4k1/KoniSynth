@@ -1383,6 +1383,16 @@ static APVTS::ParameterLayout createLayout()
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { String (o) + "TriRound", 1 }, n + " Tri Round",    NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
     }
 
+    // Unísono propio de Osc 2 y Osc 3 (como unisonVoices / Detune / Spread de Osc 1, mismos rangos y valores por defecto): solo
+    // la forma del oscilador; su Wavetable y su Sample no se multiplican (tampoco en Osc 1). 1 voz = la ruta de siempre
+    for (const auto* o : { "osc2", "osc3" })
+    {
+        const auto n = String (o).replace ("osc", "Osc");
+        l.add (std::make_unique<AudioParameterInt>   (ParameterID { String (o) + "UnisonVoices", 1 }, n + " Unison Voices", 1, 7, 1));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { String (o) + "UnisonDetune", 1 }, n + " Unison Detune", NormalisableRange<float> (0.0f, 50.0f), 12.0f, cents));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { String (o) + "UnisonSpread", 1 }, n + " Unison Spread", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    }
+
     // Mute de las fuentes del segundo grupo de pestañas (Osc 2 | Osc 3 | Noise), como osc1Mute, wtMute, sampleMute y stringMute
     l.add (std::make_unique<AudioParameterBool>   (ParameterID { "osc2Mute", 1 },  "Osc2 Mute", false));
     l.add (std::make_unique<AudioParameterBool>   (ParameterID { "osc3Mute", 1 },  "Osc3 Mute", false));

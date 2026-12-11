@@ -193,6 +193,7 @@ public:
         osc.withCombo (s, "wave")
            .withKnob (s, "osc1Level", "Level").withKnob (s, "pulseWidth", "PW")
            .withKnob (s, "unisonVoices", "Voices").withKnob (s, "unisonDetune", "Detune").withKnob (s, "unisonSpread", "Spread")
+           .withUnisonFrame ({ "unisonVoices", "unisonDetune", "unisonSpread" })
            .withKnob (s, "pwmDepth", "PWM").withKnob (s, "drift", "Drift")
            .withKnob (s, "pitchEnvAmount", "P.Env").withKnob (s, "pitchEnvDecay", "P.Decay")
            .withKnob (s, "osc1TriSym", "Tri Sym").withKnob (s, "osc1TriRound", "Tri Round")
@@ -213,13 +214,18 @@ public:
         // Osc 3 no son botones: son conexiones del panel PATCH del Complex (OSC 1 -> SYNC 2 / SYNC 3)
         // Osc 2 y Osc 3: el oscilador; su Wavetable y su Sample (fuentes propias desde el formato 8), en sus pestañas como las de
         // Osc 1 (Wavetable, después Sample), con su desplegable de tabla y su editor
+        // Módulo vertical: 3 filas de 3 perillas; la tercera columna, su unísono (Voices, Detune, Spread) en el recuadro UNISON
         osc2Section.withCombo (s, "osc2Wave")
-                   .withKnob (s, "osc2Level", "Level").withKnob (s, "osc2Semi", "Semi").withKnob (s, "osc2Octave", "Oct")
-                   .withKnob (s, "osc2Fine", "Fine").withKnob (s, "osc2TriSym", "Tri Sym").withKnob (s, "osc2TriRound", "Tri Round")
-                   .withControlRows (3); // módulo vertical: 3 filas de 2 perillas
+                   .withKnob (s, "osc2Level", "Level").withKnob (s, "osc2Semi", "Semi").withKnob (s, "osc2UnisonVoices", "Voices")
+                   .withKnob (s, "osc2Octave", "Oct").withKnob (s, "osc2Fine", "Fine").withKnob (s, "osc2UnisonDetune", "Detune")
+                   .withKnob (s, "osc2TriSym", "Tri Sym").withKnob (s, "osc2TriRound", "Tri Round").withKnob (s, "osc2UnisonSpread", "Spread")
+                   .withUnisonFrame ({ "osc2UnisonVoices", "osc2UnisonDetune", "osc2UnisonSpread" })
+                   .withControlRows (3);
         osc3Section.withCombo (s, "osc3Wave") // mismo orden que Osc 2 (las perillas con el mismo nombre, en el mismo sitio)
-                   .withKnob (s, "subLevel", "Level").withKnob (s, "osc3Semi", "Semi").withKnob (s, "osc3Octave", "Oct")
-                   .withKnob (s, "osc3Fine", "Fine").withKnob (s, "osc3TriSym", "Tri Sym").withKnob (s, "osc3TriRound", "Tri Round")
+                   .withKnob (s, "subLevel", "Level").withKnob (s, "osc3Semi", "Semi").withKnob (s, "osc3UnisonVoices", "Voices")
+                   .withKnob (s, "osc3Octave", "Oct").withKnob (s, "osc3Fine", "Fine").withKnob (s, "osc3UnisonDetune", "Detune")
+                   .withKnob (s, "osc3TriSym", "Tri Sym").withKnob (s, "osc3TriRound", "Tri Round").withKnob (s, "osc3UnisonSpread", "Spread")
+                   .withUnisonFrame ({ "osc3UnisonVoices", "osc3UnisonDetune", "osc3UnisonSpread" })
                    .withControlRows (3);
         osc2WtSection.withCombo (s, "osc2WtTable")
                      .withHeaderButton ("Edit Table...", "Open the wavetable editor of Osc 2: its own table, independent of the Wavetable "
@@ -2030,6 +2036,13 @@ private:
         dim (satSection.knobFor ("voiceSatClipFreq"), v ("voiceSatDrive") < 0.05f || (int) v ("voiceSatMode") != 5); // solo Diode Clipper
         for (auto* id : { "osc2Octave", "osc2Semi", "osc2Fine" })
             dim (osc2Section.knobFor (id), ! family2);
+        // Unísono de Osc 2 / Osc 3: solo su forma (no su WT ni su Sample); Detune y Spread, con 2+ copias
+        dim (osc2Section.knobFor ("osc2UnisonVoices"), ! osc2Sounds);
+        dim (osc3Section.knobFor ("osc3UnisonVoices"), ! osc3Sounds);
+        for (auto* id : { "osc2UnisonDetune", "osc2UnisonSpread" })
+            dim (osc2Section.knobFor (id), ! osc2Sounds || v ("osc2UnisonVoices") < 1.5f);
+        for (auto* id : { "osc3UnisonDetune", "osc3UnisonSpread" })
+            dim (osc3Section.knobFor (id), ! osc3Sounds || v ("osc3UnisonVoices") < 1.5f);
         dim (&osc2Section.comboComponent(), ! osc2Sounds);
         for (const auto* id : { "osc3Octave", "osc3Semi", "osc3Fine" })
             dim (osc3Section.knobFor (id), ! family3);

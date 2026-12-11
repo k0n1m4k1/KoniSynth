@@ -242,11 +242,64 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         osc1Blep.reset();
         complexBlep.reset();
         monoBlep.reset();
+        uniBlep.reset();
         adsr.setSampleRate (sampleRate);
         filterEnv.setSampleRate (sampleRate);
         updateEnvelopes();
         adsr.noteOn();
         filterEnv.noteOn();
+
+        // Unísono de Osc 2 / Osc 3: copias fijadas al pulsar la nota, como el de Osc 1. Al final del arranque: las extracciones
+        // del generador para sus fases no desplazan las del resto de la nota; con 1 copia no hay ninguna (la ruta de siempre)
+        const auto phaseMode = (int) params.oscPhase->load();
+        const auto elapsed = (double) std::max<juce::int64> (0, clock.timeline + clock.eventOffset - lastRenderEnd);
+        startUnisonLanes (osc2Lanes, numUnison2, (int) params.osc2UnisonVoices->load(), phaseMode, elapsed * lastDt2);
+        startUnisonLanes (osc3Lanes, numUnison3, (int) params.osc3UnisonVoices->load(), phaseMode, elapsed * lastDt * lastSubRatio);
+    }
+
+    // Fases de los carriles del unísono de Osc 2 / Osc 3 al empezar la nota. Como en Osc 1: libres (aleatorias) aunque no haya
+    // Drift (en fase sumarían en coherencia al arrancar); Osc Phase Reset = 0, Free Running = lo que habrían girado (cycles =
+    // ciclos del oscilador sin desafinar desde el último render, con la relación de cada carril de la nota anterior)
+    void startUnisonLanes (konisimd::UnisonLanes& l, int& count, int voices, int phaseMode, double cycles)
+    {
+        const auto previous = count;
+        count = juce::jlimit (1, maxUnison, voices);
+        if (count == 1)
+            return;
+        for (int u = 0; u < konisimd::kLanes; ++u)
+        {
+            if (u >= count)
+                l.phase[u] = 0.0;
+            else if (phaseMode == 1)
+                l.phase[u] = 0.0;
+            else if (phaseMode == 2 && previous > 1)
+            {
+                const auto p = l.phase[u] + cycles * l.ratio[u];
+                l.phase[u] = p - std::floor (p);
+            }
+            else
+                l.phase[u] = rng.nextDouble();
+        }
+        for (int u = 0; u < konisimd::kLanes; ++u) // relaciones y ganancias: las pone el bloque (setUnisonLanes); inactivos, 1 y 0
+        {
+            l.ratio[u] = 1.0;
+            l.gainL[u] = l.gainR[u] = 0.0f;
+        }
+    }
+
+    // Unísono: desafinación lineal simétrica ±Detune cents y panorama equal-power ±Spread (×√2: el oscilador centrado queda a
+    // ganancia 1 por canal). Suma normalizada por 1/√N: osciladores desafinados se suman en potencia, no en amplitud
+    static void setUnisonLanes (konisimd::UnisonLanes& l, int count, float detune, float spread)
+    {
+        const auto unisonNorm = 1.0f / std::sqrt ((float) count);
+        for (int u = 0; u < count; ++u)
+        {
+            const auto pos = count > 1 ? 2.0f * (float) u / (float) (count - 1) - 1.0f : 0.0f; // -1..1
+            l.ratio[(size_t) u] = std::exp2 (detune * pos / 1200.0);
+            const auto angle = (spread * pos + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
+            l.gainL[(size_t) u] = juce::MathConstants<float>::sqrt2 * std::cos (angle) * unisonNorm;
+            l.gainR[(size_t) u] = juce::MathConstants<float>::sqrt2 * std::sin (angle) * unisonNorm;
+        }
     }
 
     void stopNote (float, bool allowTailOff) override
@@ -513,21 +566,14 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         const auto fmIndexBase = complex.fmIndex; // la matriz modula alrededor de estos valores
         const auto timbreBase = complex.timbre;
 
-        // Unísono: desafinación lineal simétrica ±Detune cents y panorama equal-power ±Spread
-        // (×√2: el oscilador centrado queda a ganancia 1 por canal). Suma normalizada por 1/√N:
-        // osciladores desafinados se suman en potencia, no en amplitud.
-        const auto detune = params.unisonDetune->load();
+        // Unísono de Osc 1 y, con 2+ copias, el de Osc 2 / Osc 3 (setUnisonLanes)
         const auto spread = params.unisonSpread->load();
-        const auto stereo = (numUnison > 1 && spread > 0.0f) || busInput; // la voz del bus parafónico filtra en estéreo
-        const auto unisonNorm = 1.0f / std::sqrt ((float) numUnison);
-        for (int u = 0; u < numUnison; ++u)
-        {
-            const auto pos = numUnison > 1 ? 2.0f * (float) u / (float) (numUnison - 1) - 1.0f : 0.0f; // -1..1
-            lanes.ratio[(size_t) u] = std::exp2 (detune * pos / 1200.0);
-            const auto angle = (spread * pos + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
-            lanes.gainL[(size_t) u] = juce::MathConstants<float>::sqrt2 * std::cos (angle) * unisonNorm;
-            lanes.gainR[(size_t) u] = juce::MathConstants<float>::sqrt2 * std::sin (angle) * unisonNorm;
-        }
+        setUnisonLanes (lanes, numUnison, params.unisonDetune->load(), spread);
+        const auto spread2 = params.osc2UnisonSpread->load(), spread3 = params.osc3UnisonSpread->load();
+        if (numUnison2 > 1) setUnisonLanes (osc2Lanes, numUnison2, params.osc2UnisonDetune->load(), spread2);
+        if (numUnison3 > 1) setUnisonLanes (osc3Lanes, numUnison3, params.osc3UnisonDetune->load(), spread3);
+        const auto stereo = (numUnison > 1 && spread > 0.0f) || busInput // la voz del bus parafónico filtra en estéreo
+                            || (numUnison2 > 1 && spread2 > 0.0f) || (numUnison3 > 1 && spread3 > 0.0f);
 
         // Paraphonic: las envolventes son las compartidas del bloque (params.paraAmp / paraFilter, índice = muestra del bloque)
         const auto para = (int) params.voiceMode->load() == 4 && ! params.paraAmp.empty();
@@ -865,7 +911,8 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
             if (matrix.targets[ModMatrix::dstOsc3Level])  mix.subLevel = juce::jlimit (0.0f, 1.0f, savedSubLevel + mtx[ModMatrix::dstOsc3Level]) * osc3Gate;
             if (matrix.targets[ModMatrix::dstNoiseLevel]) mix.noiseLevel = juce::jlimit (0.0f, 1.0f, savedNoiseLevel + mtx[ModMatrix::dstNoiseLevel]) * noiseGate;
             noisePostSample = 0.0f;
-            auto monoSources = renderMonoSources (dt, pw, osc2Mul, keepOscPhases);
+            float uniL = 0.0f, uniR = 0.0f; // unísono de Osc 2 / Osc 3 (estéreo; 0 con 1 copia)
+            auto monoSources = renderMonoSources (dt, pw, osc2Mul, keepOscPhases, uniL, uniR);
             noiseModReady = false; // sin usar (Noise a 0 o renderMonoSources sin trabajo): la muestra siguiente calcula otra
             mix.osc2Level = savedOsc2Level;
             mix.subLevel = savedSubLevel;
@@ -879,8 +926,8 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
             if (blockWavetable != nullptr)
                 monoSources += tapSource (Params::srcWavetable, wtLevel * nyquistGain (dt)
                                                                 * renderWavetable (*blockWavetable, dt, juce::jlimit (0.0f, 1.0f, wtPositionBase + wtPosMod)));
-            left  += monoSources;
-            right += monoSources;
+            left  += monoSources + uniL;
+            right += monoSources + uniR;
             if (toBus) // mezcla de esta nota al bus: velocidad (nivel / 0,2), compuerta de tecla y paneo; el VCA lo pone la voz del bus
             {
                 const auto pk = (size_t) juce::jlimit (0, paraLast, start);
@@ -1349,10 +1396,13 @@ private:
     }
     std::array<float, Params::numSourceIndices> srcPeak {};
 
-    float renderMonoSources (double dt, float pw, double osc2Mul, bool keepPhases)
+    // uniL / uniR: la forma de Osc 2 / Osc 3 con unísono (2+ copias), en estéreo; con 1 copia va en la suma mono de siempre
+    float renderMonoSources (double dt, float pw, double osc2Mul, bool keepPhases, float& uniL, float& uniR)
     {
         float out = 0.0f, unused = 0.0f;
         monoBlep.pop (out, unused); // cola minBLEP de Osc 2 y sub (saltos de muestras anteriores)
+        if (numUnison2 > 1 || numUnison3 > 1)
+            uniBlep.pop (uniL, uniR); // y la de sus carriles de unísono
         if (mix.osc2Level <= 0.0f && mix.subLevel <= 0.0f && mix.noiseLevel <= 0.0f && ! keepPhases
             && mix.osc2WtLevel <= 0.0f && mix.osc3WtLevel <= 0.0f && ! mix.osc2SampleOn && ! mix.osc3SampleOn)
         {
@@ -1369,7 +1419,9 @@ private:
         const auto lvl2 = mix.osc2Level * g2 * mix.osc2Sign, lvl3 = mix.subLevel * g3 * mix.subSign; // con el signo de Saw Down
         const auto wtLvl2 = mix.osc2WtLevel * g2, wtLvl3 = mix.osc3WtLevel * g3;
 
-        if (mix.osc2Level > 0.0f)
+        if (mix.osc2Level > 0.0f && numUnison2 > 1)
+            unisonLanesStep (osc2Lanes, numUnison2, mix.osc2Wave, mix.osc2Tri, dt, dt2, pw, lvl2, mix.osc2Sync, Params::srcOsc2, uniL, uniR);
+        else if (mix.osc2Level > 0.0f)
         {
             const auto s = oscillator (mix.osc2Wave, osc2Phase, dt2, pw, false);
             out += tapSource (Params::srcOsc2, lvl2 * (mix.osc2Tri.active && mix.osc2Wave == triangle ? mix.osc2Tri (s) : s));
@@ -1388,7 +1440,9 @@ private:
 
         // Osc 3: mismas formas que Osc 2 (la cuadrada va siempre al 50 %: no sigue al mando PW, como el Sub), y su familia
         const auto dt3 = dt * mix.subRatio;
-        if (mix.subLevel > 0.0f)
+        if (mix.subLevel > 0.0f && numUnison3 > 1)
+            unisonLanesStep (osc3Lanes, numUnison3, mix.subWave, mix.osc3Tri, dt, dt3, 0.5f, lvl3, mix.osc3Sync, Params::srcOsc3, uniL, uniR);
+        else if (mix.subLevel > 0.0f)
         {
             const auto s = oscillator (mix.subWave, subPhase, dt3, 0.5f, false);
             out += tapSource (Params::srcOsc3, lvl3 * (mix.osc3Tri.active && mix.subWave == triangle ? mix.osc3Tri (s) : s));
@@ -1413,7 +1467,7 @@ private:
         // Saltos de este paso para el minBLEP: Osc 2 y Osc 3 (con su reinicio si la referencia da la vuelta)
         {
             const auto syncWraps = syncPhase + dt >= 1.0;
-            if (mix.osc2Level > 0.0f)
+            if (mix.osc2Level > 0.0f && numUnison2 == 1) // con unísono, sus saltos ya van en unisonLanesStep
                 MinBlep::syncedStep (monoBlep, mix.osc2Wave, osc2Phase, dt2, mix.osc2Sync && syncWraps,
                                      syncWraps ? (1.0 - syncPhase) / dt : 1.0, pw, lvl2, lvl2);
             // Wavetable: la tabla ya está limitada en banda (mipmaps); solo el reinicio del sync es un salto: tabla(0) - tabla(fase
@@ -1424,7 +1478,7 @@ private:
             if (osc2SampleJump != 0.0f)
                 monoBlep.add (syncAt, osc2SampleJump * mix.osc2SmpLevel, osc2SampleJump * mix.osc2SmpLevel);
             // Osc 3: igual. Sin sync, syncedStep es el segment (0, 1) de siempre (bit a bit)
-            if (mix.subLevel > 0.0f)
+            if (mix.subLevel > 0.0f && numUnison3 == 1)
                 MinBlep::syncedStep (monoBlep, mix.subWave, subPhase, dt3, mix.osc3Sync && syncWraps,
                                      syncWraps ? (1.0 - syncPhase) / dt : 1.0, 0.5, lvl3, lvl3);
             if (mix.osc3WtLevel > 0.0f && mix.osc3Table != nullptr && mix.osc3Sync && syncWraps)
@@ -1457,6 +1511,58 @@ private:
         }
 
         return out;
+    }
+
+    // Una muestra del unísono de Osc 2 / Osc 3 (2-7 copias, l): la forma ingenua de cada carril, con su relación y su panorama,
+    // sumada en estéreo (outL / outR); sus saltos al minBLEP estéreo uniBlep (ya leído para esta muestra) y el avance de sus
+    // fases, con el reinicio del sync (la misma referencia syncPhase que el oscilador sin unísono, aún sin avanzar).
+    // gain = nivel con el signo de Saw Down y nyquistGain del oscilador sin desafinar. Ruta AVX2 con 3+ copias sin sync
+    // (unisonStepAvx2 suma y avanza las fases; inactivos: ganancia 0). La fase del oscilador (osc2Phase / subPhase) sigue
+    // siendo la de referencia sin desafinar: sync, matriz, modulador del Complex y sus Wavetable / Sample
+    void unisonLanesStep (konisimd::UnisonLanes& l, int count, int wave, const TriShape& tri, double dt, double dtOsc,
+                          float pwOsc, float gain, bool sync, int source, float& outL, float& outR)
+    {
+        const auto shaped = tri.active && wave == triangle;
+        const auto syncWraps = syncPhase + dt >= 1.0;
+        const auto reset = sync && syncWraps;
+        const auto at = syncWraps ? (1.0 - syncPhase) / dt : 1.0;
+        float sL = 0.0f, sR = 0.0f;
+        if (! reset && count >= 3 && simdActive())
+        {
+            double ph0[konisimd::kLanes];
+            std::copy (std::begin (l.phase), std::end (l.phase), ph0);
+            if (shaped)
+                konisimd::unisonStepAvx2 (l, wave, dtOsc, (double) pwOsc, sL, sR, tri.a, tri.r, tri.m);
+            else
+                konisimd::unisonStepAvx2 (l, wave, dtOsc, (double) pwOsc, sL, sR);
+            for (int u = 0; u < count; ++u)
+                MinBlep::segment (uniBlep, wave, ph0[u], dtOsc * l.ratio[u], 0.0, 1.0, pwOsc, gain * l.gainL[u], gain * l.gainR[u]);
+        }
+        else
+        {
+            // Fase de reinicio del sync: lo recorrido tras la vuelta de la referencia (syncPhase / dt muestras), por carril
+            const auto next = syncPhase + dt;
+            const auto since = (next - std::floor (next)) / dt;
+            for (int u = 0; u < count; ++u)
+            {
+                const auto inc = dtOsc * l.ratio[u];
+                auto s = oscillator (wave, l.phase[u], inc, pwOsc, false);
+                if (shaped)
+                    s = tri (s);
+                sL += s * l.gainL[u];
+                sR += s * l.gainR[u];
+                MinBlep::syncedStep (uniBlep, wave, l.phase[u], inc, reset, at, pwOsc, gain * l.gainL[u], gain * l.gainR[u]);
+                l.phase[u] += inc;
+                if (reset)
+                    l.phase[u] = since * inc;
+                l.phase[u] -= std::floor (l.phase[u]);
+            }
+        }
+        sL *= gain;
+        sR *= gain;
+        tapSource (source, std::max (std::abs (sL), std::abs (sR)));
+        outL += sL;
+        outR += sR;
     }
 
     // Sync de un oscilador en modo Wavetable: salto tabla(0) - tabla(fase en el instante del reinicio) al minBLEP
@@ -3505,6 +3611,9 @@ private:
     std::array<DcState, 2> foldDc {};
     // Colas de corrección minBLEP (Dsp/MinBlep.h): Osc 1 a fs, Osc 1 en modo complejo a 2·fs (antes del diezmado), Osc 2 + sub
     MinBlep::Ring osc1Blep { MinBlep::table1x() }, complexBlep { MinBlep::table2x() }, monoBlep { MinBlep::table1x() };
+    MinBlep::Ring uniBlep { MinBlep::table1x() }; // saltos del unísono de Osc 2 / Osc 3 (estéreo)
+    konisimd::UnisonLanes osc2Lanes {}, osc3Lanes {}; // carriles de su unísono (solo con 2+ copias)
+    int numUnison2 = 1, numUnison3 = 1;
     int numUnison = 1;
     float level = 0.0f, keyOctaves = 0.0f;
     float vcaFeedFactor = 0.0f, vcaHpfX = 0.0f, vcaHpfY = 0.0f; // VCA Click: factor de la voz y paso alto del feedthrough

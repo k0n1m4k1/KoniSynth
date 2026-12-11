@@ -457,6 +457,14 @@ static juce::String paramHelp (const juce::String& id)
                         "that is slightly lopsided. About 50-60 % matches a Minimoog Model D. Default 0 % (ideal triangle)." },
         { "osc3TriRound", "Rounds the tips of the Oscillator 3 triangle (Triangle waveform only): softer, with weaker odd harmonics; "
                           "100 % is a sine. The filter already rounds them a little: about 0-20 % matches a Minimoog Model D (30-50 % with Filter off). Default 0 % (sharp tips)." },
+        { "osc2UnisonVoices", "Oscillator 2 copies per note (unison): more = wider, thicker sound, more CPU. Only its waveform; "
+                              "its Wavetable and Sample tabs stay single. Takes effect on the next note. Default 1 (off)." },
+        { "osc2UnisonDetune", "Detune between the Oscillator 2 unison copies, in cents (spread evenly from -Detune to +Detune). Default 12 ct." },
+        { "osc2UnisonSpread", "Stereo width of the Oscillator 2 unison copies. Default 50 %." },
+        { "osc3UnisonVoices", "Oscillator 3 copies per note (unison): more = wider, thicker sound, more CPU. Only its waveform; "
+                              "its Wavetable and Sample tabs stay single. Takes effect on the next note. Default 1 (off)." },
+        { "osc3UnisonDetune", "Detune between the Oscillator 3 unison copies, in cents (spread evenly from -Detune to +Detune). Default 12 ct." },
+        { "osc3UnisonSpread", "Stereo width of the Oscillator 3 unison copies. Default 50 %." },
         { "noiseLevel", "Noise volume in the mixer (wind, percussion, breath)." },
         { "noiseColor", "Noise colour: white (bright hiss), pink (darker, like rain), LFSR digital noise from 8-bit game chips (Short = metallic, tonal noise that follows the key) Crackle (random clicks, like dust on a record; Tone sets how many), brown (-6 dB per octave: a deep rumble, like surf), blue (+3 dB per octave: a thin, airy hiss), violet (+6 dB per octave: very thin), grey (shaped by the inverse A-weighting curve: every band sounds about equally loud, so it has deep lows) or velvet (sparse +1/-1 clicks; Tone sets how many, from 100 to 40000 per second, 2000 by default: smooth like white noise but lighter). All except velvet at the same level as white. Default: White." },
         { "noiseTone", "Noise tone: below 0 darker (down to a deep rumble), above 0 brighter (thin hiss); the level is kept about the same. "

@@ -224,6 +224,12 @@ another source's solo).
 | Semi | Offset in semitones (7 = fifth, 12 = octave). | -12 to +12 / 0 |
 | Fine | Fine detune; a few cents give beating. | -50 to +50 ct / 0 ct |
 | Tri Sym / Tri Round | Analog triangle of Osc 2 (Triangle waveform only), as in Oscillator 1. | 0-100 % / 0 % |
+| Voices (UNISON) | Copies of the Osc 2 waveform per note, as the unison of Oscillator 1 but independent of it. Only the waveform: its Wavetable and Sample tabs stay single. Takes effect on the next note. | 1-7 / 1 |
+| Detune (UNISON) | Detune between the copies, spread evenly from -Detune to +Detune. | 0-50 ct / 12 ct |
+| Spread (UNISON) | Stereo width of the copies. | 0-100 % / 50 % |
+
+With unison on, Sync, the matrix source Osc 2, the Complex modulator (OSC 2 -> MOD) and the Wavetable and Sample tabs keep
+following the undetuned Osc 2.
 
 **Osc 2 > Wavetable** tab (its own table, independent of the Wavetable tab of Osc 1)
 
@@ -286,6 +292,7 @@ Oct -1, it is the classic sub-oscillator)
 | Semi | Semitones (7 = fifth, 12 = octave). Matrix destination: Osc 3 Pitch (+/-24 st). | -12 to +12 / 0 |
 | Fine | Fine detune. | -50 to +50 ct / 0 ct |
 | Tri Sym / Tri Round | Analog triangle of Osc 3 (Triangle waveform only), as in Oscillator 1. | 0-100 % / 0 % |
+| Voices / Detune / Spread (UNISON) | Unison of the Osc 3 waveform, as in Osc 2. | 1-7 / 1, 0-50 ct / 12 ct, 0-100 % / 50 % |
 
 **Osc 3 > Wavetable** and **Osc 3 > Sample** tabs: as those of Osc 2 (table menu with None by default, Edit Table...,
 Level, Position; Edit Sample..., Level, Root, Start, Length, Loop), with its own table and file and the tuning, phase and

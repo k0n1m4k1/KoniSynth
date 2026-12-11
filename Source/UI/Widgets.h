@@ -2655,6 +2655,9 @@ struct Section : juce::Component
         addAndMakeVisible (group);
         modFrame.setInterceptsMouseClicks (false, false);
         addChildComponent (modFrame); // tras el marco y antes de los mandos: queda debajo de ellos
+        unisonFrame.text = "UNISON";
+        unisonFrame.setInterceptsMouseClicks (false, false);
+        addChildComponent (unisonFrame);
     }
 
     // Clic derecho en el marco o en un hueco de la sección: "Reset <título> to preset" (o "to defaults" sin preset cargado)
@@ -3014,9 +3017,11 @@ struct Section : juce::Component
         }
 
         modFrame.setVisible (false);
+        unisonFrame.setVisible (false);
         if (row.empty())
             return;
-        const juce::ScopeGuard placeModFrame { [this] { layoutModFrame(); } }; // tras colocar los mandos, en cualquier salida
+        // Tras colocar los mandos, en cualquier salida (el recuadro UNISON, después: mira dónde quedó el MOD)
+        const juce::ScopeGuard placeModFrame { [this] { layoutModFrame(); layoutUnisonFrame(); } };
         if (rowBreak > 0) // dos filas partidas por rowBreak, con la misma unidad (la de la fila más ancha)
         {
             const auto unit = juce::jmin (unitCap, (float) r.getWidth() / juce::jmax (0.01f, controlsWeight()));
@@ -3074,20 +3079,25 @@ struct Section : juce::Component
     // grabada) alrededor de las perillas que son destino de la matriz (se les puede soltar una fuente de la barra MOD), y el
     // rótulo "MOD" cortando la línea de abajo a la izquierda; si debajo hay otra fila de mandos (Osc 1, Complex), en vertical
     // sobre la línea izquierda, leído de abajo arriba. Las perillas del grupo van juntas en el orden de la sección (Editor)
+    // El mismo marco, con otro rótulo, agrupa el unísono de cada oscilador (Voices, Detune, Spread: recuadro "UNISON",
+    // withUnisonFrame); su rótulo puede ir también en la línea derecha (rightLabel)
     struct ModFrame : juce::Component
     {
-        bool sideLabel = false;
+        bool sideLabel = false, rightLabel = false;
+        juce::String text { "MOD" };
+        // 10,5 pt con un 18 % de espacio entre letras: a 9,5 pt sin espaciar se leía mal
+        static juce::Font labelFont() { return juce::Font (juce::FontOptions (10.5f, juce::Font::bold)).withExtraKerningFactor (0.18f); }
+        float labelWidth() const { return juce::GlyphArrangement::getStringWidth (labelFont(), text) + 8.0f; }
         void paint (juce::Graphics& g) override
         {
-            if (sideLabel)
+            if (sideLabel || rightLabel)
             {
                 paintSide (g);
                 return;
             }
-            // 10,5 pt con un 18 % de espacio entre letras: a 9,5 pt sin espaciar se leía mal
-            const auto font = juce::Font (juce::FontOptions (10.5f, juce::Font::bold)).withExtraKerningFactor (0.18f);
+            const auto font = labelFont();
             const auto r = getLocalBounds().toFloat().reduced (1.0f).withTrimmedBottom (6.0f); // la línea de abajo, a media altura del rótulo
-            const auto textW = juce::GlyphArrangement::getStringWidth (font, "MOD") + 8.0f;
+            const auto textW = labelWidth();
             const auto gapX = r.getX() + 9.0f;
             // Perímetro sin el tramo del rótulo: desde el final del hueco, en sentido antihorario, hasta su comienzo
             juce::Path p;
@@ -3108,38 +3118,43 @@ struct Section : juce::Component
             g.strokePath (p, juce::PathStrokeType (1.3f));
             g.setColour (Skin::white().withAlpha (0.7f));
             g.setFont (font);
-            g.drawText ("MOD", juce::Rectangle<float> (gapX, r.getBottom() - 7.0f, textW, 14.0f), juce::Justification::centred);
+            g.drawText (text, juce::Rectangle<float> (gapX, r.getBottom() - 7.0f, textW, 14.0f), juce::Justification::centred);
         }
 
-        // Rótulo en la línea izquierda: el perímetro deja un hueco en ella, abajo, y el texto va girado -90°
+        // Rótulo en la línea izquierda (o en la derecha, rightLabel): el perímetro deja un hueco en ella, abajo, y el texto va
+        // girado -90° (leído de abajo arriba)
         void paintSide (juce::Graphics& g)
         {
-            // 10,5 pt con un 18 % de espacio entre letras: a 9,5 pt sin espaciar se leía mal
-            const auto font = juce::Font (juce::FontOptions (10.5f, juce::Font::bold)).withExtraKerningFactor (0.18f);
-            const auto r = getLocalBounds().toFloat().reduced (1.0f).withTrimmedLeft (6.0f);
-            const auto textW = juce::GlyphArrangement::getStringWidth (font, "MOD") + 8.0f;
+            const auto font = labelFont();
+            const auto full = getLocalBounds().toFloat().reduced (1.0f);
+            const auto r = rightLabel ? full.withTrimmedRight (6.0f) : full.withTrimmedLeft (6.0f);
+            const auto textW = labelWidth();
             const auto gapY = r.getBottom() - 9.0f; // el hueco acaba 9 px sobre la esquina de abajo
+            const auto lineX = rightLabel ? r.getRight() : r.getX();
+            // Perímetro desde el final del hueco (arriba del rótulo) hasta su comienzo; en la derecha, el mismo recorrido al revés
             juce::Path p;
             const auto rad = 5.0f;
-            p.startNewSubPath (r.getX(), gapY - textW);
-            p.lineTo (r.getX(), r.getY() + rad);
-            p.quadraticTo (r.getX(), r.getY(), r.getX() + rad, r.getY());
-            p.lineTo (r.getRight() - rad, r.getY());
-            p.quadraticTo (r.getRight(), r.getY(), r.getRight(), r.getY() + rad);
-            p.lineTo (r.getRight(), r.getBottom() - rad);
-            p.quadraticTo (r.getRight(), r.getBottom(), r.getRight() - rad, r.getBottom());
-            p.lineTo (r.getX() + rad, r.getBottom());
-            p.quadraticTo (r.getX(), r.getBottom(), r.getX(), r.getBottom() - rad);
-            p.lineTo (r.getX(), gapY);
+            const auto near = lineX, far = rightLabel ? r.getX() : r.getRight();
+            const auto toFar = rightLabel ? -rad : rad;
+            p.startNewSubPath (near, gapY - textW);
+            p.lineTo (near, r.getY() + rad);
+            p.quadraticTo (near, r.getY(), near + toFar, r.getY());
+            p.lineTo (far - toFar, r.getY());
+            p.quadraticTo (far, r.getY(), far, r.getY() + rad);
+            p.lineTo (far, r.getBottom() - rad);
+            p.quadraticTo (far, r.getBottom(), far - toFar, r.getBottom());
+            p.lineTo (near + toFar, r.getBottom());
+            p.quadraticTo (near, r.getBottom(), near, r.getBottom() - rad);
+            p.lineTo (near, gapY);
             g.setColour (juce::Colours::white.withAlpha (0.10f));
             g.strokePath (p, juce::PathStrokeType (1.0f), juce::AffineTransform::translation (0.8f, 0.8f));
             g.setColour (juce::Colours::black.withAlpha (0.85f));
             g.strokePath (p, juce::PathStrokeType (1.3f));
             const juce::Graphics::ScopedSaveState state (g);
-            g.addTransform (juce::AffineTransform::rotation (-juce::MathConstants<float>::halfPi, r.getX(), gapY));
+            g.addTransform (juce::AffineTransform::rotation (-juce::MathConstants<float>::halfPi, lineX, gapY));
             g.setColour (Skin::white().withAlpha (0.7f));
             g.setFont (font);
-            g.drawText ("MOD", juce::Rectangle<float> (r.getX(), gapY - 7.0f, textW, 14.0f), juce::Justification::centred);
+            g.drawText (text, juce::Rectangle<float> (lineX, gapY - 7.0f, textW, 14.0f), juce::Justification::centred);
         }
     };
     void layoutModFrame()
@@ -3163,6 +3178,44 @@ struct Section : juce::Component
         modFrame.repaint();
     }
     ModFrame modFrame;
+
+    // Recuadro UNISON: las perillas del unísono de un oscilador (Voices, Detune, Spread), seguidas en una fila o en una columna
+    Section& withUnisonFrame (std::initializer_list<const char*> ids)
+    {
+        for (const auto* id : ids)
+            unisonIds.add (id);
+        return *this;
+    }
+    void layoutUnisonFrame()
+    {
+        juce::Rectangle<int> area;
+        for (auto& k : knobs)
+            if (k->isVisible() && unisonIds.contains (k->paramId))
+                area = area.isEmpty() ? k->getBounds() : area.getUnion (k->getBounds());
+        unisonFrame.setVisible (! area.isEmpty());
+        if (area.isEmpty())
+            return;
+        // Rótulo abajo si no hay otro mando justo debajo (12 px) y cabe; si no, en la línea derecha (la izquierda puede ser
+        // la del marco MOD de al lado, Osc 1), si cabe en su alto
+        const auto below = juce::Rectangle<int> (area.getX(), area.getBottom(), area.getWidth(), 12);
+        auto blocked = false;
+        for (auto& item : row)
+            if (item.component->isVisible() && item.component->getBounds().intersects (below))
+                blocked = true;
+        const auto textW = unisonFrame.labelWidth();
+        unisonFrame.sideLabel = false;
+        unisonFrame.rightLabel = blocked || (float) area.getWidth() < textW + 18.0f;
+        if (unisonFrame.rightLabel && (float) area.getHeight() < textW + 14.0f && ! blocked)
+            unisonFrame.rightLabel = false;
+        // Pegado a un marco MOD por la izquierda: 4 px hacia dentro, para que las dos líneas no se monten
+        const auto touchesMod = modFrame.isVisible() && modFrame.getRight() > area.getX() - 3 && modFrame.getX() < area.getX();
+        const auto left = touchesMod ? area.getX() + 4 : area.getX() - 3;
+        unisonFrame.setBounds (unisonFrame.rightLabel ? juce::Rectangle<int>::leftTopRightBottom (left, area.getY() - 2, area.getRight() + 8, area.getBottom() + 2)
+                                                      : juce::Rectangle<int>::leftTopRightBottom (left, area.getY() - 2, area.getRight() + 3, area.getBottom() + 8));
+        unisonFrame.repaint();
+    }
+    juce::StringArray unisonIds;
+    ModFrame unisonFrame;
 
     // Controles en n filas (en el orden en que se añadieron, ⌈N/n⌉ por fila): la sección pide el ancho de la fila más
     // ancha. Para secciones con muchas perillas en una fila alta (Osc 1 junto al display de onda)
