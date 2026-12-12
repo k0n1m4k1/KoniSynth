@@ -38,6 +38,22 @@ if real:
     a, _ = render(KIT, 1.5, ['73:0:0.2:100'], 'tr727_73.wav', 'Drum Machine')
     b, _ = render(KIT, 1.5, ['58:0:0.2:100'], 'tr727_58.wav', 'Drum Machine')
     c.check(np.abs(a).max() > 0.01 and np.array_equal(a, b), 'nota 73 (727) = nota 58 (GM): quijada')
+    # Deslizador de canal (d727BgLevel, ley lineal): al 50 % el bongo es la mitad exacta (-6,02 dB); los demás canales no cambian
+    full, _ = render(KIT, 0.5, ['60:0:0.2:100'], 'tr727_bg100.wav', 'Drum Machine')
+    half, _ = render(KIT + ['--param=d727BgLevel=0.5'], 0.5, ['60:0:0.2:100'], 'tr727_bg50.wav', 'Drum Machine')
+    ratio = np.abs(half).max() / np.abs(full).max()
+    c.check(abs(20 * np.log10(ratio) + 6.02) < 0.05, 'BG al 50 %%: %.2f dB (esperado -6,02)' % (20 * np.log10(ratio)))
+    other, _ = render(KIT + ['--param=d727BgLevel=0.5'], 1.0, ['66:0:0.2:100'], 'tr727_ltb_bg50.wav', 'Drum Machine')
+    ref, _ = render(KIT, 1.0, ['66:0:0.2:100'], 'tr727_ltb.wav', 'Drum Machine')
+    c.check(np.array_equal(other, ref), 'BG no toca el timbal bajo (bit a bit)')
+    # Setting B (d727NoteMap=1, notas del TR-707; SN p. 13): 35 = bongo alto, igual que 60 con el mapa de fábrica
+    b35, _ = render(KIT + ['--param=d727NoteMap=1'], 0.5, ['35:0:0.2:100'], 'tr727_b35.wav', 'Drum Machine')
+    c.check(np.abs(full).max() > 0.01 and np.array_equal(b35, full), 'Setting B: nota 35 = bongo alto (nota 60 del mapa 727)')
+    # DAC Smooth: otra señal (sin escalones de retención), mismo nivel (+-1 dB de RMS)
+    smooth, _ = render(KIT + ['--param=d727Interp=1'], 0.5, ['60:0:0.2:100'], 'tr727_smooth.wav', 'Drum Machine')
+    rms = lambda v: np.sqrt(np.mean(v * v))
+    d = 20 * np.log10(rms(smooth) / rms(full))
+    c.check(not np.array_equal(smooth, full) and abs(d) < 1.0, 'Smooth: distinto de Hold, RMS %.2f dB respecto a Hold' % d)
 else:
     print('  (sin KONI_TR727_ROMS_REAL: solo la prueba sin ROM)')
 

@@ -3052,9 +3052,11 @@ protected:
         c.makeInert (0, value);
         return c;
     }
-    DkControl& slider (const juce::String& id, float x, float y, float height, const juce::String& name, const juce::String& tip = {})
+    // halfW: media anchura de la zona sensible (24 px; menos si los deslizadores van más juntos, como en el TR-727)
+    DkControl& slider (const juce::String& id, float x, float y, float height, const juce::String& name, const juce::String& tip = {},
+                       float halfW = 24.0f)
     {
-        auto& c = make (K::slider, id, name, tip, x, y, 24.0f, height * 0.5f + 14.0f);
+        auto& c = make (K::slider, id, name, tip, x, y, halfW, height * 0.5f + 14.0f);
         c.h = height;
         return c;
     }
@@ -4266,6 +4268,544 @@ private:
 };
 
 //==============================================================================
+// TR-727 (maqueta TR-727/Panel/gen_mockup.py, aprobada el 2026-12-12; foto ortogonal de TR-727/Panel/SOURCES.md): caja del
+// cartucho con el estado de las ROM, LCD con la rejilla de 16 pasos, 11 deslizadores + VOLUME; fila central de teclas
+// (PATTERN, TRACK, PLAY / WRITE, PATTERN GROUP, ENTER) y TEMPO; barras de escala, 16 LED y teclas abajo. Panel de 1204 px
+namespace Tr727Look
+{
+    inline const juce::Colour panel { 0xffdcdedb }, boxFill { 0xffd3d6d4 }, boxEdge { 0xffaeb2b1 }, slot { 0xff52595d },
+                              print { 0xff5b5f64 }, blue { 0xff1e86bd }, blueBox { 0xff2f80ae }, cap { 0xff5e636b },
+                              capLine { 0xffe8e8e8 }, keyBody { 0xff333635 }, keyTop { 0xff3c3f3e }, keyHole { 0xff1d1f1f },
+                              bar { 0xff373a3d }, ledOn { 0xffff3b2e }, ledOff { 0xff4a4847 }, lcd { 0xffa9b0a2 },
+                              lcdInk { 0xff2a2f2b }, lcdDim { 0xff8e9588 }, lcdFrame { 0xffc9ccc9 }, knobCap { 0xff2f3331 },
+                              cheek { 0xff9da2a1 }, bed { 0xffe3e5e2 }, bedEdge { 0xffb9bdbb }, amber { 0xffd9a066 };
+    inline float px (float shown) { return shown < 18.2f ? shown / 1.3f : shown; } // tamaño de la maqueta (silkPx lo agranda)
+    // Coordenadas en px de la foto reducida a 1900 x 1239: x lineal (1825 px de foto -> 1192 px); y lineal a tramos, porque el
+    // rack es 2,4 : 1 y la foto 1,9 : 1 (tabla YK de gen_mockup.py, sin la franja del logotipo)
+    inline float X (float photo) { return 6.0f + (photo - 40.0f) * 0.6532f; }
+    inline float Y (float photo)
+    {
+        static constexpr float k[10][2] { { 150, 18 }, { 182, 32 }, { 490, 186 }, { 560, 204 }, { 737, 302 },
+                                          { 745, 306 }, { 868, 364 }, { 893, 374 }, { 1035, 441 }, { 1140, 496 } };
+        for (int i = 1; i < 10; ++i)
+            if (photo <= k[i][0])
+                return k[i - 1][1] + (photo - k[i - 1][0]) * (k[i][1] - k[i - 1][1]) / (k[i][0] - k[i - 1][0]);
+        return 496.0f;
+    }
+    // Teclas de paso: x de la tecla k (0-15) en la foto
+    inline float keyX (int k) { return 375.0f + 86.67f * (float) k; }
+    // Sonido de cada tecla de paso (recuadros bajo las teclas; SN p. 13): las teclas 12 y 13 dan el silbato corto
+    // (HARDWARE.md §1, MAME); INSTRUMENT + tecla elige ese sonido
+    inline DrumSlot keySlot (int k)
+    {
+        using S = DrumSlot;
+        static constexpr S slots[16] { S::BGH, S::BGL, S::CGM, S::CGO, S::LC, S::TBH, S::TBL, S::AGH,
+                                       S::AGL, S::CA, S::MA, S::WHS, S::WHS, S::WHL, S::QJ, S::CHM };
+        return slots[juce::jlimit (0, 15, k)];
+    }
+    // Filas del LCD, de arriba abajo, con sus dos sonidos (el segundo, punto intermitente; SN p. 5); ACCENT aparte
+    struct Row { const char* name; DrumSlot a, b; };
+    inline const std::array<Row, 9>& rows()
+    {
+        using S = DrumSlot;
+        static const std::array<Row, 9> r { { { "QUIJADA/CHIME", S::QJ, S::CHM }, { "WHISTLE", S::WHS, S::WHL },
+                                              { "CABASA/MARACAS", S::CA, S::MA }, { "AGOGO", S::AGH, S::AGL },
+                                              { "LOW TIMBALE", S::TBL, S::TBL }, { "HI TIMBALE", S::TBH, S::TBH },
+                                              { "LOW CONGA", S::LC, S::LC }, { "HI CONGA", S::CGM, S::CGO },
+                                              { "BONGO", S::BGH, S::BGL } } };
+        return r;
+    }
+}
+
+struct Tr727Face : DkFace
+{
+    std::function<void (juce::Component&)> onRomMenu; // lo conecta DrumKitPanel: el menú de la carpeta de ROM del 727
+
+    explicit Tr727Face (DkModel& m) : DkFace (m, 1204.0f)
+    {
+        using namespace Tr727Look;
+        // Deslizadores: AC y los diez canales (ley lineal, DrumMachine.h Tr727; arriba = máximo), VOLUME aparte
+        struct F { const char* id; float x; const char* name; };
+        static const F faders[11] { { "drumAccent", 1007, "AC" }, { "d727BgLevel", 1065, "BG" }, { "d727HcLevel", 1123, "HC" },
+                                    { "d727LcLevel", 1181, "LC" }, { "d727HtbLevel", 1238, "HTB" }, { "d727LtbLevel", 1296, "LTB" },
+                                    { "d727AgLevel", 1353, "AG" }, { "d727CsMcLevel", 1411, "CS/MC" }, { "d727WhisLevel", 1469, "WHIS" },
+                                    { "d727QuijadaLevel", 1527, "QUIJADA" }, { "d727ChimeLevel", 1584, "CHIME" } };
+        for (const auto& f : faders)
+        {
+            auto& c = slider (f.id, X (f.x), (Y (218) + Y (440)) * 0.5f, Y (440) - Y (218), f.name, {}, 18.0f);
+            c.track = juce::Colour (0xff2b2e30);
+            c.capFill = cap;
+            c.capLine = capLine;
+            c.capW = 15.0f;
+            c.capH = 22.0f;
+            c.tick = print;
+            if (std::strcmp (f.id, "drumAccent") != 0)
+                c.dimmed = [this] { return romCount == 0; }; // sin ROM no suena nada (Help.h lo dice)
+        }
+        {
+            auto& v = slider ("outputGain", X (1670), (Y (245) + Y (428)) * 0.5f, Y (428) - Y (245), "Volume", {}, 22.0f);
+            v.track = juce::Colour (0xff1e2022);
+            v.capFill = cap;
+            v.capLine = juce::Colour (0xffe8804a);
+            v.capW = 17.0f;
+            v.capH = 25.0f;
+            v.ticks = false; // las marcas del VOLUME, a los dos lados, las dibuja paint
+        }
+        auto& tempo = knob ("drumTempo", X (1660), Y (650), 26.0f, "Tempo");
+        tempo.skirt = juce::Colour (0xff1f2221);
+        tempo.cap = knobCap;
+        tempo.pointer = juce::Colour (0xffe8804a);
+        tempo.arc = juce::Colour (0xffe8804a);
+        tempo.tick = print;
+        tempo.capRing = false;
+
+        // Ranura del cartucho = estado de las ROM de sonido (añadido de KoniSynth: el M-64C no tiene uso en software)
+        auto& slotZone = zone (253, 333.5f, X (291) - X (215), Y (470) - Y (197),
+                               "Cartridge slot: here, the state of the four sound ROMs (IC34, IC35, IC19, IC22): NO ROM while "
+                               "they are not found, then how many. Click: choose their folder, open it or rescan it. The M-64C "
+                               "memory cartridge itself has no use in software.");
+        slotZone.onPress = [this, &slotZone] (const juce::MouseEvent&) { if (onRomMenu) onRomMenu (slotZone); };
+
+        // START y STOP/CONT: la Rhythm Library del lateral mientras la memoria de patrones del 727 no esté hecha
+        const auto bigW = 70.0f * 0.6532f, bigH = 54.0f;
+        zone (232, 806, bigW, bigH, "START: plays from the beginning. Until the TR-727 pattern memory is built, it plays the "
+                                    "Rhythm Library rhythm of the side panel. Running, it does nothing.")
+            .onPress = [this] (const juce::MouseEvent&) { if (! model.running()) model.startStop(); };
+        zone (232, 661, bigW, bigH, "STOP/CONT: stops; pressed again, it continues (until the TR-727 pattern memory is built, the "
+                                    "Rhythm Library rhythm of the side panel starts again).")
+            .onPress = [this] (const juce::MouseEvent&) { model.startStop(); };
+
+        // Teclas de la memoria: sin función hasta la memoria de patrones del 727 (64 patrones A-D, 4 pistas)
+        const juce::String later = " Not active yet: it comes with the TR-727 pattern memory (next step).";
+        struct Z { float x, y; const char* tip; };
+        static const Z memKeys[] {
+            { 232, 984, "SHIFT: second functions (blue legends) and the digits 0-9." },
+            { 424, 647, "CLEAR (PATTERN): + key 1-16 erases that pattern. TRACK: CLEAR + TRACK NUMBER clears a track." },
+            { 481, 647, "SCALE (PATTERN): next scale line. TRACK: BACK, the previous measure." },
+            { 539, 647, "LAST STEP (PATTERN): + key 1-16, the pattern length. TRACK: FWD, the next measure." },
+            { 690, 647, "SHUFFLE/FLAM: + key 1-5, the shuffle; held while tapping, flam. SHIFT: MIDI CH." },
+            { 787, 647, "TEMPO/MEAS: the display shows the tempo or the measure. SHIFT: SYNC MODE (in software KoniSynth "
+                        "follows the host with Sync)." },
+            { 891, 647, "PLAY TRACK: track play. SHIFT: TRACK write." },
+            { 949, 647, "PLAY PATTERN: pattern play. SHIFT: STEP / TAP write." },
+            { 1055, 648, "PATTERN GROUP A: patterns A1-A16. SHIFT: TRACK NUMBER I." },
+            { 1113, 648, "PATTERN GROUP B: patterns B1-B16. SHIFT: TRACK NUMBER II." },
+            { 1170, 648, "PATTERN GROUP C: patterns C1-C16. SHIFT: TRACK NUMBER III." },
+            { 1228, 648, "PATTERN GROUP D: patterns D1-D16. SHIFT: TRACK NUMBER IV." } };
+        for (const auto& k : memKeys)
+            zone (k.x, k.y, k.x == 232 ? bigW : 30.0f, k.x == 232 ? bigH : 26.0f, juce::String (k.tip) + later).makeInert();
+        // INSTRUMENT: en el aparato se mantiene pulsada con la tecla; con el ratón queda a la espera de la tecla (como la 808)
+        zone (596, 647, 30.0f, 26.0f, "INSTRUMENT: its LCD mark moves to the next key's sound: then a step key chooses the sound "
+                                      "the step keys write (the boxes under the keys; keys 12 and 13 are both the short whistle), "
+                                      "ENTER chooses the ACCENT row. On the TR-727 you hold it while pressing the key; here a "
+                                      "click arms it (lit) until the key, and another click cancels it. GUIDE (tap write) and "
+                                      "LAST MEAS (track) come with the pattern memory.")
+            .onPress = [this] (const juce::MouseEvent&) { select = ! select; };
+        zone (1402, 661, bigW, bigH, "ENTER. INSTRUMENT, then ENTER: the ACCENT row (shown on the LCD). Entering measures and "
+                                     "numbers comes with the pattern memory. SHIFT: CARTRIDGE (save / load on the M-64C), no use "
+                                     "in software.")
+            .onPress = [this] (const juce::MouseEvent&)
+            {
+                if (! select) return;
+                select = false;
+                model.accentLane = true;
+                ++model.version;
+            };
+        // Teclas de paso: INSTRUMENT + tecla elige el sonido; lo demás, con la memoria
+        for (int k = 0; k < 16; ++k)
+            zone (keyX (k), 984, 68.0f * 0.6532f, 46.0f, "Key " + juce::String (k + 1) + ": after INSTRUMENT, chooses the sound of its "
+                                                       "box for the LCD mark. Step write (pattern write), pattern choice (pattern "
+                                                       "play) and the SHIFT legends (0-9, COPY, INS, DEL) come with the TR-727 "
+                                                       "pattern memory; SAVE / VERIFY / LOAD (tape) have no use in software. The "
+                                                       "LED above runs along the steps while a rhythm plays.")
+                .onPress = [this, k] (const juce::MouseEvent&)
+                {
+                    if (! select) return;
+                    select = false;
+                    model.accentLane = false;
+                    model.lane = keySlot (k);
+                    ++model.version;
+                };
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
+        using namespace Tr727Look;
+        box (g, 0, 0, designW, designH, panel, 3.0f);
+        box (g, 0, 0, 5, designH, cheek, 0.0f);
+        box (g, designW - 5, 0, 5, designH, cheek, 0.0f);
+
+        // Marca y modelo en texto plano (sin logotipos)
+        text (g, X (130), 21, "Roland", 15.0f, juce::Colour (0xff4a4e53), true, -1);
+        text (g, X (1775), 22, "TR-727", 19.0f, juce::Colour (0xff4a4e53), true, 1);
+        text (g, X (1775) - 88, 21, "RHYTHM COMPOSER", 13.0f, blue, true, 1);
+        if (romCount < 4) // aviso de las ROM (añadido de KoniSynth: el aparato las lleva dentro)
+            text (g, X (760), 19, romCount == 0 ? juce::String ("Sound ROMs not found: the TR-727 is silent (side panel: Locate...)")
+                                                : "Sound ROMs: " + juce::String (romCount) + " of 4 found",
+                  px (8), juce::Colour (0xffa0522d), true, 0);
+
+        // Caja del cartucho y del LCD
+        pbox (g, 130, 182, 922, 488, boxFill, 2.0f);
+        poutline (g, 130, 182, 922, 488, boxEdge, 0.8f, 2.0f);
+        line (g, X (372), Y (186), X (372), Y (484), boxEdge, 0.8f);
+        text (g, X (162), Y (222), "CARTRIDGE", px (6), juce::Colour (0xff8c9192), true, 0);
+        text (g, X (162), Y (236), "M-64C", px (6), juce::Colour (0xff8c9192), true, 0);
+        pbox (g, 215, 197, 291, 470, slot, 2.0f);
+        {
+            const auto status = romCount == 0 ? juce::String ("NO ROM") : romCount < 4 ? "ROM " + juce::String (romCount) + "/4" : juce::String ("ROM OK");
+            const auto c = romCount == 4 ? juce::Colour (0xff9fc08a) : amber;
+            for (int i = 0; i < status.length(); ++i)
+                text (g, X (253), Y (262.0f + 26.0f * (float) i * 6.0f / (float) juce::jmax (6, status.length())),
+                      juce::String::charToString (status[i]), px (8), c, true, 0);
+        }
+        paintLcd (g);
+
+        // Caja de los deslizadores: escalas y rótulos
+        pbox (g, 932, 184, 1778, 488, boxFill, 2.0f);
+        poutline (g, 932, 184, 1778, 488, boxEdge, 0.8f, 2.0f);
+        text (g, X (958), Y (278), "MAX", px (6.2f), print, true, 0);
+        text (g, X (958), Y (393), "MIN", px (6.2f), print, true, 0);
+        struct N { float x; const char* name; };
+        static const N faderNames[11] { { 1007, "AC" }, { 1065, "BG" }, { 1123, "HC" }, { 1181, "LC" }, { 1238, "HTB" }, { 1296, "LTB" },
+                                        { 1353, "AG" }, { 1411, "CS/MC" }, { 1469, "WHIS" }, { 1527, "QUIJADA" }, { 1584, "CHIME" } };
+        for (const auto& [fx, name] : faderNames)
+        {
+            pbox (g, fx - 14, 207, fx + 14, 452, bed, 1.0f);
+            poutline (g, fx - 14, 207, fx + 14, 452, bedEdge, 0.6f, 1.0f);
+            text (g, X (fx), Y (470) + 2.5f, name, px (6.6f), print, true, 0);
+        }
+        pbox (g, 1640, 210, 1700, 452, bed, 1.0f);
+        poutline (g, 1640, 210, 1700, 452, bedEdge, 0.6f, 1.0f);
+        for (int t = 0; t < 9; ++t)
+        {
+            const auto ty = 262.0f + 18.5f * (float) t;
+            line (g, X (1622), Y (ty), X (1640), Y (ty), print, 0.6f);
+            line (g, X (1700), Y (ty), X (1718), Y (ty), print, 0.6f);
+        }
+        text (g, X (1745), Y (266), "MAX", px (6.2f), print, true, 0);
+        text (g, X (1745), Y (410), "MIN", px (6.2f), print, true, 0);
+        text (g, X (1670), Y (470) + 3, "VOLUME", px (8.2f), print, true, 0);
+
+        // Fila central: START, STOP/CONT, SHIFT
+        text (g, X (232), Y (590) + 3, "STOP/CONT", px (7.6f), print, true, 0);
+        bigKey (g, 232, 661);
+        bigKey (g, 232, 806);
+        text (g, X (232), Y (872) + 3, "START", px (7.6f), print, true, 0);
+        bigKey (g, 232, 984, 1.0f, true);
+        legendBox (g, 178, 290, 1048, 1071, "SHIFT", 7.2f);
+
+        // PATTERN / TRACK
+        header (g, 380, 640, 566, "PATTERN");
+        struct K { float x; const char* top; const char* top2; const char* bottom; };
+        static const K patKeys[4] { { 424, "CLEAR", nullptr, "CLEAR" }, { 481, "SCALE", nullptr, "BACK" },
+                                    { 539, "LAST", "STEP", "FWD" }, { 596, "INSTRUMENT", "/GUIDE", nullptr } };
+        for (const auto& k : patKeys)
+        {
+            if (k.top2 != nullptr)
+            {
+                text (g, X (k.x), Y (593) + 2.4f, k.top, px (6.4f), print, true, 0);
+                text (g, X (k.x), Y (607) + 2.4f, k.top2, px (6.4f), print, true, 0);
+            }
+            else
+                text (g, X (k.x), Y (600) + 2.4f, k.top, px (6.8f), print, true, 0);
+            smallKey (g, k.x, 647, k.x == 596 ? 1.0f : 0.35f, k.x == 596 && select);
+            if (k.bottom != nullptr)
+                text (g, X (k.x), Y (686) + 2.4f, k.bottom, px (6.6f), print, true, 0);
+        }
+        text (g, X (596), Y (684) + 2.4f, "LAST", px (6.4f), print, true, 0);
+        text (g, X (596), Y (697) + 2.4f, "MEAS", px (6.4f), print, true, 0);
+        header (g, 380, 640, 720, "TRACK");
+        text (g, X (690), Y (590) + 2.4f, "SHUFFLE", px (6.6f), print, true, 0);
+        text (g, X (690), Y (603) + 2.4f, "/FLAM", px (6.6f), print, true, 0);
+        smallKey (g, 690, 647, 0.35f, false);
+        legendBox (g, 652, 738, 682, 703, "MIDI CH", 6.6f);
+        text (g, X (787), Y (590) + 2.4f, "TEMPO", px (6.6f), print, true, 0);
+        text (g, X (787), Y (603) + 2.4f, "/MEAS", px (6.6f), print, true, 0);
+        smallKey (g, 787, 647, 0.35f, false);
+        legendBox (g, 748, 833, 682, 703, "SYNC MODE", 6.6f);
+        header (g, 850, 997, 567, "PLAY");
+        text (g, X (891), Y (603) + 2.4f, "TRACK", px (6.6f), print, true, 0);
+        smallKey (g, 891, 647, 0.35f, false);
+        text (g, X (949), Y (603) + 2.4f, "PATTERN", px (6.6f), print, true, 0);
+        smallKey (g, 949, 647, 0.35f, false);
+        pbox (g, 853, 682, 997, 703, blueBox, 0.5f);
+        text (g, X (891), (Y (682) + Y (703)) * 0.5f + 2.5f, "TRACK", px (6.4f), juce::Colours::white, true, 0);
+        text (g, X (949), (Y (682) + Y (703)) * 0.5f + 2.5f, "STEP/TAP", px (6.4f), juce::Colours::white, true, 0);
+        header (g, 850, 997, 721, "WRITE");
+        header (g, 1025, 1262, 568, "PATTERN GROUP");
+        static constexpr float groupLed[4] { 1047, 1105, 1163, 1220 }, groupKey[4] { 1055, 1113, 1170, 1228 };
+        static const char* groupName[4] { "A", "B", "C", "D" };
+        static const char* trackName[4] { "I", "II", "III", "IV" };
+        pbox (g, 1025, 682, 1265, 703, blueBox, 0.5f);
+        for (int k = 0; k < 4; ++k)
+        {
+            rectLed (g, groupLed[k], 599, false);
+            text (g, X (groupLed[k] + 20), Y (599) + 2.6f, groupName[k], px (7.4f), print, true, 0);
+            smallKey (g, groupKey[k], 648, 0.35f, false);
+            text (g, X (groupKey[k]), (Y (682) + Y (703)) * 0.5f + 2.7f, trackName[k], px (7.6f), juce::Colours::white, true, 0);
+        }
+        header (g, 1025, 1262, 722, "TRACK NUMBER");
+        rectLed (g, 1330, 598, false);
+        text (g, X (1403), Y (570) + 2.6f, "ENTER", px (7.6f), print, true, 0);
+        legendBox (g, 1357, 1450, 587, 606, "CARTRIDGE", 6.4f);
+        bigKey (g, 1402, 661);
+        text (g, X (1402), Y (726) + 2.6f, "ACCENT", px (7.0f), model.accentLane ? ledOn : print, true, 0);
+        // TEMPO: escala de 41 marcas alrededor del mando
+        text (g, X (1672), Y (536) + 3, "TEMPO", px (8.0f), print, true, 0);
+        {
+            const auto cx = X (1660), cy = Y (650);
+            for (int i = 0; i <= 40; ++i)
+            {
+                const auto a = -140.0f + 280.0f * (float) i / 40.0f;
+                const auto r1 = 37.0f + (i % 5 == 0 ? 4.0f : 0.0f);
+                g.setColour (print);
+                g.drawLine (juce::Line<float> (polar (cx, cy, 33.0f, a), polar (cx, cy, r1, a)), 0.7f * s);
+            }
+        }
+        text (g, X (1597), Y (736) + 3, "SLOW", px (6.8f), print, true, 0);
+        text (g, X (1745), Y (736) + 3, "FAST", px (6.8f), print, true, 0);
+
+        // Zona de pasos: marco, barras de escala con su LED (la del ritmo que muestra el LCD), LED de paso y teclas
+        line (g, X (125), Y (745), X (1790), Y (745), juce::Colour (0xffb4b8b7), 0.8f);
+        line (g, X (125), Y (745), X (125), Y (1135), juce::Colour (0xffb4b8b7), 0.8f);
+        struct B { float y; std::vector<std::pair<int, int>> segs; bool eighth; std::vector<int> steps; };
+        static const B bars[4] {
+            { 762, { { 300, 848 }, { 850, 1365 }, { 1368, 1745 } }, true, { 1, 3, 5, 7, 9, 11, 13, 15 } },
+            { 791, { { 300, 590 }, { 592, 848 }, { 850, 1105 }, { 1108, 1365 }, { 1368, 1625 }, { 1627, 1745 } }, true,
+              { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 } },
+            { 820, { { 300, 1020 }, { 1022, 1745 } }, false, { 1, 9 } },
+            { 849, { { 300, 675 }, { 678, 1020 }, { 1022, 1365 }, { 1368, 1745 } }, false, { 1, 5, 9, 13 } } };
+        // Filas de arriba abajo: tresillos de semicorchea (6 pasos por negra), de corchea (3), fusas (8), semicorcheas (4)
+        const auto spb = model.stepsPerBeat();
+        const auto litRow = spb == 6 ? 0 : spb == 3 ? 1 : spb == 8 ? 2 : 3;
+        for (int r = 0; r < 4; ++r)
+        {
+            const auto& b = bars[r];
+            for (const auto& [s0, s1] : b.segs)
+                pbox (g, (float) s0, b.y - 11, (float) s1, b.y + 11, bar, 0.3f);
+            const auto note = DkLook::utf8 (b.eighth ? "\xe2\x99\xaa" : "\xe2\x99\xa9");
+            for (const auto st : b.steps)
+                text (g, X (keyX (st - 1)) - 3, Y (b.y) + 3.6f, note, px (8.5f), juce::Colour (0xfff2f2f2), false, 0);
+            pbox (g, 318, b.y - 6, 340, b.y + 6, r == litRow ? ledOn : juce::Colour (0xffe9ebea), 0.6f);
+            poutline (g, 318, b.y - 6, 340, b.y + 6, juce::Colour (0xff555555), 0.5f, 0.6f);
+        }
+        const auto part = model.shownPart (false);
+        for (int k = 0; k < 16; ++k)
+        {
+            const auto x = keyX (k);
+            rectLed (g, x - 20, 906, model.runningAt (k, part));
+            text (g, X (x + 6), Y (906) + 3, juce::String (k + 1), px (7.8f), print, true, -1);
+            stepKey (g, x, 984);
+        }
+        pbox (g, 302, 1049, 1747, 1071, blueBox, 0.4f);
+        static const char* shiftLegend[16] { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "COPY", "INS", "DEL", "SAVE", "VERIFY", "LOAD" };
+        for (int k = 0; k < 16; ++k)
+            text (g, X (keyX (k)), Y (1060) + 3, shiftLegend[k], px (7.4f), juce::Colours::white, true, 0);
+        // Recuadros de instrumento (el elegido, en rojo)
+        const auto ink = [this] (DrumSlot a) { return ! model.accentLane && model.lane == a ? Tr727Look::ledOn : Tr727Look::print; };
+        using S = DrumSlot;
+        struct I { float x0, x1; const char* bottom; };
+        static const I boxes[9] { { 335, 498, "BONGO" }, { 505, 672, "HI CONGA" }, { 678, 757, "CONGA" }, { 764, 842, "TIMBALE" },
+                                  { 850, 928, "TIMBALE" }, { 935, 1102, "AGOGO" }, { 1108, 1272, nullptr }, { 1280, 1532, "WHISTLE" },
+                                  { 1540, 1705, nullptr } };
+        for (const auto& b : boxes)
+        {
+            poutline (g, b.x0, 1087, b.x1, 1129, print, 0.7f, 0.3f);
+            if (b.bottom != nullptr)
+                text (g, (X (b.x0) + X (b.x1)) * 0.5f, Y (1119) + 2.6f, b.bottom, px (6.6f), print, true, 0);
+        }
+        const auto top = [&] (float x, const char* t, S slotId) { text (g, X (x), Y (1101) + 2.4f, t, px (6.2f), ink (slotId), true, 0); };
+        top (372, "HI", S::BGH);
+        top (462, "LOW", S::BGL);
+        top (545, "MUTE", S::CGM);
+        top (632, "OPEN", S::CGO);
+        top (717, "LOW", S::LC);
+        top (803, "HI", S::TBH);
+        top (889, "LOW", S::TBL);
+        top (978, "HI", S::AGH);
+        top (1062, "LOW", S::AGL);
+        top (1363, "SHORT", S::WHS);
+        top (1483, "LONG", S::WHL);
+        top (1667, "STAR", S::CHM);
+        text (g, X (1149), Y (1114) + 2.4f, "CABASA", px (6.4f), ink (S::CA), true, 0);
+        text (g, X (1232), Y (1114) + 2.4f, "MARACAS", px (6.4f), ink (S::MA), true, 0);
+        text (g, X (1580), Y (1116) + 2.4f, "QUIJADA", px (6.4f), ink (S::QJ), true, 0);
+        text (g, X (1667), Y (1119) + 2.6f, "CHIME", px (6.4f), ink (S::CHM), true, 0);
+    }
+
+private:
+    static float X (float photo) { return Tr727Look::X (photo); }
+    static float Y (float photo) { return Tr727Look::Y (photo); }
+
+    // Rectángulos en coordenadas de la foto
+    void pbox (juce::Graphics& g, float x0, float y0, float x1, float y1, juce::Colour c, float radius) const
+    {
+        box (g, X (x0), Y (y0), X (x1) - X (x0), Y (y1) - Y (y0), c, radius);
+    }
+    void poutline (juce::Graphics& g, float x0, float y0, float x1, float y1, juce::Colour c, float width, float radius) const
+    {
+        outline (g, X (x0), Y (y0), X (x1) - X (x0), Y (y1) - Y (y0), c, width, radius);
+    }
+
+    // Zona sensible transparente sobre una tecla que dibuja paint (centro en px de la foto, tamaño en px de diseño)
+    DkControl& zone (float xp, float yp, float w, float h, const juce::String& tip)
+    {
+        auto& c = key (X (xp), Y (yp), w, h, juce::Colours::transparentBlack, tip);
+        c.frame = juce::Colours::transparentBlack;
+        return c;
+    }
+
+    // Rótulo entre dos rayas (PATTERN, TRACK, PLAY, WRITE...)
+    void header (juce::Graphics& g, float x0, float x1, float yp, const char* t) const
+    {
+        const auto cx = (X (x0) + X (x1)) * 0.5f, tw = (float) std::strlen (t) * 7.6f * 0.62f;
+        line (g, X (x0), Y (yp), cx - tw * 0.5f - 3.0f, Y (yp), Tr727Look::print, 0.9f);
+        line (g, cx + tw * 0.5f + 3.0f, Y (yp), X (x1), Y (yp), Tr727Look::print, 0.9f);
+        text (g, cx, Y (yp) + 2.7f, t, Tr727Look::px (7.6f), Tr727Look::print, true, 0);
+    }
+    void legendBox (juce::Graphics& g, float x0, float x1, float y0, float y1, const char* t, float size) const
+    {
+        pbox (g, x0, y0, x1, y1, Tr727Look::blueBox, 0.5f);
+        text (g, (X (x0) + X (x1)) * 0.5f, (Y (y0) + Y (y1)) * 0.5f + size * 0.36f, t, Tr727Look::px (size), juce::Colours::white, true, 0);
+    }
+    // LED rectangular del 707 / 727 (centro en px de la foto)
+    void rectLed (juce::Graphics& g, float xp, float yp, bool on) const
+    {
+        if (on)
+            pbox (g, xp - 15, yp - 8, xp + 15, yp + 8, Tr727Look::ledOn.withAlpha (0.2f), 2.0f);
+        pbox (g, xp - 11, yp - 5, xp + 11, yp + 5, on ? Tr727Look::ledOn : Tr727Look::ledOff, 0.8f);
+    }
+    // Teclas cuadradas gris oscuro (sin LED propio). alpha 0,35 = sin función todavía; lit = a la espera de su tecla
+    void keyShape (juce::Graphics& g, float xp, float yp, float w, float h, float alpha, bool lit) const
+    {
+        using namespace Tr727Look;
+        const auto cx = X (xp), cy = Y (yp);
+        box (g, cx - w / 2, cy - h / 2, w, h, keyHole.withMultipliedAlpha (alpha), 2.0f);
+        box (g, cx - w / 2 + 2, cy - h / 2 + 2, w - 4, h - 5, keyBody.withMultipliedAlpha (alpha), 2.0f);
+        box (g, cx - w / 2 + 5, cy - h / 2 + 4, w - 10, h - 12, (lit ? juce::Colour (0xff6a3a36) : keyTop).withMultipliedAlpha (alpha), 2.0f);
+    }
+    void bigKey (juce::Graphics& g, float xp, float yp, float alpha = 1.0f, bool inertKey = false) const
+    {
+        keyShape (g, xp, yp, 70.0f * 0.6532f, 54.0f, inertKey ? 0.35f : juce::jmax (0.35f, alpha), false);
+    }
+    void smallKey (juce::Graphics& g, float xp, float yp, float alpha, bool lit) const { keyShape (g, xp, yp, 28.7f, 24.4f, alpha, lit); }
+    void stepKey (juce::Graphics& g, float xp, float yp) const { keyShape (g, xp, yp, 68.0f * 0.6532f, 46.0f, 1.0f, select); }
+
+    // LCD: rejilla de 16 pasos del ritmo que muestran los pasos (DkModel::views[0]), 9 filas de canal + ACCENT; punto fijo =
+    // primer sonido del par (o acento), intermitente = segundo (SN p. 5); marca del instrumento elegido; TEMPO, TRACK, MODE
+    void paintLcd (juce::Graphics& g) const
+    {
+        using namespace Tr727Look;
+        pbox (g, 468, 203, 816, 468, lcdFrame, 1.5f);
+        poutline (g, 468, 203, 816, 468, boxEdge, 0.8f, 1.5f);
+        pbox (g, 480, 211, 806, 461, lcd, 1.0f);
+        constexpr float gx0 = 594, gx1 = 800, gy0 = 236, rp = 13.1f;
+        const auto pitch = (gx1 - gx0) / 15.0f;
+        text (g, X (505), Y (222) + 2.4f, "STEP", px (4.8f), lcdInk, true, -1);
+        for (int k = 0; k < 16; ++k)
+            text (g, X (gx0 + (float) k * pitch), Y (222) + 2.4f, juce::String (k + 1), px (4.2f), lcdInk, true, 0);
+        const auto& rws = rows();
+        for (int r = 0; r < 10; ++r)
+        {
+            const auto yy = gy0 + (float) r * rp;
+            text (g, X (501), Y (yy) + 1.8f, r < 9 ? rws[(size_t) r].name : "ACCENT", px (4.3f), lcdInk, true, -1);
+            line (g, X (gx0), Y (yy), X (gx1), Y (yy), lcdDim, 0.5f);
+        }
+        for (int k = 0; k < 16; ++k)
+            line (g, X (gx0 + (float) k * pitch), Y (gy0 - 6), X (gx0 + (float) k * pitch), Y (gy0 + 9 * rp + 4), lcdDim, 0.5f);
+        line (g, X (497), Y (gy0 - 7), X (gx1 + 4), Y (gy0 - 7), lcdInk, 0.6f);
+        line (g, X (590), Y (gy0 - 7), X (590), Y (gy0 + 9 * rp + 6), lcdInk, 0.6f);
+        // Puntos: los 16 pasos de la mitad que se muestra
+        const auto part = model.shownPart (false);
+        const auto blink = Knob::blinkOn();
+        for (int k = 0; k < 16; ++k)
+        {
+            const auto st = model.stepFor (k, part);
+            if (st < 0) continue;
+            for (int r = 0; r < 10; ++r)
+            {
+                auto first = false, second = false;
+                if (r == 9)
+                    first = model.accentAt (st);
+                else
+                {
+                    const auto& row = rws[(size_t) r];
+                    first = model.cell (row.a, st) != '.';
+                    second = row.b != row.a && model.cell (row.b, st) != '.';
+                }
+                if (! first && ! (second && blink)) continue;
+                const auto c = juce::Point<float> (X (gx0 + (float) k * pitch) * sx, Y (gy0 + (float) r * rp) * sy);
+                g.setColour (lcdInk);
+                g.fillEllipse (juce::Rectangle<float> (4.4f * s, 4.4f * s).withCentre (c));
+            }
+        }
+        // Marca del instrumento elegido (intermitente mientras INSTRUMENT espera la tecla)
+        if (! select || blink)
+        {
+            auto markRow = 9;
+            if (! model.accentLane)
+                for (int r = 0; r < 9; ++r)
+                    if (rws[(size_t) r].a == model.lane || rws[(size_t) r].b == model.lane) markRow = r;
+            const auto ty = Y (gy0 + (float) markRow * rp);
+            juce::Path tri;
+            tri.addTriangle (d (X (486), ty - 2.4f), d (X (486), ty + 2.4f), d (X (494), ty));
+            g.setColour (lcdInk);
+            g.fillPath (tri);
+        }
+        // Campos de abajo: TEMPO (3 dígitos), TRACK, MODE
+        poutline (g, 492, 376, 614, 453, lcdInk, 0.6f, 1.0f);
+        text (g, X (500), Y (390) + 1.8f, "TEMPO", px (4.6f), lcdInk, true, -1);
+        {
+            const auto bpm = juce::jlimit (0, 999, tempoShown);
+            const auto dw = 9.0f, dh = 17.0f, gap = 3.5f, cx = X (556), top = Y (428) - dh * 0.5f;
+            for (int i = 0; i < 3; ++i)
+            {
+                const auto digit = i == 0 ? (bpm >= 100 ? bpm / 100 : -1) : i == 1 ? (bpm >= 10 ? bpm / 10 % 10 : -1) : bpm % 10;
+                lcdDigit (g, cx - 1.5f * dw - gap + (float) i * (dw + gap), top, dw, dh, digit);
+            }
+        }
+        poutline (g, 620, 376, 800, 400, lcdInk, 0.6f, 1.0f);
+        text (g, X (628), Y (392) + 1.8f, "TRACK", px (6.0f), lcdInk, true, -1);
+        line (g, X (712), Y (378), X (712), Y (398), lcdInk, 0.6f);
+        text (g, X (756), Y (394), "-", px (8.0f), lcdInk, true, 0);
+        poutline (g, 620, 404, 800, 453, lcdInk, 0.6f, 1.0f);
+        text (g, X (628), Y (418) + 1.8f, "MODE", px (4.6f), lcdInk, true, -1);
+        text (g, X (793), Y (420) + 1.8f, model.running() ? "PLAY" : "STOP", px (5.0f), lcdInk, true, 1);
+        text (g, X (793), Y (440) + 1.8f, "RHYTHM LIBRARY", px (4.4f), lcdInk, true, 1);
+    }
+
+    // Dígito de 7 segmentos del LCD (digit -1: apagado); segmentos apagados en gris claro, como un LCD
+    void lcdDigit (juce::Graphics& g, float x, float y, float w, float h, int digit) const
+    {
+        static constexpr int masks[10] { 0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f };
+        const auto m = digit < 0 ? 0 : masks[juce::jlimit (0, 9, digit)];
+        const auto t = w * 0.2f, half = h * 0.5f, v = half - t * 1.5f;
+        const std::array<juce::Rectangle<float>, 7> seg { juce::Rectangle<float> { x + t, y, w - 2 * t, t },
+                                                          { x + w - t, y + t, t, v }, { x + w - t, y + half + t * 0.5f, t, v },
+                                                          { x + t, y + h - t, w - 2 * t, t }, { x, y + half + t * 0.5f, t, v },
+                                                          { x, y + t, t, v }, { x + t, y + half - t * 0.5f, w - 2 * t, t } };
+        for (int i = 0; i < 7; ++i)
+            box (g, seg[(size_t) i].getX(), seg[(size_t) i].getY(), seg[(size_t) i].getWidth(), seg[(size_t) i].getHeight(),
+                 (m >> i & 1) != 0 ? Tr727Look::lcdInk : Tr727Look::lcdDim.withAlpha (0.35f), 0.6f);
+    }
+
+    juce::int64 decor() const override
+    {
+        romCount = model.koni.tr727RomCount();
+        tempoShown = juce::roundToInt (model.koni.apvts.getRawParameterValue ("drumTempo")->load());
+        const auto blink = Knob::blinkOn() ? 1 : 0;
+        return (juce::int64) romCount | (juce::int64) (select ? 1 : 0) << 3 | (juce::int64) (model.accentLane ? 1 : 0) << 4
+             | (juce::int64) model.lane << 5 | (juce::int64) model.stepsPerBeat() << 11 | (juce::int64) tempoShown << 16
+             | (juce::int64) blink << 27 | (juce::int64) (model.running() ? 1 : 0) << 28 | (juce::int64) (model.led + 1) << 29
+             | (juce::int64) (model.version & 0xffff) << 40 | (juce::int64) model.shownPart (false) << 58;
+    }
+
+    bool select = false; // INSTRUMENT a la espera de su tecla (en el aparato se mantiene pulsada)
+    mutable int romCount = 4, tempoShown = 120;
+};
+
+//==============================================================================
 // CR-78 (maqueta cr78_v1; panel de la S/N 935492, CR-78/Panel/SOURCES.md): marco de nogal, panel negro, cuatro columnas
 // (VARIATION / MEASURE; deslizadores, PROGRAMMER y PROGRAM RHYTHM; ACCENT, TEMPO y CANCEL VOICE; POWER, FADE y START/STOP)
 // y las dos filas de teclas de ritmo en color. Panel de 1130 px (el aparato, 1,50 : 1)
@@ -4985,8 +5525,19 @@ struct DkSoftware : juce::Component
         // TR-909: ROM de charles y platillos (las aporta el usuario). Locate... abre el menú de la carpeta del editor
         romLocate.setTooltip (romTip);
         romLocate.onClick = [this] { if (onRomMenu) onRomMenu (romLocate); };
-        romRescan.setTooltip ("Read the TR-909 ROM folder again (after copying the files into it).");
-        romRescan.onClick = [this] { model.koni.rebuildTr909Roms(); };
+        romRescan.setTooltip ("Read the ROM folder of the kit again (after copying the files into it).");
+        romRescan.onClick = [this] { if (kit == 5) model.koni.rebuildTr727Roms(); else model.koni.rebuildTr909Roms(); };
+        // TR-727: PLAYBACK (DAC Hold / Smooth) y KEYS & NOTES (mapa de teclas), desplegables de sus parámetros
+        for (auto [box, id] : { std::pair<juce::ComboBox*, const char*> { &interp727, "d727Interp" }, { &noteMap727, "d727NoteMap" } })
+        {
+            if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (apvts.getParameter (id)))
+                box->addItemList (choice->choices, 1); // los items deben existir antes del attachment
+            box->setTooltip (paramTooltip (apvts, id));
+            addChildComponent (*box);
+            menus.push_back (std::make_unique<ParamMenu> (apvts, id, *box));
+        }
+        interp727Attachment = std::make_unique<APVTS::ComboBoxAttachment> (apvts, "d727Interp", interp727);
+        noteMap727Attachment = std::make_unique<APVTS::ComboBoxAttachment> (apvts, "d727NoteMap", noteMap727);
         // TR-808: la memoria vuelve a los ritmos de fábrica (UserRhythms::Tr808Factory), tras confirmar
         reload808.setTooltip ("Reload the factory rhythms of the TR-808 into its 16 memories (A and B): Rock, Bossa Nova, "
                               "Mambo and Samba on BASIC RHYTHM 3-6, the rhythms of the factory tracks on 7-11, the sound check "
@@ -5037,7 +5588,7 @@ struct DkSoftware : juce::Component
     // Texto de una opción del selector de kit (índice de drumModel): los kits pendientes, marcados desde el editor
     void setKitItemText (int index, const juce::String& text) { kitBox.changeItemText (index + 1, text); }
 
-    // drumModel con cara: 0 Mini Pops 7, 1 CR-78, 2 TR-808, 3 TR-606, 4 TR-909
+    // drumModel con cara: 0 Mini Pops 7, 1 CR-78, 2 TR-808, 3 TR-606, 4 TR-909, 5 TR-727
     void setKit (int modelIndex)
     {
         kit = modelIndex;
@@ -5057,8 +5608,11 @@ struct DkSoftware : juce::Component
         numExtras = kit >= 3 ? 0 : kit == 2 ? 3 : 4;
         for (int i = 0; i < 5; ++i)
             extras[(size_t) i]->setVisible (std::find (order.begin(), order.begin() + numExtras, i) != order.begin() + numExtras);
-        romLocate.setVisible (kit == 4);
-        romRescan.setVisible (kit == 4);
+        romLocate.setVisible (kit == 4 || kit == 5);
+        romRescan.setVisible (kit == 4 || kit == 5);
+        interp727.setVisible (kit == 5);
+        noteMap727.setVisible (kit == 5);
+        shownRoms = -1; // el estado de las ROM del kit nuevo se lee en tick
         reload808.setVisible (kit == 2);
         resized();
         repaint();
@@ -5086,8 +5640,10 @@ struct DkSoftware : juce::Component
         place (*swing, cell (0).x, cell (0).y, 16);
         for (int i = 0; i < numExtras; ++i)
             place (*extras[(size_t) order[(size_t) i]], cell (i + 1).x, cell (i + 1).y, 16);
+        interp727.setBounds (rect (78, 426, 150, 20).toNearestInt());
+        noteMap727.setBounds (rect (110, 462, 118, 20).toNearestInt());
         keys.setFont (juce::FontOptions (10.0f * s, juce::Font::bold));
-        keys.setBounds (rect (12, 474, 216, 18).toNearestInt());
+        keys.setBounds (kit == 5 ? rect (12, 463, 96, 18).toNearestInt() : rect (12, 474, 216, 18).toNearestInt());
     }
 
     void paint (juce::Graphics& g) override
@@ -5154,7 +5710,19 @@ struct DkSoftware : juce::Component
             g.fillEllipse (juce::Rectangle<float> (8.0f * s, 8.0f * s).withCentre ({ 20.0f * sx, 381.0f * sy }));
             text (30, 385, status, 9.0f, c, false, -1);
         }
-        rule (466);
+        if (kit == 5 && shownRoms >= 0) // TR-727: sus cuatro ROM de sonido (sin ellas, el kit calla)
+        {
+            text (16, 362, "SOUND ROMS (ALL 15 SOUNDS)", 9.5f, juce::Colour (0xffdddddd), true, -1);
+            const auto status = shownRoms == 4 ? juce::String ("Found: all four ROMs")
+                              : shownRoms == 0 ? juce::String ("Not found: kit silent")
+                                               : juce::String (shownRoms) + " of 4 found; some sounds silent";
+            const auto c = shownRoms == 4 ? juce::Colour (0xff9fc08a) : juce::Colour (0xffd9a066);
+            g.setColour (c.withAlpha (0.6f));
+            g.fillEllipse (juce::Rectangle<float> (8.0f * s, 8.0f * s).withCentre ({ 20.0f * sx, 381.0f * sy }));
+            text (30, 385, status, 9.0f, c, false, -1);
+            text (16, 440, "PLAYBACK", 9.5f, juce::Colour (0xffdddddd), true, -1);
+        }
+        rule (kit == 5 ? 456.0f : 466.0f);
     }
 
     void tick()
@@ -5180,12 +5748,12 @@ struct DkSoftware : juce::Component
                 shownReadout = now;
                 changed = true;
             }
-        if (kit == 4) // TR-909: cuántas ROM hay (cambian al elegir carpeta o con Rescan)
-            if (const auto n = model.koni.tr909RomCount(); n != shownRoms)
+        if (kit == 4 || kit == 5) // TR-909 / TR-727: cuántas ROM hay (cambian al elegir carpeta o con Rescan)
+            if (const auto n = kit == 5 ? model.koni.tr727RomCount() : model.koni.tr909RomCount(); n != shownRoms)
             {
                 shownRoms = n;
-                const auto status = model.koni.getTr909RomStatus();
-                romLocate.setTooltip (romTip + (status.isEmpty() ? juce::String() : "\n" + status));
+                const auto status = kit == 5 ? model.koni.getTr727RomStatus() : model.koni.getTr909RomStatus();
+                romLocate.setTooltip ((kit == 5 ? romTip727 : romTip) + (status.isEmpty() ? juce::String() : "\n" + status));
                 changed = true;
             }
         if (changed) repaint(); // rótulos de EXTRAS con la misma atenuación que su perilla
@@ -5208,7 +5776,7 @@ private:
     // Mapas de teclas (DrumMachine.h gmVoice; C4 = 60) y notas de cada kit
     const KitInfo& info() const
     {
-        static const KitInfo kits[5] {
+        static const KitInfo kits[6] {
             { "The rhythm keys latch up to two rhythms (Pattern and", "+ Pattern), as holding two keys on the Mini Pops.",
               "Triplet rhythms ignore swing.", "", "not on the Mini Pops 7, neutral = original",
               { "Keys: C2 BD, D2 Sn1, D#2/E2 Sn2, F#2 HH, A#2 Cy1", "C#3 Cy2, F#3 TB, G#3 CB, A#3/A#4 quijada, C4-C#4/F2-D3 bongos",
@@ -5229,8 +5797,12 @@ private:
               "Swing delays every second", "sixteenth.", "not on the TR-909 (every knob is on its panel)",
               { "Keys: B1/C2 BD, D2/E2 SD, C#2 RS, D#2 HC (909 MIDI map)", "F2/G2 LT, A2/B2 MT, C3/D3 HT",
                 "F#2/G#2 CH, A#2 OH, C#3 crash, D#3 ride (ROM voices)", "Accent: velocity >= 100 (Velocity off) or TOTAL ACCENT" } },
+            { "The 727 pattern memory comes next; until then START", "and STOP/CONT play the Rhythm Library rhythm.",
+              "Swing delays every second", "sixteenth.", "not on the TR-727 (its sliders are on the panel)",
+              { "Keys 727: C4-D5 = the 15 sounds in pad order (Hi Bongo C4", "... Star Chime D5); Setting B: the TR-707 notes",
+                "(B1 Hi Bongo, C2 Low Bongo, D2 Mute Hi Conga...)", "Accent: velocity >= 100 (Velocity off); AC slider" } },
         };
-        return kits[juce::jlimit (0, 4, kit)];
+        return kits[juce::jlimit (0, 5, kit)];
     }
 
     std::vector<DkControl*> allKnobs()
@@ -5263,9 +5835,13 @@ private:
     juce::TextButton playStop, editRhythms { "Edit Rhythms..." }, romLocate { "Locate..." }, romRescan { "Rescan" }, reload808 { "Reload factory rhythms..." };
     const juce::String romTip { "TR-909 hi-hat, crash and ride ROMs (HN61256P PC43, PC42 and PC44, 32 KiB each; recognised by "
                                 "CRC32): choose their folder or open it. They are not included; without them those voices are silent." };
+    const juce::String romTip727 { "TR-727 sound ROMs (HN61256P IC34 15179694, IC35 15179695, IC19 15179696, IC22 15179697; 32 KiB "
+                                   "each): choose their folder or open it. They are not included; without them the kit is silent." };
+    juce::ComboBox interp727, noteMap727; // TR-727: d727Interp (PLAYBACK) y d727NoteMap (KEYS & NOTES)
+    std::unique_ptr<APVTS::ComboBoxAttachment> interp727Attachment, noteMap727Attachment;
     juce::Label keys;
     bool shownRunning = false;
-    int shownRoms = -1; // ROM del 909 encontradas (-1: aún sin leer)
+    int shownRoms = -1; // ROM del 909 o del 727 encontradas (-1: aún sin leer)
     juce::String shownReadout;
     int kit = 2, numExtras = 3;
     std::array<int, 5> order { 0, 1, 2, -1, -1 }; // índices de extras visibles, en orden (setKit)
@@ -5303,12 +5879,13 @@ public:
         });
     }
 
-    // Valores de drumModel con cara propia: 0 Mini Pops 7, 1 CR-78, 2 TR-808, 3 TR-606, 4 TR-909 (TR-727: secciones de siempre)
-    static bool hasPanel (int drumModel) { return drumModel >= 0 && drumModel <= 4; }
+    // Valores de drumModel con cara propia: 0 Mini Pops 7, 1 CR-78, 2 TR-808, 3 TR-606, 4 TR-909, 5 TR-727 (todos)
+    static bool hasPanel (int drumModel) { return drumModel >= 0 && drumModel <= 5; }
 
     explicit DrumKitPanel (KoniSynthProcessor& p)
-        : koni (p), model (p), tr808 (model), cr78 (model), miniPops (model), tr606 (model), tr909 (model), software (model)
+        : koni (p), model (p), tr808 (model), cr78 (model), miniPops (model), tr606 (model), tr909 (model), tr727 (model), software (model)
     {
+        tr727.onRomMenu = [this] (juce::Component& c) { if (software.onRomMenu) software.onRomMenu (c); };
         model.notify = [this] (const juce::String& title, const juce::String& message)
         {
             overlay = Overlay::create (*this, title, message, std::nullopt, "OK", {}, [this] (bool, const juce::String&, int) { overlay.reset(); });
@@ -5341,8 +5918,8 @@ public:
     }
 
 private:
-    std::array<DkFace*, 5> faces() { return { &miniPops, &cr78, &tr808, &tr606, &tr909 }; }
-    DkFace& face() { return *faces()[(size_t) juce::jlimit (0, 4, shownKit)]; }
+    std::array<DkFace*, 6> faces() { return { &miniPops, &cr78, &tr808, &tr606, &tr909, &tr727 }; }
+    DkFace& face() { return *faces()[(size_t) juce::jlimit (0, 5, shownKit)]; }
 
     void syncKit()
     {
@@ -5373,6 +5950,7 @@ private:
     MiniPopsFace miniPops;
     Tr606Face tr606;
     Tr909Face tr909;
+    Tr727Face tr727;
     DkSoftware software;
     std::unique_ptr<Overlay> overlay;
     int shownKit = -1;

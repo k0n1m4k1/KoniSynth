@@ -620,7 +620,11 @@ public:
         drumKitSection.bodyFlush = true;
         drumKitSection.withBody (drumKitPanel, 0, (int) DrumKitPanel::designW);
         drumKitPanel.onEditRhythms() = [this] { openPanel ("Rhythm Editor", std::make_unique<RhythmEditor> (koni, UserRhythms::Target::drums), 1300, 560); };
-        drumKitPanel.onRomMenu() = [this] (juce::Component& button) { tr909RomMenu (&button); }; // Locate... del lateral del 909
+        drumKitPanel.onRomMenu() = [this] (juce::Component& button) // Locate... del lateral (909 o 727) y la ranura del cartucho del 727
+        {
+            if (kitFromModel (koni.apvts.getRawParameterValue ("drumModel")->load()) == kit727) tr727RomMenu (&button);
+            else tr909RomMenu (&button);
+        };
         // MT-32: un solo módulo de 2U con el frontal del aparato (UI/Mt32Panel.h, maqueta aprobada: User/MT-32/Panel); ROMs... en
         // el juego de ROM del panel
         mt32Section.withBody (mt32Panel, 0, 1450);

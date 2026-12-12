@@ -550,6 +550,19 @@ static APVTS::ParameterLayout createLayout()
             for (int i = 1; i <= 4; ++i) tracks.add (String (bank) + " Track " + String (i));
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d909Track", 1 }, "TR-909 Track", tracks, 0));
     }
+    // TR-727: deslizadores de nivel de sus diez canales, en el orden del panel (BG, HC, LC, HTB, LTB, AG, CS/MC, WHIS,
+    // QUIJADA, CHIME; User/Drum Machine/TR-727/HARDWARE.md §9.1). Posición 0..1, ley lineal (potenciómetro B en la
+    // realimentación); arriba del todo por defecto, como MAME (PORT_ADJUSTER(100))
+    for (const auto& [id, name] : std::initializer_list<std::pair<const char*, const char*>> {
+             { "d727BgLevel", "TR-727 Bongo Level" }, { "d727HcLevel", "TR-727 Hi Conga Level" }, { "d727LcLevel", "TR-727 Low Conga Level" },
+             { "d727HtbLevel", "TR-727 Hi Timbale Level" }, { "d727LtbLevel", "TR-727 Low Timbale Level" }, { "d727AgLevel", "TR-727 Agogo Level" },
+             { "d727CsMcLevel", "TR-727 Cabasa/Maracas Level" }, { "d727WhisLevel", "TR-727 Whistle Level" },
+             { "d727QuijadaLevel", "TR-727 Quijada Level" }, { "d727ChimeLevel", "TR-727 Star Chime Level" } })
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (0.0f, 1.0f), 1.0f, percent));
+    // TR-727: DAC Hold (retención de cada muestra, como el aparato) o Smooth (interpolación lineal: más limpio que el original,
+    // apagado por defecto: principio 1); teclas MIDI: mapa de fábrica "727" (60-74) o "Setting B" (las notas del TR-707)
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d727Interp", 1 }, "TR-727 DAC", StringArray { "Hold", "Smooth" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d727NoteMap", 1 }, "TR-727 Keys", StringArray { "727 (60-74)", "Setting B (707)" }, 0));
     // TR-808: mandos de sonido del panel (leyes en DrumMachine.h Tr808Panel). Centro = sonido de fábrica del motor
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808BdLevel", 1 }, "TR-808 BD Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808SdLevel", 1 }, "TR-808 SD Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));

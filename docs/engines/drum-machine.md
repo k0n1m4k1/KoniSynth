@@ -16,8 +16,8 @@ Nothing extra.
 ## Controls
 
 Select **Drum Machine** in the Engine menu. Choosing it from that menu loads the preset **808 Kit**. With the TR-808,
-CR-78 or Mini Pops 7 the engine shows the panel of that machine (see [Kit panels](#kit-panels)); with the TR-606, TR-909
-and TR-727 it shows two sections side by side, described below.
+CR-78, Mini Pops 7, TR-606, TR-909 or TR-727 the engine shows the panel of that machine (see [Kit panels](#kit-panels)); the
+two sections described below are the general layout of the same controls.
 
 ### Drum Kit
 
@@ -37,6 +37,15 @@ controls), and the six knobs of the TR-606 panel appear instead. With the TR-727
 (it has no such controls; Accent is its AC slider). The TR-727 plays its four sound ROMs (IC34, IC35, IC19, IC22, 32 KiB
 each) at the original clocks (25 / 12.5 kHz, held like the original DAC) with the envelopes of its circuit; the two
 sounds of a pair (bongos, high congas, agogos, cabasa / maracas, whistles) cut each other, as on the machine.
+
+The **TR-727 panel** has its AC slider, the ten channel level sliders (BG, HC, LC, HTB, LTB, AG, CS/MC, WHIS, QUIJADA,
+CHIME; linear, top = full level, the default), VOLUME and TEMPO. The cartridge slot shows the state of the sound ROMs (a
+click opens the ROM folder menu) and the LCD shows the 16-step grid of the rhythm (two sounds of a pair share a row: steady
+dot = first sound, flashing = second). INSTRUMENT, then a step key, moves the LCD mark to that sound (ENTER: the ACCENT
+row). The side panel adds **PLAYBACK** (Hold, as the original DAC, or Smooth: straight lines between samples, cleaner
+than the original) and **KEYS & NOTES** (727: notes 60-74; Setting B: the TR-707 notes 35-56, so a TR-707 part plays
+the Latin sounds). The TR-727 pattern memory (64 patterns, 4 tracks) is not built yet: until then START and STOP/CONT
+play the Rhythm Library rhythm and the other memory keys are dimmed.
 
 | Control | What it does | Range / default |
 |---|---|---|

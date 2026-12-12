@@ -598,6 +598,15 @@ struct DrumKit
     void setRoms909 (const Tr909Roms* r) noexcept { roms909 = r; }
     // TR-727: sus cuatro ROM (DrumMachine::rom727); nullptr = sin ROM: el kit calla
     void setRoms727 (const Tr727Roms* r) noexcept { roms727 = r; }
+    // TR-727: deslizadores de nivel (posición 0..1, en el orden de Params::d727Level) y DAC Smooth; se leen en cada bloque
+    void set727 (const std::array<float, 10>& levels, bool smooth) noexcept
+    {
+        // Deslizador -> canal de Tr727::sounds: BG 0, HC 1, LC 2, HTB 3, LTB 4, AG 6, CS/MC 7, WHIS 5, QUIJADA 8, CHIME 9
+        static constexpr int channelOf[10] { 0, 1, 2, 3, 4, 6, 7, 5, 8, 9 };
+        for (size_t i = 0; i < levels.size(); ++i)
+            level727[(size_t) channelOf[i]] = levels[i];
+        smooth727 = smooth;
+    }
 
     // Choke: el charles cerrado corta el abierto (Q23 en la 808). En el TR-606 no lo corta en seco: Q25 descarga la
     // envolvente del OH por R137 (Tr606::ohChokeTau)
@@ -830,9 +839,11 @@ private:
                     if (! six) env = Tr727::residual + (1.0 - Tr727::residual) * env;
                     if (c.sound == 11) env *= std::exp (-t / Tr727::whistleLongTau) * shortWhistle (t);
                     else if (c.sound == 12) env *= std::exp (-t / Tr727::whistleLongTau);
-                    value = c.gain * env * sample;
+                    value = c.gain * level727[(size_t) snd.channel] * env * sample;
                 }
-                if (value != c.last)
+                c.prev = c.cur;
+                c.cur = value;
+                if (! smooth727 && value != c.last)
                 {
                     blep727.addDelta (c.next, value - c.last);
                     c.last = value;
@@ -842,10 +853,19 @@ private:
                 ++c.n;
                 c.next += c.period;
             }
+            // Smooth: recta entre la muestra anterior y la actual, con una muestra de ROM de retraso (40 µs a 25 kHz; 80 µs
+            // en los timbales). Al acabar la región, la salida del canal pasa a 0 (su cola ya está por debajo de -40 dB)
+            if (smooth727)
+                smoothOut += c.prev + (c.cur - c.prev) * juce::jlimit (0.0, 1.0, (1.0 - (c.next - c.period)) / c.period);
             c.next -= 1.0;
         }
         float out = 0.0f;
         blep727.read (1, &out);
+        if (smooth727)
+        {
+            out = (float) smoothOut;
+            smoothOut = 0.0;
+        }
         if (any)
             tail727 = tailSamples727();
         else if (--tail727 <= 0)
@@ -1512,8 +1532,12 @@ private:
         int sound = 0, n = 0;            // sonido (Tr727::sounds) y muestras leídas desde el disparo
         double next = 0.0, period = 1.0; // instante de la próxima muestra (muestras del host) y su separación
         double gain = 0.0, last = 0.0;
+        double prev = 0.0, cur = 0.0; // Smooth: muestra anterior y actual
     };
     const Tr727Roms* roms727 = nullptr;
+    std::array<float, 10> level727 { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f }; // por canal
+    bool smooth727 = false;
+    double smoothOut = 0.0;
     std::array<Channel727, 10> ch727 {};
     BlepBuffer blep727;
     int tail727 = 0;
@@ -1565,7 +1589,8 @@ static int kitFromModel (float value)
 // drumModel. Ya no elige kit: solo se lee al cargar un estado o un preset sin drumModel (drumModel = índice de drumKit)
 
 // Teclas de los kits nuevos -> carril (los anteriores tienen su mapa directo a voces en gmVoice); -1 = sin instrumento
-static int kitKeyLane (int kit, int note)
+// map727: TR-727, 0 = mapa de fábrica (60-74), 1 = Setting B (las notas del TR-707; SN p. 13, HARDWARE.md §9.5)
+static int kitKeyLane (int kit, int note, int map727 = 0)
 {
     using S = DrumSlot;
     switch (kit)
@@ -1598,7 +1623,28 @@ static int kitKeyLane (int kit, int note)
                 case 51:          return (int) S::RD;
                 default:          return -1;
             }
-        case kit727: // mapa de fábrica del aparato, 60-74 en el orden de los pads (SN p. 13, HARDWARE.md §9.5); 58 y 84, las notas GM que guardan los ritmos (gmNote)
+        case kit727:
+            if (map727 == 1) // Setting B: los 15 sonidos en las teclas del 707
+                switch (note)
+                {
+                    case 35: return (int) S::BGH;
+                    case 36: return (int) S::BGL;
+                    case 38: return (int) S::CGM;
+                    case 40: return (int) S::CGO;
+                    case 41: return (int) S::LC;
+                    case 45: return (int) S::TBH;
+                    case 48: return (int) S::TBL;
+                    case 37: return (int) S::AGH;
+                    case 56: return (int) S::AGL;
+                    case 39: return (int) S::CA;
+                    case 54: return (int) S::MA;
+                    case 42: return (int) S::WHS;
+                    case 46: return (int) S::WHL;
+                    case 49: return (int) S::QJ;
+                    case 51: return (int) S::CHM;
+                    default: return -1;
+                }
+            // mapa de fábrica del aparato, 60-74 en el orden de los pads (SN p. 13, HARDWARE.md §9.5); 58 y 84, las notas GM que guardan los ritmos (gmNote)
             switch (note)
             {
                 case 60: return (int) S::BGH;
@@ -1763,12 +1809,12 @@ struct Tr808Panel
 };
 
 // Teclado -> voz, con el mapa de percusión General MIDI (notas 35..81)
-static int gmVoice (int kit, int note)
+static int gmVoice (int kit, int note, int map727 = 0)
 {
     using V = DrumVoice;
     if (! drumKitInfo (kit).legacy) // kits nuevos: tecla -> carril (su mapa) -> voz
     {
-        const auto lane = kitKeyLane (kit, note);
+        const auto lane = kitKeyLane (kit, note, map727);
         return lane >= 0 ? slotVoice (kit, (DrumSlot) lane) : -1;
     }
     if (kit == 2) // Mini Pops 7. La quijada va en 58 (Vibraslap: la versión moderna de la quijada)
@@ -1863,6 +1909,12 @@ struct DrumMachine
         const auto kitIndex = kitFromModel (p.drumModel->load()); // drumKit (1.1.0) ya no elige kit: solo drumModel
         kit.setRoms909 (rom909.current.load (std::memory_order_acquire)); // (vale todo el bloque: DataSlot)
         kit.setRoms727 (rom727.current.load (std::memory_order_acquire));
+        {
+            std::array<float, 10> levels {};
+            for (size_t i = 0; i < levels.size(); ++i)
+                levels[i] = p.d727Level[i] != nullptr ? p.d727Level[i]->load() : 1.0f;
+            kit.set727 (levels, p.d727Interp != nullptr && p.d727Interp->load() > 0.5f);
+        }
         DrumKit::Settings s;
         s.tune = std::exp2 (p.drumTune->load() / 12.0);
         s.decay = std::exp2 (2.0 * p.drumDecay->load()); // -1..1 -> ×0,25..×4
@@ -1934,6 +1986,7 @@ struct DrumMachine
         // TR-909: el nivel que llega a fire es el código del DAC de acento (Tr909); aquí se lee la fila de mandos del panel
         // (giro 0..1) y se devuelve la ganancia de su LEVEL. TOTAL ACCENT = Drum Accent, 32 posiciones como el firmware
         const auto tr909 = kitIndex == kit909;
+        const auto map727 = p.d727NoteMap != nullptr ? juce::roundToInt (p.d727NoteMap->load()) : 0; // teclas del TR-727
         const auto ta909 = juce::roundToInt (31.0f * accent);
         const auto panel909 = [&p] (int voice, DrumKit::Settings& vs) -> double
         {
@@ -2745,7 +2798,7 @@ struct DrumMachine
             {
                 const auto m = (*midiIt).getMessage();
                 if (m.isNoteOn() && heard (m))
-                    if (const auto voice = gmVoice (kitIndex, m.getNoteNumber()); voice >= 0)
+                    if (const auto voice = gmVoice (kitIndex, m.getNoteNumber(), map727); voice >= 0)
                     {
                         // Como el aparato (por defecto): nivel normal (0,75, el "x" de los patrones) o acento desde velocidad
                         // 100 (la 808 tiene un único nivel de acento global). Drum Velocity: continua (127 = acento)
