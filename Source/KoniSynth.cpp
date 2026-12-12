@@ -449,6 +449,27 @@ public:
     }
     bool wantsTr909Roms() const { return (int) params.engine->load() == 5 && kitFromModel (params.drumModel->load()) == kit909; }
 
+    // TR-727 (como el 909): sus cuatro ROM de sonido, de su carpeta. Sin ellas, el kit calla
+    void rebuildTr727Roms()
+    {
+        const juce::ScopedLock loadLock (engineLoadLock);
+        tr727RomsBuilt = true;
+        juce::String report;
+        drumMachine.rom727.replace (Tr727Roms::load (tr727RomFolder(), report));
+        const juce::ScopedLock sl (sampleInfoLock);
+        tr727RomStatus = report;
+    }
+    void setTr727Folder (const juce::File& folder) { setTr727RomFolder (folder); rebuildTr727Roms(); }
+    juce::String getTr727RomStatus() const { const juce::ScopedLock sl (sampleInfoLock); return tr727RomStatus; }
+    // ROM del TR-727 cargadas (0-4; la UI avisa si faltan)
+    int tr727RomCount() const
+    {
+        int n = 0;
+        drumMachine.rom727.withCurrent ([&n] (const Tr727Roms* r) { if (r != nullptr) for (auto p : r->present) n += p ? 1 : 0; });
+        return n;
+    }
+    bool wantsTr727Roms() const { return (int) params.engine->load() == 5 && kitFromModel (params.drumModel->load()) == kit727; }
+
     // Banco DX7 (.syx) del motor FM: la ruta va en la propiedad de estado "dx7Bank" (preset y proyecto). Sus voces, en
     // dx7BankVoices (hilo de mensajes: lista del bloque FM) y, ya convertidas a parámetros, en dx7ProgramSlot para el Program
     // Change, que el DX7 usa para elegir voz (0-31 = voz 1-32)
@@ -674,6 +695,8 @@ public:
             rebuildGus();
         if (wantsTr909Roms() && ! tr909RomsBuilt) // TR-909: sus ROM, la primera vez (también sin editor: KoniBench)
             rebuildTr909Roms();
+        if (wantsTr727Roms() && ! tr727RomsBuilt) // TR-727, igual
+            rebuildTr727Roms();
         if ((int) params.engine->load() == 16 && ! fm1Tried) // FM-1: el firmware, la primera vez (también sin editor)
             startFm1();
         updateAnsScore(); // la partitura existe antes del primer bloque (no espera al temporizador)
@@ -1805,6 +1828,7 @@ public:
         mt32Engine.slot.blocksDone.fetch_add (1, std::memory_order_release);
         gusEngine.slot.blocksDone.fetch_add (1, std::memory_order_release);
         drumMachine.rom909.blocksDone.fetch_add (1, std::memory_order_release);
+        drumMachine.rom727.blocksDone.fetch_add (1, std::memory_order_release);
         dx7ProgramSlot.blocksDone.fetch_add (1, std::memory_order_release);
     }
 
@@ -3253,6 +3277,8 @@ private:
     bool gusBuilt = false; // se intentó leer la carpeta de patches (una vez; Rescan lo repite)
     bool tr909RomsBuilt = false; // se intentó leer la carpeta de ROM del TR-909 (una vez; Rescan lo repite)
     juce::String tr909RomStatus; // protegido por sampleInfoLock
+    bool tr727RomsBuilt = false; // ídem, TR-727
+    juce::String tr727RomStatus; // protegido por sampleInfoLock
     double mt32Rate = 0.0;
     // rebuildMt32, rebuildGus y startFm1: los llaman prepareToPlay (algunos hosts lo hacen fuera del hilo de mensajes) y el
     // temporizador; como updateConsoleSources con consoleSourcesLock, no deben solaparse
@@ -3534,6 +3560,7 @@ private:
         mt32Engine.slot.collect();
         gusEngine.slot.collect();
         drumMachine.rom909.collect();
+        drumMachine.rom727.collect();
         updateDx7Bank();
         for (auto& b : rhythmBanks) b.slot.collect();
         if (++rhythmPollTicks >= 10) // ficheros de ritmos de usuario: una vez por segundo
@@ -3549,6 +3576,8 @@ private:
             rebuildGus(); // igual: los patches solo se leen con el Gravis elegido
         if (wantsTr909Roms() && ! tr909RomsBuilt)
             rebuildTr909Roms(); // y las ROM del TR-909, con ese kit elegido
+        if (wantsTr727Roms() && ! tr727RomsBuilt)
+            rebuildTr727Roms(); // y las del TR-727
         if ((int) params.engine->load() == 16)
         {
             if (! fm1Tried)

@@ -126,6 +126,19 @@ static juce::File tr909RomFolder()
 
 static void setTr909RomFolder (const juce::File& folder) { setConfigText ("tr909Roms", folder.getFullPathName()); }
 
+// Carpeta de las ROM de sonido del TR-727 (IC34, IC35, IC19, IC22; 32 KiB cada una): la elegida (clave tr727Roms) o
+// ROMs/TR-727. KONI_TR727_ROMS (pruebas y KoniBench) la sustituye sin tocar el ajuste del usuario. KoniSynth no incluye
+// ninguna ROM: sin ellas, el kit calla
+static juce::File tr727RomFolder()
+{
+    if (const auto env = juce::SystemStats::getEnvironmentVariable ("KONI_TR727_ROMS", {}); env.isNotEmpty())
+        return juce::File (env);
+    auto config = openConfig();
+    return chosenOr (config != nullptr ? config->getValue ("tr727Roms") : juce::String(), "TR-727");
+}
+
+static void setTr727RomFolder (const juce::File& folder) { setConfigText ("tr727Roms", folder.getFullPathName()); }
+
 // Carpeta de firmwares del M-VAVE FM-1: una subcarpeta por firmware con sus versiones (.fwsc), p. ej. M-VAVE/FM-1_015.fwsc o
 // GHOULBOX/ghoulbox-2.4.fwsc. La elegida (clave fm1Firmware) o ROMs/FM-1. KONI_FM1_FIRMWARE (pruebas y KoniBench) la sustituye
 // sin tocar el ajuste del usuario. KoniSynth no incluye ningún firmware: los aporta el usuario

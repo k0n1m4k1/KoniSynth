@@ -23,7 +23,7 @@ and TR-727 it shows two sections side by side, described below.
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Kit menu (header) | Drum kit, by year: Korg Mini Pops 7 (1966), Roland CR-78 (1978), TR-808 (1980), TR-606 (1981), TR-909 (1983) or TR-727 (1985). Keys follow the General MIDI drum map. TR-909 and TR-727 are silent for now: their voices are not built yet. | Mini Pops 7, CR-78, TR-808, TR-606, TR-909, TR-727 / TR-808 |
+| Kit menu (header) | Drum kit, by year: Korg Mini Pops 7 (1966), Roland CR-78 (1978), TR-808 (1980), TR-606 (1981), TR-909 (1983) or TR-727 (1985). Keys follow the General MIDI drum map; the TR-727 also takes its own factory keys, 60-74 in pad order (73 Quijada, 74 Star Chime). The TR-909 hi-hats and cymbals and all the TR-727 sounds play from ROM dumps you provide (**ROMs...** in the header: they are not included); without them those voices are silent. | Mini Pops 7, CR-78, TR-808, TR-606, TR-909, TR-727 / TR-808 |
 | Velocity (switch) | Off: a MIDI note plays at the normal level, or accented from velocity 100. On: the level follows the velocity, up to the accent level at 127. | Off / On / **Off** |
 | Tune | Tunes all drums together. | -12 to +12 st / 0 st |
 | Decay | Scales all decay times; x1 is the factory decay of each voice. | x0.25 to x4 / x1.00 |
@@ -33,8 +33,10 @@ and TR-727 it shows two sections side by side, described below.
 | Ch 10 (header switch) | Off: notes on any MIDI channel play the drums. On: only channel 10, the General MIDI drum channel, so a multitrack GM song plays just its drum part. Notes follow the General MIDI drum map (35-81). | Off / On / **Off** |
 
 With the **TR-606** kit, Tune, Decay, Tone, Snappy and Accent are dimmed and have no effect (the TR-606 has no such
-controls), and the six knobs of the TR-606 panel appear instead. With TR-909 and TR-727, which have no voices yet, they
-are dimmed too.
+controls), and the six knobs of the TR-606 panel appear instead. With the TR-727, Tune, Decay, Tone and Snappy are dimmed
+(it has no such controls; Accent is its AC slider). The TR-727 plays its four sound ROMs (IC34, IC35, IC19, IC22, 32 KiB
+each) at the original clocks (25 / 12.5 kHz, held like the original DAC) with the envelopes of its circuit; the two
+sounds of a pair (bongos, high congas, agogos, cabasa / maracas, whistles) cut each other, as on the machine.
 
 | Control | What it does | Range / default |
 |---|---|---|
