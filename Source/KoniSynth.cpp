@@ -567,6 +567,13 @@ public:
             updateUserRhythms (UserRhythms::Target::tr909, true);
         return ok;
     }
+    // TR-808: sus 16 memorias (A y B) vuelven a los ritmos de fábrica (UserRhythms::Tr808Factory); las pistas se conservan
+    bool load808Factory()
+    {
+        const auto ok = UserRhythms::Tr808Factory::write();
+        updateUserRhythms (UserRhythms::Target::tr808, true);
+        return ok;
+    }
     bool has909FactoryRom() const { return UserRhythms::Tr909Factory::findV1 (tr909RomFolder()).getSize() > 0; }
     // Kit interno que suena (DrumMachine.h DrumKitId, de drumModel): el editor de ritmos atenúa los carriles que no tiene
     int getDrumKit() const { return kitFromModel (params.drumModel->load()); }
@@ -1929,7 +1936,8 @@ public:
             xml->setAttribute (osc1PitchDestAttribute, 1); // destinos de la matriz en su orden lógico; sin la marca, los del formato 15
             xml->setAttribute (layerMakeupAttribute, 1); // Level de Math Model y tablas con LayerMakeup; sin la marca, sin ella
             xml->setAttribute (styloS1Attribute, 1); // styloModel con el S-1 en el índice 1; sin la marca, Gen X-2 = 1
-        xml->setAttribute (rhythms33Attribute, 1); // 33 ritmos de fábrica antes de User 1-8; sin la marca, 29
+            xml->setAttribute (rhythms33Attribute, 1); // 33 ritmos de fábrica antes de User 1-8; sin la marca, 29
+            xml->setAttribute (rhythms46Attribute, 1); // y los 13 clásicos del 909 detrás; sin la marca, User 1 = 34
             copyXmlToBinary (*xml, dest);
         }
     }
@@ -1945,6 +1953,7 @@ public:
     static constexpr const char* layerMakeupAttribute = "layerMakeup";
     static constexpr const char* styloS1Attribute = "styloS1";
     static constexpr const char* rhythms33Attribute = "rhythms33";
+    static constexpr const char* rhythms46Attribute = "rhythms46";
     //==============================================================================
     // MIDI learn: destino <-> id estable (parámetro por su ID, "action:<id>", "fm1:...") y asignaciones <-> XML / texto.
     // Un MAP lleva param (destino), src ("cc74", "cc1+33", "bend", "nrpn1234"; sin src, el cc de antes de 1.1.0) y engine
@@ -2305,6 +2314,11 @@ public:
                         if (auto* m = xml->getChildByAttribute ("id", id))
                             m->setAttribute ("value", PresetManager::drumPatternFromFormat20 (juce::roundToInt (m->getDoubleAttribute ("value"))));
                 xml->removeAttribute (rhythms33Attribute);
+                if (xml->getIntAttribute (rhythms46Attribute, 0) != 1) // anteriores a los clásicos del 909 en la lista: User 1-8 suben 13
+                    for (const auto* id : { "drumPattern", "drumPattern2" })
+                        if (auto* m = xml->getChildByAttribute ("id", id))
+                            m->setAttribute ("value", PresetManager::drumPatternFromFormat21 (juce::roundToInt (m->getDoubleAttribute ("value"))));
+                xml->removeAttribute (rhythms46Attribute);
                 // Estados anteriores a pvRangeMode (sin ese PARAM): con DETUNE o ENV AMOUNT fuera del rango original, Extended
                 if (xml->getChildByAttribute ("id", "pvRangeMode") == nullptr)
                     PresetManager::polivoksRangeFromFormat17 (
@@ -3583,6 +3597,8 @@ public:
         // (config.settings) solo se lee entonces: esto se llama en cada sondeo de los ficheros
         if (t == UserRhythms::Target::tr909 && ! UserRhythms::folder (t).isDirectory())
             UserRhythms::Tr909Factory::seedIfMissing (tr909RomFolder());
+        if (t == UserRhythms::Target::tr808 && ! UserRhythms::folder (t).isDirectory()) // y la 808, sus ritmos de fábrica
+            UserRhythms::Tr808Factory::seedIfMissing();
         const auto sig = UserRhythms::signature (t);
         if (! force && sig == b.signature && b.slot.current.load() != nullptr)
             return;

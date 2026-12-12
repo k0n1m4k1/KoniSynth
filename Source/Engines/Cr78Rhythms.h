@@ -73,7 +73,7 @@ namespace Cr78Rhythms
         if (key > 16)
             return -1;
         const auto* name = fallback[key - 14][juce::jlimit (0, 1, ab)];
-        const auto& list = drumPatterns();
+        const auto& list = rhythmLibrary();
         for (size_t i = 0; i < list.size(); ++i) // sin reservar memoria: se llama en el hilo de audio
             if (std::strcmp (name, list[i].name) == 0)
                 return (int) i;

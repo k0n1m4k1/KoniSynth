@@ -1606,9 +1606,9 @@ struct DrumMachine
     // usuario (Engines/UserRhythms.h). Ranura vacía o sin banco: nullptr (no suena)
     static const RhythmPattern* patternAt (int index, const UserRhythms::Bank* userBank)
     {
-        const auto factory = (int) drumPatterns().size();
+        const auto factory = (int) rhythmLibrary().size();
         if (index < 0) return nullptr;
-        if (index < factory) return &drumPatterns()[(size_t) index];
+        if (index < factory) return &rhythmLibrary()[(size_t) index];
         return userBank != nullptr ? userBank->pattern (index - factory) : nullptr;
     }
 
@@ -2407,7 +2407,7 @@ struct DrumMachine
                         if (m78Pulse % per != 0 || idx >= pat->numSteps || (m78Break && idx > 0))
                             continue;
                         // CANCEL VOICE calla los ritmos preset (tabla, fills y la lista de fábrica), no los de usuario [E]
-                        const auto preset = code >= Cr78Rhythms::presetCode || code < (int) drumPatterns().size();
+                        const auto preset = code >= Cr78Rhythms::presetCode || code < (int) rhythmLibrary().size();
                         for (const auto& [slot, lane] : pat->lanes)
                             if (const auto vel = stepVelocity (lane[(size_t) idx]); vel > 0.0f)
                                 if (const auto voice = slotVoice (kitCR78, slot);
@@ -2444,8 +2444,11 @@ struct DrumMachine
                                && std::any_of (fixedMp.begin(), fixedMp.end(), [] (const FixedVoice& f) { return f.level > 0.0f; });
         if ((anyPattern || fixedOnly) && numPlayable > 0 && ! rhythmStopped && ! is78)
         {
+            // Swing: el de la perilla más el shuffle propio del ritmo de Pattern (clásicos del 909: ticks de 1/48 de negra; un
+            // tick = 1/12 de semicorchea, como en la memoria del 909). Los demás ritmos tienen 0
+            const auto ownShuffle = active[0] != nullptr ? active[0]->shuffle / 12.0 : 0.0;
             clock.process (out.getNumSamples(), sampleRate, tempo, stepsPerBeat,
-                           stepsPerBeat == 4 ? (double) p.drumSwing->load() : 0.0, transport,
+                           stepsPerBeat == 4 ? juce::jmin (0.5, (double) p.drumSwing->load() + ownShuffle) : 0.0, transport,
                 [&] (int sample, long long step)
                 {
                     const auto cycle = stepDiv (step, numPlayable);
@@ -2461,7 +2464,7 @@ struct DrumMachine
                             rank += (ownSkips[k] >> q & 1u) == 0 ? 1 : 0;
                         const auto own = 16 - juce::countNumberOfBits (ownSkips[k]);
                         const auto idx = (size_t) stepMod (cycle * own + rank, pat.numSteps);
-                        const auto preset = (k == 0 ? pattern : pattern2) < (int) drumPatterns().size();
+                        const auto preset = (k == 0 ? pattern : pattern2) < (int) rhythmLibrary().size();
                         for (const auto& [slot, lane] : pat.lanes)
                             if (const auto vel = stepVelocity (lane[idx]); vel > 0.0f)
                                 if (const auto voice = kitIndex == kit808 ? channel808 (slotVoice (kitIndex, slot), switches808)

@@ -101,6 +101,78 @@ static const std::vector<RhythmPattern>& drumPatterns()
     return list;
 }
 
+// Patrones clásicos del 909 en la música de baile. No son de fábrica: transcritos de grabaciones del aparato (análisis de
+// un vídeo con 14 ejemplos; tempo, shuffle y escala medidos, voces a oído con espectrogramas; transcripción y fuente en
+// User/Drum Machine/TR-909/ref/youtube/). Todos en semicorcheas; sin flam ni TOTAL ACCENT medibles. Uno de los 14 no se
+// pudo transcribir con fiabilidad y no está. Nombres por estilo, nunca de artistas ni canciones. shuffle: ticks de 1/48 de
+// negra (tecla SHUFFLE - 1). Los de dos compases van aquí con 32 pasos; en la memoria del 909 (banco II, grupo 1,
+// UserRhythms::Tr909Factory::writeClassics) son dos patrones de 16 encadenados, A y B: 16 teclas en total. CP = HC
+// (palmada) en el 909
+static const std::vector<RhythmPattern>& tr909Classics()
+{
+    using S = DrumSlot;
+    const auto p = [] (const char* name, int steps, int shuffle, std::vector<std::pair<DrumSlot, const char*>> lanes)
+    {
+        RhythmPattern r { name, steps, 4, std::move (lanes) };
+        r.shuffle = shuffle;
+        return r;
+    };
+    static const std::vector<RhythmPattern> list {
+        p ("Jack House", 16, 0, { { S::BD, "x...x...x...x..." }, { S::SD, "....x.......x..." }, { S::CP, "....x.......x..." },
+                                  { S::CH, ".x....xxxx.x..x." }, { S::OH, "..xx......x....x" } }),          // 120,6 BPM
+        p ("Swung Break", 16, 1, { { S::BD, "x..x..x...x....." }, { S::SD, "....x.......x..." },
+                                   { S::CH, "xxxx..x.xxxx..xx" }, { S::OH, ".......x........" } }),         // 93,3 BPM
+        p ("Shuffle Clap House", 16, 3, { { S::BD, "x...x...x...x..." }, { S::CP, "....x.......x..." },
+                                          { S::CH, "xx...x.xxx.....x" }, { S::OH, "..x...x...x...x." } }),  // 126,1 BPM
+        p ("Garage Toms", 16, 3, { { S::BD, "x...x...x...x..." }, { S::SD, "....x.......x..." }, { S::CP, ".......x........" },
+                                   { S::RS, "..........x..x.." }, { S::HT, ".......x.x.x...." },
+                                   { S::CH, "xx.....xxx.x.x.." }, { S::OH, "..x...x...x...x." } }), // 120,6 BPM
+        p ("Offbeat Clap Ride", 16, 0, { { S::BD, "x...x...x...x..." }, { S::CP, "..x...x...x...x." },
+                                         { S::OH, "..x...x...x...x." }, { S::RD, "x...x...x...x..." } }),   // 137,7 BPM
+        p ("Deep Rim House", 16, 3, { { S::BD, "x...x...x...x..." }, { S::CP, "....x.......x..." },
+                                      { S::OH, "..x...x...x...x." }, { S::RS, ".............x.." } }),      // 120,5 BPM
+        p ("Pickup Snare House", 16, 0, { { S::BD, "x...x...x...x..." }, { S::SD, "....x.......x..x" },
+                                          { S::CH, ".......xx......." }, { S::OH, "..x...x...x...x." } }),  // 116,1 BPM
+        p ("Electro Toms", 32, 0, { { S::BD, "x...............x..x............" },
+                                    { S::HT, "x.x.....x..x..xxx.x.....x..x..xx" },
+                                    { S::RS, ".......x.....x.........x.....x.." },
+                                    { S::CP, "........x...............x......." },
+                                    { S::CH, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" } }),                       // 118,3 BPM
+        p ("Rim Tom Groove", 32, 0, { { S::BD, "x...x...x...x...x...x...x...x..." },
+                                      { S::RS, ".x.x.xx...x...xx.x.x.xx...x...x." },
+                                      { S::OH, "x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x." },
+                                      { S::HT, "..x.........................x..x" },
+                                      { S::MT, "...x.........................x.." } }),                     // 132,0 BPM
+        p ("Swing House", 16, 2, { { S::BD, "x...x...x...x..." }, { S::CP, "....x.......x..." },
+                                   { S::CH, "x......xxx.....x" }, { S::OH, "..x...x...x...x." } }),         // 129,7 BPM
+        p ("Electro Break", 32, 0, { { S::BD, ".xx.....x..x..x....x.x..x..x.xx." },
+                                     { S::SD, "....X.......X..x.x..X.......X..." },
+                                     { S::CP, "....x.......x.......x.......x..." },
+                                     { S::CH, "x.......x.x.....x.......x.x....." } }),                      // 125,0 BPM
+        p ("Off-Kick Techno", 16, 0, { { S::BD, "..x...x...x...x." }, { S::SD, "....x.......x..." }, { S::LT, ".x.......x......" },
+                                       { S::CP, ".x..x..........." }, { S::OH, "x.......x......." },
+                                       { S::CH, "..xx...x..xx..xx" } }),                                  // 132,0 BPM
+        p ("Open Hat House", 16, 0, { { S::BD, "x...x...x...x..." }, { S::CP, "....x.......x..." },
+                                      { S::CH, "xx......xx...x.." }, { S::OH, "..xx..xx..xx..xx" } }),      // 125,2 BPM
+    };
+    return list;
+}
+
+// Biblioteca de ritmos (Rhythm Library, desplegables drumPattern / drumPattern2): los de KoniSynth y, detrás, los clásicos
+// del 909. No es la memoria de ningún aparato. Solo se añade al final (antes de User 1-8, que van tras esta lista): si
+// cambia, migrar los índices (PresetManager drumPatternFrom...)
+[[maybe_unused]] static const std::vector<RhythmPattern>& rhythmLibrary()
+{
+    static const std::vector<RhythmPattern> list = []
+    {
+        auto all = drumPatterns();
+        for (const auto& r : tr909Classics())
+            all.push_back (r);
+        return all;
+    }();
+    return list;
+}
+
 // Ritmos del Omnichord (nombres del OM-84 según Acadia Recording y Wikipedia) con su bajo automático y los golpes de la voz
 // de acordes (propios: las ROM del AY-5-1315-001 y del M50740 no están publicadas; User/Omnichord/CIRCUIT.md)
 [[maybe_unused]] static const std::vector<RhythmPattern>& omnichordPatterns()

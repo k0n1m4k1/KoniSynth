@@ -51,7 +51,7 @@ namespace DkLook
     inline int patternByName (const char* name)
     {
         if (name == nullptr) return 0;
-        const auto& list = drumPatterns();
+        const auto& list = rhythmLibrary();
         for (size_t i = 0; i < list.size(); ++i)
             if (juce::String (name) == list[i].name)
                 return (int) i + 1;
@@ -619,7 +619,7 @@ private:
 //   la primera ranura User libre, que pasa a sonar, con un aviso (decisión 8 de §11)
 struct DkModel
 {
-    explicit DkModel (KoniSynthProcessor& p) : koni (p), factoryCount ((int) drumPatterns().size()) {}
+    explicit DkModel (KoniSynthProcessor& p) : koni (p), factoryCount ((int) rhythmLibrary().size()) {}
 
     KoniSynthProcessor& koni;
     const int factoryCount;
@@ -758,7 +758,7 @@ struct DkModel
             return;
         if (idx <= factoryCount)
         {
-            const auto& p = drumPatterns()[(size_t) (idx - 1)];
+            const auto& p = rhythmLibrary()[(size_t) (idx - 1)];
             v.rhythm.name = p.name;
             v.rhythm.clear (p.numSteps, p.stepsPerBeat);
             for (const auto& [slotId, laneText] : p.lanes)
@@ -775,7 +775,9 @@ struct DkModel
     }
 
     int param808 (const char* id) const { return DkLook::choice (koni.apvts, id); }
-    bool memoryShown() const { return kit808Shown() && (param808 ("d808Basic") > 0 || parked808 > 0 || param808 ("d808Track") > 0); }
+    // 808: las teclas muestran y escriben siempre su memoria (edit808), suene o no, y aunque suene la Rhythm Library: la
+    // biblioteca no es del aparato y sus controles no la tocan (como el 606 y el 909)
+    bool memoryShown() const { return kit808Shown(); }
     bool running808() const { return param808 ("d808Basic") > 0 || param808 ("d808Track") > 0; }
     bool trackModes() const { return mode808 == 3 || mode808 == 4; } // PLAY (RHYTHM TRACK) y COMPOSE: el selector elige pista
 
@@ -1398,8 +1400,8 @@ struct DkModel
         v.rhythm.name = memoryName();
     }
 
-    // Teclas en PLAY / MANUAL PLAY: 1-12 eligen el BASIC RHYTHM (la misma otra vez: vuelta a la lista, Off); 13-16 el
-    // INTRO/FILL IN. Parado (START/STOP), solo cambia el guardado
+    // Teclas en PLAY / MANUAL PLAY: 1-12 eligen el BASIC RHYTHM (la misma otra vez: nada, como en el aparato); 13-16 el
+    // INTRO/FILL IN. Parado, solo se elige: suena con START/STOP (OM p. 11: el LED de la elegida parpadea)
     void pickKey808 (int key)
     {
         edit808 = key;
@@ -1408,14 +1410,15 @@ struct DkModel
             DkLook::setChoice (koni.apvts, "d808IfPattern", key - 13);
             return;
         }
-        if (parked808 > 0 || (mode808 == 4 && ! running808())) { parked808 = key; return; } // COMPOSE parado: solo se elige
-        DkLook::setChoice (koni.apvts, "d808Basic", param808 ("d808Basic") == key ? 0 : key);
+        if (! running808()) { parked808 = key; return; }
+        DkLook::setChoice (koni.apvts, "d808Basic", key);
     }
     bool keyLit808 (int i) const
     {
         if (mode808 < 2 || mode808 > 4) return false;
         if (mode808 == 3) return i + 1 == koni.get808Playing(); // RHYTHM TRACK PLAY: el patrón del compás que suena
-        if (i < 12) return i + 1 == (parked808 > 0 ? parked808 : param808 ("d808Basic"));
+        if (i < 12) // el que suena; parado, el elegido (parpadea en el aparato, OM p. 11)
+            return i + 1 == (running808() ? param808 ("d808Basic") : parked808 > 0 ? parked808 : edit808 <= 12 ? edit808 : 0);
         const auto chosen = i - 12 == param808 ("d808IfPattern");
         return chosen && (! koni.drum808IntroArmed() || Knob::blinkOn()); // intro armada: parpadea (OM p. 12)
     }
@@ -1656,9 +1659,9 @@ struct DkModel
                 startStop808Track();
                 return;
             }
-            if (parked808 > 0 && (last808 || (parked[0] == 0 && parked[1] == 0)))
+            if (last808 || (parked[0] == 0 && parked[1] == 0)) // el BASIC RHYTHM elegido (OM p. 11), aunque no haya sonado
             {
-                DkLook::setChoice (koni.apvts, "d808Basic", parked808);
+                DkLook::setChoice (koni.apvts, "d808Basic", parked808 > 0 ? parked808 : edit808 <= 12 ? edit808 : 1);
                 parked808 = 0;
                 return;
             }
@@ -2301,9 +2304,8 @@ private:
         if (v.index <= 0)
         {
             if (notify)
-                notify ("No rhythm selected", "The step keys write the rhythm that is selected. Choose one first: a User slot "
-                        "to start from an empty grid, or a factory rhythm (it is copied to a free User slot). On the TR-808, keys "
-                        "1-12 in PLAY choose one of its own 12 rhythm memories.");
+                notify ("No rhythm selected", "The step keys write the Rhythm Library rhythm that is selected. Choose one first: "
+                        "a User slot to start from an empty grid, or a KoniSynth rhythm (it is copied to a free User slot).");
             return nullptr;
         }
         if (v.user)
@@ -2423,13 +2425,13 @@ struct DkSteps : juce::Component, public juce::SettableTooltipClient
                         "HC, 13-14 CH, Shift + 13 or 14 OH, 15 crash, 16 ride; Shift on the keys of BD, SD or a tom: flam); "
                         "INSTRUMENT SELECT, then ENTER: TOTAL ACCENT. The green frame is the running step.");
         else if (style == Style::keys808)
-            setTooltip ("Step keys. MANUAL PLAY / COMPOSE: keys 1-12 choose a BASIC RHYTHM of the 808 memory (the same key again: "
-                        "back to the Pattern list), keys 13-16 the INTRO/FILL IN. PLAY (rhythm track): the key of the pattern that "
+            setTooltip ("Step keys. MANUAL PLAY / COMPOSE: keys 1-12 choose a BASIC RHYTHM of the 808 memory (stopped, START/STOP "
+                        "plays it), keys 13-16 the INTRO/FILL IN. PLAY (rhythm track): the key of the pattern that "
                         "plays is framed. 1st PART / 2nd PART: a click adds or removes a hit of the "
                         "selected instrument (Shift-click: accent) in the pattern of the last rhythm key, A or B by the VARIATION "
                         "lever. After CLEAR in 1st / 2nd PART, a key sets the length of that part (STEP NO.). CLEAR mode: a click "
-                        "clears the selected instrument. The green frame is the running step. Without a memory chosen, the keys "
-                        "edit the Pattern rhythm (a factory rhythm is copied to a free User slot first).");
+                        "clears the selected instrument. The green frame is the running step. The keys always show and write the "
+                        "808 memory, also while a Rhythm Library rhythm plays.");
         else if (style == Style::keys606)
             setTooltip ("SELECTOR keys. PATTERN PLAY / WRITE stopped, PATTERN PLAY and TRACK WRITE running: a click chooses pattern 1-16 "
                         "of the group (its LED blinks); Shift-click on a later key of the same block of four makes a chain (on the "
@@ -4698,8 +4700,9 @@ struct DkSoftware : juce::Component
             t->setColour (juce::ToggleButton::tickColourId, juce::Colour (0xffff3020));
             t->setColour (juce::ToggleButton::tickDisabledColourId, juce::Colour (0xff777777));
         }
-        playStop.setTooltip ("Play / Stop: stops the rhythm (Pattern and + Pattern to Off) and starts it again with the same "
-                             "rhythms, like START/STOP on the panel.");
+        playStop.setTooltip ("Play / Stop: stops what plays (a Rhythm Library rhythm, or the memory of the drum machine) and starts "
+                             "it again, like START/STOP on the panel. The Rhythm Library is KoniSynth's: choosing one of its rhythms "
+                             "writes nothing in the drum machine, and the panel keys never change it.");
         playStop.onClick = [this] { model.startStop(); };
         addAndMakeVisible (playStop);
         editRhythms.setTooltip ("Open the rhythm editor: draw your own rhythms (User 1-8) on a grid of instrument lanes and "
@@ -4711,6 +4714,13 @@ struct DkSoftware : juce::Component
         romLocate.onClick = [this] { if (onRomMenu) onRomMenu (romLocate); };
         romRescan.setTooltip ("Read the TR-909 ROM folder again (after copying the files into it).");
         romRescan.onClick = [this] { model.koni.rebuildTr909Roms(); };
+        // TR-808: la memoria vuelve a los ritmos de fábrica (UserRhythms::Tr808Factory), tras confirmar
+        reload808.setTooltip ("Reload the factory rhythms of the TR-808 into its 16 memories (A and B): Rock, Bossa Nova, "
+                              "Mambo and Samba on BASIC RHYTHM 3-6, the rhythms of the factory tracks on 7-11, the sound check "
+                              "on 12 and three fill-ins; 1, 2 and INTRO/FILL IN 4 empty. What you wrote in the memories is "
+                              "replaced; the rhythm tracks are kept.");
+        reload808.onClick = [this] { reload808Factory(); };
+        addChildComponent (reload808);
         addChildComponent (romLocate);
         addChildComponent (romRescan);
         keys.setText ("KEYS & NOTES", juce::dontSendNotification);
@@ -4776,6 +4786,7 @@ struct DkSoftware : juce::Component
             extras[(size_t) i]->setVisible (std::find (order.begin(), order.begin() + numExtras, i) != order.begin() + numExtras);
         romLocate.setVisible (kit == 4);
         romRescan.setVisible (kit == 4);
+        reload808.setVisible (kit == 2);
         resized();
         repaint();
     }
@@ -4798,6 +4809,7 @@ struct DkSoftware : juce::Component
         editRhythms.setBounds (rect (12, 218, 216, 22).toNearestInt());
         romLocate.setBounds (rect (12, 394, 104, 22).toNearestInt());
         romRescan.setBounds (rect (124, 394, 104, 22).toNearestInt());
+        reload808.setBounds (rect (12, 422, 216, 22).toNearestInt());
         place (*swing, cell (0).x, cell (0).y, 16);
         for (int i = 0; i < numExtras; ++i)
             place (*extras[(size_t) order[(size_t) i]], cell (i + 1).x, cell (i + 1).y, 16);
@@ -4820,7 +4832,7 @@ struct DkSoftware : juce::Component
         const auto grey = juce::Colour (0xffaaaaaa);
         text (16, 20, "KIT", 11.0f, juce::Colour (0xffdddddd), true, -1);
         rule (110);
-        text (16, 122, "PATTERN", 11.0f, juce::Colour (0xffdddddd), true, -1);
+        text (16, 122, "RHYTHM LIBRARY", 11.0f, juce::Colour (0xffdddddd), true, -1); // de KoniSynth, no la memoria del aparato
         text (21, 170, "+", 11.0f, grey, true, 0);
         rule (252);
         text (16, 268, "SWING & EXTRAS", 9.5f, juce::Colour (0xffdddddd), true, -1);
@@ -4853,6 +4865,10 @@ struct DkSoftware : juce::Component
             row (404, lines[1], bright, juce::Justification::centredRight);
             row (420, lines[2], dim, juce::Justification::centredLeft);
             row (436, lines[3], dim, juce::Justification::centredLeft);
+        }
+        if (kit == 2) // TR-808: su memoria de fábrica
+        {
+            text (16, 414, "808 MEMORY", 9.5f, juce::Colour (0xffdddddd), true, -1); // bajo la 2.ª fila de EXTRAS (y 364)
         }
         if (kit == 4 && shownRoms >= 0) // TR-909: estado de las ROM de charles y platillos (ámbar si falta alguna: esas voces callan)
         {
@@ -4905,6 +4921,17 @@ struct DkSoftware : juce::Component
 private:
     struct KitInfo { const char* keysNote1; const char* keysNote2; const char* swingNote1; const char* swingNote2; const char* extrasNote; const char* keys[4]; };
 
+    void reload808Factory()
+    {
+        if (! model.confirm) return;
+        model.confirm ("Factory rhythms", "The 16 memories of the TR-808 (A and B) go back to the rhythms it held when new. What "
+                       "you wrote in them is replaced; the rhythm tracks are kept.", "Reload", [this]
+        {
+            if (! model.koni.load808Factory() && model.notify)
+                model.notify ("Could not save", "Could not write the TR-808 memory files in " + UserRhythms::folder (UserRhythms::Target::tr808).getFullPathName() + ".");
+        });
+    }
+
     // Mapas de teclas (DrumMachine.h gmVoice; C4 = 60) y notas de cada kit
     const KitInfo& info() const
     {
@@ -4917,15 +4944,15 @@ private:
               "The CR-78 has no swing control;", "its shuffle rhythms are written in.", "not on the CR-78, neutral = original",
               { "Keys: C2 BD, D2 SD, C#2 RS, F#2 HH, A#2/C#3 CY", "G#3 CB, F#3 TB, C4/B2-D3 HB, C#4/F2-A2 LB, D4-E4 LC",
                 "A#4 M, D#5 C, C#5/D5 guiro, A5 metal beat", "Accent: velocity >= 100 (Velocity off) or ACCENT" } },
-            { "Keys 1-12 in PLAY mode select the first 12 rhythms", "of the list (as the basic rhythms of the 808).",
+            { "The step keys choose and write the 32 patterns of the", "808 memory; the Rhythm Library is apart.",
               "Swing delays every second", "sixteenth.", "not on the TR-808, neutral = original",
               { "Keys: C2 BD, D2/E2 SD, D#2 CP, F2 LT, B2 MT, D3 HT", "F#2 CH, A#2 OH, C#3 CY, G#3 CB, C#2 RS, D#5 CL",
                 "D4/D#4/E4 congas, A#4 MA (GM drum map)", "Accent: velocity >= 100 (Velocity off) or the AC lane" } },
-            { "The SELECTOR keys choose and write the 32 patterns", "of the 606 memory (I-1 ... II-16); these lists are apart.",
+            { "The SELECTOR keys choose and write the 32 patterns", "of the 606 memory (I-1 ... II-16); the Rhythm Library is apart.",
               "Swing delays every second sixteenth", "(SCALE 1 patterns only).", "not on the TR-606",
               { "Keys: C2 BD, D2 SD, F2/A2 LT, C3/D3 HT", "F#2 CH, A#2 OH, C#3 CY (GM drum map; no MIDI on the 606)",
                 "Accent: velocity >= 100 (Velocity off) or the AC track", "OH written over CH plays the CH accented (as on the 606)" } },
-            { "The step keys write the selected instrument in the", "Pattern rhythm (the 909 pattern memory is not built yet).",
+            { "The step keys choose and write the 96 patterns of the", "909 memory; the Rhythm Library is apart.",
               "Swing delays every second", "sixteenth.", "not on the TR-909 (every knob is on its panel)",
               { "Keys: B1/C2 BD, D2/E2 SD, C#2 RS, D#2 HC (909 MIDI map)", "F2/G2 LT, A2/B2 MT, C3/D3 HT",
                 "F#2/G#2 CH, A#2 OH, C#3 crash, D#3 ride (ROM voices)", "Accent: velocity >= 100 (Velocity off) or TOTAL ACCENT" } },
@@ -4960,7 +4987,7 @@ private:
     std::unique_ptr<DkControl> swing;
     std::array<std::unique_ptr<DkControl>, 5> extras;
     std::array<float, 5> shownOpacity { -1.0f, -1.0f, -1.0f, -1.0f, -1.0f };
-    juce::TextButton playStop, editRhythms { "Edit Rhythms..." }, romLocate { "Locate..." }, romRescan { "Rescan" };
+    juce::TextButton playStop, editRhythms { "Edit Rhythms..." }, romLocate { "Locate..." }, romRescan { "Rescan" }, reload808 { "Reload factory rhythms..." };
     const juce::String romTip { "TR-909 hi-hat, crash and ride ROMs (HN61256P PC43, PC42 and PC44, 32 KiB each; recognised by "
                                 "CRC32): choose their folder or open it. They are not included; without them those voices are silent." };
     juce::Label keys;

@@ -223,11 +223,13 @@ static juce::String paramHelp (const juce::String& id)
                         "C2 low root, G3 fifth, E3 third). Default: Off." },
         { "omniTempo", "Omnichord rhythm tempo (with Sync on, the host tempo takes over while the host plays)." },
         { "omniRhythmLevel", "Volume of the Omnichord drums." },
-        { "drumPattern2", "Second pattern played at the same time, like holding two rhythm buttons on the Mini Pops 7: hits add up, and waltz or triplet rhythms make the counter skip steps (the trick behind the Oxygene rhythms)." },
+        { "drumPattern2", "Second rhythm of the Rhythm Library played at the same time, like holding two rhythm buttons on the Mini Pops 7: hits add up, and waltz or triplet rhythms make the counter skip steps (the trick behind the Oxygene rhythms)." },
         { "drumKit", "Drum kit selector of KoniSynth 1.1.0 and earlier. It no longer has any effect: Drum Kit replaces it. Old projects and presets take their kit from it when they load. Default: TR-808." },
         { "drumModel", "Drum kit, by year: Korg Mini Pops 7 (1966), or Roland CR-78 (1978), TR-808 (1980), TR-606 (1981), TR-909 (1983) or TR-727 (1985). Mini Pops 7, CR-78, TR-808 and TR-606 are synthesized from their circuits (the TR-606 has its own six level knobs, as on its panel); TR-909 and TR-727 are silent for now (their voices are not built yet). Keys follow the General MIDI drum map (C2 kick, D2 snare, F#2 closed hat, A#2 open hat...). Default: TR-808." },
-        { "drumPattern", "Pattern played by the drum machine. Off: play the kit from the keys only. Patterns are KoniSynth's own, in each style. "
-                         "User 1-8: your own rhythms, one MIDI file each (drums on channel 10, General MIDI notes) in the KoniSynth "
+        { "drumPattern", "Rhythm Library: a rhythm of KoniSynth played with the selected kit, without writing anything in the memory of "
+                         "the drum machine (its own patterns are on its panel). Off: play the kit from the keys only. The rhythms are "
+                         "KoniSynth's own, in each style, then the classic TR-909 dance patterns (transcribed from recordings, not "
+                         "factory patterns). User 1-8: your own rhythms, one MIDI file each (drums on channel 10, General MIDI notes) in the KoniSynth "
                          "settings folder, rhythms/Drum Machine/User 1.mid ... User 8.mid; edit them in any sequencer and they reload by "
                          "themselves. An empty slot plays nothing." },
         { "drumTempo", "Pattern tempo, 30-300 BPM (default 120). With Sync on, the host tempo and position take over while the host plays." },

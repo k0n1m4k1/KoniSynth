@@ -20,7 +20,7 @@ public:
         {
             case UserRhythms::Target::drums: // carriles: rebuildLanes (dependen del kit y del ritmo cargado)
                 paramId = "drumPattern";
-                factoryCount = (int) drumPatterns().size();
+                factoryCount = (int) rhythmLibrary().size();
                 break;
             case UserRhythms::Target::omnichord:
                 paramId = "omniRhythm";
@@ -355,7 +355,7 @@ private:
             }
             else
             {
-                const auto& p = (target == UserRhythms::Target::drums ? drumPatterns() : omnichordPatterns())[(size_t) index];
+                const auto& p = (target == UserRhythms::Target::drums ? rhythmLibrary() : omnichordPatterns())[(size_t) index];
                 rhythm.clear (p.numSteps, p.stepsPerBeat);
                 for (const auto& [slot, lane] : p.lanes)
                     rhythm.lanes[(size_t) slot] = lane;

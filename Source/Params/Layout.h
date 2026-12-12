@@ -461,7 +461,7 @@ static APVTS::ParameterLayout createLayout()
                                                    StringArray { "Korg Mini Pops 7 (1966)", "Roland CR-78 (1978)", "Roland TR-808 (1980)", "Roland TR-606 (1981)", "Roland TR-909 (1983)", "Roland TR-727 (1985)" }, 2)); // DrumMachine.h kitFromModel
     {
         StringArray patterns { "Off" };
-        for (const auto& r : drumPatterns()) patterns.add (r.name);
+        for (const auto& r : rhythmLibrary()) patterns.add (r.name);
         // Ranuras del banco de usuario (ficheros MIDI, Engines/UserRhythms.h), al final: los índices de fábrica no cambian
         for (int i = 1; i <= UserRhythms::numSlots; ++i) patterns.add ("User " + String (i));
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "drumPattern", 1 }, "Drum Pattern", patterns, 0));

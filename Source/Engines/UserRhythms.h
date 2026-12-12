@@ -21,7 +21,7 @@
 //   1-4 = 3, 6, 4, 8 por negra, Owner's Manual p. 1, 14, 17); part1: largo de la 1.ª parte de la 808 (1st PART, OM
 //   p. 16-19). Un fichero sin marcadores es solo la sección A (los de antes)
 //   Memoria de la TR-808 (banco tr808): rhythms/TR-808/01.mid ... 16.mid (1-12 BASIC RHYTHM, 13-16 INTRO/FILL IN), cada uno
-//   con A y B: los 32 patrones del aparato (OM p. 19, 22). Vacía al principio, como la 808
+//   con A y B: los 32 patrones del aparato (OM p. 19, 22). Al principio, los ritmos de fábrica (Tr808Factory)
 //   Memoria del TR-909 (banco tr909): rhythms/TR-909/01.mid ... 96.mid (1-48 banco I, 49-96 banco II; 16 por grupo de
 //   patrones) y tracks.txt. La cabecera del patrón va en el meta de rejilla ("..., shuffle 3, flam 4, chained"), TOTAL ACCENT
 //   en un meta de texto ("KoniSynth accent: X...X..."), y un flam son dos notas: la de adorno (95) en el paso y la principal
@@ -1009,81 +1009,39 @@ namespace Tr909Factory
         return Tr909Tracks::write (d);
     }
 
-    // Patrones clásicos del 909 en la música de baile (banco II, grupo 1: teclas 1-16, códigos 1-16 del banco II). No son de
-    // fábrica: transcritos de grabaciones del aparato (análisis de un vídeo con 14 ejemplos; tempo, shuffle y escala medidos,
-    // voces a oído con espectrogramas; transcripción y fuente en User/Drum Machine/TR-909/ref/youtube/). Todos en
-    // semicorcheas y 16 pasos; sin flam ni TOTAL ACCENT medibles. Los de dos compases (A/B) van encadenados (A con cadena).
-    // Uno de los 14 no se pudo transcribir con fiabilidad y no está. Nombres por estilo, nunca de artistas ni canciones
-    struct Classic
-    {
-        const char* name;
-        int shuffle;  // ticks de 1/48 de negra (tecla SHUFFLE - 1)
-        bool chained; // sigue con el patrón siguiente
-        std::vector<std::pair<DrumSlot, const char*>> lanes;
-    };
-    inline const std::vector<Classic>& classics()
-    {
-        using S = DrumSlot; // CP = HC (palmada) en el 909
-        static const std::vector<Classic> list {
-            { "Jack House", 0, false, { { S::BD, "x...x...x...x..." }, { S::SD, "....x.......x..." }, { S::CP, "....x.......x..." },
-                                        { S::CH, ".x....xxxx.x..x." }, { S::OH, "..xx......x....x" } } },          // 120,6 BPM
-            { "Swung Break", 1, false, { { S::BD, "x..x..x...x....." }, { S::SD, "....x.......x..." },
-                                         { S::CH, "xxxx..x.xxxx..xx" }, { S::OH, ".......x........" } } },         // 93,3 BPM
-            { "Shuffle Clap House", 3, false, { { S::BD, "x...x...x...x..." }, { S::CP, "....x.......x..." },
-                                                { S::CH, "xx...x.xxx.....x" }, { S::OH, "..x...x...x...x." } } },  // 126,1 BPM
-            { "Garage Toms", 3, false, { { S::BD, "x...x...x...x..." }, { S::SD, "....x.......x..." }, { S::CP, ".......x........" },
-                                         { S::RS, "..........x..x.." }, { S::HT, ".......x.x.x...." },
-                                         { S::CH, "xx.....xxx.x.x.." }, { S::OH, "..x...x...x...x." } } }, // 120,6 BPM
-            { "Offbeat Clap Ride", 0, false, { { S::BD, "x...x...x...x..." }, { S::CP, "..x...x...x...x." },
-                                               { S::OH, "..x...x...x...x." }, { S::RD, "x...x...x...x..." } } },   // 137,7 BPM
-            { "Deep Rim House", 3, false, { { S::BD, "x...x...x...x..." }, { S::CP, "....x.......x..." },
-                                            { S::OH, "..x...x...x...x." }, { S::RS, ".............x.." } } },      // 120,5 BPM
-            { "Pickup Snare House", 0, false, { { S::BD, "x...x...x...x..." }, { S::SD, "....x.......x..x" },
-                                                { S::CH, ".......xx......." }, { S::OH, "..x...x...x...x." } } },  // 116,1 BPM
-            { "Electro Toms A", 0, true, { { S::BD, "x..............." }, { S::HT, "x.x.....x..x..xx" }, { S::RS, ".......x.....x.." },
-                                           { S::CP, "........x......." }, { S::CH, "xxxxxxxxxxxxxxxx" } } },        // 118,3 BPM
-            { "Electro Toms B", 0, false, { { S::BD, "x..x............" }, { S::HT, "x.x.....x..x..xx" }, { S::RS, ".......x.....x.." },
-                                            { S::CP, "........x......." }, { S::CH, "xxxxxxxxxxxxxxxx" } } },
-            { "Rim Tom Groove A", 0, true, { { S::BD, "x...x...x...x..." }, { S::RS, ".x.x.xx...x...xx" }, { S::OH, "x.x.x.x.x.x.x.x." },
-                                             { S::HT, "..x............." }, { S::MT, "...x............" } } },      // 132,0 BPM
-            { "Rim Tom Groove B", 0, false, { { S::BD, "x...x...x...x..." }, { S::RS, ".x.x.xx...x...x." }, { S::OH, "x.x.x.x.x.x.x.x." },
-                                              { S::HT, "............x..x" }, { S::MT, ".............x.." } } },
-            { "Swing House", 2, false, { { S::BD, "x...x...x...x..." }, { S::CP, "....x.......x..." },
-                                         { S::CH, "x......xxx.....x" }, { S::OH, "..x...x...x...x." } } },          // 129,7 BPM
-            { "Electro Break A", 0, true, { { S::BD, ".xx.....x..x..x." }, { S::SD, "....X.......X..x" },
-                                            { S::CP, "....x.......x..." }, { S::CH, "x.......x.x....." } } },       // 125,0 BPM
-            { "Electro Break B", 0, false, { { S::BD, "...x.x..x..x.xx." }, { S::SD, ".x..X.......X..." },
-                                             { S::CP, "....x.......x..." }, { S::CH, "x.......x.x....." } } },
-            { "Off-Kick Techno", 0, false, { { S::BD, "..x...x...x...x." }, { S::SD, "....x.......x..." }, { S::LT, ".x.......x......" },
-                                             { S::CP, ".x..x..........." }, { S::OH, "x.......x......." },
-                                             { S::CH, "..xx...x..xx..xx" } } },                                   // 132,0 BPM
-            { "Open Hat House", 0, false, { { S::BD, "x...x...x...x..." }, { S::CP, "....x.......x..." },
-                                            { S::CH, "xx......xx...x.." }, { S::OH, "..xx..xx..xx..xx" } } },      // 125,2 BPM
-        };
-        return list;
-    }
-
-    // Los clásicos en el banco II, grupo 1, solo en las teclas libres: nunca pisan un patrón del usuario
+    // Patrones clásicos del 909 (RhythmPatterns.h tr909Classics: datos, fuente y tempos) en el banco II, grupo 1, teclas 1-16.
+    // Los de 32 pasos son dos patrones de 16 encadenados ("... A" con cadena y "... B"). Solo en las teclas libres: nunca
+    // pisan un patrón del usuario
     inline void writeClassics()
     {
-        const auto& list = classics();
-        for (int i = 0; i < (int) list.size(); ++i)
+        int key = 0;
+        const auto put = [&key] (const RhythmPattern& c, int from, const juce::String& name, bool chained)
         {
-            const auto file = slotFile (Target::tr909, Tr909Tracks::perBankPatterns + i);
+            const auto file = slotFile (Target::tr909, Tr909Tracks::perBankPatterns + key++);
             if (file.existsAsFile())
-                continue;
-            const auto& c = list[(size_t) i];
+                return;
             Sections secs;
             auto& r = secs.sec[(size_t) secA];
             r.clear (16, 4);
-            r.name = c.name;
+            r.name = name;
             r.shuffle = c.shuffle;
-            r.chained = c.chained;
+            r.chained = chained;
             for (const auto& [slot, cells] : c.lanes)
-                r.lanes[(size_t) slot] = cells;
+                r.lanes[(size_t) slot] = std::string (cells).substr ((size_t) from, 16);
             secs.has[(size_t) secA] = true;
             writeSections (secs, r.name, file);
+        };
+        for (const auto& c : tr909Classics())
+        {
+            if (c.numSteps == 32)
+            {
+                put (c, 0, juce::String (c.name) + " A", true);
+                put (c, 16, juce::String (c.name) + " B", false);
+            }
+            else
+                put (c, 0, c.name, false);
         }
+        jassert (key == 16); // el grupo entero
     }
 
     // Primera vez (sin carpeta TR-909): los clásicos (banco II, grupo 1) y la memoria de fábrica si está el ROM v1.0.
@@ -1095,6 +1053,151 @@ namespace Tr909Factory
             return;
         writeClassics();
         loadFactory (romFolder);
+    }
+}
+// Ritmos de fábrica de la TR-808: lo que traía su memoria al salir de fábrica ("Some commonly used Rhythm patterns have
+// already been programmed into your TR-808", OM p. 11). Los patrones viven en la RAM con pila (4 x uPD444C, SN p. 5), no en
+// la ROM de la CPU. Datos de las hojas de ritmos que venían con el aparato (Rhythm Chart, RC p. 2-7), transcritos por el
+// proyecto Lemus (ro-drums-808 v0.1.11, AGPL-3.0, machines/tr808/core/factory.cpp; copia en
+// User/Drum Machine/TR-808/ref/web/lemus-ro-drums-808/). Coinciden con el manual: BASIC RHYTHM 3 es un rock de BD, SD y
+// charles y la 12 tiene todas las voces a la vez (OM p. 11). Memoria según la lista de RC p. 1: BASIC RHYTHM 1, 2 e
+// INTRO/FILL IN 4 vacías ("Practice Program"); 3-6 ROCK, BOSSA NOVA, MAMBO, SAMBA; 7-11 los ritmos de las pistas de
+// fábrica; 12 "Checking Sounds"; I/F 1-3 "Fill in 1-3" (B solo en la 1). Las dos pistas de fábrica no están en ningún
+// documento: quedan vacías. Fila por instrumento ('x' golpe; AC = acento: los golpes de ese paso, 'X'); '|' cierra la 1.ª
+// parte. LT, MT, HT, RS y CP son las filas de la RAM (LC, MC, HC, CL y MA según los conmutadores, DrumMachine.h channel808)
+namespace Tr808Factory
+{
+    struct Chart
+    {
+        int key;       // 0-11 BASIC RHYTHM 1-12, 12-15 INTRO/FILL IN 1-4
+        int preScale;  // 0-3 = PRE-SCALE 1-4 (3, 6, 4 y 8 pasos por negra)
+        int variation; // 0 A, 1 B
+        const char* rows;
+    };
+    inline const std::vector<Chart>& charts()
+    {
+        static const std::vector<Chart> list {
+        // BR-3 ROCK (4/4 = 16 steps, pre-scale 3) [RC p.2]
+        { 2, 2, 0, "BD x......xx....x.. SD ....x.xx.x..x.x. CH x.xxx.xxx.xxx.xx AC a...........a.a." },
+        { 2, 2, 1, "BD x.x..x.xx.x..x.. SD ....xx.x.x..xx.x OH ..x...x...x...x. CH xx..xx..xx..xx.. AC a........a..a..." },
+        // BR-4 BOSSA NOVA (4/4 = 16 steps, pre-scale 3) [RC p.2]
+        { 3, 2, 0, "BD x..xx..xx..xx..x RS x..x..x...x..x.. CP xxxxxxxxxxxxxxxx CH x.x.x.x.x.x.x.x. AC .......a.......a" },
+        { 3, 2, 1, "BD x..xx..xx..xx..x RS x.x..x..x..x..x. CP xxxxxxxxxxxxxxxx CH x.x.x.x.x.x.x.x. AC .......a.......a" },
+        // BR-5 MAMBO (4/4 = 16 steps, pre-scale 3) [RC p.3]
+        { 4, 2, 0, "BD x.......x.....x. LT ............x.x. MT ......x.x....... CP x.x.x.x.x.x.x.x. CB x...x...x...x... CH x.x.x.x.x.x.x.x. AC ......a.a.....a." },
+        { 4, 2, 1, "BD x.....x.x.....x. LT ............x.x. MT ......x...x..... CP x.x.x.x.x.x.x.x. CB x...x...x...x... CH x.x.x.x.x.x.x.x. AC ......a...a...a." },
+        // BR-6 SAMBA (4/4 = 16 steps, pre-scale 3) [RC p.3]
+        { 5, 2, 0, "BD x.......x..x...x MT ....xx......xxx. HT .......x.x.x.... CP xxxxxxxxxxxxxxxx CB x.x....x.x.x.... CH x.x.x.x.x.x.x.x. AC ..a...a...a...a." },
+        { 5, 2, 1, "BD x...x...x..xx..x SD ...xxxx..xxxxx.x MT ......xx......xx HT ...xx......xx... CP x.xxx.xxx.xxx.xx CB x.x.xx.x.xx.x.x. CH x.x.x.x.x.x.x.x. AC ..a...a...a...a." },
+        // BR-7 (track rhythm) (4/4 = 16 steps, pre-scale 3) [RC p.4]
+        { 6, 2, 0, "BD x...x...x...x... SD ....x.......x.xx OH ..x...x...x...x. AC a.a.a.a.a...a.a." },
+        { 6, 2, 1, "CP x..x..x...x.x... AC a..............." },
+        // BR-8 (track rhythm) (4/4 = 16 steps, pre-scale 3) [RC p.4]
+        { 7, 2, 0, "BD x...x...x...x... SD ....x.......x... OH ..x...x.......x. CH ........xxxx.... AC a.a.a.a.a.a.a.a." },
+        { 7, 2, 1, "BD x...x...x...x... CP x..x..x...x.x... OH ..........x..... CH xxxxxxxxxx.xxxxx" },
+        // BR-9 (track rhythm) (4/4 = 16 steps, pre-scale 3) [RC p.5]
+        { 8, 2, 0, "BD x..x.....x.x..x. SD ....x.......x... OH .........x.x.... CH xxxxxxxxx.x.xxxx AC a.aaa.a..a.aa.a." },
+        { 8, 2, 1, "BD x...x...x...x... LT ......xx......xx MT ..x.......x..... CP x..x..x...x.x... OH ..........x..... CH xxxxxxxxxx.xxxxx AC a.........a....." },
+        // BR-10 (track rhythm) (4/4 = 16 steps, pre-scale 3) [RC p.5]
+        { 9, 2, 0, "BD x..x....x.x..x.. SD ....x.......x... CY x.x.x.x.x.x.x.x. CH .x.x.x.x.x.x.x.x AC a.a.a.a...a.a.a." },
+        { 9, 2, 1, "BD x...x...x...x... LT ......xx......xx MT ..x.......x..... RS x..x..x...x.x... CP x..x..x...x.x... CB x.x.xx.xx.xx.x.x OH ..........x..... CH xxxxxxxxxx.xxxxx" },
+        // BR-11 (track rhythm) (4/4 = 16 steps, pre-scale 3) [RC p.6]
+        { 10, 2, 0, "BD x............... CY x............... AC a..............." },
+        { 10, 2, 1, "BD x...x...x...x... MT x.x.xx.xx....... RS x.x.xx.xx....... CP x.x.xx.xx....... CB x.x.xx.xx....... OH ............x... CH xxxxxxxxx....... AC ........a...a..." },
+        // BR-12 "The Rhythm For Checking Sounds" [RC p.6]: notation only, every voice on all 16
+        // sixteenths, B a repeat of A. Whether it accents can't be read from it; it doesn't here.
+        { 11, 2, 0, "BD xxxxxxxxxxxxxxxx SD xxxxxxxxxxxxxxxx LT xxxxxxxxxxxxxxxx MT xxxxxxxxxxxxxxxx HT xxxxxxxxxxxxxxxx RS xxxxxxxxxxxxxxxx CP xxxxxxxxxxxxxxxx CB xxxxxxxxxxxxxxxx CY xxxxxxxxxxxxxxxx OH xxxxxxxxxxxxxxxx CH xxxxxxxxxxxxxxxx" },
+        { 11, 2, 1, "BD xxxxxxxxxxxxxxxx SD xxxxxxxxxxxxxxxx LT xxxxxxxxxxxxxxxx MT xxxxxxxxxxxxxxxx HT xxxxxxxxxxxxxxxx RS xxxxxxxxxxxxxxxx CP xxxxxxxxxxxxxxxx CB xxxxxxxxxxxxxxxx CY xxxxxxxxxxxxxxxx OH xxxxxxxxxxxxxxxx CH xxxxxxxxxxxxxxxx" },
+        // I/F-1 "Fill in 1" (4/4 = 16 steps, pre-scale 3) [RC p.7]
+        { 12, 2, 0, "BD .........x.x.x.x SD xx......x....... LT ......xx........ MT ....xx.......... HT ..xx............ OH .........x.x.x.. AC a.a.a.a.aa.a.a.." },
+        { 12, 2, 1, "BD x...x...x...x... LT x...xx......xx.x MT ...x..xx..xxxx.x HT ..x.....xx...... CP ............xx.x CB ............xx.x OH ..........x..... CH xxxxxxxxxx.xxxxx AC ..a............." },
+        // I/F-2 "Fill in 2" (4/4 = 16 steps, pre-scale 3, A only charted) [RC p.7]
+        { 13, 2, 0, "BD .x.x.x.x.x.x.x.x SD x............... OH .x.x.x.x.x.x.x.x AC a..............." },
+        // I/F-3 "Fill in 3" (4/4 = 24 steps, 1st 12 | 2nd 12, pre-scale 2, A only charted) [RC p.7]
+        { 14, 1, 0, "SD xxxxxx......|............ LT ............|......xxxxxx MT ............|xxxxxx...... HT ......xxxxxx|............ AC a.....a.....|a.....a....." },
+        };
+        return list;
+    }
+
+    inline int laneOf (const juce::String& name)
+    {
+        static const std::pair<const char*, DrumSlot> rows[] { { "BD", DrumSlot::BD }, { "SD", DrumSlot::SD }, { "LT", DrumSlot::LT },
+            { "MT", DrumSlot::MT }, { "HT", DrumSlot::HT }, { "RS", DrumSlot::RS }, { "CP", DrumSlot::CP }, { "CB", DrumSlot::CB },
+            { "CY", DrumSlot::CY }, { "OH", DrumSlot::OH }, { "CH", DrumSlot::CH } };
+        for (const auto& [n, slot] : rows)
+            if (name == n) return (int) slot;
+        return -1;
+    }
+
+    // Escribe las 16 memorias (A y B) como salieron de fábrica: cada una como la deja PATTERN CLEAR (16 pasos a PRE-SCALE 3)
+    // y encima su hoja. Las pistas no se tocan. false si no se pudo escribir alguna
+    inline bool write()
+    {
+        static constexpr int grid[] { 3, 6, 4, 8 };
+        std::array<Sections, 16> mem;
+        for (auto& secs : mem)
+            for (const auto k : { secA, secB })
+            {
+                secs.sec[(size_t) k].clear (16, 4);
+                secs.has[(size_t) k] = true;
+            }
+        for (const auto& c : charts())
+        {
+            auto& r = mem[(size_t) c.key].sec[(size_t) (c.variation == 0 ? secA : secB)];
+            auto tokens = juce::StringArray::fromTokens (c.rows, " ", {});
+            tokens.removeEmptyStrings();
+            std::string accent;
+            std::array<std::string, 2> parts;
+            for (int t = 0; t + 1 < tokens.size(); t += 2)
+            {
+                const auto cells = tokens[t + 1].toStdString();
+                const auto bar = cells.find ('|');
+                if (bar != std::string::npos) { parts[0] = cells.substr (0, bar); parts[1] = cells.substr (bar + 1); }
+            }
+            const auto first = parts[0].empty() ? 0 : (int) parts[0].size();
+            for (int t = 0; t + 1 < tokens.size(); t += 2)
+            {
+                auto cells = tokens[t + 1].toStdString();
+                cells.erase (std::remove (cells.begin(), cells.end(), '|'), cells.end());
+                if (tokens[t] == "AC") { accent = cells; continue; }
+                if (const auto slot = laneOf (tokens[t]); slot >= 0)
+                {
+                    if (r.numSteps != (int) cells.size() || r.stepsPerBeat != grid[c.preScale])
+                    {
+                        r.clear ((int) cells.size(), grid[c.preScale]);
+                        r.part1 = first;
+                    }
+                    std::string lane;
+                    for (const auto ch : cells) lane += ch == '.' ? '.' : 'x';
+                    r.lanes[(size_t) slot] = lane;
+                }
+            }
+            for (size_t i = 0; i < accent.size(); ++i)
+                if (accent[i] != '.')
+                    for (auto& l : r.lanes)
+                        if (i < l.size() && l[i] == 'x') l[i] = 'X';
+        }
+        // I/F 2 y 3 (solo A en las hojas): su B vacía con el largo y la rejilla de A (la 808 los comparte)
+        for (const auto key : { 13, 14 })
+        {
+            const auto& a = mem[(size_t) key].sec[(size_t) secA];
+            auto& b = mem[(size_t) key].sec[(size_t) secB];
+            b.clear (a.numSteps, a.stepsPerBeat);
+            b.part1 = a.part1;
+        }
+        auto ok = true;
+        for (int i = 0; i < 16; ++i)
+            ok = writeSections (mem[(size_t) i], "TR-808 " + juce::String (i + 1), slotFile (Target::tr808, i)) && ok;
+        return ok;
+    }
+
+    // Primera vez (sin carpeta TR-808): la memoria de fábrica. Después es del usuario
+    inline void seedIfMissing()
+    {
+        const auto dir = folder (Target::tr808);
+        if (dir.isDirectory() || ! dir.createDirectory())
+            return;
+        write();
     }
 }
 // Banco publicado al hilo de audio (DataSlot): ritmos leídos y su vista como RhythmPattern (punteros a sus cadenas; el

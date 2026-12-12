@@ -50,13 +50,13 @@ def lane(pattern, ch, note):
 
 c = Checker('ritmos de usuario')
 
-# Caja de ritmos: Rock 1 de fábrica (Engines/RhythmPatterns.h) = índice 1; User 1 = 1 + 33 de fábrica
+# Caja de ritmos: Rock 1 de fábrica (Engines/RhythmPatterns.h) = índice 1; User 1 = 1 + 46 de la biblioteca (33 de KoniSynth y 13 clásicos del 909)
 write_midi(os.path.join(TMP, 'Drum Machine', 'User 1.mid'), 'Rock copy', 16, 4,
            lane('x.......x.x.....', 10, 36) + lane('....X.......X...', 10, 38) + lane('x.x.x.x.x.x.x.x.', 10, 42))
 a, _ = render(['--param=drumPattern=1'], 3.0, [], 'rh_dm_fac.wav', 'Drum Machine')
-b, _ = render(['--param=drumPattern=34'], 3.0, [], 'rh_dm_user.wav', 'Drum Machine')
+b, _ = render(['--param=drumPattern=47'], 3.0, [], 'rh_dm_user.wav', 'Drum Machine')
 c.check(np.abs(a).max() > 0.01 and np.array_equal(a, b), 'caja de ritmos: User 1 = Rock 1 de fábrica, bit a bit (pico %.3f)' % np.abs(a).max())
-e, _ = render(['--param=drumPattern=35'], 1.0, [], 'rh_dm_empty.wav', 'Drum Machine')
+e, _ = render(['--param=drumPattern=48'], 1.0, [], 'rh_dm_empty.wav', 'Drum Machine')
 c.check(np.abs(e).max() == 0.0, 'caja de ritmos: ranura vacía (User 2) en silencio')
 
 # Omnichord: Rock 1 de fábrica (índice 1) con su bajo; User 1 = 1 + 12. Acorde de Do mantenido (C3, por debajo de Split)

@@ -4465,7 +4465,7 @@ private:
             satSection { "Saturation" },
             stringSection { "Math Model" }, wavetableSection { "Wavetable" },
             styloSection { "Dubreq Stylophone" }, omniSection { "Suzuki Omnichord" },
-            drumSection { "Drum Kit" }, drumPatternSection { "Pattern" },
+            drumSection { "Drum Kit" }, drumPatternSection { "Rhythm Library" },
             fmSection { "Yamaha DX7 (FM 6-Op)" }, chipSection { "Nintendo 8-Bit/DPCM" },
             pvSection { "Polivoks" }, ansSection { "ANS" },
             mdSection { "Sega Mega Drive" }, snesSection { "Nintendo SNES" },
