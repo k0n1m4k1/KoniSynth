@@ -1,17 +1,27 @@
 # Drum Machine
 
-The Drum Machine engine synthesizes four analog rhythm machines from their circuit tunings: the Roland TR-808 (1980),
-the Roland TR-606 (1981), the Roland CR-78 (1978) and the Korg Mini Pops 7 (1966). Nothing is sampled: frequencies and decay times come from the
-tuning tables of the TR-808 and CR-78 service notes, and the noise filters and envelopes were calculated from the
-schematics. You can play the kit from the keyboard (General MIDI drum map), run one of 29 built-in patterns or one of
-your own 8 user rhythms, or both at once. Use it for classic analog drum parts, or for the combined-rhythm trick of the Mini Pops 7.
+The Drum Machine engine plays six rhythm machines, each with its own front panel: the Korg Mini Pops 7 (1966), the
+Roland CR-78 (1978), TR-808 (1980), TR-606 (1981), TR-909 (1983) and TR-727 (1985). The analog voices are synthesized,
+not sampled: frequencies and decay times come from the tuning tables of the service notes, and the noise filters and
+envelopes were calculated from the schematics. The sampled parts of the originals need ROM dumps that you provide: the
+TR-909 hi-hats and cymbals, and every TR-727 sound. You can play the kit from the keyboard (General MIDI drum map), run
+one of the 46 rhythms of the Rhythm Library or one of your own 8 user rhythms, or both at once. Use it for classic drum
+parts, or for the combined-rhythm trick of the Mini Pops 7.
 
 As with every emulated engine in KoniSynth, the defaults reproduce the original behaviour, quirks included. Anything that
 makes it "nicer" than the hardware is an option and is off by default.
 
 ## What you need
 
-Nothing extra.
+Nothing extra for the Mini Pops 7, CR-78, TR-808 and TR-606. The ROM voices need dumps of the original sound ROMs,
+which KoniSynth does not include:
+
+| Kit | ROMs | Default folder | Without them |
+|---|---|---|---|
+| TR-909 | Hi-hat (HN61256P C43, IC69), crash (C42, IC62) and ride (C44, IC54), 32 KiB each | `Documents/KoniSynth/ROMs/TR-909` | Hi-hats and cymbals are silent; the analog voices play. |
+| TR-727 | IC34, IC35, IC19 and IC22, 32 KiB each | `Documents/KoniSynth/ROMs/TR-727` | The kit is silent. |
+
+Use **ROMs...** in the engine header to choose another folder; the choice is global for all KoniSynth instances.
 
 ## Controls
 
@@ -69,14 +79,17 @@ recorded on it must be moved to **Drum Kit**.
 | Control | What it does | Range / default |
 |---|---|---|
 | Edit Rhythms... (header) | Opens the rhythm editor for your own rhythms, User 1-8 (see [User rhythms](../user-rhythms.md)). | - |
-| Pattern menu (header) | Pattern played by the machine. Off: play the kit from the keys only. Factory patterns listed alphabetically, then User 1-8 (an empty user slot plays nothing). | Off + 29 patterns + User 1-8 / Off |
-| + Pattern | A second pattern played at the same time, like holding two rhythm buttons on the Mini Pops 7. | Off + 29 patterns + User 1-8 / Off |
-| Tempo | Pattern tempo. Follows the host tempo and position when the host is playing. | 60-240 BPM / 120 BPM |
+| Pattern menu (header) | Pattern played by the machine, from the Rhythm Library. Off: play the kit from the keys only. Factory rhythms listed alphabetically, then User 1-8 (an empty user slot plays nothing). | Off + 46 rhythms + User 1-8 / Off |
+| + Pattern | A second pattern played at the same time, like holding two rhythm buttons on the Mini Pops 7. | Off + 46 rhythms + User 1-8 / Off |
+| Tempo | Pattern tempo. Follows the host tempo and position when the host is playing. | 30-300 BPM / 120 BPM |
 | Swing | Delays every second 16th note. 0 = straight; 33 % = triplet feel. | 0-50 % / 0 % |
 
-Patterns: Rock 1, Rock 2, Rock 4, Disco, Funk, Electro, Hip Hop, Synth Pop, Bossa Nova, Samba, Cha-Cha, Mambo, Beguine,
-Tango, Reggae, March, March 6/8, Foxtrot, Waltz, Jazz Waltz, Shuffle, Slow Rock, Swing, Boogie, Rumba, Merengue,
-Habanera, Latin Swing, Hardbass.
+Rhythm Library (shown alphabetically in the menus): Rock 1, Rock 2, Disco, Funk, Electro, Hip Hop, Synth Pop, Bossa Nova, Samba, Cha-Cha,
+Mambo, Beguine, Tango, Reggae, March, Foxtrot, Waltz, Shuffle, Slow Rock, Swing, Boogie, Rumba, Merengue, Habanera,
+Rock 4, Latin Swing, Jazz Waltz, March 6/8, Hardbass, Techno, Acid House, Acid Techno, Progressive House, then the TR-909
+classics: Jack House, Swung Break, Shuffle Clap House, Garage Toms, Offbeat Clap Ride, Deep Rim House, Pickup Snare
+House, Electro Toms, Rim Tom Groove, Swing House, Electro Break, Off-Kick Techno, Open Hat House. The Rhythm Library
+belongs to KoniSynth; it is not the pattern memory of any machine.
 
 Above the knobs, a row of 16 green step lights works like the LEDs of the TR-808 STEP buttons (TR-808 Owner's Manual,
 p. 11): while a pattern runs, the light moves across the steps of the measure from left to right. A 12-step measure
@@ -93,8 +106,8 @@ reloads a changed file by itself. Presets store only the slot number. Folder loc
 
 ### Kit panels
 
-With the TR-808, CR-78 or Mini Pops 7 selected, the engine shows one **Drum Machine** block laid out like the front panel
-of that machine, followed by a block with the software controls. The panel changes as soon as the kit changes (from the
+Each of the six kits has its own panel: with a kit selected, the engine shows one **Drum Machine** block laid out like
+the front panel of that machine, followed by a block with the software controls. The panel changes as soon as the kit changes (from the
 kit menu in the header, a preset or automation). The header keeps the kit menu, **Velocity**, **Edit Rhythms...** and
 **Ch 10**. Text on the panels is limited to control labels and the model name.
 
@@ -104,28 +117,36 @@ Every control has a tooltip. Panel controls are of three kinds:
 |---|---|---|
 | Parameter | Normal | A KoniSynth parameter: drag, wheel, double-click to type a value, right-click for Reset / Set value / MIDI Learn. |
 | Panel state | Normal | A selector of the panel itself (instrument, mode, switch). It is not saved in presets and not automatable. |
-| Planned / no function | Dimmed (35 %) | Shown so the panel matches the original. "Planned: ..." means a future parameter; the others have no meaning in software (POWER, fine tune, pre-scale...). |
+| Not active / no function | Dimmed (35 %) | Shown so the panel matches the original. The tooltip says whether it is not active yet or has no meaning in software (POWER, pre-scale...). |
 
-| Panel | Parameters on the panel | Panel state | Planned (dimmed) |
-|---|---|---|---|
-| TR-808 | ACCENT LEVEL = Accent, SD SNAPPY = Snappy, TEMPO = Tempo, MASTER VOLUME = Output gain | Mode selector (1st PART, 2nd PART, MANUAL PLAY, PLAY, COMPOSE, CLEAR), INSTRUMENT-SELECT | Per-instrument level, tone, decay and tuning knobs; MEASURES; BASIC-VARIATION; I/F-VARIATION |
-| CR-78 | VOLUME = Output gain, ACCENT = Accent, TEMPO = Tempo | INSTRUMENTS SELECTOR, MEMORY W/D / PLAY / ALL switch, RHYTHM A/B lever | VARIATION, MEASURE, AUTO/MANUAL and the manual key, BALANCE, ADD VOICE and CANCEL VOICE, FADE IN/OUT |
-| Mini Pops 7 | VOLUME = Output gain, TEMPO = Tempo | Row lever (black or red rhythm row) | QUIJADA, GUIRO, TAMBOURINE and BALANCE level controls |
+| Panel | Parameters on the panel | Not active yet (dimmed) |
+|---|---|---|
+| TR-808 | ACCENT LEVEL = Accent; per-instrument LEVEL, TONE, DECAY, SNAPPY and TUNING knobs (TR-808 parameters); tom/conga, rim shot/claves and clap/maracas switches; MEASURES (Auto Fill In), BASIC-VARIATION, I/F-VARIATION; TEMPO = Tempo with FINE; MASTER VOLUME = Output gain | - |
+| CR-78 | Rhythm keys of both rows, RHYTHM A/B, VARIATION, MEASURE, AUTO/MANUAL, CANCEL VOICE (4 keys), ADD VOICE (TAMBOURINE, GUIRO) and METALLIC BEAT, BALANCE, FADE IN / FADE OUT, ACCENT = Accent, TEMPO = Tempo, VOLUME = Output gain | - |
+| Mini Pops 7 | QUIJADA, GUIRO and TAMBOURINE levels, BALANCE, TEMPO = Tempo, VOLUME = Output gain | - |
+| TR-606 | ACCENT and the five level knobs (BD, SD, L/H TOM, CY, O/C HIHAT), TEMPO = Tempo, VOLUME = Output gain | - |
+| TR-909 | The instrument knobs of the analog voices (tune, level, attack, decay, tone, snappy), hi-hat, crash and ride knobs, TOTAL ACCENT = Accent, TEMPO = Tempo, VOLUME = Output gain | EXT INST and BACK (they come with the next steps of the 909 sequencer) |
+
+The panels also hold their own mode selectors, instrument selectors and memory keys (panel state: not saved in presets,
+not automatable); their tooltips explain each one.
 
 The rhythm keys select patterns by name. On the CR-78, a click sets **Pattern** and Ctrl-click sets **+ Pattern** (the
 same key again removes it); CANCEL sets Pattern to Off; PROGRAM RHYTHM I-IV are User 1-4. Rhythm keys whose rhythm
-KoniSynth does not have (for example ROCK 3) are dimmed. On the TR-808 in PLAY or MANUAL PLAY, step keys 1-12 select the
-first 12 rhythms of the list. START/STOP starts and stops the selected patterns; TAP plays the selected instrument.
+KoniSynth does not have (for example ROCK 3) are dimmed. The TR-808 has its own pattern memory: in MANUAL PLAY and
+COMPOSE, step keys 1-12 choose a BASIC RHYTHM and keys 13-16 the INTRO/FILL IN; TAP sets the intro (stopped) or triggers
+a fill-in (running); PLAY plays the rhythm track chosen with INSTRUMENT/TRACK, and COMPOSE records rhythms measure by
+measure into that track. The step keys always show and write the 808 memory, also while a Rhythm Library rhythm plays.
 
 The software block holds the Pattern and + Pattern menus, Sync, Swing, and the kit-wide Tune, Decay and Tone (plus Snappy
 and Accent where the panel has no control for them), with notes on what is a KoniSynth addition.
 
-**Step editing.** Steps are edited only in User rhythms. Editing a factory rhythm first copies it to the first free User
-slot, selects that slot and tells you so; if all 8 slots are in use, nothing is changed.
+**Step editing.** On the CR-78, steps are edited only in User rhythms: editing a factory rhythm first copies it to the
+first free User slot, selects that slot and tells you so; if all 8 slots are in use, nothing is changed. The TR-808
+step keys write its own pattern memory (below).
 
 | Panel | Steps | Editing |
 |---|---|---|
-| TR-808 | 16 step keys with a light | 1st PART / 2nd PART: a click adds or removes a hit of the selected instrument, Shift-click an accent; 2nd PART shows steps 17-32 of a 32-step rhythm. CLEAR asks before clearing the instrument. |
+| TR-808 | 16 step keys with a light | 1st PART / 2nd PART: the lights show the hits of the selected instrument; a click adds or removes one (Shift-click: accent) in the pattern of the last rhythm key, A or B by the VARIATION lever. After CLEAR in 1st / 2nd PART, a key sets the length of that part (STEP NO.). In CLEAR mode, a key chooses the rhythm that CLEAR erases. |
 | CR-78 | 16-cell strip (a KoniSynth addition: the CR-78 writes by tapping) | With the switch at MEMORY W/D a click adds or removes a hit, Shift-click an accent; CLEAR clears the instrument (MEMORY W/D) or the whole rhythm (ALL) after a confirmation. At PLAY the strip only shows. |
 | Mini Pops 7 | 16 lamps (a KoniSynth addition) | Read only: shows the running position. |
 
@@ -167,6 +188,10 @@ the CR-78 has a single (low) conga and no open hi-hat. Pattern lanes play the sa
 
 The TR-606 has no MIDI; KoniSynth maps its seven voices to General MIDI notes: bass drum C2 (36), snare D2 (38), low tom
 F2 and A2 (41, 45), high tom C3 and D3 (48, 50), closed hat F#2 (42), open hat A#2 (46), cymbal C#3 (49).
+
+The TR-909 follows the machine's own note map (service notes p. 14): bass drum B1 and C2 (35, 36), rim shot C#2 (37),
+snare D2 and E2 (38, 40), hand clap D#2 (39), low tom F2 and G2 (41, 43), closed hat F#2 and G#2 (42, 44), mid tom A2
+and B2 (45, 47), open hat A#2 (46), high tom C3 and D3 (48, 50), crash C#3 (49), ride D#3 (51).
 
 ### Velocity and accent
 
@@ -223,6 +248,12 @@ Recipe: Kit = Mini Pops 7, Pattern = Slow Rock, + Pattern = Rock 2, Tempo = 96 B
   on a recording of the cymbal), a hat band-pass at 6.25 kHz and a cymbal band-pass at 3.45 kHz.
 - **TR-606 closed hat chokes open hat:** in the original, transistor Q25, driven by the closed-hat envelope, discharges
   the open-hat envelope capacitor through R137 (time constant (100 kOhm || 1 MOhm) x 1 uF = 91 ms).
+- **TR-909 analog voices** (bass drum, snare, three toms, rim shot, hand clap) from the Voicing Board schematic of the
+  service notes, with the early board revision by default. The accent is a 6-bit code per voice read from the table of
+  the machine's ROM; it raises the level and lengthens the hit, as the transistor VCAs do.
+- **TR-909 ROM voices:** the hi-hat, crash and ride samples are held like the original 6-bit DAC and pass through its
+  output low-pass (two Sallen-Key stages, about a 4th-order Butterworth at 26.8 kHz, calculated from the service notes
+  p. 11). That filter does not remove the images of the hi-hat, which are part of its brightness.
 - **No continuous velocity by default:** see Velocity above.
 
 Optional setting that goes beyond the original: **Velocity** (continuous velocity), off by default.
@@ -257,6 +288,12 @@ Optional setting that goes beyond the original: **Velocity** (continuous velocit
 - Mini Pops 7: decays are estimated (except the three measured voices above); the 860 / 4600 Hz cowbell assignment is
   not verified; guiro and quijada pulse rates and durations are estimated.
 - When two patterns are combined, adding their skips together is an assumption (not published).
+- Estimated, not published: on the Mini Pops 7, the fixed patterns of QUIJADA, GUIRO and TAMBOURINE and the laws of
+  their sliders and of BALANCE; on the CR-78, the GUIRO pattern, the BALANCE and ADD VOICE laws, the FADE IN / FADE OUT
+  times, and SAMBA A/B, MAMBO, CHA CHA, BEGUINE and RHUMBA (generic patterns: their scores are not legible).
+- TR-909: the relative level between voices is estimated (equal peaks at accent code 47 with the knobs centred;
+  the reference recordings are normalised).
+- TR-909 and TR-727: without your ROM dumps their ROM voices are silent (see What you need).
 - The Oxygene presets use estimated tempos.
 - TR-606: the envelope shapes, the click of each drum, the second harmonic of the bass drum and toms, the hat
   intermodulation and the relative level of the voices are fitted to recordings, not taken from the schematic. The open

@@ -9,7 +9,7 @@ early-90s PC music played through the UltraSound's General MIDI driver, and for 
 
 **A patch set, which you must supply.** The original Gravis patches are copyrighted and are not included.
 
-1. Put the `.PAT` files and their map file in `Documents/KoniSynth/Patches/GUS` (the default folder), or press
+1. Put the `.PAT` files and their map file in `Documents/KoniSynth/ROMs/GUS` (the default folder), or press
    **Patches... > Choose patch folder...** and pick another folder. The choice is global for all KoniSynth instances.
 2. The map file can be, in this order of preference:
    - Gravis' `ULTRAMID.INI` (in `ULTRASND\MIDI` of an original installation): the map the ULTRAMID driver used, with the
