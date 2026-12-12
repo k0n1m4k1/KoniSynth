@@ -30,7 +30,7 @@
     {
         case S::BD: case S::AB: return 0;
         case S::SD: case S::ES: case S::CP: return 1;
-        case S::RS: case S::CL: case S::CB: case S::TB: case S::AGH: case S::AGL: return 2;
+        case S::RS: case S::CL: case S::WB: case S::CB: case S::TB: case S::AGH: case S::AGL: return 2;
         case S::CH: case S::OH: case S::MA: case S::CA: case S::GU: case S::QJ: return 3;
         case S::CY: case S::RD: case S::CHM: return 4;
         default: return -1;

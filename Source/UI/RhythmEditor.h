@@ -180,7 +180,7 @@ private:
                                        "Low Tom", "High Tom", "Low Conga", "Maracas", "Claves", "Tambourine", "Guiro",
                                        "Mid Tom", "Ride", "High Bongo", "Low Bongo", "Mute Hi Conga", "Open Hi Conga", "High Timbale",
                                        "Low Timbale", "High Agogo", "Low Agogo", "Cabasa", "Short Whistle", "Long Whistle", "Quijada",
-                                       "Star Chime", "Bass Drum 1", "Snare 2" }; // AB, ES: BD1 y SD2 del TR-707 (notas 35 y 40)
+                                       "Star Chime", "Bass Drum 1", "Snare 2", "Wood Block" }; // AB, ES: BD1 y SD2 del TR-707 (notas 35 y 40); WB: PAiA 3750 (76)
         static_assert (std::size (names) == (size_t) DrumSlot::Bass, "un nombre por carril de percusión");
         return names[s];
     }

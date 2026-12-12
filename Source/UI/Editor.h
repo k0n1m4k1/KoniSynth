@@ -2158,7 +2158,7 @@ private:
                 master.resized();
             dim (master.knobFor (clock), koni.isDisplayBpmFromHost());
         }
-        // Drum Machine: los mandos del TR-606 solo se ven con ese kit (drumModel 3 = TR-606, DrumMachine.h kitFromModel); con
+        // Drum Machine: los mandos del TR-606 solo se ven con ese kit (drumModel 4 = TR-606, DrumMachine.h kitFromModel); con
         // él, Tune / Decay / Tone / Snappy / Accent no actúan (el 606 no los tiene; su acento es AC) y se atenúan. Con el
         // TR-909, su fila de mandos; Tune / Decay / Tone / Snappy no actúan y se ocultan (dejan sitio a sus 19 perillas);
         // Accent es su TOTAL ACCENT. El TR-727 (todo ROM): el botón ROMs... con sus cuatro ROM

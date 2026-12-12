@@ -592,6 +592,29 @@ public:
     // TR-606 (DrumMachine: stepReset606...): STEP RESET, salto al D.S., compás de arranque de TRACK PLAY (índice en la memoria
     // de 704), patrón que suena (1-32; 0 nada) y compás de la pista que suena (índice; -1 fuera de TRACK PLAY)
     void drum606StepReset() { drumMachine.stepReset606.store (true); }
+    // PAiA 3750 (DrumMachine: secuenciador de eventos). Pads: índice DrumMachine::PaiaPad (0-6 sonidos, REST, REPEAT, RESET,
+    // PLAY, BRIDGE, PROGRAM); el audio los aplica en el bloque siguiente
+    void paiaTouch (int pad, bool down)
+    {
+        const auto bit = 1u << pad;
+        if (down)
+        {
+            drumMachine.paiaHeld.fetch_or (bit);
+            drumMachine.paiaPressed.fetch_or (bit);
+        }
+        else
+            drumMachine.paiaHeld.fetch_and (~bit);
+    }
+    int getPaiaScore() const { return drumMachine.paiaScore.load(); }
+    void setPaiaScore (int i) { drumMachine.paiaScore.store (juce::jlimit (0, 1, i)); }
+    bool getPaiaSave() const { return paiaSave.load(); }
+    void setPaiaSave (bool on) { paiaSave.store (on); }
+    // LED: bit 0 PROGRAM, 1 BRIDGE, 2 en marcha (PLAY)
+    int getPaiaLeds() const
+    {
+        return (drumMachine.paiaProgramOn.load() ? 1 : 0) | (drumMachine.paiaBridgeOn.load() ? 2 : 0) | (drumMachine.paiaPlayOn.load() ? 4 : 0);
+    }
+    int getPaiaCounter() const { return drumMachine.paiaCounter.load(); }
     void drum606Segno() { drumMachine.segno606.store (true); }
     void set606TrackStart (int index) { drumMachine.trackStart606.store (index); }
     int get606Playing() const { return drumMachine.playing606.load (std::memory_order_relaxed); }
@@ -2026,6 +2049,21 @@ public:
             xml->setAttribute (rhythms46Attribute, 1); // y los 13 clásicos del 909 detrás; sin la marca, User 1 = 34
             xml->setAttribute (rhythms58Attribute, 1); // y los 12 latinos del 727 detrás; sin la marca, User 1 = 47
             xml->setAttribute (tr707Attribute, 1);     // drumModel con el TR-707 en el 5 (el 727, en el 6); sin la marca, 727 = 5
+            xml->setAttribute (paiaAttribute, 1);      // drumModel con la PAiA 3750 en el 1; sin la marca, un índice menos desde el 1
+            // PAiA 3750: SAVE y SCORE; con SAVE en ON, su memoria (256 bytes en hexadecimal) va con el proyecto, como la pila que
+            // la mantiene en el aparato. Con SAVE en off se pierde al cerrar, como al apagarlo (MANUAL-NOTES.md §3.1)
+            {
+                auto* e = xml->createNewChildElement ("PAIA");
+                e->setAttribute ("save", paiaSave.load() ? 1 : 0);
+                e->setAttribute ("score", drumMachine.paiaScore.load());
+                if (paiaSave.load())
+                {
+                    juce::String hex;
+                    for (const auto& b : drumMachine.paiaMem)
+                        hex << juce::String::toHexString ((int) b.load()).paddedLeft ('0', 2);
+                    e->setAttribute ("memory", hex);
+                }
+            }
             copyXmlToBinary (*xml, dest);
         }
     }
@@ -2044,6 +2082,7 @@ public:
     static constexpr const char* rhythms46Attribute = "rhythms46";
     static constexpr const char* rhythms58Attribute = "rhythms58";
     static constexpr const char* tr707Attribute = "drumModel707";
+    static constexpr const char* paiaAttribute = "drumModelPaia";
     //==============================================================================
     // MIDI learn: destino <-> id estable (parámetro por su ID, "action:<id>", "fm1:...") y asignaciones <-> XML / texto.
     // Un MAP lleva param (destino), src ("cc74", "cc1+33", "bend", "nrpn1234"; sin src, el cc de antes de 1.1.0) y engine
@@ -2222,6 +2261,17 @@ public:
                     midiLearn.clearAllButPreset();
                     readLearnMaps (*learnXml);
                     xml->removeChildElement (learnXml, true); // no debe entrar en el ValueTree de parámetros
+                }
+                // PAiA 3750: SAVE, SCORE y la memoria (sin ella, vacía: el aparato recién encendido sin SAVE)
+                {
+                    const auto* e = xml->getChildByName ("PAIA");
+                    paiaSave.store (e == nullptr || e->getIntAttribute ("save", 1) != 0);
+                    drumMachine.paiaScore.store (e != nullptr ? juce::jlimit (0, 1, e->getIntAttribute ("score", 0)) : 0);
+                    const auto hex = e != nullptr ? e->getStringAttribute ("memory") : juce::String();
+                    for (size_t i = 0; i < drumMachine.paiaMem.size(); ++i)
+                        drumMachine.paiaMem[i].store ((std::uint8_t) (hex.length() >= (int) (2 * i + 2) ? hex.substring ((int) (2 * i), (int) (2 * i + 2)).getHexValue32() : 0));
+                    if (e != nullptr)
+                        xml->removeChildElement (xml->getChildByName ("PAIA"), true);
                 }
 
                 // Estados anteriores al KSL del OPL en dB/oct (sin la marca kslDb="1"): con OPL2/OPL3 se intercambian 1 y 2 para que suene
@@ -2418,6 +2468,10 @@ public:
                     if (auto* m = xml->getChildByAttribute ("id", "drumModel"))
                         m->setAttribute ("value", PresetManager::drumModelFromFormat23 (juce::roundToInt (m->getDoubleAttribute ("value"))));
                 xml->removeAttribute (tr707Attribute);
+                if (xml->getIntAttribute (paiaAttribute, 0) != 1) // anteriores a la PAiA 3750 en drumModel: del CR-78 en adelante, +1
+                    if (auto* m = xml->getChildByAttribute ("id", "drumModel"))
+                        m->setAttribute ("value", PresetManager::drumModelFromFormat24 (juce::roundToInt (m->getDoubleAttribute ("value"))));
+                xml->removeAttribute (paiaAttribute);
                 // Estados anteriores a pvRangeMode (sin ese PARAM): con DETUNE o ENV AMOUNT fuera del rango original, Extended
                 if (xml->getChildByAttribute ("id", "pvRangeMode") == nullptr)
                     PresetManager::polivoksRangeFromFormat17 (
@@ -2435,7 +2489,7 @@ public:
                     const auto* legacy = xml->getChildByAttribute ("id", "drumKit");
                     auto* e = xml->createNewChildElement ("PARAM");
                     e->setAttribute ("id", "drumModel");
-                    e->setAttribute ("value", legacy != nullptr ? (double) juce::jlimit (0, 2, juce::roundToInt (legacy->getDoubleAttribute ("value"))) : 2.0);
+                    e->setAttribute ("value", (double) PresetManager::drumModelFromFormat24 (legacy != nullptr ? juce::jlimit (0, 2, juce::roundToInt (legacy->getDoubleAttribute ("value"))) : 2));
                 }
                 // Estados anteriores a seqLength (1.1.0, 32 pasos): la longitud sale de seqSteps (1-16; sin él, su defecto 16,
                 // que es el de seqLength). Se escribe siempre: un PARAM ausente dejaría el valor que tenía la instancia. Es la
@@ -3325,6 +3379,7 @@ private:
     Omnichord omnichord;
     bool omniWasOn = false;
     DrumMachine drumMachine;
+    std::atomic<bool> paiaSave { true }; // PAiA 3750: interruptor SAVE (getStateInformation guarda su memoria con él en ON)
     bool drumWasOn = false;
     FmEngine fmEngine;
     bool fmWasOn = false;

@@ -118,6 +118,7 @@ struct Params
         d727Interp = get ("d727Interp"); d727NoteMap = get ("d727NoteMap"); d727Pattern = get ("d727Pattern"); d727Track = get ("d727Track");
         { int d = 0; for (const auto* id : { "d707BdLevel", "d707SdLevel", "d707LtLevel", "d707MtLevel", "d707HtLevel", "d707RimCowLevel", "d707HcpTambLevel", "d707HhLevel", "d707CrashLevel", "d707RideLevel" }) d707Level[(size_t) d++] = get (id); }
         d707Interp = get ("d707Interp"); d707NoteMap = get ("d707NoteMap"); d707Pattern = get ("d707Pattern"); d707Track = get ("d707Track");
+        { int d = 0; for (const auto* id : { "paiaWbSustain", "paiaClaveSustain", "paiaTomSustain", "paiaCongaSustain", "paiaBassSustain", "paiaSnareNoise" }) paiaTrim[(size_t) d++] = get (id); }
         { int d = 0; for (const auto* id : { "d606BdLevel", "d606SdLevel", "d606TomLevel", "d606CyLevel", "d606HatLevel" }) d606Level[(size_t) d++] = get (id); }
         { int d = 0; for (const auto* id : { "d909BdTune", "d909BdLevel", "d909BdAttack", "d909BdDecay", "d909SdTune", "d909SdLevel", "d909SdTone", "d909SdSnappy", "d909LtTune", "d909LtLevel", "d909LtDecay", "d909MtTune", "d909MtLevel", "d909MtDecay", "d909HtTune", "d909HtLevel", "d909HtDecay", "d909RsLevel", "d909HcLevel", "d909HhLevel", "d909ChDecay", "d909OhDecay", "d909CrLevel", "d909CrTune", "d909RdLevel", "d909RdTune" }) d909[(size_t) d++] = get (id); }
         { int d = 0; for (const auto* id : { "d808BdLevel", "d808SdLevel", "d808LtLevel", "d808MtLevel", "d808HtLevel", "d808RsLevel", "d808CpLevel", "d808CbLevel", "d808CyLevel", "d808OhLevel", "d808ChLevel" }) d808Level[(size_t) d++] = get (id); }
@@ -356,6 +357,7 @@ struct Params
     std::atomic<float>* d707NoteMap = nullptr;         // TR-707: 0 = Setting A (GM), 1 = Setting B (36-50)
     std::atomic<float>* d707Pattern = nullptr;         // TR-707: patrón de la memoria (0 Off, 1-64 = A-1 ... D-16)
     std::atomic<float>* d707Track = nullptr;           // TR-707: pista (0 Off, 1-4 = I-IV)
+    std::array<std::atomic<float>*, 6> paiaTrim {};    // PAiA 3750: sustain de WB, CLAVE, TOM, CONGA, BASS y ruido del SNARE (R48)
     std::array<std::atomic<float>*, 5> d606Level {};  // TR-606: BD, SD, L/H TOM, CY, O/C HIHAT (DrumMachine.h Tr606::levelRs)
     std::array<std::atomic<float>*, 26> d909 {};       // TR-909: fila de mandos de instrumento (DrumMachine.h Tr909Knob)
     std::array<std::atomic<float>*, 11> d808Level {}; // TR-808: LEVEL de BD, SD, LT/LC, MT/MC, HT/HC, RS/CL, CP/MA, CB, CY, OH, CH

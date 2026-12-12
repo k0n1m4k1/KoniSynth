@@ -86,12 +86,14 @@ public:
     // 23 (1.1.0): 12 ritmos latinos para el set del TR-727 en la biblioteca, tras los clásicos del 909: User 1-8 pasan de 47-54
     // a 59-66 (drumPatternFromFormat22)
     // 24 (1.1.0): el TR-707 en drumModel, en su orden (índice 5, antes del 727): el TR-727 pasa de 5 a 6 (drumModelFromFormat23)
-    static constexpr int formatVersion = 24;
+    // 25 (1.1.0): la PAiA 3750 (1977) en drumModel, en su orden (índice 1): del CR-78 en adelante, +1 (drumModelFromFormat24)
+    static constexpr int formatVersion = 25;
     static int styloModelFromFormat19 (int index) { return index >= 1 ? index + 1 : index; }
     static int drumPatternFromFormat20 (int index) { return index > 29 ? index + 4 : index; } // 0 = Off, 1-29 de fábrica
     static int drumPatternFromFormat21 (int index) { return index > 33 ? index + 13 : index; } // 0 = Off, 1-33 de fábrica
     static int drumPatternFromFormat22 (int index) { return index > 46 ? index + 12 : index; } // 0 = Off, 1-46 de la biblioteca
     static int drumModelFromFormat23 (int index) { return index >= 5 ? index + 1 : index; }    // 5 = TR-727 -> 6
+    static int drumModelFromFormat24 (int index) { return index >= 1 ? index + 1 : index; }    // 1 = CR-78 -> 2
     static int modSourceFromFormat14 (int index) { return index >= 12 ? index + 2 : index; }
     // Formato 15 -> 16 (1.1.0): destinos de la matriz en su orden lógico, con Osc 1 Pitch (Dsp/ModMatrix.h)
     static int modDestinationFromFormat15 (int index)
@@ -757,6 +759,10 @@ private:
         if (from < 24)
             if (const auto it = real.find ("drumModel"); it != real.end())
                 it->second = (float) drumModelFromFormat23 (juce::roundToInt (it->second));
+        // 24 -> 25: la PAiA 3750 delante del CR-78 en drumModel
+        if (from < 25)
+            if (const auto it = real.find ("drumModel"); it != real.end())
+                it->second = (float) drumModelFromFormat24 (juce::roundToInt (it->second));
         if (from < 2) // 1 -> 2: presets anteriores a "engine": thereminOn = 1 -> engine = Theremin
             if (real.count ("engine") == 0 && real.count ("thereminOn") != 0)
                 real["engine"] = real["thereminOn"] > 0.5f ? 1.0f : 0.0f;
@@ -998,7 +1004,7 @@ private:
         // Presets sin drumModel (1.1.0; los de fábrica y los de usuario anteriores, sin cambio de formato): el kit sale de
         // drumKit, con los mismos índices 0-2. Sin ninguno de los dos, los dos por defecto (TR-808)
         if (real.count ("drumModel") == 0 && real.count ("drumKit") != 0)
-            real["drumModel"] = (float) juce::jlimit (0, 2, juce::roundToInt (real["drumKit"]));
+            real["drumModel"] = (float) drumModelFromFormat24 (juce::jlimit (0, 2, juce::roundToInt (real["drumKit"])));
 
         Values out;
         for (auto* p : rangedParameters())

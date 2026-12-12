@@ -253,7 +253,9 @@ inline int gmNote (DrumSlot s)
                                      47, 51, 60, 61, 62, 63, 65, 66, 67, 68, 69, 71, 72, 58, 84,
                                      // TR-707: bombo 1 en 35 (Acoustic Bass Drum) y caja 2 en 40 (Electric Snare), su mapa de
                                      // fábrica (Setting A, SN p. 13; User/Drum Machine/TR-707/RESEARCH.md §7)
-                                     35, 40 };
+                                     35, 40,
+                                     // PAiA 3750: wood block en 76 (GM Hi Wood Block)
+                                     76 };
     static_assert (std::size (notes) == (size_t) DrumSlot::Bass, "una nota por carril de percusión");
     const auto i = (size_t) s;
     return i < std::size (notes) ? notes[i] : -1;
@@ -298,6 +300,7 @@ inline int slotForNote (int note)
         case 58:          return (int) S::QJ; // quijada (Vibraslap); en el Mini Pops 7 suena su quijada, como antes en el carril MA
         case 84:          return (int) S::CHM;
         case 75:          return (int) S::CL;
+        case 76: case 77: return (int) S::WB; // PAiA 3750 (GM Hi / Low Wood Block)
         case 54:          return (int) S::TB;
         case 73: case 74: return (int) S::GU;
         default:          return -1;

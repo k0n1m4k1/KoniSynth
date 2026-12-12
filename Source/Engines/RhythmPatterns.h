@@ -19,6 +19,7 @@
 enum class DrumSlot { BD, SD, RS, CP, CH, OH, CY, CB, LT, HT, LC, MA, CL, TB, GU,
                       MT, RD, BGH, BGL, CGM, CGO, TBH, TBL, AGH, AGL, CA, WHS, WHL, QJ, CHM,
                       AB, ES,
+                      WB, // PAiA 3750: wood block (nota 76)
                       Bass, count };
 
 // Máscara de carriles: un bit por DrumSlot (33 hoy; 64 bits para los kits que vengan)

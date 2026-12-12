@@ -192,7 +192,7 @@ c.check(np.abs(x).max() == 0.0, '808: BASIC RHYTHM Off y Pattern Off = silencio'
 # CR-78 (Cr78Rhythms, 48 pulsos por compás): ROCK-1 A con CANCEL CY/HH y SD deja el bombo (pasos 0, 6 y 8 = 0, 0,75 y
 # 1,0 s a 120 BPM). VARIATION FILL IN 1 con MEASURE 2: el 2.º compás es el fill (3/4, 1,5 s; bombo en su paso 0 = 2,0 s)
 # y el 3.º empieza a los 3,5 s
-CR78 = ['--param=drumModel=1', '--param=drumPattern=0', '--param=cr78CancelCyHh=1', '--param=cr78CancelSd=1']
+CR78 = ['--param=drumModel=2', '--param=drumPattern=0', '--param=cr78CancelCyHh=1', '--param=cr78CancelSd=1']
 x, fs = render(CR78 + ['--param=cr78Row1=1', '--param=cr78Variation=3', '--param=cr78Measure=0'], 4.8, [], 'rh_78_fill.wav', 'Drum Machine')
 got = onsets(x, fs)
 want = [0.0, 0.75, 1.0, 2.0, 3.5, 4.25, 4.5]
@@ -200,14 +200,14 @@ ok = len(got) == len(want) and all(abs(g - w) < 0.005 for g, w in zip(got, want)
 c.check(ok, 'CR-78: ROCK-1 A + FILL IN 1 cada 2 = compás, fill de 3/4, compás (golpes en %s s; esperado %s)' % (['%.3f' % g for g in got], want))
 
 # ADD VOICE sin ritmo: la pandereta suena sola en corcheas (cada 0,25 s a 120 BPM)
-x, fs = render(['--param=drumModel=1', '--param=drumPattern=0', '--param=drumTambourine=1'], 1.1, [], 'rh_78_tamb.wav', 'Drum Machine')
+x, fs = render(['--param=drumModel=2', '--param=drumPattern=0', '--param=drumTambourine=1'], 1.1, [], 'rh_78_tamb.wav', 'Drum Machine')
 got = onsets(x, fs)
 want = [0.0, 0.25, 0.5, 0.75, 1.0]
 ok = len(got) == len(want) and all(abs(g - w) < 0.005 for g, w in zip(got, want))
 c.check(ok, 'CR-78: TAMBOURINE sin ritmo = corcheas (golpes en %s s)' % ['%.3f' % g for g in got])
 
 # Sin tecla, sin Pattern y con ADD VOICE a 0: silencio
-x, _ = render(['--param=drumModel=1', '--param=drumPattern=0'], 1.0, [], 'rh_78_off.wav', 'Drum Machine')
+x, _ = render(['--param=drumModel=2', '--param=drumPattern=0'], 1.0, [], 'rh_78_off.wav', 'Drum Machine')
 c.check(np.abs(x).max() == 0.0, 'CR-78: sin ritmo ni ADD VOICE = silencio')
 
 # Mini Pops 7: GUIRO abierto sin ritmo = su patrón fijo, posiciones 8 y 16 del contador (0,875 y 1,875 s a 120 BPM) [E]

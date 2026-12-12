@@ -6,7 +6,7 @@ from common import Checker, render
 import numpy as np
 
 c = Checker('TR-727')
-KIT = ['--param=drumModel=6', '--param=drumPattern=0']  # 6 desde el TR-707 (5)
+KIT = ['--param=drumModel=7', '--param=drumPattern=0']  # 7 desde la PAiA 3750 (1) y el TR-707 (6)
 
 os.environ['KONI_TR727_ROMS'] = tempfile.mkdtemp()  # carpeta vacía
 x, _ = render(KIT, 1.0, ['%d:0:0.2:100' % n for n in range(60, 75)], 'tr727_norom.wav', 'Drum Machine')

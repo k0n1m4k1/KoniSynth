@@ -7,7 +7,7 @@ from common import Checker, render, RENDERS
 import numpy as np
 
 c = Checker('TR-707')
-KIT = ['--param=drumModel=5', '--param=drumPattern=0']
+KIT = ['--param=drumModel=6', '--param=drumPattern=0']
 
 os.environ['KONI_TR707_ROMS'] = tempfile.mkdtemp()  # carpeta vacía
 NOTES_A = [35, 36, 37, 38, 39, 40, 41, 42, 45, 46, 48, 49, 51, 54, 56]

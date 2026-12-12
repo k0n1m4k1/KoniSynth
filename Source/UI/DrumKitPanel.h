@@ -2548,7 +2548,7 @@ struct DkModel
                                        "Low Tom", "High Tom", "Low Conga", "Maracas", "Claves", "Tambourine", "Guiro",
                                        "Mid Tom", "Ride", "High Bongo", "Low Bongo", "Mute Hi Conga", "Open Hi Conga", "High Timbale",
                                        "Low Timbale", "High Agogo", "Low Agogo", "Cabasa", "Short Whistle", "Long Whistle", "Quijada",
-                                       "Star Chime", "Bass Drum 1", "Snare 2" }; // AB, ES: BD1 y SD2 del TR-707 (notas 35 y 40)
+                                       "Star Chime", "Bass Drum 1", "Snare 2", "Wood Block" }; // AB, ES: BD1 y SD2 del TR-707 (notas 35 y 40); WB: PAiA 3750 (76)
         static_assert (std::size (names) == (size_t) DrumSlot::Bass, "un nombre por carril de percusión");
         return (int) s < (int) DrumSlot::Bass ? juce::String (names[(int) s]) : juce::String();
     }
@@ -6552,6 +6552,178 @@ private:
 };
 
 //==============================================================================
+// PAiA 3750 Programmable Drum Set (foto de la portada del manual 3750A y vídeo de una unidad, User/Drum Machine/PAiA-3750/
+// MANUAL-NOTES.md §2.1): tapa negra con el rótulo PROGRAMMABLE DRUM SET, laterales de madera y, delante, la tira crema con los
+// 12 pads táctiles en 2 filas (DRUMS: 4 columnas; CONTROL: 2), PROGRAM (pulsador rojo y su LED), SCORE 1/2, SAVE y TEMPO.
+// Los 6 trimmers internos de ajuste (R7 ... R48) van en la tapa, rotulados como añadido de KoniSynth (en el aparato están
+// dentro de la caja). Los pads mandan su toque al secuenciador del motor (DrumMachine::runPaia)
+namespace PaiaLook
+{
+    inline const juce::Colour lid { 0xff17181a }, ink { 0xffe8e6df }, strip { 0xffd9cfb0 }, pad { 0xfff1ead4 },
+                              padInk { 0xff1b1b1b }, wood { 0xffa8743e }, wood2 { 0xff7d5228 }, red { 0xffd9281c };
+}
+
+struct PaiaFace : DkFace
+{
+    explicit PaiaFace (DkModel& m) : DkFace (m, 1000.0f)
+    {
+        using namespace PaiaLook;
+        // Pads: { columna, fila, rótulo (1 o 2 líneas), índice DrumMachine::PaiaPad }
+        struct Pad { int col, row; const char* a; const char* b; int index; const char* tip; };
+        static const Pad pads[] {
+            { 0, 0, "ACCENT", "BASS", 6, "ACCENT BASS: the BASS with a pulse 3.4 times larger (+10.6 dB, and the drum saturates a little)." },
+            { 1, 0, "TOM", nullptr, 2, "TOM." },
+            { 2, 0, "CONGA", nullptr, 3, "CONGA." },
+            { 3, 0, "CLAVE", nullptr, 1, "CLAVE." },
+            { 4, 0, "REPEAT", nullptr, DrumMachine::paiaRepeat, "REPEAT. In PROGRAM: marks the end of the pattern (its length, 1-64 "
+              "events) and goes back to the first event. Playing: back to the beginning at once; with BRIDGE held, to the beginning of "
+              "the bridge." },
+            { 5, 0, "PLAY", nullptr, DrumMachine::paiaPlay, "PLAY: plays the pattern chosen with SCORE, one event per sixteenth of the "
+              "BPM (the TEMPO knob). It latches: RESET stops it." },
+            { 0, 1, "BASS", nullptr, 4, "BASS." },
+            { 1, 1, "SNARE", nullptr, 5, "SNARE: noise through its gate and band-pass, over the TOM (a diode fires the TOM too, as on "
+              "the original)." },
+            { 2, 1, "WOOD", "BLOCK", 0, "WOOD BLOCK." },
+            { 3, 1, "REST", nullptr, DrumMachine::paiaRest, "REST. In PROGRAM: writes an empty event. Otherwise: steps one event by "
+              "hand and plays it; held, it plays at the TEMPO rate (a PLAY that does not latch)." },
+            { 4, 1, "RESET", nullptr, DrumMachine::paiaReset, "RESET: event counter to 0, leaves PROGRAM, BRIDGE and PLAY. Always "
+              "RESET first. Hold BRIDGE and touch RESET to enter the bridge (its LED lights)." },
+            { 5, 1, "BRIDGE", nullptr, DrumMachine::paiaBridge, "BRIDGE (hold it): held when the pattern repeats, the bridge "
+              "plays; it goes back to the main pattern at the end of the bridge unless BRIDGE is still held. Held while touching "
+              "RESET: bridge mode, to program it (or play it first, as an intro)." },
+        };
+        for (const auto& pd : pads)
+        {
+            const auto x = padX + (float) pd.col * padPitch + (pd.col >= 4 ? groupGap : 0.0f);
+            const auto y = pd.row == 0 ? rowTop : rowBottom;
+            juce::String tip (pd.tip);
+            tip << (pd.index < Paia3750::numSounds
+                        ? " In PROGRAM (after RESET): writes this sound as the next event; held, it writes again at the TEMPO rate. "
+                          "Otherwise it just plays."
+                        : "");
+            auto& k = key (x, y, padW, padH, pad, tip);
+            k.frame = padInk;
+            k.downShift = 1.0f;
+            k.caption = pd.b != nullptr ? juce::String (pd.a) + " " + pd.b : juce::String (pd.a); // dos palabras: una línea, más pequeña
+            k.captionPx = pd.b != nullptr ? 6.5f : 8.5f;
+            k.captionColour = padInk;
+            const auto index = pd.index;
+            k.onPress = [this, index] (const juce::MouseEvent&) { model.koni.paiaTouch (index, true); };
+            k.onRelease = [this, index] { model.koni.paiaTouch (index, false); };
+            if (index == DrumMachine::paiaPlay)
+                k.lit = [this] { return (model.koni.getPaiaLeds() & 4) != 0; };
+        }
+        // PROGRAM: pulsador mecánico S2 (rojo)
+        auto& program = key (programX, rowTop + 2, 26, 26, red, "PROGRAM: programming mode (its LED lights). Touch RESET first, then "
+                             "PROGRAM, then enter the events one by one with the pads, REST included, and REPEAT at the end. "
+                             "Without RESET, it edits from the event reached with REST.");
+        program.round = true;
+        program.frame = juce::Colour (0xff5a0d08);
+        program.onPress = [this] (const juce::MouseEvent&) { model.koni.paiaTouch (DrumMachine::paiaProgram, true); };
+        program.onRelease = [this] { model.koni.paiaTouch (DrumMachine::paiaProgram, false); };
+
+        // SCORE 1/2 y SAVE (interruptores deslizantes)
+        auto& score = lever (scoreX, 400, 22, 50, false, 2, "SCORE 1 / 2: which of the two patterns (each with its own bridge) plays "
+                             "and is programmed. It can change while playing.");
+        score.bindState (2, [this] { return model.koni.getPaiaScore(); }, [this] (int i) { model.koni.setPaiaScore (i); });
+        auto& save = lever (saveX, 400, 22, 50, false, 2, "SAVE: on (up), the memory is kept with the project, as its battery keeps "
+                            "it on the original; off, it is lost when the project is closed, as when the unit is switched off.");
+        save.bindState (2, [this] { return model.koni.getPaiaSave() ? 0 : 1; }, [this] (int i) { model.koni.setPaiaSave (i == 0); });
+
+        // TEMPO = drumTempo (en el aparato "off" ... "max", hasta ~11 eventos/s; aquí un evento = una semicorchea del BPM)
+        auto& tempo = knob ("drumTempo", tempoX, 398, 22, "Tempo", "TEMPO: the event rate, one event per sixteenth of the BPM (the "
+                            "original goes from slow to about 11 events per second, 165 BPM here). Also the repeat rate of a pad "
+                            "held in PROGRAM.");
+        tempo.ticks = false;
+        tempo.arcShown = false;
+        tempo.skirt = juce::Colour (0xff0d0d0d);
+        tempo.cap = juce::Colour (0xff1e1e1e);
+
+        // Trimmers internos (KoniSynth: en el aparato, dentro de la caja)
+        static const std::array<std::pair<const char*, const char*>, 6> trims { { { "paiaWbSustain", "R7 WB" }, { "paiaClaveSustain", "R15 CLAVE" },
+                                                                                  { "paiaTomSustain", "R23 TOM" }, { "paiaCongaSustain", "R31 CONGA" },
+                                                                                  { "paiaBassSustain", "R39 BASS" }, { "paiaSnareNoise", "R48 SNARE" } } };
+        for (size_t i = 0; i < trims.size(); ++i)
+        {
+            auto& t = knob (trims[i].first, trimX + (float) (i % 3) * 70.0f, 66.0f + (float) (i / 3) * 78.0f, 13, trims[i].second);
+            t.skirt = juce::Colour (0xff3a3a3a);
+            t.cap = juce::Colour (0xffd8d0b8);
+            t.pointer = juce::Colour (0xff222222);
+        }
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        const Skin::ScreenScope screenScope;
+        using namespace PaiaLook;
+        // Laterales de madera y tapa negra
+        box (g, 0, 0, designW, designH, wood2, 4.0f);
+        box (g, 0, 0, 36, designH, wood, 3.0f);
+        box (g, designW - 36, 0, 36, designH, wood, 3.0f);
+        for (int i = 0; i < 14; ++i)
+        {
+            line (g, 6 + 2.0f * (float) i, 4, 4 + 2.2f * (float) i, designH - 4, wood2.withAlpha (0.35f), 0.6f);
+            line (g, designW - 30 + 2.0f * (float) i, 4, designW - 32 + 2.2f * (float) i, designH - 4, wood2.withAlpha (0.35f), 0.6f);
+        }
+        box (g, 36, 0, designW - 72, 318, lid, 2.0f);
+        // Marca (texto) y rótulo en su marco redondeado
+        text (g, 92, 40, "PAiA", 22.0f, ink);
+        g.setColour (ink);
+        g.drawRoundedRectangle (rect (250, 96, 330, 104), 30.0f * s, 4.0f * s);
+        box (g, 236, 136, 30, 26, lid, 0.0f);
+        box (g, 564, 136, 30, 26, lid, 0.0f);
+        text (g, 415, 140, "PROGRAMMABLE", 24.0f, ink, false);
+        text (g, 415, 178, "DRUM SET", 24.0f, ink, false);
+        // Trimmers internos
+        outline (g, trimX - 40, 28, 210, 164, ink.withAlpha (0.25f), 1.0f, 4.0f);
+        text (g, trimX + 70, 22, "INTERNAL TRIMMERS (KoniSynth)", 7.0f, ink.withAlpha (0.6f));
+        text (g, trimX + 70, 186, "SUSTAIN: turn up for a longer ring", 6.5f, ink.withAlpha (0.5f), false);
+        static const char* trimNames[6] { "R7 WOOD BLOCK", "R15 CLAVE", "R23 TOM", "R31 CONGA", "R39 BASS", "R48 SNARE" };
+        for (int i = 0; i < 6; ++i)
+            text (g, trimX + (float) (i % 3) * 70.0f, 98.0f + (float) (i / 3) * 78.0f, trimNames[i], 6.5f, ink.withAlpha (0.8f));
+        // Corchetes DRUMS / CONTROL y rótulos de la derecha
+        const auto bracket = [&] (float x1, float x2, const char* name)
+        {
+            line (g, x1, 300, x2, 300, ink, 2.0f);
+            line (g, x1, 300, x1, 312, ink, 2.0f);
+            line (g, x2, 300, x2, 312, ink, 2.0f);
+            box (g, (x1 + x2) * 0.5f - 34, 294, 68, 12, lid, 0.0f);
+            text (g, (x1 + x2) * 0.5f, 303, name, 7.5f, ink);
+        };
+        bracket (padX - padW * 0.5f, padX + 3.0f * padPitch + padW * 0.5f, "DRUMS");
+        bracket (padX + 4.0f * padPitch + groupGap - padW * 0.5f, padX + 5.0f * padPitch + groupGap + padW * 0.5f, "CONTROL");
+        text (g, programX, 303, "PROGRAM", 7.5f, ink);
+        text (g, scoreX, 303, "SCORE", 7.5f, ink);
+        text (g, saveX, 303, "SAVE", 7.5f, ink);
+        text (g, tempoX, 303, "TEMPO", 7.5f, ink);
+        // Tira de los pads
+        box (g, 36, 318, designW - 72, 182, strip, 0.0f);
+        outline (g, 36, 318, designW - 72, 182, juce::Colour (0xff8c8268), 1.0f, 0.0f);
+        // LED PROGRAM y BRIDGE
+        const auto leds = model.koni.getPaiaLeds();
+        led (g, programX, rowBottom, (leds & 1) != 0, 4.0f);
+        line (g, programX + 22, rowTop - 22, programX + 22, rowBottom + 22, padInk, 1.2f);
+        led (g, padX + 5.0f * padPitch + groupGap + padW * 0.5f - 12, rowBottom, (leds & 2) != 0, 3.5f);
+        // SCORE y SAVE: rótulos de las posiciones
+        text (g, scoreX - 20, 378, "1", 7.5f, padInk, true, 1);
+        text (g, scoreX - 20, 426, "2", 7.5f, padInk, true, 1);
+        text (g, saveX - 20, 378, "on", 7.5f, padInk, true, 1);
+        text (g, saveX - 20, 426, "off", 7.5f, padInk, true, 1);
+        text (g, tempoX - 30, 440, "off", 7.0f, padInk, false);
+        text (g, tempoX + 30, 440, "max", 7.0f, padInk, false);
+        // Contador de eventos (KoniSynth: el aparato no lo muestra)
+        text (g, 92, 488, "EVENT " + juce::String (model.koni.getPaiaCounter() + 1).paddedLeft ('0', 2) + " / 64  (KoniSynth)", 7.0f,
+              padInk.withAlpha (0.6f), false, -1);
+    }
+
+private:
+    static constexpr float padX = 96.0f, padPitch = 98.0f, padW = 82.0f, padH = 44.0f, groupGap = 14.0f, rowTop = 368.0f,
+                           rowBottom = 432.0f, programX = 712.0f, scoreX = 790.0f, saveX = 846.0f, tempoX = 912.0f, trimX = 770.0f;
+
+    juce::int64 decor() const override { return model.koni.getPaiaLeds() + 8 * model.koni.getPaiaCounter(); }
+};
+
+//==============================================================================
 // Lateral auxiliar a la izquierda de cada cara (común a todos los kits; no es del aparato): comodidades junto al panel fiel.
 // Ancho fijo de diseño (auxW, 240 de 500 de alto; antes 340-420 según el kit). Arriba, el selector de kit (drumModel),
 // Velocity <-> Accent y GM channel 10 (antes en la cabecera de la sección). Pattern y + Pattern (desplegables con todos
@@ -6660,11 +6832,12 @@ struct DkSoftware : juce::Component
     // Texto de una opción del selector de kit (índice de drumModel): los kits pendientes, marcados desde el editor
     void setKitItemText (int index, const juce::String& text) { kitBox.changeItemText (index + 1, text); }
 
-    // drumModel con cara: 0 Mini Pops 7, 1 CR-78, 2 TR-808, 3 TR-606, 4 TR-909, 5 TR-707, 6 TR-727
+    // kit (numeración del lateral, la de drumModel antes de la PAiA): 0 Mini Pops 7, 1 CR-78, 2 TR-808, 3 TR-606, 4 TR-909,
+    // 5 TR-707, 6 TR-727, 7 PAiA 3750 (en drumModel, la 1: setKit la pasa al final para no renumerar el lateral)
     bool is7x7() const { return kit == 5 || kit == 6; }
     void setKit (int modelIndex)
     {
-        kit = modelIndex;
+        kit = modelIndex == 1 ? 7 : modelIndex > 1 ? modelIndex - 1 : modelIndex;
         const auto& kitInfo = info();
         juce::StringArray tip { kitInfo.keysNote1 + juce::String (" ") + kitInfo.keysNote2,
                                 kitInfo.swingNote1 + juce::String (" ") + kitInfo.swingNote2,
@@ -6678,7 +6851,7 @@ struct DkSoftware : juce::Component
         // mandos están en el panel; Accent es TOTAL ACCENT)
         static constexpr std::array<int, 5> order808 { 0, 1, 2, -1, -1 }, orderCR78 { 0, 1, 2, 3, -1 }, orderMp7 { 0, 1, 3, 4, -1 };
         order = kit == 2 ? order808 : kit == 1 ? orderCR78 : orderMp7;
-        numExtras = kit >= 3 ? 0 : kit == 2 ? 3 : 4;
+        numExtras = kit >= 3 ? 0 : kit == 2 ? 3 : 4; // PAiA (7): ninguno, sus ajustes son los trimmers de la cara
         for (int i = 0; i < 5; ++i)
             extras[(size_t) i]->setVisible (std::find (order.begin(), order.begin() + numExtras, i) != order.begin() + numExtras);
         romLocate.setVisible (kit == 4 || is7x7());
@@ -6859,7 +7032,7 @@ private:
     // Mapas de teclas (DrumMachine.h gmVoice; C4 = 60) y notas de cada kit
     const KitInfo& info() const
     {
-        static const KitInfo kits[7] {
+        static const KitInfo kits[8] {
             { "The rhythm keys latch up to two rhythms (Pattern and", "+ Pattern), as holding two keys on the Mini Pops.",
               "Triplet rhythms ignore swing.", "", "not on the Mini Pops 7, neutral = original",
               { "Keys: C2 BD, D2 Sn1, D#2/E2 Sn2, F#2 HH, A#2 Cy1", "C#3 Cy2, F#3 TB, G#3 CB, A#3/A#4 quijada, C4-C#4/F2-D3 bongos",
@@ -6888,8 +7061,12 @@ private:
               "Swing delays every second", "sixteenth.", "not on the TR-727 (its sliders are on the panel)",
               { "Keys 727: C4-D5 = the 15 sounds in pad order (Hi Bongo C4", "... Star Chime D5); Setting B: the TR-707 notes",
                 "(B1 Hi Bongo, C2 Low Bongo, D2 Mute Hi Conga...)", "Accent: velocity >= 100 (Velocity off); AC slider" } },
+            { "Its memory is programmed on the panel: RESET, PROGRAM,", "the events with the pads, REPEAT; then RESET, PLAY.",
+              "No swing: each event is", "a sixteenth of the BPM.", "not on the PAiA 3750 (the trimmers are on its lid)",
+              { "Keys: B1 ACCENT BASS, C2 BASS, D2/E2 SNARE", "F2-D3 TOM (one drum), D4-E4 CONGA", "D#5 CLAVE, E5/F5 WOOD BLOCK",
+                "No velocity on the PAiA: ACCENT BASS is its only accent" } },
         };
-        return kits[juce::jlimit (0, 6, kit)];
+        return kits[juce::jlimit (0, 7, kit)];
     }
 
     std::vector<DkControl*> allKnobs()
@@ -6998,11 +7175,12 @@ public:
         });
     }
 
-    // Valores de drumModel con cara propia: 0 Mini Pops 7, 1 CR-78, 2 TR-808, 3 TR-606, 4 TR-909, 5 TR-707, 6 TR-727 (todos)
-    static bool hasPanel (int drumModel) { return drumModel >= 0 && drumModel <= 6; }
+    // Valores de drumModel con cara propia: 0 Mini Pops 7, 1 PAiA 3750, 2 CR-78, 3 TR-808, 4 TR-606, 5 TR-909, 6 TR-707,
+    // 7 TR-727 (todos)
+    static bool hasPanel (int drumModel) { return drumModel >= 0 && drumModel <= 7; }
 
     explicit DrumKitPanel (KoniSynthProcessor& p)
-        : koni (p), model (p), tr808 (model), cr78 (model), miniPops (model), tr606 (model), tr909 (model), tr707 (model, true), tr727 (model), software (model)
+        : koni (p), model (p), tr808 (model), cr78 (model), miniPops (model), paia (model), tr606 (model), tr909 (model), tr707 (model, true), tr727 (model), software (model)
     {
         tr727.onRomMenu = [this] (juce::Component& c) { if (software.onRomMenu) software.onRomMenu (c); };
         tr707.onRomMenu = tr727.onRomMenu;
@@ -7038,8 +7216,8 @@ public:
     }
 
 private:
-    std::array<DkFace*, 7> faces() { return { &miniPops, &cr78, &tr808, &tr606, &tr909, &tr707, &tr727 }; }
-    DkFace& face() { return *faces()[(size_t) juce::jlimit (0, 6, shownKit)]; }
+    std::array<DkFace*, 8> faces() { return { &miniPops, &paia, &cr78, &tr808, &tr606, &tr909, &tr707, &tr727 }; } // orden de drumModel
+    DkFace& face() { return *faces()[(size_t) juce::jlimit (0, 7, shownKit)]; }
 
     void syncKit()
     {
@@ -7068,6 +7246,7 @@ private:
     Tr808Face tr808;
     Cr78Face cr78;
     MiniPopsFace miniPops;
+    PaiaFace paia;
     Tr606Face tr606;
     Tr909Face tr909;
     Tr727Face tr707; // la misma cara con los rótulos, deslizadores y LCD del TR-707

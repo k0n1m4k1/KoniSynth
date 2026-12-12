@@ -460,7 +460,7 @@ static APVTS::ParameterLayout createLayout()
     // 5; el 727 pasa al 6): los presets se migran (PresetManager, formato 24) y los estados guardados (KoniSynth.cpp,
     // drumModelVersion); una automatización grabada del selector cambia de significado
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "drumModel", 1 }, "Drum Kit",
-                                                   StringArray { "Korg Mini Pops 7 (1966)", "Roland CR-78 (1978)", "Roland TR-808 (1980)", "Roland TR-606 (1981)", "Roland TR-909 (1983)", "Roland TR-707 (1985)", "Roland TR-727 (1985)" }, 2)); // DrumMachine.h kitFromModel
+                                                   StringArray { "Korg Mini Pops 7 (1966)", "PAiA 3750 Drum Set (1977)", "Roland CR-78 (1978)", "Roland TR-808 (1980)", "Roland TR-606 (1981)", "Roland TR-909 (1983)", "Roland TR-707 (1985)", "Roland TR-727 (1985)" }, 3)); // DrumMachine.h kitFromModel
     {
         StringArray patterns { "Off" };
         for (const auto& r : rhythmLibrary()) patterns.add (r.name);
@@ -593,6 +593,13 @@ static APVTS::ParameterLayout createLayout()
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d707Pattern", 1 }, "TR-707 Pattern", patterns, 0));
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d707Track", 1 }, "TR-707 Track", StringArray { "Off", "I", "II", "III", "IV" }, 0));
     }
+    // PAiA 3750: los trimmers internos de sustain (R7, R15, R23, R31, R39; giro hacia la flecha = más sustain) y el del ruido
+    // del SNARE (R48), MANUAL-NOTES.md §2.3. Por defecto, la posición de la unidad del vídeo de referencia (Paia3750::Osc)
+    for (const auto& [id, name, def] : std::initializer_list<std::tuple<const char*, const char*, float>> {
+             { "paiaWbSustain", "PAiA Wood Block Sustain", 0.0f }, { "paiaClaveSustain", "PAiA Clave Sustain", 0.2176f },
+             { "paiaTomSustain", "PAiA Tom Sustain", 0.886f }, { "paiaCongaSustain", "PAiA Conga Sustain", 0.6988f },
+             { "paiaBassSustain", "PAiA Bass Sustain", 0.7662f }, { "paiaSnareNoise", "PAiA Snare Noise", 0.0f } })
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (0.0f, 1.0f), def, percent));
     // TR-808: mandos de sonido del panel (leyes en DrumMachine.h Tr808Panel). Centro = sonido de fábrica del motor
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808BdLevel", 1 }, "TR-808 BD Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808SdLevel", 1 }, "TR-808 SD Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));

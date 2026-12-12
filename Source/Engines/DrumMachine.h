@@ -34,6 +34,8 @@ enum class DrumVoice
     // TR-707, igual (DrumKit::trigger727 con Tr727::sounds707): BD1, BD2, SD1, SD2, LT, MT, HT, Rim Shot, Cowbell, Hand Clap,
     // Tambourine, charles cerrado y abierto, Crash, Ride
     BDA707, BDB707, SDA707, SDB707, LT707, MT707, HT707, RS707, CB707, CP707, TA707, CH707, OH707, CR707, RD707,
+    // PAiA 3750 (DrumKit::triggerPaia, osciladores de doble T): en el orden de Paia3750::Sound
+    WBPA, CLPA, TOPA, COPA, BDPA, SDPA, ABPA,
     count
 };
 
@@ -469,6 +471,72 @@ struct Tr727
     static constexpr float kitTrimMixer = 1.479f;
 };
 
+//==============================================================================
+// PAiA 3750 Programmable Drum Set (1977). Fuentes: manual de montaje "3750A Low power" (PAiA, 1980; esquema de voces hoja D,
+// disparo hoja F) transcrito en User/Drum Machine/PAiA-3750/MANUAL-NOTES.md (§1), y un vídeo de una unidad original (Thomas
+// P. Heckmann, 2023; ref/yt-T2afPnOpv4U, golpes sueltos de 5,6 a 17,6 s, identificados por los fotogramas). Etiquetas: [C]
+// calculado de los valores del esquema; [M] medido o ajustado al vídeo; [E] estimación.
+// Siete sonidos con seis circuitos: WOOD BLOCK, CLAVE, TOM, CONGA y BASS son osciladores de doble T en la realimentación de
+// un LM3900 (amplificador Norton), con un segundo lazo C 0,05 µF + R 1 MΩ desde el cursor de un trimmer de 50 kΩ que los
+// amortigua (sin él, oscilan: el trimmer fija el sustain y, de paso, la afinación, que sube al acortar el golpe). ACCENT BASS
+// es el mismo BASS con un pulso mayor. SNARE: ruido de una unión en avalancha, paso alto, IC2b con su punto de reposo movido
+// por C29 (puerta por umbral) y paso banda de IC2a; el diodo D1 dispara además el TOM, el cuerpo de la caja.
+// Modelo del oscilador (User/Drum Machine/PAiA-3750/tools/twint.py): amplificador ideal, estados = tensiones de los
+// condensadores (VA de Cshunt, VB del punto medio de la T capacitiva, Vo de salida, VF del lazo de sustain), integración
+// trapezoidal; salida recortada a la excursión del LM3900.
+// La unidad del vídeo no tiene los valores de la 3750A: con ellos, ninguna posición del trimmer da a la vez su afinación y su
+// caída (fit_scale.py). Se conserva la topología y cada voz lleva una escala de frecuencia [M] (todas sus C / escala),
+// ajustada con el producto f·T60, que no depende de la escala (fija k) y la frecuencia medida (fija la escala). El trimmer
+// queda en la posición de esa unidad por defecto
+struct Paia3750
+{
+    // Pads del aparato en el orden de los osciladores; SNARE y ACCENT BASS al final
+    enum Sound { woodBlock, clave, tom, conga, bass, snare, accentBass, numSounds };
+    static constexpr int numOsc = 5;
+
+    struct Osc
+    {
+        double r, cs, c, rsh;   // T resistiva (Ra = Rb, Cshunt) y capacitiva (Ca = Cb, Rshunt) [C, hoja D]
+        double rt, ct;          // red de disparo R + C hacia la entrada + [C, hoja D]
+        double step;            // escalón del colector del driver respecto a la alimentación lógica (pull-up / serie) [C, hoja F]
+        double smoothTau;       // C32 / C33 en paralelo con el pull-up de WB y CLAVE (s) [C]
+        double scale;           // escala de frecuencia de la unidad original [M]
+        double drive;           // ganancia del disparo [M]: pico de la voz sin limitar ~1 V (BASS: 0,5 V, para el acento)
+        double mix;             // nivel en la mezcla [M]: picos relativos del vídeo
+        double sustain;         // trimmer por defecto (1 - k): la unidad del vídeo [M]
+    };
+    // f / T60 de la unidad del vídeo [M]: WB 651 Hz / 14 ms, CLAVE 1060 / 7,6, TOM 343 / 157, CONGA 236 / 35, BASS 114 / 542
+    static constexpr Osc osc[numOsc] {
+        { 2.2e6, 0.01e-6, 0.001e-6, 10.0e3, 1.0e6,   0.005e-6, 0.128, 44.0e-6, 0.411, 1.374, 0.554, 0.0 },    // WOOD BLOCK (IC1a)
+        { 2.2e6, 500e-12, 500e-12,  33.0e3, 330.0e3, 0.005e-6, 0.128, 87.0e-6, 0.686, 0.319, 0.607, 0.2176 }, // CLAVE (IC1b)
+        { 2.2e6, 0.01e-6, 0.001e-6, 39.0e3, 330.0e3, 0.005e-6, 0.128, 0.0,     1.252, 0.0847, 0.469, 0.886 }, // TOM (IC1c)
+        { 2.2e6, 0.01e-6, 0.001e-6, 68.0e3, 330.0e3, 0.005e-6, 0.128, 0.0,     0.709, 0.439, 0.383, 0.6988 }, // CONGA (IC1d)
+        { 2.2e6, 0.01e-6, 0.005e-6, 15.0e3, 220.0e3, 0.05e-6,  0.175, 0.0,     0.902, 0.1196, 0.385, 0.7662 }, // BASS (IC2c)
+    };
+    static constexpr double accentStep = 0.595;  // ACCENT BASS: R65 6,8 k frente a R66 47 k sobre R67 10 k: +10,6 dB [C]
+    static constexpr double rf = 1.0e6, cf = 0.05e-6; // lazo de sustain (R6 / C5 y sus iguales) [C]
+    static constexpr double vLogic = 5.3;        // alimentación de los colectores (p. 26) [C supuesto]
+    static constexpr double pulse = 0.33e-3;     // ancho del disparo: C52 0,001 µF / R120 470 k, τ ln 2 [C]
+    static constexpr double swing = 2.3;         // excursión de la salida del LM3900 a 6 V alrededor de 2,7 V de reposo [E]
+    // SNARE (§1.5). Ruido tras el paso alto R44 / C26 (1447 Hz [C]) con σ = noiseSigma en la salida de IC2b (x100) [M]
+    static constexpr double noiseHp = 1447.0, noiseSigma = 0.25;
+    // IC2b: reposo = 0,5 + R45 / R50 · (V(C29) - 0,5), V(C29) = 6 V · R50 / (R47 + R48 + R50) [C]; satura en gateHigh [E]. El
+    // disparo baja ese reposo gateDrop voltios y vuelve con τ = ((R47 + R48) ∥ R50) · C29 [C]. Con R48 al máximo el reposo
+    // queda por debajo de la saturación y la puerta no cierra: el siseo continuo del manual (p. 16) [C]
+    static constexpr double r47 = 68.0e3, r50 = 150.0e3, c29 = 2.2e-6, r45 = 220.0e3, gateHigh = 5.0, gateLow = 0.1;
+    static constexpr double gateDrop = 1.4;      // caída del reposo tras el disparo (el manual: "descarga ligeramente") [M]
+    static constexpr double bandF = 3183.0, bandQ = 5.0; // IC2a: paso banda de realimentación múltiple [C]
+    static constexpr double noiseMix = 0.575;    // ruido en la mezcla [M]: -25 dB respecto al cuerpo (TOM), como el vídeo
+    static constexpr double outHp = 31.8;        // C31 0,05 µF sobre una entrada de 100 kΩ [E: la carga no consta]
+    // Nivel fijo del kit (no es del aparato): iguala su golpe con el de la TR-808, como Tr606::kitTrim. Medido (2026-12-13,
+    // BASS SNARE TOM CONGA CLAVE WB frente a BD SD LT CH OH CY de la 808, velocidad 90, sonoridad K en 400 ms, media en
+    // potencia; User/Drum Machine/PAiA-3750/tools/kit_level.py): TR-808 -30,6 LUFS, PAiA -34,6 LUFS -> +4,0 dB
+    static constexpr float kitTrim = 1.585f;     // 10^(4,0 / 20)
+
+    static double gateRest (double r48) { const auto v = 6.0 * r50 / (r47 + r48 + r50); return 0.5 + r45 / r50 * (v - 0.5); }
+    static double gateTau (double r48) { const auto r = r47 + r48; return r * r50 / (r + r50) * c29; }
+};
+
 // TR-727 y TR-707: las cuatro ROM de sonido que aporta el usuario (IC34, IC35, IC19, IC22; 32 KiB cada una), cada modelo
 // en su carpeta. 727: no hay CRC publicado (MAME NO_DUMP): se identifican por el nombre (número de pieza Roland, chip
 // HN61256PC o posición en la placa, HARDWARE.md §9.2) y se rechazan las del 707. 707: sí hay volcado (MAME set tr707,
@@ -672,6 +740,7 @@ struct DrumKit
         hp727.set (Tr727::dcHp, sr);
         setMixer727();
         reset727();
+        preparePaia();
     }
 
     void reset()
@@ -689,6 +758,7 @@ struct DrumKit
         for (auto& f : romLp)
             f.clear();
         reset727();
+        resetPaia();
     }
 
     // TR-909: las ROM publicadas (DrumMachine::rom909, DataSlot); nullptr = sin ROM: charles y platos callan
@@ -731,6 +801,11 @@ struct DrumKit
         if (id >= DrumVoice::BGH727 && id <= DrumVoice::CHM727)
         {
             trigger727 ((int) id - (int) DrumVoice::BGH727, velocity);
+            return;
+        }
+        if (id >= DrumVoice::WBPA && id <= DrumVoice::ABPA)
+        {
+            triggerPaia ((int) id - (int) DrumVoice::WBPA, velocity);
             return;
         }
         if (id >= DrumVoice::BDA707 && id <= DrumVoice::RD707)
@@ -791,6 +866,8 @@ struct DrumKit
             sum += romRender();
         if (tail727 > 0)
             sum += render727();
+        if (paiaTail > 0)
+            sum += renderPaia();
         return sum;
     }
 
@@ -1041,6 +1118,207 @@ private:
     // Cola tras el último escalón: el núcleo del BlepBuffer y el tiempo para que el paso alto llegue a 0 (sin mezclador, el
     // de 20 Hz, τ 8 ms: 50 ms; con él, el más bajo, 0,43 Hz en el timbal bajo del 727, τ 370 ms: 2 s, -94 dB [C])
     int tailSamples727() const { return BlepBuffer::kTaps + 2 + (int) ((mixer727 ? 2.0 : 0.05) * sampleRate); }
+
+public:
+    // PAiA 3750: trimmers de sustain de WB, CLAVE, TOM, CONGA y BASS (giro 0..1 hacia la flecha: más sustain) y el del ruido
+    // del SNARE (R48, 0..1 de 50 kΩ). Se leen en cada bloque; un oscilador que ya suena sigue con su nuevo k, como en el
+    // circuito
+    void setPaia (const std::array<float, 6>& trim) noexcept
+    {
+        for (int i = 0; i < Paia3750::numOsc; ++i)
+            if (trim[(size_t) i] != paiaTrim[(size_t) i])
+            {
+                paiaTrim[(size_t) i] = trim[(size_t) i];
+                setupPaiaOsc (i);
+            }
+        paiaR48 = 50.0e3 * juce::jlimit (0.0, 1.0, (double) trim[5]);
+    }
+
+private:
+    // Oscilador de doble T (Paia3750): x' = A x + B i, trapezoidal: x[n+1] = P x[n] + Q (i[n] + i[n+1])
+    struct PaiaOsc
+    {
+        std::array<double, 16> p {};
+        std::array<double, 4> q {}, x {};
+        double vc = 0.0, vcol = 0.0, uPrev = 0.0; // red de disparo: C serie, colector (con su suavizado) y corriente anterior
+        double target = 0.0;                      // escalón del colector mientras dura el pulso (V)
+        int pulseLeft = 0, quiet = 0;
+        bool active = false;
+    };
+
+    void setupPaiaOsc (int i)
+    {
+        const auto& o = Paia3750::osc[(size_t) i];
+        const auto k = 1.0 - juce::jlimit (0.0, 1.0, (double) paiaTrim[(size_t) i]);
+        // Matrices de estado (twint.py), con todas las C divididas por la escala de la unidad original
+        const auto cs = o.cs / o.scale, c = o.c / o.scale, cfb = Paia3750::cf / o.scale;
+        double a[4][4] {}, b[4] {};
+        a[0][0] = -2.0 / o.r / cs;              a[0][2] = 1.0 / o.r / cs;
+        a[1][0] = -1.0 / o.r / c;               a[1][2] = -k / Paia3750::rf / c;     a[1][3] = 1.0 / Paia3750::rf / c; b[1] = -1.0 / c;
+        for (int j = 0; j < 4; ++j) a[2][j] = 2.0 * a[1][j];                         // Ca = Cb: (Ca + Cb) / Cb = 2
+        a[2][1] += 1.0 / o.rsh / c;             b[2] = 2.0 * b[1];
+        a[3][2] = k / (Paia3750::rf * cfb);     a[3][3] = -1.0 / (Paia3750::rf * cfb);
+        const auto h = 1.0 / sampleRate;
+        double m[4][8] {}; // [I - A h/2 | I], invertida por Gauss-Jordan
+        for (int r = 0; r < 4; ++r)
+        {
+            for (int j = 0; j < 4; ++j) m[r][j] = (r == j ? 1.0 : 0.0) - a[r][j] * h * 0.5;
+            m[r][4 + r] = 1.0;
+        }
+        for (int col = 0; col < 4; ++col)
+        {
+            int piv = col;
+            for (int r = col + 1; r < 4; ++r)
+                if (std::abs (m[r][col]) > std::abs (m[piv][col])) piv = r;
+            for (int j = 0; j < 8; ++j) std::swap (m[col][j], m[piv][j]);
+            const auto d = m[col][col];
+            for (int j = 0; j < 8; ++j) m[col][j] /= d;
+            for (int r = 0; r < 4; ++r)
+                if (r != col)
+                {
+                    const auto f = m[r][col];
+                    for (int j = 0; j < 8; ++j) m[r][j] -= f * m[col][j];
+                }
+        }
+        auto& s = paiaOsc[(size_t) i];
+        for (int r = 0; r < 4; ++r)
+        {
+            double qr = 0.0;
+            for (int j = 0; j < 4; ++j)
+            {
+                double pr = 0.0;
+                for (int l = 0; l < 4; ++l) pr += m[r][4 + l] * ((l == j ? 1.0 : 0.0) + a[l][j] * h * 0.5);
+                s.p[(size_t) (r * 4 + j)] = pr;
+                qr += m[r][4 + j] * b[j] * h * 0.5;
+            }
+            s.q[(size_t) r] = qr;
+        }
+    }
+
+    // Disparo de un pad (Paia3750::Sound). level: 1 = el aparato (no tiene velocidad); la opción Velocity lo escala
+    void triggerPaia (int sound, float level)
+    {
+        const auto fire = [this, level] (int i, double step)
+        {
+            auto& s = paiaOsc[(size_t) i];
+            // Con el pulso aún activo (BASS y ACCENT BASS en el mismo evento) manda el escalón mayor (R65 ∥ R66: 0,63 [C])
+            const auto t = -step * Paia3750::vLogic * Paia3750::osc[(size_t) i].drive * level;
+            s.target = s.pulseLeft > 0 ? std::min (s.target, t) : t;
+            s.pulseLeft = juce::jmax (1, (int) std::lround (Paia3750::pulse * sampleRate));
+            s.active = true;
+            s.quiet = 0;
+        };
+        switch (sound)
+        {
+            case Paia3750::bass:       fire (Paia3750::bass, Paia3750::osc[Paia3750::bass].step); break;
+            case Paia3750::accentBass: fire (Paia3750::bass, Paia3750::accentStep); break;
+            case Paia3750::snare: // D1: el pulso del SNARE dispara también el TOM; el ruido, a la vez
+                fire (Paia3750::tom, Paia3750::osc[Paia3750::tom].step);
+                paiaGateT = 0.0;
+                paiaGateOn = true;
+                paiaNoiseLevel = level;
+                break;
+            default:
+                if (sound >= 0 && sound < Paia3750::numOsc)
+                    fire (sound, Paia3750::osc[(size_t) sound].step);
+                break;
+        }
+        paiaTail = (int) (0.5 * sampleRate);
+    }
+
+    float renderPaia()
+    {
+        const auto h = 1.0 / sampleRate;
+        double bus = 0.0;
+        auto any = false;
+        for (int i = 0; i < Paia3750::numOsc; ++i)
+        {
+            auto& s = paiaOsc[(size_t) i];
+            if (! s.active)
+                continue;
+            any = true;
+            const auto& o = Paia3750::osc[(size_t) i];
+            const auto drop = s.pulseLeft > 0 ? s.target : 0.0;
+            if (s.pulseLeft > 0) --s.pulseLeft;
+            s.vcol = o.smoothTau > 0.0 ? s.vcol + (drop - s.vcol) * (1.0 - std::exp (-h / o.smoothTau)) : drop;
+            const auto i0 = (s.vcol - s.vc) / o.rt;            // corriente por la red de disparo
+            s.vc += i0 * h / (o.ct / o.scale);
+            const auto u = -i0;                                 // espejo de corriente: entra restando en la inversora
+            std::array<double, 4> nx {};
+            for (int r = 0; r < 4; ++r)
+            {
+                double acc = s.q[(size_t) r] * (s.uPrev + u);
+                for (int j = 0; j < 4; ++j) acc += s.p[(size_t) (r * 4 + j)] * s.x[(size_t) j];
+                nx[(size_t) r] = acc;
+            }
+            // Saturación de la salida del LM3900: recorte duro en su excursión (como sim.py). Un tanh por muestra sobre el
+            // estado no vale: comprime un poco en cada paso y amortigua el oscilador a cualquier nivel (TOM: T60 de 157 a 117 ms)
+            nx[2] = juce::jlimit (-Paia3750::swing, Paia3750::swing, nx[2]);
+            s.x = nx;
+            s.uPrev = u;
+            bus += o.mix * s.x[2];
+            // Silencio: sin pulso, la salida y la red de disparo por debajo de 1 µV durante 50 ms. Un trimmer pasado del
+            // umbral oscila sin fin, como el aparato (p. 16)
+            if (s.pulseLeft == 0 && std::abs (s.x[2]) + std::abs (s.vcol - s.vc) * 1.0e-3 < 1.0e-6)
+            {
+                if (++s.quiet > (int) (0.05 * sampleRate)) s = PaiaOsc { s.p, s.q };
+            }
+            else
+                s.quiet = 0;
+        }
+        if (paiaGateOn) // SNARE: ruido -> paso alto -> IC2b con el reposo que se recupera -> paso banda (§1.5)
+        {
+            any = true;
+            const auto rest = Paia3750::gateRest (paiaR48);
+            const auto vq = rest - Paia3750::gateDrop * std::exp (-paiaGateT / Paia3750::gateTau (paiaR48));
+            const auto n = paiaNoiseHp.process (paiaGauss()) * paiaNoiseNorm;
+            const auto y = juce::jlimit (Paia3750::gateLow, Paia3750::gateHigh, vq - Paia3750::noiseSigma * n) - Paia3750::gateHigh;
+            bus += Paia3750::noiseMix * paiaNoiseLevel * paiaBand.process (y);
+            paiaGateT += h;
+            // Cerrada: 8 τ después (el reposo a 3e-4 V del final). Con R48 alto el reposo no llega a saturar: siseo continuo
+            if (paiaGateT > 8.0 * Paia3750::gateTau (paiaR48) && rest > Paia3750::gateHigh)
+                paiaGateOn = false;
+        }
+        if (any)
+            paiaTail = (int) (0.5 * sampleRate);
+        else if (--paiaTail <= 0)
+        {
+            resetPaia();
+            return 0.0f;
+        }
+        return Paia3750::kitTrim * (float) paiaOutHp.process (bus); // IC2d (x -1, sin efecto en mono) y C31
+    }
+
+    // Ruido blanco gaussiano (Box-Muller) del generador sembrado del kit (reseed)
+    double paiaGauss()
+    {
+        const auto u1 = juce::jmax (1.0e-12, random.nextDouble()), u2 = random.nextDouble();
+        return std::sqrt (-2.0 * std::log (u1)) * std::cos (juce::MathConstants<double>::twoPi * u2);
+    }
+
+    void resetPaia()
+    {
+        for (auto& s : paiaOsc)
+            s = PaiaOsc { s.p, s.q };
+        paiaGateOn = false;
+        paiaTail = 0;
+        paiaNoiseHp.x1 = paiaNoiseHp.y1 = 0.0;
+        paiaBand.clear();
+        paiaOutHp.x1 = paiaOutHp.y1 = 0.0;
+    }
+
+    void preparePaia()
+    {
+        for (int i = 0; i < Paia3750::numOsc; ++i)
+            setupPaiaOsc (i);
+        paiaNoiseHp.set (Paia3750::noiseHp, sampleRate);
+        // σ del ruido tras el paso alto (bilineal, un polo) a esta fs: la del ruido blanco por la ganancia de potencia del
+        // filtro, b0² · 2 / (1 - a1) [C]; así σ en IC2b no depende de la fs
+        paiaNoiseNorm = 1.0 / std::sqrt (paiaNoiseHp.b0 * paiaNoiseHp.b0 * 2.0 / (1.0 - paiaNoiseHp.a1));
+        paiaBand.set (0, Paia3750::bandF, Paia3750::bandQ, sampleRate);
+        paiaOutHp.set (Paia3750::outHp, sampleRate);
+        resetPaia();
+    }
 
     // Filtros de cada canal del modelo (Tr727::mix): el paso bajo, solo si cae por debajo de 0,45 fs (el de la caja del 707
     // está en 180 kHz: por encima de la banda, no se aplica)
@@ -1729,12 +2007,21 @@ private:
     int tail727 = 0;
     OnePoleLp lp727a, lp727b;
     OnePoleHp hp727;
+    // PAiA 3750 (triggerPaia, renderPaia)
+    std::array<PaiaOsc, Paia3750::numOsc> paiaOsc {};
+    std::array<float, Paia3750::numOsc> paiaTrim { 0.0f, 0.2176f, 0.886f, 0.6988f, 0.7662f }; // Paia3750::Osc::sustain
+    double paiaR48 = 0.0, paiaGateT = 0.0, paiaNoiseNorm = 1.0;
+    float paiaNoiseLevel = 1.0f;
+    bool paiaGateOn = false;
+    int paiaTail = 0;
+    OnePoleHp paiaNoiseHp, paiaOutHp;
+    Biquad paiaBand;
 };
 
 //==============================================================================
 // Tabla de kits. Índice interno (el que usan slotVoice, gmVoice y el Omnichord, que toca el kit 1): los tres primeros
 // conservan el de siempre; los nuevos van detrás. El parámetro drumModel los ordena por año (kitFromModel)
-enum DrumKitId { kit808 = 0, kitCR78 = 1, kitMiniPops7 = 2, kit606 = 3, kit909 = 4, kit727 = 5, kit707 = 6, numDrumKits = 7 };
+enum DrumKitId { kit808 = 0, kitCR78 = 1, kitMiniPops7 = 2, kit606 = 3, kit909 = 4, kit727 = 5, kit707 = 6, kitPaia = 7, numDrumKits = 8 };
 // Los dos de la misma plataforma (memoria, secuenciador, LCD y ROM): TR-727 y TR-707
 static constexpr bool isTr7x7 (int kit) { return kit == kit727 || kit == kit707; }
 
@@ -1765,15 +2052,17 @@ static const DrumKitInfo& drumKitInfo (int kit)
                                         S::WHS, S::WHL, S::QJ, S::CHM }), false },
         { "TR-707",      1985, lanes ({ S::AB, S::BD, S::SD, S::ES, S::LT, S::MT, S::HT, S::RS, S::CB, S::CP, S::TB, S::CH,
                                         S::OH, S::CY, S::RD }), false },
+        // PAiA 3750: sus 7 pads de sonido (MANUAL-NOTES.md §1): ACCENT BASS en AB, el TOM en MT, la CONGA en LC
+        { "PAiA 3750",   1977, lanes ({ S::AB, S::BD, S::SD, S::MT, S::LC, S::CL, S::WB }), false },
     };
     return table[juce::jlimit (0, numDrumKits - 1, kit)];
 }
 
-// Parámetro drumModel (7 kits por año: Mini Pops 7, CR-78, TR-808, TR-606, TR-909, TR-707, TR-727; el 707 antes que el 727:
-// salió primero, RESEARCH.md §1) -> kit interno
+// Parámetro drumModel (8 kits por año: Mini Pops 7, PAiA 3750, CR-78, TR-808, TR-606, TR-909, TR-707, TR-727; el 707 antes
+// que el 727: salió primero, RESEARCH.md §1; la PAiA, 1977, antes que el CR-78, 1978) -> kit interno
 static int kitFromModel (float value)
 {
-    static constexpr int map[numDrumKits] { kitMiniPops7, kitCR78, kit808, kit606, kit909, kit707, kit727 };
+    static constexpr int map[numDrumKits] { kitMiniPops7, kitPaia, kitCR78, kit808, kit606, kit909, kit707, kit727 };
     return map[juce::jlimit (0, numDrumKits - 1, (int) value)];
 }
 // El parámetro drumKit de la 1.1.0 y anteriores (3 kits por año: Mini Pops 7, CR-78, TR-808) tiene los índices 0-2 de
@@ -1812,6 +2101,18 @@ static int kitKeyLane (int kit, int note, int map727 = 0)
                 case 51:          return (int) S::RD;
                 case 54:          return (int) S::TB;
                 case 56:          return (int) S::CB;
+                default:          return -1;
+            }
+        case kitPaia: // sin MIDI en el aparato: notas GM de cada instrumento
+            switch (note)
+            {
+                case 35:          return (int) S::AB; // ACCENT BASS
+                case 36:          return (int) S::BD;
+                case 38: case 40: return (int) S::SD;
+                case 41: case 43: case 45: case 47: case 48: case 50: return (int) S::MT; // el TOM
+                case 62: case 63: case 64: return (int) S::LC; // la CONGA
+                case 75:          return (int) S::CL;
+                case 76: case 77: return (int) S::WB;
                 default:          return -1;
             }
         case kit606: // sin MIDI en el aparato (HARDWARE.md §4): notas GM (DESIGN-kits-ui.md §2)
@@ -1903,47 +2204,52 @@ static int slotVoice (int kit, DrumSlot slot)
     static const V k808[] = { V::BD808, V::SD808, V::RS808, V::CP808, V::CH808, V::OH808, V::CY808, V::CB808,
                               V::LT808, V::HT808, V::LC808, V::MA808, V::CL808, none, none,
                               V::MT808, V::CY808, none, none, V::HC808, V::MC808, none, none, none, none, none, none, none,
-                              V::MA808, none, V::BD808, V::SD808 };
+                              V::MA808, none, V::BD808, V::SD808, none };
     // CR-78: LT/HT -> bongos (no tiene toms); OH -> platillo (no tiene charles abierto; la tecla 46 también)
     static const V k78[]  = { V::BD78, V::SD78, V::RS78, none, V::HH78, V::CY78, V::CY78, V::CB78,
                               V::LB78, V::HB78, V::LC78, V::M78, V::C78, V::TB78, V::GU78S,
                               V::HB78, V::CY78, V::HB78, V::LB78, V::LC78, V::LC78, none, none, none, none, none, none, none,
-                              V::M78, none, V::BD78, V::SD78 };
+                              V::M78, none, V::BD78, V::SD78, none };
     // Mini Pops 7: CP -> Snare 2, MA -> quijada (no tiene maracas), LT/HT -> bongos
     static const V kMP[]  = { V::BDMP, V::SN1MP, V::RSMP, V::SN2MP, V::HHMP, V::CY1MP, V::CY2MP, V::CBMP,
                               V::LBMP, V::SBMP, V::COMP, V::QUMP, V::CLMP, V::TAMP, V::GUMP,
                               V::SBMP, V::CY2MP, V::SBMP, V::LBMP, V::COMP, V::COMP, none, none, none, none, none, none, none,
-                              V::QUMP, none, V::BDMP, V::SN1MP };
+                              V::QUMP, none, V::BDMP, V::SN1MP, none };
     // TR-606: sus 7 instrumentos (drumKitInfo); los demás carriles, sin voz (el aparato no los tiene)
     static const V k606[] = { V::BD606, V::SD606, none, none, V::CH606, V::OH606, V::CY606, none,
                               V::LT606, V::HT606, none, none, none, none, none,
                               none, none, none, none, none, none, none, none, none, none, none, none, none,
-                              none, none, V::BD606, V::SD606 };
+                              none, none, V::BD606, V::SD606, none };
     // TR-909: CP -> palmada, CY -> crash, RD -> ride; charles y platillos suenan con las ROM del usuario (sin ellas, callan)
     static const V k909[] = { V::BD909, V::SD909, V::RS909, V::HC909, V::CH909, V::OH909, V::CR909, none,
                               V::LT909, V::HT909, none, none, none, none, none,
                               V::MT909, V::RD909, none, none, none, none, none, none, none, none, none, none, none,
-                              none, none, V::BD909, V::SD909 };
+                              none, none, V::BD909, V::SD909, none };
     // TR-727: sus 15 sonidos (todos de ROM: sin ellas, callan); los demás carriles, sin voz
     static const V k727[] = { none, none, none, none, none, none, none, none,
                               none, none, V::LC727, V::MA727, none, none, none,
                               none, none, V::BGH727, V::BGL727, V::CGM727, V::CGO727, V::TBH727, V::TBL727, V::AGH727, V::AGL727,
-                              V::CA727, V::WHS727, V::WHL727, V::QJ727, V::CHM727, none, none };
+                              V::CA727, V::WHS727, V::WHL727, V::QJ727, V::CHM727, none, none, none };
     // TR-707: sus 15 sonidos (todos de ROM). Bombo 2 en BD y bombo 1 en AB, caja 1 en SD y caja 2 en ES (sus notas: 36, 35,
     // 38 y 40); TB = Tambourine, CY = Crash, RD = Ride; el set latino, sin voz. AB y ES, en los demás kits: su bombo y su caja
     static const V k707[] = { V::BDB707, V::SDA707, V::RS707, V::CP707, V::CH707, V::OH707, V::CR707, V::CB707,
                               V::LT707, V::HT707, none, none, none, V::TA707, none,
                               V::MT707, V::RD707, none, none, none, none, none, none, none, none, none, none, none, none, none,
-                              V::BDA707, V::SDB707 };
+                              V::BDA707, V::SDB707, none };
+    // PAiA 3750: sus 7 sonidos; los demás carriles, sin voz (drumKitInfo)
+    static const V kPaia[] = { V::BDPA, V::SDPA, none, none, none, none, none, none,
+                               none, none, V::COPA, none, V::CLPA, none, none,
+                               V::TOPA, none, none, none, none, none, none, none, none, none, none, none, none, none, none,
+                               V::ABPA, none, V::WBPA };
     static_assert (std::size (k808) == numLanes && std::size (k78) == numLanes && std::size (kMP) == numLanes
                        && std::size (k606) == numLanes && std::size (k909) == numLanes && std::size (k727) == numLanes
-                       && std::size (k707) == numLanes,
+                       && std::size (k707) == numLanes && std::size (kPaia) == numLanes,
                    "una voz (o none) por carril de percusión");
     const auto i = (size_t) slot;
     if (i >= numLanes || kit < kit808 || kit >= numDrumKits)
         return -1; // Bass
     const auto v = kit == kit808 ? k808[i] : kit == kitCR78 ? k78[i] : kit == kitMiniPops7 ? kMP[i]
-                 : kit == kit606 ? k606[i] : kit == kit909 ? k909[i] : kit == kit727 ? k727[i] : k707[i];
+                 : kit == kit606 ? k606[i] : kit == kit909 ? k909[i] : kit == kit727 ? k727[i] : kit == kit707 ? k707[i] : kPaia[i];
     return v == none ? -1 : (int) v;
 }
 
@@ -2119,7 +2425,7 @@ struct DrumMachine
 {
     void prepare (double sr) { sampleRate = sr; kit.prepare (sr); reset(); }
     void reseed (juce::int64 seed) { kit.reseed (seed); }
-    void reset() { kit.reset(); clock.restart(); pattern = pattern2 = -2; m808Running = m78Running = m606Running = m909Running = m727Running = false; numFlam909 = numFlam727 = 0; ledStep.store (-1, std::memory_order_relaxed); }
+    void reset() { kit.reset(); clock.restart(); paiaNext = 0.0; pattern = pattern2 = -2; m808Running = m78Running = m606Running = m909Running = m727Running = false; numFlam909 = numFlam727 = 0; ledStep.store (-1, std::memory_order_relaxed); }
     // PANIC (silencio total): el ritmo queda parado hasta la siguiente nota
     void stopRhythm() { rhythmStopped = true; }
 
@@ -2129,6 +2435,18 @@ struct DrumMachine
     DataSlot<Tr727Roms> rom727;
     // TR-707: las suyas (KoniSynth::rebuildTr707Roms; mismo formato, Tr727Roms con is707)
     DataSlot<Tr727Roms> rom707;
+
+    // PAiA 3750: secuenciador de eventos (User/Drum Machine/PAiA-3750/MANUAL-NOTES.md §3). Memoria de 2 × 5101: 4 páginas de
+    // 64 eventos (SCORE 1, SCORE 2, puente de 1, puente de 2), un byte por evento: bits 0-6 = los sonidos (Paia3750::Sound),
+    // bit 7 = REPEAT (en el aparato, en lógica inversa; aquí 1 = REPEAT). Ningún bit = REST. La escribe el hilo de audio
+    // (PROGRAM) y la UI (cargar, borrar); se lee desde los dos
+    enum PaiaPad { paiaRest = 7, paiaRepeat, paiaReset, paiaPlay, paiaBridge, paiaProgram, numPaiaPads };
+    static constexpr int paiaEvents = 64, paiaPages = 4;
+    std::array<std::atomic<std::uint8_t>, paiaEvents * paiaPages> paiaMem {};
+    std::atomic<std::uint32_t> paiaPressed { 0 }, paiaHeld { 0 }; // pads tocados (los consume el audio) y mantenidos (bit = PaiaPad)
+    std::atomic<int> paiaScore { 0 };                             // SCORE 1 / 2
+    std::atomic<int> paiaCounter { 0 };                           // contador de eventos (IC12), para la UI
+    std::atomic<bool> paiaProgramOn { false }, paiaBridgeOn { false }, paiaPlayOn { false }; // LED PROGRAM, LED BRIDGE, PLAY
 
 
     // LED encendido de la fila de pasos (se lee desde la UI): posición en el compás del último paso, 0..15; -1 parado
@@ -2165,6 +2483,13 @@ struct DrumMachine
             for (size_t i = 0; i < levels.size(); ++i)
                 levels[i] = lv[i] != nullptr ? lv[i]->load() : 1.0f;
             kit.set727 (levels, interp != nullptr && interp->load() > 0.5f);
+        }
+        if (kitIndex == kitPaia) // PAiA 3750: trimmers internos (Paia3750)
+        {
+            std::array<float, 6> trim {};
+            for (size_t i = 0; i < trim.size(); ++i)
+                trim[i] = p.paiaTrim[i] != nullptr ? p.paiaTrim[i]->load() : 0.0f;
+            kit.setPaia (trim);
         }
         DrumKit::Settings s;
         s.tune = std::exp2 (p.drumTune->load() / 12.0);
@@ -2301,6 +2626,9 @@ struct DrumMachine
             }
             if (tr606)
                 level *= Tr606::kitTrim;
+            // PAiA 3750: sin velocidad ni acento (solo el pad ACCENT BASS): nivel fijo; con Velocity, proporcional a la nota
+            if (kitIndex == kitPaia)
+                level = continuousVelocity ? juce::jmin (1.0f, level / (0.75f + 0.5f * accent)) : 1.0f;
             kit.trigger ((DrumVoice) voice, level, vs);
         };
         // vel: 0,75 = paso normal ('x'), menos = más suave ('o'); accented: paso o nota acentuada
@@ -2380,7 +2708,9 @@ struct DrumMachine
         const auto track727 = isTr7x7 (kitIndex) ? juce::jlimit (0, 4, choice606 (is707 ? p.d707Track : p.d727Track)) : 0;
         const auto pattern727 = isTr7x7 (kitIndex) && track727 == 0 ? juce::jlimit (0, 64, choice606 (is707 ? p.d707Pattern : p.d727Pattern)) : 0;
         const auto mode727 = pattern727 > 0 || track727 > 0;
-        const auto memoryMode = mode808 || mode606 || mode909 || mode727; // la lista de ritmos (Pattern, + Pattern) calla
+        // PAiA 3750: su secuenciador (en marcha o programando) calla la lista de ritmos, como las memorias de los demás
+        const auto modePaia = kitIndex == kitPaia && runPaia (out.getNumSamples(), (double) p.drumTempo->load(), accent, hits, numHits);
+        const auto memoryMode = mode808 || mode606 || mode909 || mode727 || modePaia; // la lista de ritmos (Pattern, + Pattern) calla
         const std::array<const RhythmPattern*, 2> active { memoryMode ? nullptr : patternAt (pattern, userBank),
                                                            memoryMode ? nullptr : patternAt (pattern2, userBank) };
         std::array<unsigned, 2> ownSkips {};
@@ -3333,6 +3663,109 @@ struct DrumMachine
         stepCount.store (running ? clock.lastFired : -1, std::memory_order_relaxed);
     }
 
+    // PAiA 3750: pads y reloj del secuenciador en este bloque (MANUAL-NOTES.md §3.3-3.6). Los pads tocados se aplican al
+    // principio del bloque (latencia de un bloque como mucho, como un clic en la UI). Reloj: un evento por semicorchea del
+    // BPM (Tempo); el aparato no tiene escala (TEMPO "off" ... "max", hasta ~11 eventos/s [C], 165 BPM en semicorcheas).
+    // Devuelve si el secuenciador está activo (en marcha o en PROGRAM)
+    template <typename Hits>
+    bool runPaia (int n, double bpm, float accent, Hits& hits, int& numHits)
+    {
+        const auto bit = [] (int pad) { return 1u << pad; };
+        const auto pressed = paiaPressed.exchange (0);
+        const auto held = paiaHeld.load();
+        auto program = paiaProgramOn.load(), bridge = paiaBridgeOn.load(), playing = paiaPlayOn.load();
+        auto counter = paiaCounter.load();
+        const auto page = [&] { return (bridge ? 2 : 0) + juce::jlimit (0, 1, paiaScore.load()); };
+        const auto at = [&] (int i) -> std::atomic<std::uint8_t>& { return paiaMem[(size_t) (page() * paiaEvents + (i & (paiaEvents - 1)))]; };
+        const auto level = 0.75f + 0.5f * accent; // nivel fijo del aparato (fire lo lleva a 1)
+        const auto sound = [&] (int sample, unsigned voices)
+        {
+            for (int v = 0; v < Paia3750::numSounds; ++v)
+                if ((voices >> v & 1u) != 0 && numHits < (int) hits.size())
+                    hits[(size_t) numHits++] = { sample, (int) DrumVoice::WBPA + v, level };
+        };
+        // Un ciclo de reloj en lectura: el evento del contador; el REPEAT vuelve al principio sin ocupar tiempo (§3.1) y, con
+        // BRIDGE tocado en ese momento, pasa al puente; si no, vuelve a la parte principal (§3.4)
+        const auto step = [&] (int sample)
+        {
+            auto e = (unsigned) at (counter).load();
+            if ((e & 0x80u) != 0)
+            {
+                counter = 0;
+                bridge = (paiaHeld.load() & bit (paiaBridge)) != 0;
+                e = (unsigned) at (0).load();
+                if ((e & 0x80u) != 0) e = 0; // REPEAT en el primer evento: patrón vacío
+            }
+            sound (sample, e & 0x7fu);
+            counter = (counter + 1) & (paiaEvents - 1); // sin REPEAT, da la vuelta a los 64 (§3.1)
+        };
+        // Un ciclo en escritura: el evento de los pads (REST = ninguno) en el contador, suena y avanza
+        const auto write = [&] (int sample, unsigned pads)
+        {
+            at (counter).store ((std::uint8_t) (pads & 0x7fu));
+            sound (sample, pads & 0x7fu);
+            counter = (counter + 1) & (paiaEvents - 1);
+        };
+        const auto drums = (pressed & 0xffu); // 7 sonidos y REST
+        if ((pressed & bit (paiaReset)) != 0) // RESET: contador a 0, fuera de PROGRAM y de PLAY; BRIDGE tocado = modo puente
+        {
+            counter = 0;
+            program = playing = false;
+            bridge = (held & bit (paiaBridge)) != 0;
+        }
+        if ((pressed & bit (paiaProgram)) != 0) program = true;
+        if ((pressed & bit (paiaRepeat)) != 0)
+        {
+            if (program) // marca el punto de repetición y vuelve al principio
+            {
+                at (counter).store (0x80u);
+                counter = 0;
+            }
+            else // en marcha: vuelve al principio; con BRIDGE tocado, al del puente (§3.5)
+            {
+                counter = 0;
+                bridge = (held & bit (paiaBridge)) != 0;
+            }
+        }
+        const auto period = 60.0 / (juce::jmax (1.0, bpm) * 4.0) * sampleRate;
+        if (drums != 0)
+        {
+            if (program)
+                write (0, drums);
+            else if ((drums & bit (paiaRest)) != 0) // REST fuera de PROGRAM: avance manual de un evento (§3.6)
+                step (0);
+            else // fuera de PROGRAM, un pad de sonido suena sin avanzar [E: el manual no lo describe]
+                sound (0, drums & 0x7fu);
+            paiaNext = period; // mantenido, se repite al ritmo del TEMPO
+        }
+        if ((pressed & bit (paiaPlay)) != 0 && ! playing)
+        {
+            playing = true;
+            paiaNext = 0.0;
+        }
+        // Reloj: corre en PLAY, o con un pad mantenido (en PROGRAM escribe; fuera, REST es un PLAY no enclavado)
+        const auto holdWrite = program && (held & 0xffu) != 0;
+        const auto holdRest = ! program && (held & bit (paiaRest)) != 0;
+        if (playing || holdWrite || holdRest)
+        {
+            while (paiaNext < (double) n)
+            {
+                const auto sample = juce::jmax (0, (int) paiaNext);
+                if (holdWrite) write (sample, paiaHeld.load() & 0xffu);
+                else step (sample);
+                paiaNext += period;
+            }
+            paiaNext -= (double) n;
+        }
+        else
+            paiaNext = 0.0;
+        paiaProgramOn.store (program);
+        paiaBridgeOn.store (bridge);
+        paiaPlayOn.store (playing);
+        paiaCounter.store (counter);
+        return playing || program;
+    }
+
     // CR-78 CANCEL VOICE (OM p. 3, elemento 19; SN PDF p. 9 punto 4: se lee en cada ciclo, efecto inmediato): la voz de un
     // golpe de ritmo preset que su tecla calla. Grupos del panel: CYMBAL + HIGH HAT, BASS DRUM, SNARE DRUM, COW BELL +
     // CLAVES. Supuesto [E], refinable: los ritmos de usuario (los PROGRAM RHYTHM del aparato) no se callan, el OM solo nombra
@@ -3382,6 +3815,7 @@ struct DrumMachine
     // compás (-1 = arranque), compases contados para AUTO FILL IN (la intro no cuenta) y última variación (0 A, 1 B)
     // TR-808, memoria: secuenciador en marcha, patrón del banco en curso (-1 = por elegir, -2 = compás vacío), paso dentro del
     // compás (-1 = arranque), compases contados para AUTO FILL IN (la intro no cuenta) y última variación (0 A, 1 B)
+    double paiaNext = 0.0; // muestras hasta el próximo ciclo del reloj de la PAiA
     bool m808Running = false;
     int m808Slot = -1, m808Pos = -1, m808Count = 0, m808LastAb = 1;
     int m808Grid = 0; // pasos por negra con los que corre el reloj (0 = arranque)

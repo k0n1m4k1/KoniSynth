@@ -225,7 +225,7 @@ static juce::String paramHelp (const juce::String& id)
         { "omniRhythmLevel", "Volume of the Omnichord drums." },
         { "drumPattern2", "Second rhythm of the Rhythm Library played at the same time, like holding two rhythm buttons on the Mini Pops 7: hits add up, and waltz or triplet rhythms make the counter skip steps (the trick behind the Oxygene rhythms)." },
         { "drumKit", "Drum kit selector of KoniSynth 1.1.0 and earlier. It no longer has any effect: Drum Kit replaces it. Old projects and presets take their kit from it when they load. Default: TR-808." },
-        { "drumModel", "Drum kit, by year: Korg Mini Pops 7 (1966), or Roland CR-78 (1978), TR-808 (1980), TR-606 (1981), TR-909 (1983), TR-707 (1985) or TR-727 (1985). Mini Pops 7, CR-78, TR-808 and TR-606 are synthesized from their circuits; the TR-909 too, except its hi-hats and cymbals, and the TR-707 and TR-727 play their sound ROMs, which you provide (without them they are silent). Keys follow the General MIDI drum map (C2 kick, D2 snare, F#2 closed hat, A#2 open hat...). Default: TR-808." },
+        { "drumModel", "Drum kit, by year: Korg Mini Pops 7 (1966), PAiA 3750 Programmable Drum Set (1977), or Roland CR-78 (1978), TR-808 (1980), TR-606 (1981), TR-909 (1983), TR-707 (1985) or TR-727 (1985). Mini Pops 7, PAiA 3750, CR-78, TR-808 and TR-606 are synthesized from their circuits; the TR-909 too, except its hi-hats and cymbals, and the TR-707 and TR-727 play their sound ROMs, which you provide (without them they are silent). Keys follow the General MIDI drum map (C2 kick, D2 snare, F#2 closed hat, A#2 open hat...). Default: TR-808." },
         { "drumPattern", "Rhythm Library: a rhythm of KoniSynth played with the selected kit, without writing anything in the memory of "
                          "the drum machine (its own patterns are on its panel). Off: play the kit from the keys only. The rhythms are "
                          "KoniSynth's own, in each style, then the classic TR-909 dance patterns (transcribed from recordings, not "
@@ -313,6 +313,19 @@ static juce::String paramHelp (const juce::String& id)
         { "d707HhLevel", "TR-707 HH slider: level of the closed and the open hi-hat. Default: 100 % (top)." },
         { "d707CrashLevel", "TR-707 CRASH slider: level of the crash cymbal. Default: 100 % (top)." },
         { "d707RideLevel", "TR-707 RIDE slider: level of the ride cymbal. Default: 100 % (top)." },
+        { "paiaWbSustain", "PAiA 3750 internal trimmer R7: sustain of the WOOD BLOCK. Turning it up lengthens the ring and lowers "
+                           "the pitch a little, as in the circuit; near the top it rings on by itself, like the original. Default: 0 % (the "
+                           "reference unit)." },
+        { "paiaClaveSustain", "PAiA 3750 internal trimmer R15: sustain of the CLAVE (it also lowers the pitch). Near the top it "
+                              "rings on by itself. Default: 22 % (the reference unit)." },
+        { "paiaTomSustain", "PAiA 3750 internal trimmer R23: sustain of the TOM, which is also the body of the SNARE. Near the top "
+                            "it rings on by itself. Default: 89 % (the reference unit)." },
+        { "paiaCongaSustain", "PAiA 3750 internal trimmer R31: sustain of the CONGA. Near the top it rings on by itself. Default: "
+                              "70 % (the reference unit)." },
+        { "paiaBassSustain", "PAiA 3750 internal trimmer R39: sustain of the BASS and ACCENT BASS. Near the top it rings on by "
+                             "itself. Default: 77 % (the reference unit)." },
+        { "paiaSnareNoise", "PAiA 3750 internal trimmer R48: length of the SNARE noise. Above about 78 % the noise gate no longer "
+                            "closes and it hisses all the time, as the manual warns. Default: 0 %." },
         { "d707Interp", "TR-707 DAC. Hold: each ROM sample is held until the next, as the original DAC does (brighter, with the "
                         "images of the 25 kHz clock). Smooth: straight lines between samples, cleaner than the original. Default: Hold." },
         { "d707NoteMap", "TR-707 keys. Setting A: its factory notes, the General MIDI drum map (BD1 35, BD2 36, Rim 37, SD1 38, "
