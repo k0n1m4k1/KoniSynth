@@ -2186,7 +2186,8 @@ struct DrumMachine
                     const auto first = pattern909 - 1;
                     const auto groupStart = first / 16 * 16, groupEnd = groupStart + 15;
                     auto a = first, b = first;
-                    if (const auto blk = block909.load() - 1; blk > first && blk <= groupEnd)
+                    // Bloque de un solo patrón (blk == first): PATTERN WRITE, que repite el que se escribe sin su cadena
+                    if (const auto blk = block909.load() - 1; blk >= first && blk <= groupEnd)
                         b = blk;
                     else
                     {
