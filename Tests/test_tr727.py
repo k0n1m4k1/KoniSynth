@@ -130,6 +130,31 @@ if real:
     err = np.abs(tail - plain[first + 64:first + 64 + len(tail)]).max() / np.abs(plain).max()
     c.check(np.abs(fl).max() > 0.01 and err < 0.02 and np.allclose(fl[:k - 64], plain[:k - 64]),
             'flam 2: adorno en el paso y la principal 24 ms después (error %.1f %% del pico)' % (100 * err))
+    # Cadena y pistas (OM p. 22-29 [L]). A-5 (bongo alto en el paso 1, encadenado) + A-6 (timbal bajo en el paso 1): elegir
+    # A-6 toca la cadena entera desde A-5. Pista I = A-1 sin acentos ... aquí A-5 (bongo) y A-6 (timbal): a 120 BPM, un
+    # compás de 16 semicorcheas = 2 s
+    write_midi(os.path.join(tmp, 'TR-727', '05.mid'), 'TR-727 A-5', 16, 4, [(0, 10, 60, 95)], head=', chained')
+    write_midi(os.path.join(tmp, 'TR-727', '06.mid'), 'TR-727 A-6', 16, 4, [(0, 10, 66, 95)])
+    bongo, _ = render(MEM, 0.15, ['60:0:0.2:89'], 'tr727_ref_bongo.wav', 'Drum Machine')
+    timbale, _ = render(MEM, 0.15, ['66:0:0.2:89'], 'tr727_ref_timbale.wav', 'Drum Machine')
+
+    def which(x, t):
+        seg = x[int(t * fs):int(t * fs) + len(bongo)]
+        if np.abs(seg).max() < 1e-3:
+            return '-'
+        err = lambda ref: np.abs(seg[:len(ref)] - ref).max() / np.abs(ref).max()
+        return 'BG' if err(bongo) < err(timbale) else 'LTB'
+
+    ch, _ = render(MEM + ['--param=d727Pattern=6'], 4.2, [], 'tr727_chain.wav', 'Drum Machine')
+    got = [which(ch, t) for t in (0.0, 2.0, 4.0)]
+    c.check(got == ['BG', 'LTB', 'BG'], 'cadena A-5 + A-6 desde A-6: %s (esperado BG, LTB, BG)' % ', '.join(got))
+    with open(os.path.join(tmp, 'TR-727', 'tracks.txt'), 'w') as f:
+        f.write('Track I: 6 1\nTrack II: 1\n')
+    tr, _ = render(MEM + ['--param=d727Track=1'], 7.0, [], 'tr727_track.wav', 'Drum Machine')
+    got = [which(tr, t) for t in (0.0, 2.0, 4.0, 6.0)]
+    # Compás 1 = A-6 en cadena: A-5 (BG) y A-6 (LTB); compás 2 = A-1 (BG en el paso 1); después, la pista acaba y para (p. 23)
+    c.check(got == ['BG', 'LTB', 'BG', '-'] and np.abs(tr[int(6.0 * fs):]).max() == 0.0,
+            'pista I (6, 1): %s y silencio al acabar (esperado BG, LTB, BG, -)' % ', '.join(got))
     shutil.rmtree(tmp, ignore_errors=True)
 else:
     print('  (sin KONI_TR727_ROMS_REAL: solo la prueba sin ROM)')

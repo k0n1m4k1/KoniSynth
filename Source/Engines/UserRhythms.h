@@ -505,8 +505,8 @@ inline bool restrict (Rhythm& r, const Spec& s, juce::String& error)
         for (auto& c : r.totalAccent)
             if (c != '.' && c != 'x' && c != 'X') c = '.';
         r.shuffle = juce::jlimit (0, 4, r.shuffle);
-        r.flam = r.flam > 3 ? 1 : r.flam; // sin cabecera (4, la de CLEAR): el intervalo 2 de 4 [E]
-        r.chained = false;
+        r.flam = juce::jlimit (0, 4, r.flam); // teclas 9-13 (OM p. 20-21 [L]); sin cabecera, 4 (la de CLEAR del 909)
+        // chained: la cadena (OM p. 29), como el 909
     }
     else if (! s.tr909)
     {
@@ -968,6 +968,66 @@ namespace Tr909Tracks
     }
 }
 
+// Pistas del TR-727 (OM p. 22-28 [L]): 4 pistas que comparten 998 compases ("4 Tracks retaining 998 bars in all", p. 22).
+// Cada compás guarda un patrón (1-64 = A-1 ... D-16); si está en una cadena, el compás toca la cadena entera (p. 22, 29).
+// Fichero rhythms/TR-727/tracks.txt, una línea por pista: "Track I: 1 1 2 17"
+namespace Tr727Tracks
+{
+    constexpr int numTracks = 4, totalMeasures = 998, numPatterns = 64;
+    inline juce::File file() { return folder (Target::tr727).getChildFile ("tracks.txt"); }
+    inline juce::String name (int track) { static const char* n[] { "I", "II", "III", "IV" }; return n[juce::jlimit (0, 3, track)]; }
+
+    struct Data
+    {
+        std::array<std::array<juce::uint8, (size_t) totalMeasures>, (size_t) numTracks> bars {};
+        std::array<int, numTracks> length {}; // compases escritos
+        int used() const { int n = 0; for (const auto l : length) n += l; return n; }
+    };
+
+    inline Data read()
+    {
+        Data d;
+        juce::StringArray lines;
+        file().readLines (lines);
+        for (const auto& line : lines)
+        {
+            if (! line.startsWithIgnoreCase ("Track")) continue;
+            const auto id = line.fromFirstOccurrenceOf ("Track", false, true).upToFirstOccurrenceOf (":", false, false).trim();
+            int t = -1;
+            for (int k = 0; k < numTracks; ++k)
+                if (id.equalsIgnoreCase (name (k))) t = k;
+            if (t < 0) continue;
+            auto tokens = juce::StringArray::fromTokens (line.fromFirstOccurrenceOf (":", false, false), " ", {});
+            tokens.removeEmptyStrings();
+            // Lo que no cabe en los 998 compases se descarta (memoria llena: "no more Patterns can be written", p. 25)
+            d.length[(size_t) t] = 0;
+            const auto room = totalMeasures - d.used();
+            int n = 0;
+            for (const auto& tok : tokens)
+                if (const auto code = tok.getIntValue(); code >= 1 && code <= numPatterns && n < room)
+                    d.bars[(size_t) t][(size_t) n++] = (juce::uint8) code;
+            d.length[(size_t) t] = n;
+        }
+        return d;
+    }
+
+    inline bool write (const Data& d)
+    {
+        juce::String text ("# TR-727 tracks (KoniSynth): pattern per bar, 1-64 = A-1 ... D-16 ((group - 1) x 16 + key). A bar "
+                           "whose pattern is in a chain plays the whole chain. The 4 tracks share 998 bars.\n");
+        for (int t = 0; t < numTracks; ++t)
+        {
+            text << "Track " << name (t) << ":";
+            for (int i = 0; i < d.length[(size_t) t]; ++i) text << " " << (int) d.bars[(size_t) t][(size_t) i];
+            text << "\n";
+        }
+        const auto f = file();
+        f.getParentDirectory().createDirectory();
+        juce::TemporaryFile tmp (f); // escritura atómica
+        return tmp.getFile().replaceWithText (text) && tmp.overwriteTargetFileWithTemporary();
+    }
+}
+
 // Memoria de fábrica del TR-909. El aparato salía de fábrica con los patrones 1-8 del grupo 1 del banco I y la pista I-1
 // ("BANK I, TRACK 1", SN p. 7; "simple demonstration data", OM p. 7); TRACK 1 + PATTERN 1 al encender la recarga. Esos
 // datos están en el ROM de programa v1.0 (tr909_v1.ic609, 8 KiB, CRC32 bfb9682b), no en el manual: la v4.0 los quitó. Aquí
@@ -1310,6 +1370,7 @@ struct Bank
     Tracks tracks {};                            // 808: sus pistas (RHYTHM TRACK)
     Tr606Tracks::Data tracks606 {};              // 606: sus pistas y marcas D.S. / D.C.
     Tr909Tracks::Data tracks909 {};              // 909: sus 8 pistas y sus tempos
+    Tr727Tracks::Data tracks727 {};              // 727: sus 4 pistas
 
     void buildViews()
     {
@@ -1374,6 +1435,8 @@ inline std::unique_ptr<Bank> loadBank (Target t)
         }
         else if (t == Target::tr909) // 909: la memoria de fábrica la siembra el procesador (Tr909Factory::seedIfMissing)
             bank->tracks909 = Tr909Tracks::read();
+        else
+            bank->tracks727 = Tr727Tracks::read();
         for (int i = 0; i < numFiles (t); ++i)
         {
             const auto f = slotFile (t, i);
@@ -1406,8 +1469,9 @@ inline juce::String signature (Target t)
         const auto f = slotFile (t, i);
         s << (f.existsAsFile() ? juce::String (f.getSize()) + "@" + juce::String (f.getLastModificationTime().toMilliseconds()) : "-") << ";";
     }
-    if (t == Target::tr808 || t == Target::tr606 || t == Target::tr909)
-        if (const auto f = t == Target::tr808 ? tracksFile() : t == Target::tr606 ? Tr606Tracks::file() : Tr909Tracks::file(); f.existsAsFile())
+    if (t == Target::tr808 || t == Target::tr606 || t == Target::tr909 || t == Target::tr727)
+        if (const auto f = t == Target::tr808 ? tracksFile() : t == Target::tr606 ? Tr606Tracks::file()
+                           : t == Target::tr909 ? Tr909Tracks::file() : Tr727Tracks::file(); f.existsAsFile())
             s << "tracks" << f.getSize() << "@" << juce::String (f.getLastModificationTime().toMilliseconds());
     return s;
 }

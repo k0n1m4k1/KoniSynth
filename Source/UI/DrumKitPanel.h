@@ -616,16 +616,6 @@ private:
     std::array<float, 8> shown { -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f };
 };
 
-//==============================================================================
-// Estado común de las tres caras: el ritmo que suena (leído para dibujar sus pasos) y lo que no es parámetro (instrumento
-// elegido, modo de la 808, interruptor del CR-78, fila del Mini Pops). Hilo de mensajes.
-// - El paso en curso sale de los atómicos del motor (DrumMachine::currentLed / currentStep, vía getDrumLed y getRhythmStep):
-//   nunca bloquea el audio.
-// - Los pasos se leen del patrón de fábrica (drumPatterns) o del fichero de la ranura User (UserRhythms::read; se relee si
-//   cambia su fecha, cada 0,5 s), no del banco publicado al hilo de audio.
-// - Editar escribe el fichero de la ranura User (escritura atómica de UserRhythms::write) y pide al procesador que relea el
-//   banco (updateUserRhythms), como el editor de ritmos. Un ritmo de fábrica no se edita: antes del primer cambio se copia a
-//   la primera ranura User libre, que pasa a sonar, con un aviso (decisión 8 de §11)
 // TR-727: sonido de cada tecla de paso (recuadros bajo las teclas; SN p. 13). Las teclas 12 y 13 dan el silbato corto
 // (HARDWARE.md §9.6, MAME); INSTRUMENT + tecla elige ese sonido
 namespace Tr727Keys
@@ -639,6 +629,17 @@ namespace Tr727Keys
     }
 }
 
+
+//==============================================================================
+// Estado común de las tres caras: el ritmo que suena (leído para dibujar sus pasos) y lo que no es parámetro (instrumento
+// elegido, modo de la 808, interruptor del CR-78, fila del Mini Pops). Hilo de mensajes.
+// - El paso en curso sale de los atómicos del motor (DrumMachine::currentLed / currentStep, vía getDrumLed y getRhythmStep):
+//   nunca bloquea el audio.
+// - Los pasos se leen del patrón de fábrica (drumPatterns) o del fichero de la ranura User (UserRhythms::read; se relee si
+//   cambia su fecha, cada 0,5 s), no del banco publicado al hilo de audio.
+// - Editar escribe el fichero de la ranura User (escritura atómica de UserRhythms::write) y pide al procesador que relea el
+//   banco (updateUserRhythms), como el editor de ritmos. Un ritmo de fábrica no se edita: antes del primer cambio se copia a
+//   la primera ranura User libre, que pasa a sonar, con un aviso (decisión 8 de §11)
 struct DkModel
 {
     explicit DkModel (KoniSynthProcessor& p) : koni (p), factoryCount ((int) rhythmLibrary().size()) {}
@@ -2504,156 +2505,204 @@ private:
 
     // Ritmo que se puede escribir: el de la ranura User elegida o, si es de fábrica, una copia en la primera ranura libre
 public:
-    // TR-727 (User/Drum Machine/TR-727/HARDWARE.md §9.1; OM p. 11-23 [L]). Memoria UserRhythms::Target::tr727: 64 patrones
-    // (grupos A-D x 16); suena con d727Pattern. Modos: 0 PATTERN PLAY, 1 STEP WRITE (SHIFT + PATTERN). TAP WRITE y las
-    // pistas (TRACK PLAY / WRITE) aún no están. Lo demás es estado de la interfaz, no del preset
+    // TR-727 (User/Drum Machine/TR-727/HARDWARE.md §9.1; OM p. 11-29 [L]). Memoria UserRhythms::Target::tr727: 64 patrones
+    // (grupos A-D x 16) y 4 pistas (Tr727Tracks, 998 compases en total). Suena con d727Pattern o d727Track. Modos: 0 PATTERN
+    // PLAY, 1 STEP WRITE, 2 TAP WRITE (SHIFT + PATTERN, otra vez), 3 TRACK PLAY, 4 TRACK WRITE (SHIFT + TRACK). Lo demás es
+    // estado de la interfaz, no del preset
     int mode727 = 0;
     int group727 = 0;              // grupo A-D elegido (0-3)
     int sel727 = 1;                // patrón elegido (1-64)
+    int chainEnd727 = 0;           // último patrón de la cadena elegida con Ctrl + clic (0: ninguno; las dos teclas a la vez, p. 29)
+    int track727 = 1;              // pista elegida (1-4; SHIFT + PATTERN GROUP = TRACK NUMBER)
+    int cursor727 = 1;             // compás de la pista (1 ... largo + 1: el de después del último, donde se añade)
+    bool showMeas727 = false;      // TEMPO/MEAS: el visor muestra lo contrario de lo de su modo (tempo / compás)
+    int entry727 = -1;             // número que se escribe con SHIFT + teclas 1-10 (-1: ninguno)
+    int op727 = 0;                 // SHIFT + COPY / INS / DEL (teclas 11 / 12 / 13; 0: ninguna) esperando ENTER
+    int copyFrom727 = 0;           // COPY de compases: primer compás del origen ya entrado (0: aún no)
+    int copySrc727 = 0;            // COPY de patrón: patrón de origen elegido (0: aún no)
+    bool guide727 = false;         // TAP WRITE: guía de agogó alto en cada negra (INSTRUMENT/GUIDE)
     bool memory727 = false;        // views[0] es un patrón de la memoria del 727
     int edit727 = 0;               // patrón cargado en views[0] (1-64)
-    int lastPattern727 = -1;       // d727Pattern visto: si cambia fuera (automatización, preset), la elección lo sigue
-    bool stopped727 = false;       // STOP/CONT: el patrón se paró (el siguiente STOP/CONT continúa)
+    int lastPattern727 = -1, lastTrack727 = -1; // parámetros vistos: si cambian fuera (automatización, preset), la elección los sigue
+    bool stopped727 = false;       // STOP/CONT: se paró (el siguiente STOP/CONT continúa)
     bool last727 = true;           // lo último que sonó fue su memoria (si no, la lista del lateral)
     std::array<int, 2> lastList727 { 0, 0 };
+    UserRhythms::Tr727Tracks::Data tracksView727 {}; // copia de las pistas para la lectura (se relee cada 0,5 s y al escribir)
+    bool tracksLoaded727 = false;
     // Teclas que en el aparato se mantienen pulsadas con otra: con el ratón quedan a la espera de la tecla siguiente (como
-    // la 808). shift727: SHIFT; select727: INSTRUMENT; hold727: 1 PATTERN CLEAR, 2 LAST STEP, 3 SHUFFLE/FLAM
+    // la 808). shift727: SHIFT; select727: INSTRUMENT; hold727: 1 PATTERN CLEAR, 2 LAST STEP, 3 SHUFFLE/FLAM. En TAP WRITE,
+    // SHUFFLE/FLAM queda armada mientras se toca (flam en cada golpe, p. 20) hasta otro clic
     bool shift727 = false, select727 = false;
     int hold727 = 0;
-    bool flam727 = false;          // escritura de flam del sonido elegido (INSTRUMENT + su tecla otra vez; congas y timbales)
+    bool flam727 = false;          // STEP WRITE: escritura de flam del sonido elegido (INSTRUMENT + su tecla otra vez)
 
     bool kit727Shown() const { return koni.getDrumKit() == kit727; }
-    bool running727() const { return param808 ("d727Pattern") > 0; }
-    bool writing727() const { return mode727 == 1 && running727(); }
+    bool trackMode727() const { return mode727 >= 3; }
+    bool running727() const { return param808 ("d727Pattern") > 0 || (param808 ("d727Track") > 0 && ! koni.get727Ended()); }
+    bool writing727() const { return (mode727 == 1 || mode727 == 2) && param808 ("d727Pattern") > 0; }
     static juce::String patternName727 (int n)
     {
         n = juce::jlimit (1, 64, n);
         return juce::String::charToString ((juce::juce_wchar) ('A' + (n - 1) / 16)) + "-" + juce::String ((n - 1) % 16 + 1);
     }
-    // Patrón que muestran el LCD y las teclas: el que suena o, parado, el elegido
+    int trackLength727() const { return tracksView727.length[(size_t) (track727 - 1)]; }
+    // Patrón del compás bar (1-...) de la pista elegida; 0 si no hay
+    int trackBar727 (int bar) const
+    {
+        return bar >= 1 && bar <= trackLength727() ? (int) tracksView727.bars[(size_t) (track727 - 1)][(size_t) (bar - 1)] : 0;
+    }
+    // Compás que suena en TRACK PLAY (1-...); -1 si no suena una pista
+    int playingBar727() const
+    {
+        const auto b = koni.get727Bar();
+        return b < 0 || param808 ("d727Track") <= 0 ? -1 : b + 1;
+    }
+    // Patrón que muestran el LCD y las teclas: el que suena o, parado, el elegido (TRACK PLAY: el del compás del cursor)
     int shown727() const
     {
         if (const auto playing = koni.get727Playing(); playing > 0 && running727()) return playing;
+        if (mode727 == 3) if (const auto n = trackBar727 (cursor727); n > 0) return n;
         return sel727;
     }
+    // Número del visor de 3 cifras: tempo o compás (los modos de pista, el compás; TEMPO/MEAS cambia, p. 23)
+    bool showsMeasure727() const { return trackMode727() != showMeas727; }
+    int measure727() const
+    {
+        if (const auto bar = playingBar727(); mode727 == 3 && bar > 0) return bar;
+        return cursor727;
+    }
 
-    void start727 (bool cont)
+    void setMode727 (int m)
+    {
+        // Entre patrones y pistas hay que parar ("You must stop before selecting another track", p. 23)
+        if ((m >= 3) != trackMode727() && running727())
+            stop727();
+        mode727 = m;
+        select727 = shift727 = false;
+        hold727 = op727 = copyFrom727 = copySrc727 = chainEnd727 = 0;
+        entry727 = -1;
+        if (m != 1) flam727 = false;
+        guide727 = guide727 && m == 2;
+        koni.set727Guide (guide727);
+        koni.set727Single (m == 1 || m == 2);
+        ++version;
+    }
+
+    void start727 (bool cont, int fromBar = 0)
     {
         if (listRunning())
             parkList();
         last727 = true;
         if (cont)
             koni.drum727Continue();
-        DkLook::setChoice (koni.apvts, "d727Pattern", sel727);
+        if (mode727 == 3) // TRACK PLAY: desde el compás pedido (START: el 1, p. 23)
+        {
+            if (fromBar > 0) cursor727 = fromBar;
+            cursor727 = juce::jlimit (1, juce::jmax (1, trackLength727()), cursor727);
+            koni.set727TrackStart (cursor727 - 1);
+            if (param808 ("d727Track") == track727) koni.drum727Restart(); // la misma pista ya acabada
+            DkLook::setChoice (koni.apvts, "d727Pattern", 0);
+            DkLook::setChoice (koni.apvts, "d727Track", track727);
+        }
+        else
+        {
+            koni.set727Single (mode727 == 1 || mode727 == 2);
+            DkLook::setChoice (koni.apvts, "d727Track", 0);
+            DkLook::setChoice (koni.apvts, "d727Pattern", sel727);
+        }
         stopped727 = false;
     }
     void stop727()
     {
         stopped727 = running727();
+        if (const auto bar = playingBar727(); mode727 == 3 && bar > 0) cursor727 = bar; // el cursor queda en el compás que sonaba
         DkLook::setChoice (koni.apvts, "d727Pattern", 0);
+        DkLook::setChoice (koni.apvts, "d727Track", 0);
     }
-    // START: desde el principio del patrón (OM p. 18); en marcha no hace nada
-    void startKey727() { if (! running727()) start727 (false); }
-    // STOP/CONT: para; otra vez, sigue donde se paró (OM p. 13, 18)
+    // START: desde el principio del patrón; TRACK PLAY, desde el compás 1 (p. 18, 23). En marcha no hace nada
+    void startKey727() { if (! running727()) start727 (false, 1); }
+    // STOP/CONT: para; otra vez, sigue donde se paró. Parado tras elegir un compás (SHIFT + número + ENTER), desde él (p. 24)
     void stopCont727()
     {
         if (running727()) stop727();
         else start727 (stopped727);
     }
 
-    // PLAY: PATTERN (PATTERN PLAY); SHIFT + PATTERN: STEP WRITE (OM p. 11, 16-18; cambia también en marcha)
+    // PLAY: PATTERN; SHIFT + PATTERN: STEP WRITE y, otra vez, TAP WRITE (también en marcha, p. 15)
     void patternKey727()
     {
-        mode727 = shift727 ? 1 : 0;
-        shift727 = false;
-        hold727 = 0;
-        if (mode727 == 0) flam727 = false;
-        ++version;
+        const auto m = shift727 ? (mode727 == 1 ? 2 : 1) : 0;
+        setMode727 (m);
+        if (running727()) koni.set727Single (m == 1 || m == 2);
     }
-    // PATTERN GROUP A-D: el grupo cuyas 16 teclas eligen patrón (SHIFT: TRACK NUMBER, con las pistas)
+    // PLAY: TRACK; SHIFT + TRACK: TRACK WRITE (p. 22)
+    void trackKey727() { setMode727 (shift727 ? 4 : 3); }
+
+    // PATTERN GROUP A-D. SHIFT: TRACK NUMBER (solo parado, p. 23). TRACK WRITE con PATTERN CLEAR armada: borra esa pista
+    // ("holding the Track Clear Button and the Track Selector Button", p. 22)
     void groupKey727 (int g)
     {
-        if (shift727) { shift727 = false; ++version; return; }
-        group727 = juce::jlimit (0, 3, g);
+        g = juce::jlimit (0, 3, g);
+        if (mode727 == 4 && hold727 == 1)
+        {
+            hold727 = 0;
+            shift727 = false;
+            auto d = UserRhythms::Tr727Tracks::read();
+            d.length[(size_t) g] = 0;
+            saveTracks727 (d);
+            track727 = g + 1;
+            cursor727 = 1;
+            ++version;
+            return;
+        }
+        if (shift727)
+        {
+            shift727 = false;
+            if (running727())
+            {
+                if (notify) notify ("TRACK NUMBER", "Stop the rhythm before choosing another track.");
+            }
+            else
+            {
+                track727 = g + 1;
+                cursor727 = 1;
+            }
+            ++version;
+            return;
+        }
+        group727 = g;
         ++version;
     }
-    // Teclas de función que esperan su tecla: un clic las arma; otro, o la tecla, las suelta
+    // PATTERN CLEAR, LAST STEP (FWD en las pistas) y SHUFFLE/FLAM: un clic las arma; otro, o la tecla, las suelta
     void holdKey727 (int what)
     {
+        if (trackMode727() && what == 2) // FWD: compás siguiente (TRACK WRITE: hasta el de después del último)
+        {
+            cursor727 = juce::jmin (trackLength727() + (mode727 == 4 ? 1 : 0), cursor727 + 1);
+            cursor727 = juce::jmax (1, cursor727);
+            ++version;
+            return;
+        }
+        if (what == 3 && shift727) // SHIFT: MIDI CH
+        {
+            shift727 = false;
+            if (notify) notify ("MIDI CH", "KoniSynth receives on the channels set in its MIDI options; the TR-727 MIDI channel has "
+                                           "no use here.");
+            return;
+        }
         hold727 = hold727 == what ? 0 : what;
         select727 = false;
         ++version;
     }
-    void selectKey727()
-    {
-        select727 = ! select727;
-        hold727 = 0;
-        ++version;
-    }
-
-    // Tecla de paso i (0-15)
-    void key727 (int i)
-    {
-        i = juce::jlimit (0, 15, i);
-        const auto n = group727 * 16 + i + 1;
-        if (select727) // INSTRUMENT + tecla: el sonido que escriben las teclas; el mismo otra vez en conga o timbal: flam (OM p. 13)
-        {
-            select727 = false;
-            const auto slot = Tr727Keys::slot (i);
-            const auto flamOk = slot == DrumSlot::CGM || slot == DrumSlot::CGO || slot == DrumSlot::LC || slot == DrumSlot::TBH
-                                || slot == DrumSlot::TBL;
-            flam727 = flamOk && ! accentLane && lane == slot && ! flam727;
-            lane = slot;
-            accentLane = false;
-            ++version;
-            return;
-        }
-        if (hold727 != 0)
-        {
-            const auto what = hold727;
-            hold727 = 0;
-            if (what == 1) clearPattern727 (n);                  // PATTERN CLEAR + tecla: elige ese patrón y lo borra
-            else if (what == 2) setLastStep727 (i + 1);          // LAST STEP + tecla: largo 1-16
-            else setShuffleFlam727 (i);                          // SHUFFLE/FLAM + tecla
-            ++version;
-            return;
-        }
-        if (shift727) // leyendas de SHIFT (0-9, COPY, INS, DEL...): con las pistas
-        {
-            shift727 = false;
-            ++version;
-            return;
-        }
-        if (writing727())
-        {
-            writeStep727 (i);
-            return;
-        }
-        // PATTERN PLAY, o STEP WRITE parado: la tecla elige el patrón; en marcha entra al acabar el compás (OM p. 18)
-        sel727 = n;
-        if (running727())
-            DkLook::setChoice (koni.apvts, "d727Pattern", n);
-        ++version;
-    }
-
-    // INSTRUMENT + ENTER: la fila ACCENT (OM p. 13). El resto de ENTER es de las pistas; SHIFT + ENTER, el cartucho
-    void enter727()
-    {
-        if (select727)
-        {
-            select727 = false;
-            accentLane = true;
-            flam727 = false;
-            ++version;
-            return;
-        }
-        shift727 = false;
-    }
-
-    // SCALE (STEP WRITE): la luz sube una línea y vuelve abajo (OM p. 19-20): semicorchea -> fusa -> tresillo de corchea ->
-    // tresillo de semicorchea; en tresillo, último paso 12 (como el 909) [L]
+    // SCALE (STEP WRITE) / BACK (pistas)
     void scaleKey727()
     {
+        if (trackMode727())
+        {
+            cursor727 = juce::jmax (1, cursor727 - 1);
+            ++version;
+            return;
+        }
         if (mode727 != 1) return;
         if (auto* r = writable())
         {
@@ -2663,20 +2712,351 @@ public:
             save();
         }
     }
+    // INSTRUMENT/GUIDE (LAST MEAS en las pistas)
+    void selectKey727()
+    {
+        if (trackMode727()) // LAST MEAS: tras el último compás (TRACK WRITE, para añadir) o el último (TRACK PLAY); con DEL,
+        {                   // el último compás como final del borrado (p. 25)
+            if (op727 == 13) entry727 = juce::jmax (1, trackLength727());
+            else cursor727 = juce::jmax (1, trackLength727() + (mode727 == 4 ? 1 : 0));
+            ++version;
+            return;
+        }
+        if (mode727 == 2) // GUIDE: la guía de agogó sí / no (p. 15)
+        {
+            guide727 = ! guide727;
+            koni.set727Guide (guide727);
+            ++version;
+            return;
+        }
+        select727 = ! select727;
+        hold727 = 0;
+        ++version;
+    }
+    // TEMPO/MEAS: tempo o compás en el visor. SHIFT: SYNC MODE
+    void tempoMeasKey727()
+    {
+        if (shift727)
+        {
+            shift727 = false;
+            if (notify) notify ("SYNC MODE", "KoniSynth follows the host tempo with Sync; the TR-727 sync modes have no use here.");
+            return;
+        }
+        showMeas727 = ! showMeas727;
+        ++version;
+    }
+    void shiftKey727()
+    {
+        shift727 = ! shift727;
+        if (! shift727) { entry727 = -1; op727 = copyFrom727 = copySrc727 = 0; }
+        ++version;
+    }
+
+    // Tecla de paso i (0-15); ctrl: Ctrl + clic, la segunda de dos teclas a la vez (cadena)
+    void key727 (int i, bool ctrl = false)
+    {
+        i = juce::jlimit (0, 15, i);
+        const auto run = running727();
+        if (shift727) // SHIFT: teclas 1-10 = cifras 1-9, 0; 11 COPY, 12 INS, 13 DEL; 14-16 cinta (sin uso)
+        {
+            if (i <= 9) entry727 = juce::jmin (999, juce::jmax (0, entry727) * 10 + (i == 9 ? 0 : i + 1));
+            else if (i <= 12)
+            {
+                op727 = i + 1;
+                entry727 = -1;
+                copyFrom727 = copySrc727 = 0;
+            }
+            else
+            {
+                shift727 = false;
+                if (notify) notify (i == 13 ? "SAVE" : i == 14 ? "VERIFY" : "LOAD", "The tape interface has no use in software: "
+                                    "the memory is saved in its files (rhythms/TR-727).");
+            }
+            ++version;
+            return;
+        }
+        if (select727) // INSTRUMENT + tecla: el sonido que escriben las teclas; el mismo otra vez en conga o timbal: flam (p. 13)
+        {
+            select727 = false;
+            const auto slot = Tr727Keys::slot (i);
+            flam727 = flamSlot727 (slot) && ! accentLane && lane == slot && ! flam727;
+            lane = slot;
+            accentLane = false;
+            ++version;
+            return;
+        }
+        if (hold727 == 1 && mode727 == 2 && run) // TAP WRITE: CLEAR + tecla borra ese sonido (p. 15)
+        {
+            hold727 = 0;
+            eraseVoice727 (Tr727Keys::slot (i));
+            return;
+        }
+        if (hold727 == 3 && mode727 == 2 && run) // TAP WRITE con SHUFFLE/FLAM: golpe con flam
+        {
+            tap727 (i, true);
+            return;
+        }
+        if (hold727 != 0)
+        {
+            const auto what = hold727;
+            hold727 = 0;
+            const auto n = group727 * 16 + i + 1;
+            if (what == 1 && (mode727 == 1 || mode727 == 2)) clearPattern727 (n); // PATTERN CLEAR + tecla: elige y borra
+            else if (what == 2) setLastStep727 (i + 1);                          // LAST STEP + tecla: largo 1-16
+            else if (what == 3) setShuffleFlam727 (i);                           // SHUFFLE/FLAM + tecla
+            ++version;
+            return;
+        }
+        if (mode727 == 2 && run) { tap727 (i, false); return; }
+        if (mode727 == 1 && run) { writeStep727 (i); return; }
+        if (mode727 == 3) { manualPlay727 (i); return; } // TRACK PLAY: las teclas tocan sus sonidos
+        const auto n = group727 * 16 + i + 1;
+        if (mode727 == 1 && op727 == 11) // COPY de patrón: la tecla elige el origen; ENTER copia (p. 28)
+        {
+            copySrc727 = n;
+            ++version;
+            return;
+        }
+        // Elegir patrón: PATTERN PLAY (en marcha entra al acabar el compás), los modos de escritura parados y TRACK WRITE.
+        // Ctrl + clic en una tecla posterior del mismo grupo: las dos a la vez, una cadena (con ENTER, p. 22, 29)
+        if (ctrl && n > sel727 && (n - 1) / 16 == (sel727 - 1) / 16 && (mode727 == 1 || mode727 == 4))
+            chainEnd727 = n;
+        else
+        {
+            sel727 = n;
+            chainEnd727 = 0;
+            if (run) DkLook::setChoice (koni.apvts, "d727Pattern", n);
+        }
+        ++version;
+    }
+
+    void enter727()
+    {
+        const auto run = running727();
+        if (select727) // INSTRUMENT + ENTER: la fila ACCENT (p. 13)
+        {
+            select727 = false;
+            accentLane = true;
+            flam727 = false;
+            ++version;
+            return;
+        }
+        if (mode727 == 2 && run) // TAP WRITE: ENTER es la tecla de acento; débil y, otra vez en el mismo paso, fuerte (p. 15)
+        {
+            tapAccent727();
+            return;
+        }
+        if (shift727)
+        {
+            enterShift727();
+            ++version;
+            return;
+        }
+        if (mode727 == 1 && ! run) // las dos teclas (Ctrl + clic) + ENTER: cadena; una tecla + ENTER la saca (p. 29)
+        {
+            if (chainEnd727 > sel727) chain727 (sel727, chainEnd727);
+            else releaseChain727 (sel727);
+            chainEnd727 = 0;
+            ++version;
+            return;
+        }
+        if (mode727 == 4) // TRACK WRITE: el patrón (o la cadena) elegido en el compás del cursor, y al siguiente (p. 22)
+        {
+            if (chainEnd727 > sel727) chain727 (sel727, chainEnd727);
+            chainEnd727 = 0;
+            writeBar727();
+            ++version;
+        }
+    }
+
+    // ENTER con SHIFT: termina un número o una operación (p. 24-28)
+    void enterShift727()
+    {
+        const auto number = entry727;
+        entry727 = -1;
+        if (op727 == 0) // SHIFT + número + ENTER: ese compás
+        {
+            shift727 = false;
+            if (trackMode727() && number > 0)
+            {
+                cursor727 = juce::jlimit (1, juce::jmax (1, trackLength727() + (mode727 == 4 ? 1 : 0)), number);
+                stopped727 = false; // STOP/CONT tocará desde él
+            }
+            return;
+        }
+        if (op727 == 11 && mode727 == 1) // COPY de patrón: el origen elegido sobre el patrón elegido
+        {
+            if (copySrc727 > 0 && copySrc727 != sel727) copyPattern727 (copySrc727, sel727);
+            op727 = copySrc727 = 0;
+            shift727 = false;
+            return;
+        }
+        if (mode727 != 4 || running727())
+        {
+            op727 = 0;
+            shift727 = false;
+            if (notify) notify ("COPY / INS / DEL", "Bars are copied, inserted and deleted in TRACK WRITE while stopped; patterns are "
+                                                    "copied in STEP WRITE while stopped.");
+            return;
+        }
+        auto d = UserRhythms::Tr727Tracks::read();
+        const auto t = (size_t) (track727 - 1);
+        auto& bars = d.bars[t];
+        auto& length = d.length[t];
+        const auto room = UserRhythms::Tr727Tracks::totalMeasures - d.used();
+        if (op727 == 13) // DEL: del compás del cursor hasta el entrado (sin número: solo el del cursor; LAST MEAS: hasta el final)
+        {
+            const auto first = cursor727, last = number > 0 ? juce::jmin (length, number) : cursor727;
+            if (first >= 1 && first <= length && last >= first)
+            {
+                const auto n = last - first + 1;
+                for (int k = first - 1; k + n < length; ++k) bars[(size_t) k] = bars[(size_t) (k + n)];
+                length -= n;
+            }
+        }
+        else if (op727 == 12) // INS: el patrón elegido tras el compás del cursor (LAST MEAS: al final, p. 25)
+        {
+            if (room <= 0) { memoryFull727(); op727 = 0; shift727 = false; return; }
+            const auto at = juce::jlimit (0, length, cursor727);
+            for (int k = length; k > at; --k) bars[(size_t) k] = bars[(size_t) (k - 1)];
+            bars[(size_t) at] = (juce::uint8) sel727;
+            ++length;
+            cursor727 = at + 1;
+        }
+        else if (op727 == 11) // COPY: primero el compás inicial del origen + ENTER; después el final + ENTER (p. 28)
+        {
+            if (copyFrom727 == 0)
+            {
+                copyFrom727 = juce::jmax (1, number);
+                return; // SHIFT sigue armada para el final
+            }
+            const auto first = juce::jlimit (1, juce::jmax (1, length), copyFrom727);
+            const auto last = juce::jlimit (first, juce::jmax (first, length), number > 0 ? number : first);
+            const auto n = last - first + 1;
+            const auto at = juce::jlimit (0, length, cursor727 - 1); // se inserta en el compás del cursor
+            copyFrom727 = 0;
+            if (length == 0 || first > length || (at > first - 1 && at < last)) // destino dentro del origen: imposible (p. 28)
+            {
+                if (notify) notify ("COPY", "These bars cannot be copied there: the destination is inside the bars copied.");
+            }
+            else if (n > room) memoryFull727();
+            else
+            {
+                std::vector<juce::uint8> src (bars.begin() + (first - 1), bars.begin() + last);
+                for (int k = length - 1; k >= at; --k) bars[(size_t) (k + n)] = bars[(size_t) k];
+                for (int k = 0; k < n; ++k) bars[(size_t) (at + k)] = src[(size_t) k];
+                length += n;
+            }
+        }
+        op727 = 0;
+        shift727 = false;
+        cursor727 = juce::jlimit (1, length + 1, cursor727);
+        saveTracks727 (d);
+    }
+
+    void memoryFull727()
+    {
+        if (notify) notify ("Memory full", "The four TR-727 tracks hold 998 bars in all; no more bars can be written.");
+    }
+    void saveTracks727 (const UserRhythms::Tr727Tracks::Data& d)
+    {
+        if (! UserRhythms::Tr727Tracks::write (d))
+        {
+            if (notify) notify ("Could not save", "Could not write " + UserRhythms::Tr727Tracks::file().getFullPathName() + ".");
+            return;
+        }
+        tracksView727 = d;
+        koni.updateUserRhythms (UserRhythms::Target::tr727, true);
+    }
+    // TRACK WRITE + ENTER: escribe el patrón elegido en el compás del cursor (o lo añade tras el último) y pasa al siguiente.
+    // En marcha, el siguiente compás suena con lo que ya tenía; si está vacío, sigue lo elegido (como el 606) [E]
+    void writeBar727()
+    {
+        auto d = UserRhythms::Tr727Tracks::read();
+        const auto t = (size_t) (track727 - 1);
+        auto& length = d.length[t];
+        const auto at = juce::jlimit (1, length + 1, cursor727);
+        if (at > length)
+        {
+            if (d.used() >= UserRhythms::Tr727Tracks::totalMeasures) { memoryFull727(); return; }
+            ++length;
+        }
+        d.bars[t][(size_t) (at - 1)] = (juce::uint8) sel727;
+        cursor727 = at + 1;
+        saveTracks727 (d);
+        if (const auto next = trackBar727 (cursor727); next > 0)
+        {
+            sel727 = next;
+            group727 = (next - 1) / 16;
+            if (running727()) DkLook::setChoice (koni.apvts, "d727Pattern", next);
+        }
+    }
+
+    // Cadena (p. 29): los patrones contiguos entre first y last; "chained" = sigue con el siguiente
+    void chain727 (int first, int last)
+    {
+        for (int n = first; n <= last; ++n)
+            setChained727 (n, n < last);
+        if (first > 1 && (first - 1) / 16 == (first - 2) / 16) setChained727 (first - 1, false); // la cadena empieza aquí
+    }
+    void releaseChain727 (int n)
+    {
+        setChained727 (n, false);
+        if (n > 1 && (n - 1) / 16 == (n - 2) / 16) setChained727 (n - 1, false);
+    }
+    void setChained727 (int n, bool on)
+    {
+        const auto file = UserRhythms::slotFile (UserRhythms::Target::tr727, n - 1);
+        UserRhythms::Sections secs;
+        juce::String error;
+        auto& r = secs.sec[(size_t) UserRhythms::secA];
+        if (! file.existsAsFile() || ! UserRhythms::readSections (file, secs, error) || ! secs.has[(size_t) UserRhythms::secA])
+        {
+            if (! on) return;    // vacío y sin cadena: nada que escribir
+            secs = {};
+            r.clear (16, 4);
+            secs.has[(size_t) UserRhythms::secA] = true;
+        }
+        if (r.chained == on) return;
+        r.chained = on;
+        if (! UserRhythms::writeSections (secs, "TR-727 " + patternName727 (n), file) && notify)
+            notify ("Could not save", "Could not write " + file.getFullPathName() + ".");
+        koni.updateUserRhythms (UserRhythms::Target::tr727, true);
+        if (edit727 == n) loadMemory727 (n);
+    }
+    // COPY de patrón (p. 28): el origen queda; el destino pasa a ser una copia, fuera de cualquier cadena
+    void copyPattern727 (int src, int dest)
+    {
+        const auto from = UserRhythms::slotFile (UserRhythms::Target::tr727, src - 1);
+        UserRhythms::Sections secs;
+        juce::String error;
+        if (! from.existsAsFile() || ! UserRhythms::readSections (from, secs, error) || ! secs.has[(size_t) UserRhythms::secA])
+        {
+            secs = {};
+            secs.sec[(size_t) UserRhythms::secA].clear (16, 4);
+            secs.has[(size_t) UserRhythms::secA] = true;
+        }
+        secs.sec[(size_t) UserRhythms::secA].chained = false;
+        const auto file = UserRhythms::slotFile (UserRhythms::Target::tr727, dest - 1);
+        if (! UserRhythms::writeSections (secs, "TR-727 " + patternName727 (dest), file) && notify)
+            notify ("Could not save", "Could not write " + file.getFullPathName() + ".");
+        koni.updateUserRhythms (UserRhythms::Target::tr727, true);
+        if (edit727 == dest) loadMemory727 (dest);
+    }
+
     void setLastStep727 (int steps)
     {
-        if (mode727 != 1) return;
+        if (mode727 != 1 && mode727 != 2) return;
         if (auto* r = writable())
         {
             r->resize (juce::jlimit (1, 16, steps));
             save();
         }
     }
-    // SHUFFLE/FLAM + tecla 1-5: shuffle 0-4 (OM p. 22); + tecla 9-12: intervalo de flam 0-3. El manual da cuatro intervalos
-    // en las teclas sin decir cuáles [E: 9-12, como el bloque de flam del 909]
+    // SHUFFLE/FLAM + tecla (p. 20-22): 1-5, shuffle 0-4; 9-13, intervalo de flam 0-4
     void setShuffleFlam727 (int i)
     {
-        if (mode727 != 1 || (i > 4 && (i < 8 || i > 11))) return;
+        if (mode727 != 1 || (i > 4 && (i < 8 || i > 12))) return;
         if (auto* r = writable())
         {
             if (i <= 4) r->shuffle = i;
@@ -2684,71 +3064,144 @@ public:
             save();
         }
     }
-    // PATTERN CLEAR + tecla (STEP WRITE): elige ese patrón y lo borra (OM p. 12)
+    // PATTERN CLEAR + tecla (STEP / TAP WRITE): elige ese patrón y lo borra (p. 12, 14); conserva su cadena
     void clearPattern727 (int n)
     {
-        if (mode727 != 1) return;
         sel727 = n;
         if (running727()) DkLook::setChoice (koni.apvts, "d727Pattern", n);
         loadMemory727 (n);
         auto& v = views[0];
+        const auto chained = v.present && v.rhythm.chained;
         v.rhythm = {};
         v.rhythm.clear (16, 4);
+        v.rhythm.chained = chained;
         v.rhythm.name = "TR-727 " + patternName727 (n);
         v.present = true;
         save();
     }
 
-    // Paso i del sonido elegido (STEP WRITE en marcha; OM p. 13): sí / no; en una pareja, el sonido nuevo sustituye al otro
-    // del paso (un canal, un sonido). Flam: sí / no. ACCENT: nada -> débil -> fuerte -> nada
+    static bool flamSlot727 (DrumSlot s)
+    {
+        return s == DrumSlot::CGM || s == DrumSlot::CGO || s == DrumSlot::LC || s == DrumSlot::TBH || s == DrumSlot::TBL;
+    }
+    // Golpe c en el paso i del carril s; en una pareja, el otro sonido sale del paso (un canal, un sonido)
+    static void putHit727 (UserRhythms::Rhythm& r, DrumSlot s, int i, char c)
+    {
+        const auto steps = (size_t) r.numSteps;
+        auto& l = r.lanes[(size_t) s];
+        if (l.size() != steps) l.resize (steps, '.');
+        l[(size_t) i] = c;
+        if (c != '.')
+            for (const auto& [a, b] : UserRhythms::pairs727())
+                if (a == s || b == s)
+                    if (auto& other = r.lanes[(size_t) (a == s ? b : a)]; other.size() > (size_t) i)
+                        other[(size_t) i] = '.';
+    }
+
+    // Paso i del sonido elegido (STEP WRITE en marcha; p. 13): sí / no; flam: sí / no. ACCENT: nada -> débil -> fuerte -> nada
     void writeStep727 (int i)
     {
         auto* r = writable();
         if (r == nullptr || i < 0 || i >= r->numSteps)
             return;
-        const auto steps = (size_t) r->numSteps;
         if (accentLane)
         {
             auto& t = r->totalAccent;
-            if (t.size() != steps) t.resize (steps, '.');
+            if (t.size() != (size_t) r->numSteps) t.resize ((size_t) r->numSteps, '.');
             auto& c = t[(size_t) i];
             c = c == '.' ? 'x' : c == 'x' ? 'X' : '.';
             if (t.find_first_not_of ('.') == std::string::npos) t.clear();
         }
         else
         {
-            auto& l = r->lanes[(size_t) lane];
-            if (l.size() != steps) l.resize (steps, '.');
-            auto& c = l[(size_t) i];
-            c = flam727 ? (c == 'F' ? '.' : 'F') : (c == '.' ? 'x' : '.');
-            if (c != '.')
-                for (const auto& [a, b] : UserRhythms::pairs727())
-                    if (a == lane || b == lane)
-                        if (auto& other = r->lanes[(size_t) (a == lane ? b : a)]; other.size() > (size_t) i)
-                            other[(size_t) i] = '.';
+            const auto c = cell (lane, i);
+            putHit727 (*r, lane, i, flam727 ? (c == 'F' ? '.' : 'F') : (c == '.' ? 'x' : '.'));
         }
         save();
     }
 
-    // LED de la tecla i: 2 encendido, 1 tenue, 0 apagado. Esperando LAST STEP, el último paso; SHUFFLE/FLAM, sus dos valores;
-    // STEP WRITE en marcha, los golpes del sonido elegido (acento débil tenue, fuerte vivo); si no, el patrón elegido (vivo) y
-    // el que suena (tenue)
+    // Paso al que va un golpe de TAP WRITE: el más cercano al momento del clic ("The shortest timing value that can be
+    // written into the TR-727 is 16th note", p. 15): en fusas, el par más cercano [L]; en tresillos, el paso [E]
+    int tapStep727() const
+    {
+        const auto n = numSteps();
+        if (led < 0 || n <= 0) return -1;
+        const auto q = stepsPerBeat() == 8 ? 2 : 1;
+        const auto at = (double) led + koni.get727Phase();
+        return (int) (std::round (at / q) * q) % n;
+    }
+    // TAP WRITE: suena la tecla y su sonido se escribe en el paso más cercano (con flam: congas y timbales, p. 20)
+    void tap727 (int i, bool flam)
+    {
+        manualPlay727 (i);
+        const auto slot = Tr727Keys::slot (i);
+        lane = slot;
+        accentLane = false;
+        auto* r = writable();
+        const auto pos = tapStep727();
+        if (r == nullptr || pos < 0 || pos >= r->numSteps) return;
+        putHit727 (*r, slot, pos, flam && flamSlot727 (slot) ? 'F' : 'x');
+        save();
+    }
+    // TAP WRITE + ENTER: acento débil en el paso más cercano; otra vez en el mismo, fuerte, y vuelta a débil (p. 15)
+    void tapAccent727()
+    {
+        auto* r = writable();
+        const auto pos = tapStep727();
+        if (r == nullptr || pos < 0 || pos >= r->numSteps) return;
+        auto& t = r->totalAccent;
+        if (t.size() != (size_t) r->numSteps) t.resize ((size_t) r->numSteps, '.');
+        t[(size_t) pos] = t[(size_t) pos] == 'x' ? 'X' : 'x';
+        save();
+    }
+    // TAP WRITE, CLEAR + tecla: borra ese sonido del patrón; cabasa y maracas, y quijada y campana, juntos (p. 15)
+    void eraseVoice727 (DrumSlot s)
+    {
+        auto* r = writable();
+        if (r == nullptr) return;
+        using S = DrumSlot;
+        r->lanes[(size_t) s].clear();
+        if (s == S::CA || s == S::MA) { r->lanes[(size_t) S::CA].clear(); r->lanes[(size_t) S::MA].clear(); }
+        if (s == S::QJ || s == S::CHM) { r->lanes[(size_t) S::QJ].clear(); r->lanes[(size_t) S::CHM].clear(); }
+        save();
+    }
+    // La tecla toca su sonido (TRACK PLAY y TAP WRITE): por el teclado en pantalla, canal 10, con la nota del mapa elegido
+    // (KEYS & NOTES; DrumMachine.h kitKeyLane) a nivel normal (velocidad 89; el motor acentúa desde 100)
+    void manualPlay727 (int i)
+    {
+        static constexpr int notesA[16] { 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 71, 72, 73, 74 };
+        static constexpr int notesB[16] { 35, 36, 38, 40, 41, 45, 48, 37, 56, 39, 54, 42, 42, 46, 49, 51 };
+        i = juce::jlimit (0, 15, i);
+        const auto note = param808 ("d727NoteMap") == 1 ? notesB[i] : notesA[i];
+        koni.keyboardState.noteOn (10, note, 0.7f);
+        koni.keyboardState.noteOff (10, note, 0.0f); // voces de un golpe: la nota no se mantiene
+        manualKey727 = i;
+        manualUntil727 = juce::Time::getMillisecondCounter() + 150;
+    }
+    int manualKey727 = -1;
+    juce::uint32 manualUntil727 = 0;
+
+    // LED de la tecla i: 2 encendido, 1 tenue, 0 apagado
     int keyLed727 (int i) const
     {
         if (select727) return 0;
-        if (hold727 == 2) return i + 1 == numSteps() ? 2 : 0;
-        if (hold727 == 3) return i == shuffle727() || i == flamValue727() + 8 ? 2 : 0;
-        if (writing727())
+        if (manualKey727 == i && juce::Time::getMillisecondCounter() < manualUntil727) return 2;
+        if (hold727 == 2 && ! trackMode727()) return i + 1 == numSteps() ? 2 : 0;
+        if (hold727 == 3 && mode727 == 1) return i == shuffle727() || i == flamValue727() + 8 ? 2 : 0;
+        if (shift727 && op727 != 0) return i == op727 - 1 ? 2 : 0;
+        if (writing727() && running727())
         {
             const auto c = i < numSteps() ? shownCell727 (i) : '.';
             return c == 'X' || (c != '.' && ! accentLane) ? 2 : c == 'x' ? 1 : 0;
         }
+        if (mode727 == 3) return 0; // TRACK PLAY: teclas de sonido
         const auto n = group727 * 16 + i + 1;
-        if (n == sel727) return 2;
+        if (n == sel727 || (chainEnd727 > sel727 && n > sel727 && n <= chainEnd727)) return 2;
+        if (mode727 == 1 && op727 == 11 && n == copySrc727) return 1;
         return running727() && n == koni.get727Playing() ? 1 : 0;
     }
     int shuffle727() const { return views[0].present ? views[0].rhythm.shuffle : 0; }
-    int flamValue727() const { return views[0].present ? juce::jlimit (0, 3, views[0].rhythm.flam) : 1; }
+    int flamValue727() const { return views[0].present ? juce::jlimit (0, 4, views[0].rhythm.flam) : 4; }
     // Lo que muestra el paso i: el golpe del sonido elegido ('F' en escritura de flam) o, en ACCENT, 'x' débil / 'X' fuerte
     char shownCell727 (int i) const
     {
@@ -2759,6 +3212,27 @@ public:
         const auto c = cell (lane, i);
         if (flam727) return c == 'F' ? 'X' : '.';
         return c;
+    }
+    // Segunda línea del modo en el LCD
+    juce::String status727() const
+    {
+        if (shift727 && op727 != 0)
+        {
+            const auto name = op727 == 11 ? juce::String ("COPY") : op727 == 12 ? juce::String ("INS") : juce::String ("DEL");
+            if (op727 == 11 && mode727 == 1) return "COPY FROM " + (copySrc727 > 0 ? patternName727 (copySrc727) : juce::String ("?"));
+            if (op727 == 11 && copyFrom727 > 0)
+                return "COPY " + juce::String (copyFrom727) + "-" + (entry727 >= 0 ? juce::String (entry727) : juce::String ("?"));
+            return name + (entry727 >= 0 ? " " + juce::String (entry727) : juce::String());
+        }
+        if (shift727 && entry727 >= 0) return "BAR " + juce::String (entry727);
+        if (trackMode727())
+        {
+            const auto n = trackBar727 (measure727());
+            return "BAR " + juce::String (measure727()) + "/" + juce::String (trackLength727()) + " "
+                   + (n > 0 ? patternName727 (n) : juce::String ("END")) + (mode727 == 4 ? " >" + patternName727 (sel727) : juce::String());
+        }
+        return "PATTERN " + patternName727 (edit727 > 0 ? edit727 : sel727) + (flam727 ? "  FLAM" : "")
+               + (mode727 == 2 && guide727 ? "  GUIDE" : "");
     }
 
     void loadMemory727 (int n)
@@ -2796,14 +3270,29 @@ public:
                 last727 = false;
             lastList727 = list;
         }
-        if (const auto p = param808 ("d727Pattern"); p != lastPattern727) // cambiado fuera: la elección lo sigue
+        if (const auto p = param808 ("d727Pattern"); p != lastPattern727) // cambiados fuera: la elección los sigue
         {
             if (p > 0)
             {
                 sel727 = p;
                 group727 = (p - 1) / 16;
+                if (mode727 == 3) mode727 = 0;
             }
             lastPattern727 = p;
+        }
+        if (const auto t = param808 ("d727Track"); t != lastTrack727)
+        {
+            if (t > 0)
+            {
+                track727 = t;
+                if (! trackMode727()) mode727 = 3;
+            }
+            lastTrack727 = t;
+        }
+        if (poll || ! tracksLoaded727)
+        {
+            tracksView727 = UserRhythms::Tr727Tracks::read();
+            tracksLoaded727 = true;
         }
         const auto shown = juce::jlimit (1, 64, shown727());
         const auto file = UserRhythms::slotFile (UserRhythms::Target::tr727, shown - 1);
@@ -4659,6 +5148,7 @@ namespace Tr727Look
     inline float keyX (int k) { return 375.0f + 86.67f * (float) k; }
     // Teclas de PATTERN GROUP A-D y sus LED: x en la foto
     inline float groupKeyX (int k) { static constexpr float x[4] { 1055, 1113, 1170, 1228 }; return x[juce::jlimit (0, 3, k)]; }
+    inline juce::String trackName (int k) { static const char* n[4] { "I", "II", "III", "IV" }; return n[juce::jlimit (0, 3, k)]; }
     // Filas del LCD, de arriba abajo, con sus dos sonidos (el segundo, punto intermitente; SN p. 5); ACCENT aparte
     struct Row { const char* name; DrumSlot a, b; };
     inline const std::array<Row, 9>& rows()
@@ -4722,71 +5212,85 @@ struct Tr727Face : DkFace
                                "memory cartridge itself has no use in software.");
         slotZone.onPress = [this, &slotZone] (const juce::MouseEvent&) { if (onRomMenu) onRomMenu (slotZone); };
 
-        // START y STOP/CONT: el patrón elegido de la memoria (OM p. 13, 18)
+        // START y STOP/CONT: el patrón elegido o la pista de la memoria (OM p. 13, 18, 23)
         const auto bigW = 70.0f * 0.6532f, bigH = 54.0f;
-        zone (232, 806, bigW, bigH, "START: plays the selected pattern of the TR-727 memory from its first step (PATTERN PLAY, or "
-                                    "STEP WRITE to write it while it plays). Running, it does nothing.")
+        zone (232, 806, bigW, bigH, "START: plays the selected pattern of the TR-727 memory from its first step, or in TRACK PLAY "
+                                    "the selected track from bar 1. Running, it does nothing.")
             .onPress = [this] (const juce::MouseEvent&) { model.startKey727(); };
-        zone (232, 661, bigW, bigH, "STOP/CONT: stops; pressed again, it continues from where it stopped.")
+        zone (232, 661, bigW, bigH, "STOP/CONT: stops; pressed again, it continues from where it stopped. In TRACK PLAY, after "
+                                    "SHIFT + bar number + ENTER, it plays from that bar. A track stops at its end.")
             .onPress = [this] (const juce::MouseEvent&) { model.stopCont727(); };
 
         // Teclas que en el aparato se mantienen pulsadas con otra: un clic las arma (encendidas) hasta la tecla siguiente
         const juce::String held = " On the TR-727 you hold it while pressing the other key; here a click arms it (lit) until "
                                   "that key, and another click cancels it.";
-        const juce::String tracks = " Not active yet: it comes with the TR-727 tracks (next step).";
-        zone (232, 984, bigW, bigH, "SHIFT: second functions (the blue legends). Active now: SHIFT + PATTERN, STEP WRITE. The "
-                                    "rest (TRACK write, TRACK NUMBER I-IV, MIDI CH, SYNC MODE, the digits, COPY, INS, DEL) comes "
-                                    "with the tracks; SAVE / VERIFY / LOAD (tape) and CARTRIDGE have no use in software." + held)
-            .onPress = [this] (const juce::MouseEvent&) { model.shift727 = ! model.shift727; ++model.version; };
-        zone (424, 647, 30.0f, 26.0f, "PATTERN CLEAR (STEP WRITE): then a step key selects that pattern of the group and "
-                                      "erases it. TRACK: CLEAR + TRACK NUMBER clears a track (with the tracks)." + held)
+        zone (232, 984, bigW, bigH, "SHIFT: second functions (the blue legends): SHIFT + PATTERN, STEP WRITE / TAP WRITE; SHIFT + "
+                                    "TRACK, TRACK WRITE; SHIFT + PATTERN GROUP, TRACK NUMBER I-IV. With SHIFT armed, keys 1-10 "
+                                    "type a bar number (1-9, 0) and ENTER goes to that bar; keys 11-13 are COPY, INS and DEL "
+                                    "(ENTER finishes them). MIDI CH, SYNC MODE, SAVE / VERIFY / LOAD (tape) and CARTRIDGE have no "
+                                    "use in software. SHIFT stays armed until ENTER or another click.")
+            .onPress = [this] (const juce::MouseEvent&) { model.shiftKey727(); };
+        zone (424, 647, 30.0f, 26.0f, "PATTERN CLEAR (STEP / TAP WRITE): then a step key selects that pattern of the group and "
+                                      "erases it. TAP WRITE running: then a step key erases that sound (Cabasa with Maracas, "
+                                      "Quijada with Star Chime). TRACK WRITE: CLEAR, then the PATTERN GROUP key of a track "
+                                      "(TRACK NUMBER), clears that track." + held)
             .onPress = [this] (const juce::MouseEvent&) { model.holdKey727 (1); };
         zone (481, 647, 30.0f, 26.0f, "SCALE (STEP WRITE): the scale LED moves one line up and wraps to the bottom: 16th notes "
-                                      "-> 32nd notes -> 8th-note triplets -> 16th-note triplets (triplets: last step 12). TRACK: "
-                                      "BACK, the previous measure (with the tracks).")
+                                      "-> 32nd notes -> 8th-note triplets -> 16th-note triplets (triplets: last step 12). TRACK "
+                                      "modes: BACK, the previous bar.")
             .onPress = [this] (const juce::MouseEvent&) { model.scaleKey727(); };
-        zone (539, 647, 30.0f, 26.0f, "LAST STEP (STEP WRITE): then a step key sets the pattern length, 1-16 (its LED lights while "
-                                      "it waits). Steps cut off are kept and come back when the pattern grows. TRACK: FWD, the "
-                                      "next measure (with the tracks)." + held)
+        zone (539, 647, 30.0f, 26.0f, "LAST STEP (STEP / TAP WRITE): then a step key sets the pattern length, 1-16 (its LED lights "
+                                      "while it waits). TRACK modes: FWD, the next bar." + held)
             .onPress = [this] (const juce::MouseEvent&) { model.holdKey727 (2); };
-        zone (596, 647, 30.0f, 26.0f, "INSTRUMENT: then a step key chooses the sound the step keys write (the boxes under the "
-                                      "keys; 12 and 13 are both the short whistle); the same conga or timbale key again: flam "
-                                      "write of that sound. INSTRUMENT, then ENTER: the ACCENT row (none -> weak -> strong). "
-                                      "The LCD mark shows the choice. GUIDE (tap write) and LAST MEAS come later." + held)
+        zone (596, 647, 30.0f, 26.0f, "INSTRUMENT/GUIDE. STEP WRITE: then a step key chooses the sound the step keys write (the "
+                                      "boxes under the keys); the same conga or timbale key again: flam write of that sound; "
+                                      "then ENTER: the ACCENT row (none -> weak -> strong). TAP WRITE: the guide (Hi Agogo on "
+                                      "every quarter note, not recorded) on / off. TRACK modes: LAST MEAS, the bar after the "
+                                      "last one (to add bars); with DEL, the last bar." + held)
             .onPress = [this] (const juce::MouseEvent&) { model.selectKey727(); };
         zone (690, 647, 30.0f, 26.0f, "SHUFFLE/FLAM (STEP WRITE): its keys light; then key 1-5 sets the shuffle (1 = none, 5 = "
-                                      "most) and key 9-12 the flam interval (longer towards 12; which keys the original uses is "
-                                      "not documented). SHIFT: MIDI CH (with the tracks)." + held)
+                                      "most) and key 9-13 the flam interval (longer towards 13). TAP WRITE: while it is armed, "
+                                      "the conga and timbale taps are written with flam (click again to release it)." + held)
             .onPress = [this] (const juce::MouseEvent&) { model.holdKey727 (3); };
-        zone (787, 647, 30.0f, 26.0f, "TEMPO/MEAS: the display shows the tempo or the measure (track modes). SHIFT: SYNC MODE (in "
-                                      "software KoniSynth follows the host with Sync)." + tracks).makeInert();
-        zone (891, 647, 30.0f, 26.0f, "PLAY TRACK: track play. SHIFT: TRACK write." + tracks).makeInert();
+        zone (787, 647, 30.0f, 26.0f, "TEMPO/MEAS: the display shows the tempo or the bar number (the TRACK modes start with the "
+                                      "bar).")
+            .onPress = [this] (const juce::MouseEvent&) { model.tempoMeasKey727(); };
+        zone (891, 647, 30.0f, 26.0f, "PLAY TRACK: TRACK PLAY (START plays the selected track from bar 1; the step keys play their "
+                                      "sounds). SHIFT + TRACK: TRACK WRITE (choose a pattern with the group and a step key, then "
+                                      "ENTER writes it to the bar shown and moves to the next; it works stopped or running). "
+                                      "Switching between patterns and tracks stops the rhythm.")
+            .onPress = [this] (const juce::MouseEvent&) { model.trackKey727(); };
         zone (949, 647, 30.0f, 26.0f, "PLAY PATTERN: PATTERN PLAY (the step keys choose a pattern of the group; a new one starts at "
-                                      "the end of the bar). SHIFT + PATTERN: STEP WRITE (stopped, a step key chooses the pattern "
-                                      "to write; START, then the step keys write the selected sound). TAP WRITE comes later.")
+                                      "the end of the bar; a pattern in a chain plays the whole chain). SHIFT + PATTERN: STEP "
+                                      "WRITE; again: TAP WRITE (also while running). Stopped, a step key chooses the pattern to "
+                                      "write; Ctrl-click a later key of the group, then ENTER: chain them (one key + ENTER takes "
+                                      "it out of its chain). SHIFT + COPY (key 11), a source key, ENTER: copies it onto the "
+                                      "selected pattern.")
             .onPress = [this] (const juce::MouseEvent&) { model.patternKey727(); };
         for (int k = 0; k < 4; ++k)
         {
             const auto name = juce::String::charToString ((juce::juce_wchar) ('A' + k));
             zone (Tr727Look::groupKeyX (k), 648, 30.0f, 26.0f, "PATTERN GROUP " + name + ": the step keys choose patterns " + name
-                                                                + "1-" + name + "16 (its LED lights). SHIFT: TRACK NUMBER (with the tracks).")
+                                                                + "1-" + name + "16 (its LED lights). SHIFT: TRACK NUMBER "
+                                                                + Tr727Look::trackName (k) + " (stopped).")
                 .onPress = [this, k] (const juce::MouseEvent&) { model.groupKey727 (k); };
         }
-        zone (1402, 661, bigW, bigH, "ENTER. INSTRUMENT, then ENTER: the ACCENT row (the step keys then write none -> weak -> "
-                                     "strong accent). Entering measures comes with the tracks. SHIFT: CARTRIDGE (save / load on "
+        zone (1402, 661, bigW, bigH, "ENTER. INSTRUMENT, then ENTER: the ACCENT row. TAP WRITE running: writes an accent where "
+                                     "you tap (weak; again on the same step, strong). TRACK WRITE: writes the selected pattern "
+                                     "to the bar shown and moves on. After SHIFT + number / COPY / INS / DEL: finishes them. "
+                                     "STEP WRITE stopped: chains the keys chosen (Ctrl-click). SHIFT: CARTRIDGE (save / load on "
                                      "the M-64C), no use in software.")
             .onPress = [this] (const juce::MouseEvent&) { model.enter727(); };
         for (int k = 0; k < 16; ++k)
-            zone (keyX (k), 984, 68.0f * 0.6532f, 46.0f, "Key " + juce::String (k + 1) + ". PATTERN PLAY: chooses pattern "
-                                                       + juce::String (k + 1) + " of the group (running, it starts at the end of "
-                                                       "the bar). STEP WRITE running: writes the selected sound on step "
-                                                       + juce::String (k + 1) + " (on / off; in a pair the new sound replaces the "
-                                                       "other). After INSTRUMENT: chooses the sound of its box. After LAST STEP, "
-                                                       "PATTERN CLEAR or SHUFFLE/FLAM: their value. The LEDs show the hits of the "
-                                                       "selected sound while writing, otherwise the pattern; a LED runs along the "
-                                                       "steps while writing.")
-                .onPress = [this, k] (const juce::MouseEvent&) { model.key727 (k); };
-    }
+            zone (keyX (k), 984, 68.0f * 0.6532f, 46.0f, "Key " + juce::String (k + 1) + ". PATTERN PLAY and the write modes "
+                                                       "stopped: chooses pattern " + juce::String (k + 1) + " of the group (running, "
+                                                       "it starts at the end of the bar; Ctrl-click: the last key of a chain). STEP "
+                                                       "WRITE running: writes the selected sound on step " + juce::String (k + 1)
+                                                       + ". TAP WRITE running and TRACK PLAY: plays the sound of its box (TAP WRITE "
+                                                       "writes it on the nearest 16th). After INSTRUMENT, LAST STEP, PATTERN CLEAR "
+                                                       "or SHUFFLE/FLAM: their value. With SHIFT: the digit or COPY / INS / DEL of "
+                                                       "its blue legend.")
+                .onPress = [this, k] (const juce::MouseEvent& e) { model.key727 (k, e.mods.isCtrlDown() || e.mods.isCommandDown()); };    }
 
     void paint (juce::Graphics& g) override
     {
@@ -4869,7 +5373,8 @@ struct Tr727Face : DkFace
             }
             else
                 text (g, X (k.x), Y (600) + 2.4f, k.top, px (6.8f), print, true, 0);
-            const auto lit = (k.x == 424 && model.hold727 == 1) || (k.x == 539 && model.hold727 == 2) || (k.x == 596 && model.select727);
+            const auto lit = (k.x == 424 && model.hold727 == 1) || (k.x == 539 && model.hold727 == 2)
+                             || (k.x == 596 && (model.select727 || (model.mode727 == 2 && model.guide727)));
             smallKey (g, k.x, 647, 1.0f, lit);
             if (k.bottom != nullptr)
                 text (g, X (k.x), Y (686) + 2.4f, k.bottom, px (6.6f), print, true, 0);
@@ -4883,11 +5388,11 @@ struct Tr727Face : DkFace
         legendBox (g, 652, 738, 682, 703, "MIDI CH", 6.6f);
         text (g, X (787), Y (590) + 2.4f, "TEMPO", px (6.6f), print, true, 0);
         text (g, X (787), Y (603) + 2.4f, "/MEAS", px (6.6f), print, true, 0);
-        smallKey (g, 787, 647, 0.35f, false);
+        smallKey (g, 787, 647, 1.0f, false);
         legendBox (g, 748, 833, 682, 703, "SYNC MODE", 6.6f);
         header (g, 850, 997, 567, "PLAY");
         text (g, X (891), Y (603) + 2.4f, "TRACK", px (6.6f), print, true, 0);
-        smallKey (g, 891, 647, 0.35f, false);
+        smallKey (g, 891, 647, 1.0f, false);
         text (g, X (949), Y (603) + 2.4f, "PATTERN", px (6.6f), print, true, 0);
         smallKey (g, 949, 647, 1.0f, false);
         pbox (g, 853, 682, 997, 703, blueBox, 0.5f);
@@ -4901,7 +5406,7 @@ struct Tr727Face : DkFace
         pbox (g, 1025, 682, 1265, 703, blueBox, 0.5f);
         for (int k = 0; k < 4; ++k)
         {
-            rectLed (g, groupLed[k], 599, model.group727 == k);
+            rectLed (g, groupLed[k], 599, model.trackMode727() && model.mode727 == 3 ? model.track727 == k + 1 : model.group727 == k);
             text (g, X (groupLed[k] + 20), Y (599) + 2.6f, groupName[k], px (7.4f), print, true, 0);
             smallKey (g, groupKey[k], 648, 1.0f, false);
             text (g, X (groupKey[k]), (Y (682) + Y (703)) * 0.5f + 2.7f, trackName[k], px (7.6f), juce::Colours::white, true, 0);
@@ -5125,9 +5630,9 @@ private:
         }
         // Campos de abajo: TEMPO (3 dígitos), TRACK, MODE
         poutline (g, 492, 376, 614, 453, lcdInk, 0.6f, 1.0f);
-        text (g, X (500), Y (390) + 1.8f, "TEMPO", px (4.6f), lcdInk, true, -1);
+        text (g, X (500), Y (390) + 1.8f, model.showsMeasure727() ? "MEASURE" : "TEMPO", px (4.6f), lcdInk, true, -1);
         {
-            const auto bpm = juce::jlimit (0, 999, tempoShown);
+            const auto bpm = juce::jlimit (0, 999, model.showsMeasure727() ? model.measure727() : tempoShown);
             const auto dw = 9.0f, dh = 17.0f, gap = 3.5f, cx = X (556), top = Y (428) - dh * 0.5f;
             for (int i = 0; i < 3; ++i)
             {
@@ -5138,12 +5643,12 @@ private:
         poutline (g, 620, 376, 800, 400, lcdInk, 0.6f, 1.0f);
         text (g, X (628), Y (392) + 1.8f, "TRACK", px (6.0f), lcdInk, true, -1);
         line (g, X (712), Y (378), X (712), Y (398), lcdInk, 0.6f);
-        text (g, X (756), Y (394), "-", px (8.0f), lcdInk, true, 0);
+        text (g, X (756), Y (394), model.trackMode727() ? Tr727Look::trackName (model.track727 - 1) : juce::String ("-"), px (8.0f), lcdInk, true, 0);
         poutline (g, 620, 404, 800, 453, lcdInk, 0.6f, 1.0f);
         text (g, X (628), Y (418) + 1.8f, "MODE", px (4.6f), lcdInk, true, -1);
-        text (g, X (793), Y (420) + 1.8f, model.mode727 == 1 ? "STEP WRITE" : "PATTERN PLAY", px (5.0f), lcdInk, true, 1);
-        text (g, X (793), Y (440) + 1.8f, "PATTERN " + DkModel::patternName727 (model.edit727 > 0 ? model.edit727 : model.sel727)
-                                              + (model.flam727 ? "  FLAM" : ""), px (4.4f), lcdInk, true, 1);
+        static const char* modes[5] { "PATTERN PLAY", "STEP WRITE", "TAP WRITE", "TRACK PLAY", "TRACK WRITE" };
+        text (g, X (793), Y (420) + 1.8f, modes[juce::jlimit (0, 4, model.mode727)], px (5.0f), lcdInk, true, 1);
+        text (g, X (793), Y (440) + 1.8f, model.status727(), px (4.4f), lcdInk, true, 1);
     }
 
     // Dígito de 7 segmentos del LCD (digit -1: apagado); segmentos apagados en gris claro, como un LCD
@@ -5166,8 +5671,12 @@ private:
         romCount = model.koni.tr727RomCount();
         tempoShown = juce::roundToInt (model.koni.apvts.getRawParameterValue ("drumTempo")->load());
         const auto blink = Knob::blinkOn() ? 1 : 0;
-        const auto state = model.mode727 | model.group727 << 1 | model.sel727 << 3 | model.hold727 << 10 | (model.shift727 ? 1 : 0) << 12
-                         | (model.flam727 ? 1 : 0) << 13 | (model.writing727() ? 1 : 0) << 14 | model.koni.get727Playing() << 15;
+        // Estado de la memoria que se ve (modo, elección, pista, compás, teclas armadas, LED de las teclas)
+        juce::String sig;
+        sig << model.mode727 << model.status727() << model.group727 << model.track727 << model.hold727 << (int) model.shift727
+          << (int) model.guide727 << (int) model.flam727 << (int) model.writing727() << model.koni.get727Playing();
+        for (int k = 0; k < 16; ++k) sig << model.keyLed727 (k);
+        const auto state = (juce::int64) sig.hashCode64() & 0x3fffffff;
         return (juce::int64) romCount ^ (juce::int64) state << 34 | (juce::int64) (model.select727 ? 1 : 0) << 3 | (juce::int64) (model.accentLane ? 1 : 0) << 4
              | (juce::int64) model.lane << 5 | (juce::int64) model.stepsPerBeat() << 11 | (juce::int64) tempoShown << 16
              | (juce::int64) blink << 27 | (juce::int64) (model.running() ? 1 : 0) << 28 | (juce::int64) (model.led + 1) << 29

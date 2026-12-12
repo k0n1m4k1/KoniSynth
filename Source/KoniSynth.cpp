@@ -583,7 +583,14 @@ public:
     int get909Playing() const { return drumMachine.playing909.load (std::memory_order_relaxed); }
     // TR-727 (DrumMachine: cont727, playing727): STOP/CONT sigue donde se paró; patrón que suena (1-64; 0 nada)
     void drum727Continue() { drumMachine.cont727.store (true); }
+    void drum727Restart() { drumMachine.restart727.store (true); } // START tras el final de una pista
+    void set727TrackStart (int bar) { drumMachine.trackStart727.store (bar); } // compás de arranque de TRACK PLAY (0-...)
+    void set727Single (bool on) { drumMachine.single727.store (on); }   // STEP / TAP WRITE: solo el patrón, sin su cadena
+    void set727Guide (bool on) { drumMachine.guide727.store (on); }     // TAP WRITE: guía de agogó alto en cada negra
     int get727Playing() const { return drumMachine.playing727.load (std::memory_order_relaxed); }
+    int get727Bar() const { return drumMachine.bar727.load (std::memory_order_relaxed); }
+    bool get727Ended() const { return drumMachine.ended727.load (std::memory_order_relaxed); }
+    float get727Phase() const { return drumMachine.phase727.load (std::memory_order_relaxed); }
     int get909Bar() const { return drumMachine.bar909.load (std::memory_order_relaxed); }
     bool get909Ended() const { return drumMachine.ended909.load (std::memory_order_relaxed); }
     // Como TRACK 1 + PATTERN 1 al encender el aparato: el banco I vuelve a la memoria de fábrica del ROM v1.0 (borra sus 48

@@ -2124,9 +2124,10 @@ struct DrumMachine
         const auto pattern909 = tr909 ? juce::jlimit (0, 96, choice606 (p.d909Pattern)) : 0;
         const auto track909 = tr909 ? juce::jlimit (0, UserRhythms::Tr909Tracks::numTracks, choice606 (p.d909Track)) : 0;
         const auto mode909 = pattern909 > 0 || track909 > 0;
-        // TR-727 con un patrón (d727Pattern) elegido: suena su memoria (abajo)
-        const auto pattern727 = kitIndex == kit727 ? juce::jlimit (0, 64, choice606 (p.d727Pattern)) : 0;
-        const auto mode727 = pattern727 > 0;
+        // TR-727 con un patrón (d727Pattern) o una pista (d727Track) elegidos: suena su memoria (abajo); la pista manda
+        const auto track727 = kitIndex == kit727 ? juce::jlimit (0, 4, choice606 (p.d727Track)) : 0;
+        const auto pattern727 = kitIndex == kit727 && track727 == 0 ? juce::jlimit (0, 64, choice606 (p.d727Pattern)) : 0;
+        const auto mode727 = pattern727 > 0 || track727 > 0;
         const auto memoryMode = mode808 || mode606 || mode909 || mode727; // la lista de ritmos (Pattern, + Pattern) calla
         const std::array<const RhythmPattern*, 2> active { memoryMode ? nullptr : patternAt (pattern, userBank),
                                                            memoryMode ? nullptr : patternAt (pattern2, userBank) };
@@ -2587,61 +2588,135 @@ struct DrumMachine
             m909Samples += out.getNumSamples();
         }
 
-        // TR-727: secuenciador de su memoria (User/Drum Machine/TR-727/HARDWARE.md §9.1; OM p. 11-23 [L]). PATTERN PLAY y STEP
-        // WRITE (d727Pattern): el patrón elegido en bucle; uno nuevo entra al acabar el compás (OM p. 18). Cada patrón lleva su
-        // último paso (1-16), escala (4, 8, 3 o 6 pasos por negra), shuffle (0-4) y flam. Estimaciones [E], refinables (el
-        // firmware no está analizado; laguna §9.7):
+        // TR-727: secuenciador de su memoria (User/Drum Machine/TR-727/HARDWARE.md §9.1; OM p. 11-29 [L]). Cada compás es un
+        // patrón entero (último paso 1-16, escala, shuffle y flam propios). De dónde sale:
+        // - TRACK PLAY (d727Track): el patrón de cada compás de la pista y, si está en una cadena, la cadena entera (p. 22,
+        //   29); al acabar, para ("it will play till the end, then stop", p. 23). Arranca en el compás que deja la UI
+        //   (trackStart727)
+        // - PATTERN PLAY (d727Pattern): el patrón y, si está encadenado, toda su cadena desde el primero ("select any of the
+        //   Patterns which belong to the Chain and the whole chain will play", p. 29); en STEP / TAP WRITE (single727), solo
+        //   el patrón que se escribe. Un cambio entra al acabar el compás (p. 18)
+        // STOP/CONT: la UI pone el parámetro a Off; con cont727 el arranque siguiente sigue donde se paró (p. 13, 18, 23).
+        // Estimaciones [E], refinables (firmware sin analizar; laguna §9.7):
         // - Nivel: normal 0,75 (el de una nota MIDI); acento débil 0,75 + 0,25·AC; fuerte 0,75 + 0,5·AC (el de una nota acentuada)
         // - Shuffle: como el 909, el 2.º paso de cada par se retrasa s/12 de paso en semicorcheas (s/48 de negra; s = 0-4),
         //   floor(s/2)/6 de paso en fusas y nada en tresillos
         // - Flam (congas y timbales): adorno a nivel normal en el paso y la principal, con el acento del paso, 8·(f + 1) ms
-        //   después (f = 0-3)
-        // STOP/CONT: la UI pone el parámetro a Off; con cont727 el arranque siguiente sigue donde se paró (OM p. 13, 18)
+        //   después (f = 0-4, teclas 9-13)
+        // TAP WRITE con la guía (guide727): agogó alto en cada negra, que no se graba (p. 15)
         if (! mode727)
         {
             if (m727Running)
                 clock.swingBase = 0;
             m727Running = false;
             playing727.store (0, std::memory_order_relaxed);
+            bar727.store (-1, std::memory_order_relaxed);
         }
         else if (! rhythmStopped)
         {
+            namespace T7 = UserRhythms::Tr727Tracks;
+            const auto* data727 = memory727 != nullptr ? &memory727->tracks727 : nullptr;
             const auto patternAt727 = [&] (int slot) -> const RhythmPattern* { return memory727 != nullptr ? memory727->pattern (slot) : nullptr; };
-            if (! m727Running)
+            const auto chainedAt = [&] (int slot) { const auto* q = patternAt727 (slot); return q != nullptr && q->chained; };
+            // Cadena (primer y último patrón, 0..63) del patrón n: contiguos del mismo grupo de 16
+            const auto chainOf = [&] (int n) -> std::array<int, 2>
+            {
+                const auto groupStart = n / 16 * 16, groupEnd = groupStart + 15;
+                auto a = n, b = n;
+                while (a > groupStart && chainedAt (a - 1)) --a;
+                while (b < groupEnd && chainedAt (b)) ++b;
+                return { a, b };
+            };
+            // START con la pista acabada (el parámetro no cambia): de nuevo desde su compás de arranque
+            if (restart727.exchange (false) && m727Ended)
+                m727Running = false;
+            if (! m727Running || track727 != m727Track)
             {
                 clock.restart();
-                if (cont727.exchange (false) && m727Slot >= 0) // STOP/CONT: el paso siguiente, con la paridad del shuffle
+                const auto resume = cont727.exchange (false) && ! m727Running && m727Track == track727 && m727Slot >= 0 && ! m727Ended;
+                if (resume) // STOP/CONT: el paso siguiente, con la paridad del shuffle
                     clock.swingBase = -(long long) (m727Pos + 1);
                 else
                 {
                     m727Pos = -1;
                     m727Slot = -1;
+                    m727Source = { -1, -1 };
+                    m727TrackPos = -1;
+                    m727Ended = false;
+                    ended727.store (false);
                 }
                 m727Grid = 0;
+                m727Track = track727;
                 numFlam727 = 0;
                 m727Running = true;
             }
-            if (m727Slot < 0)
-                m727Slot = pattern727 - 1;
-            const auto* now = patternAt727 (m727Slot);
+            const auto nextBar = [&]
+            {
+                if (track727 > 0) // TRACK PLAY: el resto de la cadena del compás y, después, el compás siguiente
+                {
+                    if (m727Slot >= 0 && m727Slot < m727Source[1])
+                    {
+                        ++m727Slot;
+                        playing727.store (m727Slot + 1, std::memory_order_relaxed);
+                        return;
+                    }
+                    const auto t = (size_t) (track727 - 1);
+                    const auto length = data727 != nullptr ? data727->length[t] : 0;
+                    const auto pos = m727TrackPos < 0 ? juce::jmax (0, trackStart727.load()) : m727TrackPos + 1;
+                    if (pos >= length)
+                    {
+                        m727Ended = true; // final de la pista: para
+                        ended727.store (true);
+                        m727Slot = -2;
+                        bar727.store (-1, std::memory_order_relaxed);
+                        playing727.store (0, std::memory_order_relaxed);
+                        return;
+                    }
+                    m727TrackPos = pos;
+                    m727Source = chainOf (data727->bars[t][(size_t) pos] - 1);
+                    m727Slot = m727Source[0];
+                    bar727.store (pos, std::memory_order_relaxed);
+                }
+                else // PATTERN PLAY: el patrón o su cadena (escribiendo, solo el patrón)
+                {
+                    const auto first = pattern727 - 1;
+                    const auto source = single727.load() ? std::array<int, 2> { first, first } : chainOf (first);
+                    m727Slot = source != m727Source || m727Slot < source[0] || m727Slot >= source[1] ? source[0] : m727Slot + 1;
+                    m727Source = source;
+                    bar727.store (-1, std::memory_order_relaxed);
+                }
+                playing727.store (m727Slot >= 0 ? m727Slot + 1 : 0, std::memory_order_relaxed);
+            };
+            const auto section = [&]() { return m727Slot >= 0 ? patternAt727 (m727Slot) : nullptr; };
+            if (m727Slot == -1)
+                nextBar();
+            const auto* now = section();
             const auto grid = now != nullptr ? now->stepsPerBeat : 4;
             const auto shuffle = now != nullptr ? now->shuffle : 0;
             const auto swing = grid == 4 ? shuffle / 12.0 : grid == 8 ? (shuffle / 2) / 6.0 : 0.0;
             if (m727Grid > 0 && grid != m727Grid && clock.lastFired >= 0)
                 clock.pos = (double) clock.lastFired + (clock.pos - (double) clock.lastFired) * grid / m727Grid;
             m727Grid = grid;
+            const auto guide = guide727.load();
             clock.process (out.getNumSamples(), sampleRate, tempo, grid, swing, transport,
                 [&] (int sample, long long step)
                 {
-                    const auto* sec = patternAt727 (m727Slot);
+                    if (m727Ended)
+                        return;
+                    const auto* sec = section();
                     if (++m727Pos >= (sec != nullptr ? sec->numSteps : 16))
                     {
-                        m727Slot = pattern727 - 1; // el patrón elegido entra al acabar el compás
+                        nextBar();
                         m727Pos = 0;
-                        sec = patternAt727 (m727Slot);
+                        sec = section();
                     }
                     if (m727Pos == 0)
                         clock.swingBase = step; // cada compás empieza en par
+                    if (m727Ended)
+                        return;
+                    const auto beat = sec != nullptr ? juce::jmax (1, sec->stepsPerBeat) : 4;
+                    if (guide && m727Pos % beat == 0 && numHits < (int) hits.size()) // guía: agogó alto en cada negra
+                        hits[(size_t) numHits++] = { sample, slotVoice (kit727, DrumSlot::AGH), 0.75f };
                     if (sec == nullptr)
                         return;
                     const auto pos = (size_t) m727Pos;
@@ -2658,7 +2733,6 @@ struct DrumMachine
                             flam727[(size_t) numFlam727++] = { sample + juce::roundToInt (0.008 * (sec->flam + 1) * sampleRate), voice, level };
                     }
                 });
-            playing727.store (m727Slot >= 0 ? m727Slot + 1 : 0, std::memory_order_relaxed);
             for (int k = 0; k < numFlam727;)
             {
                 auto& f = flam727[(size_t) k];
@@ -2674,6 +2748,9 @@ struct DrumMachine
                     ++k;
                 }
             }
+            // Fase dentro del paso en curso (0-1) para cuantizar TAP WRITE al paso más cercano
+            phase727.store (clock.lastFired >= 0 ? (float) juce::jlimit (0.0, 1.0, clock.pos - (double) clock.lastFired) : 0.0f,
+                            std::memory_order_relaxed);
             std::stable_sort (hits.begin(), hits.begin() + numHits, [] (const Hit& x, const Hit& y) { return x.sample < y.sample; });
         }
 
@@ -2959,7 +3036,7 @@ struct DrumMachine
         }
         if (m727Running) // 727: el paso dentro del compás (patrón) en curso
         {
-            const auto on = ! rhythmStopped && clock.lastFired >= 0 && m727Pos >= 0;
+            const auto on = ! rhythmStopped && ! m727Ended && clock.lastFired >= 0 && m727Pos >= 0;
             ledStep.store (on ? m727Pos : -1, std::memory_order_relaxed);
             stepCount.store (on ? clock.lastFired : -1, std::memory_order_relaxed);
             return;
@@ -3082,16 +3159,21 @@ struct DrumMachine
     // 0 nada), compás de la pista (-1 fuera de TRACK PLAY) y si la pista acabó
     std::atomic<int> block909 { 0 }, trackStart909 { 0 }, playing909 { 0 }, bar909 { -1 };
     std::atomic<bool> cont909 { false }, cycle909 { false }, ended909 { false }, restart909 { false };
-    // TR-727, memoria (render): en marcha, paso dentro del compás (-1 = arranque), patrón en curso (0..63; -1 por elegir),
-    // rejilla del reloj y notas principales de flam pendientes. Mensajes -> audio: STOP/CONT (el arranque siguiente sigue donde
-    // se paró). Audio -> mensajes: patrón que suena (1-64; 0 nada)
-    bool m727Running = false;
-    int m727Pos = -1, m727Slot = -1, m727Grid = 0;
+    // TR-727, memoria (render): en marcha, pista acabada, paso dentro del compás (-1 = arranque), patrón en curso (0..63; -1
+    // por elegir, -2 fin), rejilla del reloj, pista (0 = patrón), compás de la pista, cadena en curso (primer y último
+    // patrón) y notas principales de flam pendientes
+    bool m727Running = false, m727Ended = false;
+    int m727Pos = -1, m727Slot = -1, m727Grid = 0, m727Track = 0, m727TrackPos = -1;
+    std::array<int, 2> m727Source { -1, -1 };
     struct Flam727 { int due, voice; float level; };
     std::array<Flam727, 16> flam727 {};
     int numFlam727 = 0;
-    std::atomic<int> playing727 { 0 };
-    std::atomic<bool> cont727 { false };
+    // Mensajes -> audio: STOP/CONT (sigue donde se paró), START con la pista acabada, compás de arranque de TRACK PLAY,
+    // escribiendo (solo el patrón, sin su cadena) y guía de TAP WRITE. Audio -> mensajes: patrón que suena (1-64; 0 nada),
+    // compás de la pista (-1 fuera de TRACK PLAY), pista acabada y fase dentro del paso (0-1, para cuantizar TAP WRITE)
+    std::atomic<int> playing727 { 0 }, trackStart727 { 0 }, bar727 { -1 };
+    std::atomic<bool> cont727 { false }, restart727 { false }, single727 { false }, guide727 { false }, ended727 { false };
+    std::atomic<float> phase727 { 0.0f };
     std::atomic<int> ledStep { -1 };
     std::atomic<long long> stepCount { -1 };
 

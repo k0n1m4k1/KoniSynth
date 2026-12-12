@@ -570,6 +570,8 @@ static APVTS::ParameterLayout createLayout()
         for (const auto* group : { "A", "B", "C", "D" })
             for (int i = 1; i <= 16; ++i) patterns.add (String (group) + "-" + String (i));
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d727Pattern", 1 }, "TR-727 Pattern", patterns, 0));
+        // TR-727: pista que suena en TRACK PLAY (I-IV; Off = ninguna; OM p. 22-23)
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d727Track", 1 }, "TR-727 Track", StringArray { "Off", "I", "II", "III", "IV" }, 0));
     }
     // TR-808: mandos de sonido del panel (leyes en DrumMachine.h Tr808Panel). Centro = sonido de fábrica del motor
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808BdLevel", 1 }, "TR-808 BD Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));

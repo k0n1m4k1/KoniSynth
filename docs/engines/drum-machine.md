@@ -57,16 +57,35 @@ than the original) and **KEYS & NOTES** (727: notes 60-74; Setting B: the TR-707
 the Latin sounds).
 
 **TR-727 pattern memory.** 64 patterns: PATTERN GROUP A-D and the 16 step keys (TR-727 Pattern parameter; files
-`rhythms/TR-727/01.mid` ... `64.mid`). PLAY PATTERN is PATTERN PLAY: a step key chooses a pattern of the group (while
-running, it starts at the end of the bar); START plays it from the first step and STOP/CONT stops and, pressed again,
-continues. SHIFT + PATTERN is STEP WRITE: stopped, a step key chooses the pattern; running, the step keys write the
-selected sound (on / off; the other sound of a pair is removed from that step), and their lights show its hits. Keys that
-the original holds together with another (SHIFT, INSTRUMENT, PATTERN CLEAR, LAST STEP, SHUFFLE/FLAM) are armed with a
-click until the next key. INSTRUMENT, then the same conga or timbale key twice: flam. INSTRUMENT, then ENTER: the ACCENT
-row (none, weak, strong). SCALE: 16th notes, 32nd notes, 8th-note triplets, 16th-note triplets. LAST STEP: length 1-16.
-SHUFFLE/FLAM: keys 1-5 the shuffle, keys 9-12 the flam interval. PATTERN CLEAR + key: erases that pattern. Estimated
-(the firmware is not analysed): the accent levels, the shuffle and flam timings and which keys set the flam interval.
-The tracks (TRACK PLAY / WRITE, TRACK NUMBER I-IV) and TAP WRITE are not built yet; their keys are dimmed.
+`rhythms/TR-727/01.mid` ... `64.mid`), and 4 tracks with 998 bars in all (TR-727 Track parameter; `rhythms/TR-727/tracks.txt`).
+Keys that the original holds together with another (SHIFT, INSTRUMENT, PATTERN CLEAR, LAST STEP, SHUFFLE/FLAM) are armed
+with a click until the next key; two step keys at once are a click and a Ctrl-click.
+
+- **PATTERN PLAY** (PLAY PATTERN): a step key chooses a pattern of the group (while running, it starts at the end of the
+  bar); a pattern in a chain plays the whole chain. START plays from the first step; STOP/CONT stops and, pressed again,
+  continues.
+- **STEP WRITE** (SHIFT + PATTERN): stopped, a step key chooses the pattern; running, the step keys write the selected
+  sound (on / off; the other sound of a pair is removed from that step). INSTRUMENT, then the same conga or timbale key
+  twice: flam. INSTRUMENT, then ENTER: the ACCENT row (none, weak, strong). SCALE: 16th notes, 32nd notes, 8th-note
+  triplets, 16th-note triplets. LAST STEP: length 1-16. SHUFFLE/FLAM: keys 1-5 the shuffle, keys 9-13 the flam interval.
+  PATTERN CLEAR + key: erases that pattern. Stopped: a key, Ctrl-click a later key of the group and ENTER chain them;
+  one key + ENTER takes it out of its chain. SHIFT + COPY (key 11), the source key and ENTER copy a pattern onto the
+  selected one.
+- **TAP WRITE** (SHIFT + PATTERN again): while running, the step keys play their sounds and write them on the nearest
+  16th note; ENTER writes an accent (weak, again on the same step strong); PATTERN CLEAR + key erases that sound;
+  SHUFFLE/FLAM armed writes conga and timbale taps with flam; INSTRUMENT/GUIDE turns the Hi Agogo guide on every quarter
+  note on or off (not recorded).
+- **TRACK PLAY** (PLAY TRACK): SHIFT + PATTERN GROUP chooses track I-IV (stopped). START plays it from bar 1 and it stops
+  at its end; SHIFT + digits (keys 1-10) + ENTER choose a bar, and STOP/CONT plays from it. BACK (SCALE) and FWD (LAST
+  STEP) move one bar. The step keys play their sounds. TEMPO/MEAS switches the display between bar and tempo.
+- **TRACK WRITE** (SHIFT + TRACK): choose a pattern (group + key; a Ctrl-click makes a chain), then ENTER writes it to
+  the bar shown and moves to the next; it works stopped or running. LAST MEAS (INSTRUMENT) goes after the last bar.
+  Stopped, with SHIFT: INS (key 12) + ENTER inserts the selected pattern after the bar shown; DEL (key 13) + bar number
+  (or LAST MEAS) + ENTER deletes from the bar shown to that bar; COPY (key 11) + first bar + ENTER + last bar + ENTER
+  copies those bars into the bar shown. PATTERN CLEAR, then a PATTERN GROUP key, clears that track.
+
+Estimated (the firmware is not analysed): the accent levels, the shuffle and flam timings, and that a write in TRACK
+WRITE while running lets the next bar play what it already held.
 
 | Control | What it does | Range / default |
 |---|---|---|
