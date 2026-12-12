@@ -530,6 +530,7 @@ public:
     // COMPOSE de la 808 (DrumMachine: composeArm...): armar antes de arrancar, recoger los compases grabados
     // CR-78: START/STOP (con FADE OUT, baja y luego para), tecla MANUAL de la variación y tiempo del compás (LED de TEMPO)
     void cr78StartStop() { drumMachine.startStop78.store (true); }
+    void cr78SelectStopped() { drumMachine.hold78.store (true); } // tecla de ritmo con el CR-78 parado: elige sin arrancar
     void cr78Manual() { drumMachine.manual78.store (true); }
     int get78Beat() const { return drumMachine.beat78.load (std::memory_order_relaxed); }
     bool is78Running() const { return drumMachine.running78.load (std::memory_order_relaxed); }
@@ -540,6 +541,8 @@ public:
     int take808Composed (int i) { return drumMachine.composed[(size_t) i].exchange (0); }
     int get808ComposeEnd() const { return drumMachine.composeEnd.load(); }
     int get808Playing() const { return drumMachine.playing808.load (std::memory_order_relaxed); }
+    int get808BasicAb() const { return drumMachine.basicAb808.load (std::memory_order_relaxed); }
+    void set808LoopIf (bool on) { drumMachine.loopIf808.store (on); }
     // TR-606 (DrumMachine: stepReset606...): STEP RESET, salto al D.S., compás de arranque de TRACK PLAY (índice en la memoria
     // de 704), patrón que suena (1-32; 0 nada) y compás de la pista que suena (índice; -1 fuera de TRACK PLAY)
     void drum606StepReset() { drumMachine.stepReset606.store (true); }

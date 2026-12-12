@@ -195,6 +195,13 @@ struct DkControl : juce::Component, public juce::SettableTooltipClient
         if (panelTarget >= 0 && setIndexFn) // valor del CC asignado: 0-127 repartido entre las posiciones
             if (const auto cc = koni.midiLearn.takePanel (panelTarget); cc >= 0)
                 setIdx (juce::roundToInt ((float) cc * (float) (positionsCount() - 1) / 127.0f), false);
+        // Tecla con MIDI Learn (el pedal del aparato): pulsa al pasar el CC a >= 64, como un pedal de sostenido
+        if (panelTarget >= 0 && learnPress)
+            if (const auto cc = koni.midiLearn.takePanel (panelTarget); cc >= 0)
+            {
+                if (cc >= 64 && ! pedalDown) learnPress();
+                pedalDown = cc >= 64;
+            }
         const auto v = param != nullptr ? param->getValue() : 0.0f;
         auto modified = false;
         if (param != nullptr)
@@ -317,6 +324,8 @@ struct DkControl : juce::Component, public juce::SettableTooltipClient
     std::function<bool (int)> positionEnabled; // conmutador: posiciones sin efecto, rótulo atenuado
     std::function<bool()> dimmed;              // atenuado según el estado (tecla de un ritmo que no existe)
     int panelTarget = -1;                      // MidiLearn::Panel del mando sin parámetro; -1 = sin MIDI Learn
+    std::function<void()> learnPress;          // tecla con MIDI Learn: lo que hace al pisar el pedal (CC >= 64)
+    bool pedalDown = false;
 
     // Geometría en px de diseño; la cara pone la escala s y el centro (coordenadas locales)
     float s = 1.0f;
@@ -647,6 +656,7 @@ struct DkModel
     int lastBasic808 = -1;         // d808Basic visto: si cambia (automatización, preset), edit808 lo sigue
     int preScale808 = 2;           // PRE-SCALE 1-4 (índice 0-3) = 3, 6, 4, 8 pasos por negra; 3 = semicorcheas
     bool stepNo808 = false;        // CLEAR pulsado en 1st / 2nd PART: la siguiente tecla de paso fija el largo (STEP NO.)
+    bool loopIf808 = false;        // enviado al motor: escribiendo un INTRO/FILL IN, suena ese I/F
     bool memory = false;           // views[0] es un patrón de la memoria de la 808
     // Pistas (RHYTHM TRACK, OM p. 19-21): la elegida con INSTRUMENT/TRACK en PLAY y COMPOSE; COMPOSE en curso (desde START):
     // su primer compás, si el motor ya graba, y la copia de las pistas que se completa con lo grabado y se guarda al parar
@@ -719,6 +729,13 @@ struct DkModel
             }
             if (list[0] > 0 || list[1] > 0) last808 = false;
             lastList808 = list;
+        }
+        // 1st / 2nd PART con un INTRO/FILL IN elegido: el motor toca ese I/F en bucle (OM p. 16, "Programming is done in both
+        // BASIC RHYTHM and INTRO/FILL IN positions in exactly the same manner")
+        if (const auto loopIf = kit808Shown() && mode808 <= 1 && edit808 > 12; loopIf != loopIf808)
+        {
+            loopIf808 = loopIf;
+            koni.set808LoopIf (loopIf);
         }
         if (memoryShown())
         {
@@ -839,21 +856,17 @@ struct DkModel
         }
     }
     // CLEAR en COMPOSE: borra la pista elegida (TRACK CLEAR, OM p. 19)
-    void confirmClearTrack808()
+    void confirmClearTrack808() // sin confirmación, como el aparato
     {
-        if (! confirm) return;
-        confirm ("Clear", "Clear rhythm track " + juce::String (track808) + "?", "Clear", [this]
+        auto tr = UserRhythms::readTracks();
+        for (int i = 0; i < UserRhythms::trackMeasures; ++i)
+            tr[(size_t) ((track808 - 1) * UserRhythms::trackMeasures + i)] = 0;
+        if (! UserRhythms::writeTracks (tr))
         {
-            auto tr = UserRhythms::readTracks();
-            for (int i = 0; i < UserRhythms::trackMeasures; ++i)
-                tr[(size_t) ((track808 - 1) * UserRhythms::trackMeasures + i)] = 0;
-            if (! UserRhythms::writeTracks (tr))
-            {
-                if (notify) notify ("Could not save", "Could not write " + UserRhythms::tracksFile().getFullPathName() + ".");
-                return;
-            }
-            koni.updateUserRhythms (UserRhythms::Target::tr808, true);
-        });
+            if (notify) notify ("Could not save", "Could not write " + UserRhythms::tracksFile().getFullPathName() + ".");
+            return;
+        }
+        koni.updateUserRhythms (UserRhythms::Target::tr808, true);
     }
     //==========================================================================
     // TR-606 (User/Drum Machine/TR-606/HARDWARE.md, Panel y funcionamiento; OM p. 13-31). Memoria UserRhythms::Target::tr606
@@ -978,7 +991,15 @@ struct DkModel
     {
         const auto run = running606();
         if (function606) { functionKey606 (i); return; }
-        if (clear606) { clear606 = false; confirmClearPattern606 (group606 * 16 + i + 1); return; }
+        if (clear606) // CLEAR + tecla: borra ese patrón; Mayúsculas + clic en una tecla posterior del mismo bloque de 4 que el
+        {             // elegido: la cadena entera (teclas 1 y 2 a la vez + CLEAR, OM p. 27)
+            clear606 = false;
+            const auto n = group606 * 16 + i + 1;
+            const auto from = shift && (n - 1) / 4 == (sel606 - 1) / 4 && n > sel606 ? sel606 : n;
+            for (int k = from; k <= n; ++k)
+                confirmClearPattern606 (k);
+            return;
+        }
         if (mode606 == 1) return; // TRACK PLAY: las teclas solo muestran
         if (mode606 == 3 && run)  // PATTERN WRITE en marcha: paso sí / no del instrumento (AC: acento)
         {
@@ -1187,26 +1208,23 @@ struct DkModel
     }
 
     // PATTERN CLEAR + tecla (PATTERN WRITE parado): borra los golpes del patrón; conserva SCALE y último paso (OM p. 17)
+    // Sin confirmación, como el aparato
     void confirmClearPattern606 (int n)
     {
-        if (! confirm) return;
-        confirm ("Clear", "Clear pattern " + patternName606 (n) + "? Its SCALE and last step stay.", "Clear", [this, n]
+        const auto file = UserRhythms::slotFile (UserRhythms::Target::tr606, n - 1);
+        UserRhythms::Sections secs;
+        juce::String error;
+        if (! file.existsAsFile() || ! UserRhythms::readSections (file, secs, error) || ! secs.has[(size_t) UserRhythms::secA])
+            return; // sin escribir: ya está vacío
+        auto& r = secs.sec[(size_t) UserRhythms::secA];
+        for (auto& l : r.lanes) l.clear();
+        if (! UserRhythms::writeSections (secs, "TR-606 " + patternName606 (n), file))
         {
-            const auto file = UserRhythms::slotFile (UserRhythms::Target::tr606, n - 1);
-            UserRhythms::Sections secs;
-            juce::String error;
-            if (! file.existsAsFile() || ! UserRhythms::readSections (file, secs, error) || ! secs.has[(size_t) UserRhythms::secA])
-                return; // sin escribir: ya está vacío
-            auto& r = secs.sec[(size_t) UserRhythms::secA];
-            for (auto& l : r.lanes) l.clear();
-            if (! UserRhythms::writeSections (secs, "TR-606 " + patternName606 (n), file))
-            {
-                if (notify) notify ("Could not save", "Could not write " + file.getFullPathName() + ".");
-                return;
-            }
-            koni.updateUserRhythms (UserRhythms::Target::tr606, true);
-            if (memory606 && edit606 == n) loadMemory606 (n);
-        });
+            if (notify) notify ("Could not save", "Could not write " + file.getFullPathName() + ".");
+            return;
+        }
+        koni.updateUserRhythms (UserRhythms::Target::tr606, true);
+        if (memory606 && edit606 == n) loadMemory606 (n);
     }
 
     // Último paso (FUNCTION + tecla) y SCALE (FUNCTION) del patrón que suena, conservando los golpes que caben
@@ -1415,6 +1433,7 @@ struct DkModel
     }
     bool keyLit808 (int i) const
     {
+        if (mode808 == 5) return i + 1 == edit808; // PATTERN CLEAR: el ritmo que borrará CLEAR, fijo (OM p. 14)
         if (mode808 < 2 || mode808 > 4) return false;
         if (mode808 == 3) return i + 1 == koni.get808Playing(); // RHYTHM TRACK PLAY: el patrón del compás que suena
         if (i < 12) // el que suena; parado, el elegido (parpadea en el aparato, OM p. 11)
@@ -1422,33 +1441,40 @@ struct DkModel
         const auto chosen = i - 12 == param808 ("d808IfPattern");
         return chosen && (! koni.drum808IntroArmed() || Knob::blinkOn()); // intro armada: parpadea (OM p. 12)
     }
+    // LED de la tecla fuera de 1st / 2nd PART: en marcha, el recorrido de los pasos (y en TRACK PLAY el ritmo del compás,
+    // fijo); parado, el ritmo elegido parpadea (OM p. 11-12: "the LED on the Rhythm you had selected will again begin to
+    // flash"; en COMPOSE, p. 19)
+    bool keyLed808 (int i, int part) const
+    {
+        if (mode808 == 5) return keyLit808 (i);
+        if (running808())
+            return runningAt (i, part) != (mode808 == 3 && keyLit808 (i));
+        return keyLit808 (i) && Knob::blinkOn();
+    }
 
     // TAP en PLAY / MANUAL PLAY con la memoria: parado, arma o desarma la intro; en marcha, pide un fill-in
     bool tapIsFill808() const { return memoryShown() && (mode808 == 2 || mode808 == 4); }
     void tap808() { koni.drum808Tap (step < 0); }
 
     // CLEAR en modo CLEAR: borra el patrón con la rejilla de PRE-SCALE y 16 pasos (OM p. 15-18, 23); con AB, A y B
-    void confirmClear808()
+    void confirmClear808() // sin confirmación, como el aparato
     {
-        if (! memory || ! confirm) return;
+        if (! memory) return;
         const auto both = edit808 <= 12 && param808 ("d808BasicVar") == 1;
-        const auto what = both ? memoryName().dropLastCharacters (2) + " A and B" : memoryName();
-        confirm ("Clear", "Clear " + what + " (16 steps at PRE-SCALE " + juce::String (preScale808 + 1) + ")?", "Clear", [this, both]
+        for (int k = 0; k < 2; ++k)
         {
-            for (int k = 0; k < 2; ++k)
-            {
-                const auto sec = (size_t) (k == 0 ? UserRhythms::secA : UserRhythms::secB);
-                if (! both && k != memVariation()) continue;
-                memSecs.sec[sec] = {};
-                memSecs.sec[sec].clear (16, grid808 (preScale808));
-                memSecs.has[sec] = true;
-            }
-            const auto shown = (size_t) (memVariation() == 0 ? UserRhythms::secA : UserRhythms::secB);
-            views[0].rhythm = memSecs.sec[shown];
-            views[0].rhythm.name = memoryName();
-            views[0].present = true;
-            save();
-        });
+            const auto sec = (size_t) (k == 0 ? UserRhythms::secA : UserRhythms::secB);
+            if (! both && k != memVariation()) continue;
+            memSecs.sec[sec] = {};
+            memSecs.sec[sec].clear (16, grid808 (preScale808));
+            memSecs.has[sec] = true;
+        }
+        const auto shown = (size_t) (memVariation() == 0 ? UserRhythms::secA : UserRhythms::secB);
+        views[0].rhythm = memSecs.sec[shown];
+        views[0].rhythm.name = memoryName();
+        views[0].present = true;
+        shareAB808 (views[0].rhythm); // la otra variación toma la rejilla y el largo (OM p. 17)
+        save();
     }
 
     // STEP NO.: largo de la parte mostrada (1st PART: la 1.ª, 1-16; 2nd PART: la 2.ª, 1-16), conservando los golpes que caben
@@ -1459,7 +1485,42 @@ struct DkModel
         auto* r = writable();
         if (r == nullptr) return;
         const auto oldFirst = r->firstPart(), oldSecond = r->numSteps - oldFirst;
-        const auto first = part == 0 ? steps : oldFirst, second = part == 0 ? oldSecond : steps;
+        reshape808 (*r, part == 0 ? steps : oldFirst, part == 0 ? oldSecond : steps);
+        shareAB808 (*r);
+        save();
+    }
+
+    // PRE-SCALE SET: CLEAR en 1st / 2nd PART fija la rejilla de la PRE-SCALE elegida en el patrón, sin borrarlo (OM p. 14-17,
+    // 23: "CLEAR button (PATTERN CLEAR, TRACK CLEAR, PRE-SCALE SET, STEP NUMBER SET)")
+    void preScaleSet808()
+    {
+        auto* r = writable();
+        if (r == nullptr) return;
+        r->stepsPerBeat = grid808 (preScale808);
+        shareAB808 (*r);
+        save();
+    }
+
+    // A y B comparten PRE-SCALE y número de pasos ("Setting a PRE SCALE and Step number in one mode will always make it the
+    // same in the other", OM p. 17): la otra variación de la memoria toma la rejilla y los largos de las dos partes
+    void shareAB808 (const UserRhythms::Rhythm& r)
+    {
+        if (! memory || memory606 || memory909) return;
+        const auto other = (size_t) (memVariation() == 0 ? UserRhythms::secB : UserRhythms::secA);
+        if (! memSecs.has[other]) return;
+        auto& o = memSecs.sec[other];
+        o.stepsPerBeat = r.stepsPerBeat;
+        const auto first = r.firstPart();
+        reshape808 (o, first, r.numSteps - first);
+    }
+
+    // Largos nuevos de las dos partes, conservando los golpes que caben en cada una
+    static void reshape808 (UserRhythms::Rhythm& rr, int first, int second)
+    {
+        auto* r = &rr;
+        const auto oldFirst = r->firstPart(), oldSecond = r->numSteps - oldFirst;
+        first = juce::jlimit (1, 16, first);
+        second = juce::jlimit (0, 16, second);
         for (auto& l : r->lanes)
         {
             if (l.empty()) continue;
@@ -1474,7 +1535,6 @@ struct DkModel
         }
         r->numSteps = first + second;
         r->part1 = second > 0 ? first : 0;
-        save();
     }
 
     int numSteps() const { return views[0].present ? views[0].rhythm.numSteps : 16; }
@@ -1895,8 +1955,11 @@ struct DkModel
         if (hold909 == 1) return i + 1 == numSteps() ? 2 : 0;
         if (hold909 == 2) return i == shuffle909() || i == flam909Value() + 8 ? 2 : 0;
         if (copy909) return i == copyKey909 ? 2 : 0;
-        if (mode909 == 1) // TRACK PLAY: en marcha, la tecla del patrón que suena (vivo); parada, nada (Manual Play)
+        if (mode909 == 1) // TRACK PLAY: la tecla tocada a mano (Manual Play); en marcha, la del patrón que suena (vivo)
         {
+            if (juce::Time::getMillisecondCounter() < manualUntil909
+                && (i == manualKey909 || (manualOpen909 && (i == 12 || i == 13))))
+                return 2;
             const auto playing = koni.get909Playing();
             return running909() && playing > 0 && (playing - 1) % 16 == i ? 2 : 0;
         }
@@ -2089,7 +2152,14 @@ struct DkModel
         const auto note = open ? 46 : notes[i];
         koni.keyboardState.noteOn (10, note, open || ! accent[i] ? 0.7f : 1.0f);
         koni.keyboardState.noteOff (10, note, 0.0f); // voces de un golpe: la nota no se mantiene
+        // El LED de la tecla se enciende al pulsarla (en el aparato, mientras se mantiene; con un clic, 150 ms [E])
+        manualKey909 = i;
+        manualOpen909 = open;
+        manualUntil909 = juce::Time::getMillisecondCounter() + 150;
     }
+    int manualKey909 = -1;
+    bool manualOpen909 = false;
+    juce::uint32 manualUntil909 = 0;
 
     void enter909()
     {
@@ -2193,21 +2263,16 @@ struct DkModel
     }
 
     // CLEAR + tecla: borra ese patrón (voces, TOTAL ACCENT; vuelve a 16 pasos de semicorchea, sin shuffle, flam 13) y lo
-    // elige, tras confirmar (el aparato no pregunta)
+    // elige, sin preguntar (como el aparato)
     void clearPattern909 (int n)
     {
         sel909 = n;
-        if (! confirm) return;
         const auto file = UserRhythms::slotFile (UserRhythms::Target::tr909, n - 1);
         if (! file.existsAsFile()) return; // ya está vacío
-        confirm ("Clear pattern", "Clear pattern " + patternName909 (n) + " of the TR-909 memory (every instrument, TOTAL ACCENT, "
-                 "length, scale, shuffle and flam)?", "Clear", [this, n]
-        {
-            UserRhythms::slotFile (UserRhythms::Target::tr909, n - 1).deleteFile();
-            koni.updateUserRhythms (UserRhythms::Target::tr909, true);
-            if (edit909 == n) loadMemory909 (n);
-            ++version;
-        });
+        file.deleteFile();
+        koni.updateUserRhythms (UserRhythms::Target::tr909, true);
+        if (edit909 == n) loadMemory909 (n);
+        ++version;
     }
 
     // COPY (OM p. 27): el patrón src sobre dest (también entre grupos y bancos); un origen vacío deja vacío el destino
@@ -2255,9 +2320,15 @@ struct DkModel
         save();
     }
 
-    // CLEAR, con confirmación: el instrumento elegido (los acentos, en su posición) o, con all, el ritmo entero
+    // CLEAR: el instrumento elegido (los acentos, en su posición) o, con all, el ritmo entero. En una memoria del aparato o
+    // un ritmo de usuario, sin preguntar (como el aparato); un ritmo de fábrica, tras confirmar (se copia a un User libre)
     void confirmClear (bool all)
     {
+        if (memory || memory606 || memory909 || (views[0].index > 0 && views[0].user))
+        {
+            clear (all);
+            return;
+        }
         if (views[0].index <= 0 || ! confirm)
             return;
         const auto what = all ? juce::String ("every instrument of ") : (accentLane ? juce::String ("the accents of ") : laneName (lane) + " in ");
@@ -2453,23 +2524,23 @@ struct DkSteps : juce::Component, public juce::SettableTooltipClient
                         "to normal (dim LED) to accent (bright) to none; rim shot, hand clap, open hi-hat, crash and ride on / off. "
                         "INSTRUMENT SELECT, then a key, chooses the instrument (1-2 BD, 3-4 SD, 5-6 LT, 7-8 MT, 9-10 HT, 11 RS, 12 "
                         "HC, 13-14 CH, Shift + 13 or 14 OH, 15 crash, 16 ride; Shift on the keys of BD, SD or a tom: flam); "
-                        "INSTRUMENT SELECT, then ENTER: TOTAL ACCENT. The green frame is the running step.");
+                        "INSTRUMENT SELECT, then ENTER: TOTAL ACCENT. While running, a LED runs along the keys.");
         else if (style == Style::keys808)
             setTooltip ("Step keys. MANUAL PLAY / COMPOSE: keys 1-12 choose a BASIC RHYTHM of the 808 memory (stopped, START/STOP "
-                        "plays it), keys 13-16 the INTRO/FILL IN. PLAY (rhythm track): the key of the pattern that "
-                        "plays is framed. 1st PART / 2nd PART: a click adds or removes a hit of the "
-                        "selected instrument (Shift-click: accent) in the pattern of the last rhythm key, A or B by the VARIATION "
-                        "lever. After CLEAR in 1st / 2nd PART, a key sets the length of that part (STEP NO.). CLEAR mode: a click "
-                        "clears the selected instrument. The green frame is the running step. The keys always show and write the "
-                        "808 memory, also while a Rhythm Library rhythm plays.");
+                        "plays it; its LED flashes while stopped), keys 13-16 the INTRO/FILL IN. PLAY (rhythm track): the LED of "
+                        "the pattern that plays is lit. 1st PART / 2nd PART: the LEDs show the hits of the selected instrument; a "
+                        "click adds or removes one (Shift-click: accent) in the pattern of the last rhythm key, A or B by the "
+                        "VARIATION lever. After CLEAR in 1st / 2nd PART, a key sets the length of that part (STEP NO.). CLEAR "
+                        "mode: a key chooses the rhythm that CLEAR erases. While running, a LED runs along the keys. The keys "
+                        "always show and write the 808 memory, also while a Rhythm Library rhythm plays.");
         else if (style == Style::keys606)
             setTooltip ("SELECTOR keys. PATTERN PLAY / WRITE stopped, PATTERN PLAY and TRACK WRITE running: a click chooses pattern 1-16 "
                         "of the group (its LED blinks); Shift-click on a later key of the same block of four makes a chain (on the "
                         "606, the first and last key held together). PATTERN WRITE running: a click adds or removes a hit of the "
                         "selected instrument (Shift-click: accent; AC: accent of the step). After FUNCTION: last step (LAST STEP "
                         "row) in PATTERN WRITE, bar number and DEL / INS (BAR row) in the TRACK modes. After PATTERN CLEAR (PATTERN "
-                        "WRITE stopped): the pattern to clear. TRACK modes: the LEDs show the bar (hundreds and tens lit, units "
-                        "blinking). The green frame is the running step.");
+                        "WRITE stopped): the pattern to clear (Shift-click: the chain up to that key). TRACK modes: the LEDs show the bar (hundreds and tens lit, units "
+                        "blinking). While running, a LED runs along the keys.");
         else if (style == Style::strip78)
             setTooltip ("Step strip of the selected instrument (KoniSynth addition: the CR-78 writes by tapping). With the switch at "
                         "MEMORY W/D a click adds or removes a hit (Shift-click: accent). The green frame is the running step. A "
@@ -2497,7 +2568,7 @@ struct DkSteps : juce::Component, public juce::SettableTooltipClient
         const auto part = model.shownPart (style == Style::keys808);
         auto lit = 0;
         if (style == Style::keys808)
-            for (int i = 0; i < 16; ++i) lit |= model.keyLit808 (i) ? 1 << i : 0;
+            for (int i = 0; i < 16; ++i) lit |= model.keyLed808 (i, part) ? 1 << i : 0;
         if (style == Style::keys606) // LED encendidos, con la fase del parpadeo
             for (int i = 0; i < 16; ++i)
                 if (const auto l = model.keyLed606 (i); l == 1 || (l == 2 && Knob::blinkOn())) lit |= 1 << i;
@@ -2540,7 +2611,9 @@ struct DkSteps : juce::Component, public juce::SettableTooltipClient
                     model.pickKey808 (i + 1);
                     return;
                 case 3: return; // RHYTHM TRACK PLAY: las teclas muestran el patrón que suena
-                case 5: model.confirmClear (false); return;
+                case 5: // PATTERN CLEAR: la tecla elige el ritmo que borrará CLEAR (OM p. 14)
+                    model.pickKey808 (i + 1);
+                    return;
                 default: break;
             }
         }
@@ -2609,17 +2682,13 @@ private:
             g.fillRoundedRectangle (key, 2.0f * s);
             g.setColour (juce::Colour (0x88000000));
             g.drawRoundedRectangle (key, 2.0f * s, 1.0f);
-            if (model.keyLit808 (i)) // ritmo elegido (PLAY): marco blanco interior
-            {
-                g.setColour (juce::Colours::white);
-                g.drawRoundedRectangle (key.reduced (3.0f * s), 2.0f * s, 1.6f * s);
-            }
-            // LED de la tecla: golpe del instrumento elegido; aro claro = acento. Paso en curso: el mismo LED rojo, que recorre las
-            // teclas ("the LED indicators on the STEP buttons flash in sequence from the left to the right", OM p. 11; excepción
-            // de los paneles fieles a la norma del verde): apagado se enciende; encendido se apaga mientras pasa [E]
-            const auto c = step >= 0 ? model.shownCell (step) : '.';
+            // LED de la tecla, como en el aparato. 1st / 2nd PART: los golpes del instrumento elegido (aro claro = acento), y el
+            // paso en curso lo recorre ("the LED indicators on the STEP buttons flash in sequence from the left to the right",
+            // OM p. 11; apagado se enciende, encendido se apaga mientras pasa [E]). PLAY, TRACK y COMPOSE: el recorrido de los
+            // pasos y el LED del ritmo elegido (DkModel::keyLed808: parado parpadea, OM p. 11-12, 19)
+            const auto c = editing && step >= 0 ? model.shownCell (step) : '.';
             const auto ledCentre = juce::Point<float> (key.getCentreX(), key.getY() + 10.0f * s);
-            const auto on = (c != '.') != model.runningAt (i, part);
+            const auto on = editing ? (c != '.') != model.runningAt (i, part) : model.keyLed808 (i, part);
             if (on)
             {
                 g.setColour (juce::Colour (0xffff2a14).withAlpha (0.25f));
@@ -2632,11 +2701,6 @@ private:
                 g.setColour (juce::Colour (0xffffd0a0));
                 g.drawEllipse (juce::Rectangle<float> (12.0f * s, 12.0f * s).withCentre (ledCentre), 1.4f * s);
             }
-        }
-        if (! editing) // fuera de 1st / 2nd PART, las teclas no escriben: un velo suave sobre los LED lo indica
-        {
-            g.setColour (juce::Colour (0xff77787a).withAlpha (0.18f));
-            g.fillRect (r (0.0f, 16.0f, 15.0f * kp808 + kw808, 58.0f));
         }
     }
 
@@ -2999,8 +3063,9 @@ struct Tr808Face : DkFace
         // 2nd PART arma STEP NO. (con el ratón no se puede mantener una tecla y pulsar otra: queda encendida hasta la tecla
         // de paso o hasta pulsarla otra vez). Actúa sobre la memoria de la 808
         auto& stepNo = key (27, 141.5f, 18, 11, juce::Colour (0xffc8322a), "CLEAR (STEP NO. / PRE-SCALE), on the 808 memory. CLEAR mode: "
-                            "clears the pattern (A, B, or both at AB) to 16 steps at the PRE-SCALE grid. 1st / 2nd PART: lights; the "
-                            "next step key sets the length of that part (STEP NO.). Press again to cancel.");
+                            "clears the pattern (A, B, or both at AB) to 16 steps at the PRE-SCALE grid. 1st / 2nd PART: sets the "
+                            "PRE-SCALE grid on the pattern without erasing it (PRE-SCALE SET) and lights; the next step key sets the "
+                            "length of that part (STEP NO.). Press again to cancel. A and B always share grid and length.");
         stepNo.lit = [this] { return model.stepNo808; };
         stepNo.onPress = [this] (const juce::MouseEvent&)
         {
@@ -3013,7 +3078,11 @@ struct Tr808Face : DkFace
                 return;
             }
             if (model.mode808 == 5) model.confirmClear808();
-            else if (model.mode808 <= 1) model.stepNo808 = ! model.stepNo808;
+            else if (model.mode808 <= 1) // PRE-SCALE SET al pulsar; queda encendida para STEP NO. con la tecla siguiente
+            {
+                if (! model.stepNo808) model.preScaleSet808();
+                model.stepNo808 = ! model.stepNo808;
+            }
             else if (model.notify)
                 model.notify ("CLEAR", "Turn the mode to CLEAR to clear the pattern, or to 1st / 2nd PART to set its length "
                               "(CLEAR, then the key of the last step).");
@@ -3093,7 +3162,8 @@ struct Tr808Face : DkFace
         start.captionPx = 10.0f;
         start.frame = yellowEdge;
         start.onPress = [this] (const juce::MouseEvent&) { model.startStop(); };
-        auto& preScale = lever (192, by + 46, 12, 48, false, 4, "PRE-SCALE (UI only, as on the 808: it acts when CLEAR clears a pattern): "
+        start.learnable (MidiLearn::panel808Start).learnPress = [this] { model.startStop(); }; // pedal START/STOP (OM p. 8)
+        auto& preScale = lever (192, by + 46, 12, 48, false, 4, "PRE-SCALE (UI only, as on the 808: it acts when CLEAR is pressed, in CLEAR mode or in 1st / 2nd PART): "
                                 "1 = 3 steps per beat (eighth triplets), 2 = 6 (sixteenth triplets), 3 = 4 (sixteenths), 4 = 8 "
                                 "(thirty-seconds). Default: 3.");
         preScale.bindState (4, [this] { return model.preScale808; }, [this] (int i) { model.preScale808 = i; });
@@ -3194,8 +3264,10 @@ struct Tr808Face : DkFace
         text (g, 66, by + 50, "A", 7.0f, ink);
         text (g, 91, by + 50, "AB", 7.0f, ink);
         text (g, 116, by + 50, "B", 7.0f, ink);
-        led (g, 78, by + 60, false, 2.6f);
-        led (g, 104, by + 60, false, 2.6f);
+        // LED A / B: parado, la variación que sonará primero; en marcha, la que suena (OM p. 6, 12-13)
+        const auto basicAb = basicLedAb808();
+        led (g, 78, by + 60, basicAb == 0, 2.6f);
+        led (g, 104, by + 60, basicAb == 1, 2.6f);
         text (g, 196, by + 16, "PRE-SCALE", 7.5f, juce::Colours::white);
         for (int i = 0; i < 4; ++i)
             text (g, 206, by + 30 + 12.0f * (float) i, juce::String (i + 1), 7.0f, juce::Colours::white, false, -1);
@@ -3235,6 +3307,15 @@ struct Tr808Face : DkFace
     }
 
 private:
+    // LED de BASIC VARIATION encendido: 0 A, 1 B. En marcha, la del último compás BASIC que sonó; parado, la que sonará
+    // primero (A en A y AB, B en B)
+    int basicLedAb808() const
+    {
+        const auto ab = model.koni.get808BasicAb();
+        if (model.running808() && ab >= 0) return ab;
+        return model.param808 ("d808BasicVar") == 2 ? 1 : 0;
+    }
+
     struct Column { const char* name; const char* alt; std::vector<std::pair<const char*, const char*>> knobs; const char* sel = nullptr; };
     static constexpr float cx0 = 242.0f, cw = 68.0f;
     inline static const DrumSlot lanes[12] { DrumSlot::BD, DrumSlot::BD, DrumSlot::SD, DrumSlot::LT, DrumSlot::MT, DrumSlot::HT,
@@ -3260,7 +3341,7 @@ private:
         return list;
     }
 
-    juce::int64 decor() const override { return model.shownPart (true); }
+    juce::int64 decor() const override { return model.shownPart (true) + 4 * basicLedAb808(); }
 };
 
 //==============================================================================
@@ -3342,7 +3423,8 @@ struct Tr606Face : DkFace
             return k;
         };
         auto& clear = bandKey (77, by + 69, 42, 26, "CLEAR/RESET (D.C. / BAR RESET / PATTERN CLEAR). PATTERN WRITE stopped: lights; "
-                               "the next SELECTOR key clears that pattern (SCALE and last step stay). PATTERN WRITE running: clears "
+                               "the next SELECTOR key clears that pattern (SCALE and last step stay); Shift-click on a later key of the "
+                               "same block of four clears the chain from the selected pattern. PATTERN WRITE running: clears "
                                "the selected instrument (AC: the accents). TRACK modes stopped: back to bar 1 (BAR RESET); after "
                                "FUNCTION, shows the D.C. bar. TRACK WRITE running: marks the bar that WRITE/NEXT writes next as the "
                                "D.C. bar (the track starts again after it).");
@@ -3745,7 +3827,7 @@ struct Tr909Face : DkFace
                                        "key 9-16 the flam interval (longer towards 16)." + held)
             .onPress = [this] (const juce::MouseEvent&) { model.holdKey909 (2); };
         zone (60.69f, 224.94f, 24, 24, "CLEAR + step key (PATTERN WRITE, stopped): clears that pattern (every instrument, TOTAL "
-                                       "ACCENT, length, scale, shuffle and flam) after a confirmation, and selects it." + held)
+                                       "ACCENT, length, scale, shuffle and flam) at once, as on the TR-909, and selects it." + held)
             .onPress = [this] (const juce::MouseEvent&) { model.holdKey909 (3); };
         auto& instSelect = zone (45.65f, 243.00f, 24, 24, "INSTRUMENT SELECT: its LED lights; the next step key chooses the instrument "
                              "that the keys write (the boxes under the keys), ENTER chooses TOTAL ACCENT. Shift + click on one of "
@@ -4156,7 +4238,7 @@ struct Cr78Face : DkFace
         lock.bindState (3, [this] { return model.lock78; }, [this] (int i) { model.lock78 = i; });
         lock.learnable (MidiLearn::panel78Lock);
         auto& clearKey = key (516, 240, 28, 28, cream, "CLEAR: clears the selected instrument (MEMORY W/D) or the whole rhythm (ALL) "
-                              "of the rhythm that plays, after a confirmation. A factory rhythm is copied to a free User slot first.");
+                              "of the rhythm that plays, at once (a factory rhythm asks first: it is copied to a free User slot).");
         clearKey.round = true;
         clearKey.frame = creamEdge;
         clearKey.onPress = [this] (const juce::MouseEvent&)
@@ -4177,7 +4259,7 @@ struct Cr78Face : DkFace
                            + ": plays User " + juce::String (i + 1) + " (the CR-78 has 4 rhythm memories; User 5-8 are in the pattern list).");
             k.frame = juce::Colour (0xff8a6d12);
             k.lit = [this, i] { return model.patternParam (0) == model.userIndex (i); };
-            k.onPress = [this, i] (const juce::MouseEvent&) { model.pickPattern (model.userIndex (i), false); };
+            k.onPress = [this, i] (const juce::MouseEvent&) { holdIfStopped(); model.pickPattern (model.userIndex (i), false); };
         }
 
         // ACCENT = drumAccent (0 % = un acento suena como un paso normal: el OFF del CR-78); TEMPO = drumTempo
@@ -4228,6 +4310,7 @@ struct Cr78Face : DkFace
                            "and stops it.");
         start.frame = creamEdge;
         start.onPress = [this] (const juce::MouseEvent&) { model.startStop(); };
+        start.learnable (MidiLearn::panel78Start).learnPress = [this] { model.startStop(); }; // pedal START/STOP
 
         // Teclas de ritmo (cr78Row1 / cr78Row2, una por fila, como el aparato: OM p. 2); CANCEL = Off de su fila
         for (size_t i = 0; i < row1().size(); ++i)
@@ -4296,9 +4379,10 @@ struct Cr78Face : DkFace
         line (g, 470, 179, 536, 179, orange, 1.4f);
         text (g, 393, 184, "PROGRAMMER", 12.0f, orange);
         text (g, 326, 196, "TRACK", 7.5f, print);
-        for (int i = 0; i < 4; ++i) // TRACK 1-4: la memoria (User 1-4) que suena y que escribe la tira
+        const auto tracks = tracksLit();
+        for (int i = 0; i < 4; ++i) // TRACK 1-4: parpadean con cada golpe de su pista (OM p. 3, elemento 20; p. 5)
         {
-            led (g, 286 + 28.0f * (float) i, 206, model.patternParam (0) == model.userIndex (i), 3.2f, juce::Colour (0xffff2a14));
+            led (g, 286 + 28.0f * (float) i, 206, (tracks >> i & 1) != 0, 3.2f, juce::Colour (0xffff2a14));
             text (g, 286 + 28.0f * (float) i, 222, juce::String (i + 1), 7.0f, print, false);
         }
         text (g, 300, 304, "INSTRUMENTS SELECTOR", 7.0f, print);
@@ -4332,8 +4416,10 @@ struct Cr78Face : DkFace
         text (g, 640, 196, "OFF", 7.0f, print, false);
         for (int i = 0; i <= 10; ++i)
             DkLook::text (g, polar (830, 162, 40, -135.0f + 27.0f * (float) i).translated (0.0f, 3.0f * s), juce::String (i), 7.0f, print, false, 0, s);
-        // LED de TEMPO: parpadea con el tiempo. Monitor: verde por la norma de la interfaz (MonitorLed), aunque el original es rojo
-        led (g, 900, 122, model.koni.get78Beat() == 0, 4.0f, MonitorLed::on, MonitorLed::off); // primer tiempo del compás (OM p. 2)
+        // Piloto TEMPO, rojo como el original (en los paneles de cajas de ritmos se respetan los LED del aparato): en marcha,
+        // se enciende en el primer tiempo del compás (OM p. 2); parado, fijo, porque también es el piloto de encendido (OM p. 8,
+        // SN p. 29)
+        led (g, 900, 122, ! model.koni.is78Running() || model.koni.get78Beat() == 0, 4.0f);
         line (g, 604, 222, 970, 222, rule, 1.0f);
 
         // CANCEL VOICE
@@ -4427,6 +4513,9 @@ private:
 
     // Tecla de ritmo del CR-78: index-ésima de su fila (valor index + 1 del parámetro; CANCEL = 0, el ritmo de la fila para al
     // final del compás). Una tecla por fila; las de las dos filas suenan juntas (OM p. 2)
+    // Con el CR-78 parado, una tecla de ritmo solo elige: suena con START (OM p. 4)
+    void holdIfStopped() { if (! model.koni.is78Running()) model.koni.cr78SelectStopped(); }
+
     void addRhythmKey (float x, float y, float w, float h, const RhythmKey& k, const char* id, int index)
     {
         juce::String tip;
@@ -4441,13 +4530,33 @@ private:
         const auto value = k.patternA == nullptr ? 0 : index + 1;
         if (value > 0)
             c.lit = [this, id, value] { return DkLook::choice (model.koni.apvts, id) == value; };
-        c.onPress = [this, id, value] (const juce::MouseEvent&) { DkLook::setChoice (model.koni.apvts, id, value); };
+        c.onPress = [this, id, value] (const juce::MouseEvent&) { holdIfStopped(); DkLook::setChoice (model.koni.apvts, id, value); };
     }
 
     juce::int64 decor() const override
     {
         // LED de tiempo, TRACK 1-4 (memoria que suena) y rótulo del instrumento de la tira
-        return (model.koni.get78Beat() == 0 ? 1 : 0) + 2 * (juce::int64) model.patternParam (0) + 4096 * ((juce::int64) model.lane + (model.accentLane ? 100 : 0));
+        return (model.koni.get78Beat() == 0 ? 1 : 0) + 2 * (juce::int64) model.patternParam (0) + 4096 * ((juce::int64) model.lane + (model.accentLane ? 100 : 0))
+             + (model.koni.is78Running() ? (juce::int64) 1 << 40 : 0) + ((juce::int64) tracksLit() << 41);
+    }
+
+    // Pistas del PROGRAM RHYTHM que suena: las cuatro primeras voces con golpes, en el orden de los carriles (en el aparato,
+    // en el orden en que se grabaron, OM p. 5; aquí ese orden no se guarda [E]). Bit k: la pista k + 1 golpea en el paso
+    // en curso
+    int tracksLit() const
+    {
+        const auto& v = model.views[0];
+        if (! v.present || ! v.user || model.led < 0 || ! model.koni.is78Running()) return 0;
+        const auto step = model.led + (v.rhythm.numSteps == 32 && model.playingPart() == 1 ? 16 : 0); // LED: 0-15 del compás
+        auto mask = 0, k = 0;
+        for (size_t l = 0; l < v.rhythm.lanes.size() && k < 4; ++l)
+        {
+            const auto& lane = v.rhythm.lanes[l];
+            if (lane.find_first_not_of ('.') == std::string::npos) continue;
+            if ((size_t) step < lane.size() && lane[(size_t) step] != '.') mask |= 1 << k;
+            ++k;
+        }
+        return mask;
     }
 };
 

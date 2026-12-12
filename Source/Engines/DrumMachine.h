@@ -1869,6 +1869,7 @@ struct DrumMachine
                 composing.store (false); // parar termina la composición
             m808Running = false;
             playing808.store (0, std::memory_order_relaxed);
+            basicAb808.store (-1, std::memory_order_relaxed);
         }
         else if (! rhythmStopped)
         {
@@ -1924,7 +1925,9 @@ struct DrumMachine
                         number = trackAt (m808ComposePos);
                 }
                 m808LastIf = ifNow;
-                if (number < 0) // MANUAL PLAY / COMPOSE: intro, fill o el BASIC RHYTHM elegido
+                if (number < 0 && loopIf808.load()) // 1st / 2nd PART escribiendo un INTRO/FILL IN: suena ese, en bucle (OM p. 16)
+                    number = 13 + ifNow;
+                else if (number < 0) // MANUAL PLAY / COMPOSE: intro, fill o el BASIC RHYTHM elegido
                 {
                     static constexpr int every[] { 0, 2, 4, 8, 12, 16 }; // MEASURES: MANUAL, 2, 4, 8, 12, 16
                     const auto n = every[juce::jlimit (0, 5, choice (p.d808Measures))];
@@ -1946,6 +1949,7 @@ struct DrumMachine
                     const auto ab = variation == 1 ? 1 - m808LastAb : variation == 2 ? 1 : 0;
                     m808LastAb = ab;
                     m808Slot = UserRhythms::memorySlot (number, ab);
+                    basicAb808.store (ab, std::memory_order_relaxed);
                 }
                 else
                     m808Slot = UserRhythms::memorySlot (number, juce::jlimit (0, 1, choice (p.d808IfVar)));
@@ -2297,16 +2301,21 @@ struct DrumMachine
         const auto row1 = is78 ? pick78 (p.cr78Row1) : 0, row2 = is78 ? pick78 (p.cr78Row2) : 0;
         const auto tamb78 = is78 ? level78 (p.drumTambourine) : 0.0f, guiro78 = is78 ? level78 (p.drumGuiro) : 0.0f,
                    metal78 = is78 ? level78 (p.cr78Metallic) : 0.0f;
-        // Elegir otro ritmo arranca (como en el resto de kits); START/STOP (startStop78, hilo de mensajes) para y arranca
+        // Un ritmo nuevo de un preset, la automatización o la lista lateral arranca (como en el resto de kits). Desde las
+        // teclas del panel con el aparato parado (hold78) solo se elige: suena al pulsar START (OM p. 4). START/STOP
+        // (startStop78, hilo de mensajes) para y arranca
         const std::array<int, 4> picked78 { row1, row2, pattern, pattern2 };
         if (picked78 != last78)
         {
-            if (row1 > 0 || row2 > 0 || anyPattern)
+            if (hold78.exchange (false) && ! m78Running)
+                stopped78 = true;
+            else if (row1 > 0 || row2 > 0 || anyPattern)
                 stopped78 = false;
             last78 = picked78;
         }
         if (startStop78.exchange (false) && is78)
         {
+            hold78.store (false);
             const auto out78 = pick78 (p.cr78FadeOut); // 0 LONG, 1 SHORT, 2 OFF (orden de la palanca)
             if (! m78Running || stopped78)
                 stopped78 = false;
@@ -2647,6 +2656,8 @@ struct DrumMachine
     std::array<std::atomic<int>, UserRhythms::trackSlots> composed {};
     std::atomic<int> composeEnd { 0 };
     std::atomic<bool> composing { false }, composeEnded { false };
+    std::atomic<bool> loopIf808 { false }; // la UI escribe un INTRO/FILL IN (1st / 2nd PART): cada compás es ese I/F
+    std::atomic<int> basicAb808 { -1 }; // variación del último compás BASIC que sonó (0 A, 1 B; -1 parado): LED A / B
     std::atomic<int> playing808 { 0 }; // número 1-16 del compás que suena (0 = nada): LED de la tecla en RHYTHM TRACK PLAY
     // TR-606, memoria (render): secuenciador en marcha, paso dentro del compás (-1 = arranque), patrón del banco en curso
     // (0..31; -1 = por elegir, -2 = compás vacío), rejilla del reloj (0 = arranque), pista que suena (0 = patrón), patrón y
@@ -2693,7 +2704,7 @@ struct DrumMachine
     float fadeGain78 = 1.0f, fadeCoef78 = 0.0f;
 public:
     // Hilo de mensajes -> audio: START/STOP y la tecla MANUAL del CR-78. Audio -> mensajes: tiempo del compás (-1 parado)
-    std::atomic<bool> startStop78 { false }, manual78 { false };
+    std::atomic<bool> startStop78 { false }, manual78 { false }, hold78 { false };
     std::atomic<int> beat78 { -1 };
     std::atomic<bool> running78 { false }; // CR-78 sonando (con ritmo elegido y sin START/STOP en parada)
 };
