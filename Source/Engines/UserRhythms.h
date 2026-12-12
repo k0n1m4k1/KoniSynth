@@ -977,6 +977,8 @@ namespace Tr909Factory
         return true;
     }
 
+    inline void writeClassics(); // abajo, con su lista
+
     // Como TRACK 1 + PATTERN 1 al encender (SN p. 7): borra el banco I (sus 48 patrones y sus 4 pistas) y escribe la memoria
     // de fábrica. false (sin tocar nada) si la carpeta no tiene el ROM v1.0
     inline bool loadFactory (const juce::File& romFolder)
@@ -1003,15 +1005,95 @@ namespace Tr909Factory
             d.bars[0][i] = m.track[i];
         d.length[0] = (int) m.track.size();
         d.tempo[0] = m.tempo;
+        writeClassics(); // y los clásicos del banco II que falten (sin tocar lo que haya en sus teclas)
         return Tr909Tracks::write (d);
     }
 
-    // Primera vez (sin carpeta TR-909): la memoria de fábrica si está el ROM v1.0. Después la memoria es del usuario
+    // Patrones clásicos del 909 en la música de baile (banco II, grupo 1: teclas 1-16, códigos 1-16 del banco II). No son de
+    // fábrica: transcritos de grabaciones del aparato (análisis de un vídeo con 14 ejemplos; tempo, shuffle y escala medidos,
+    // voces a oído con espectrogramas; transcripción y fuente en User/Drum Machine/TR-909/ref/youtube/). Todos en
+    // semicorcheas y 16 pasos; sin flam ni TOTAL ACCENT medibles. Los de dos compases (A/B) van encadenados (A con cadena).
+    // Uno de los 14 no se pudo transcribir con fiabilidad y no está. Nombres por estilo, nunca de artistas ni canciones
+    struct Classic
+    {
+        const char* name;
+        int shuffle;  // ticks de 1/48 de negra (tecla SHUFFLE - 1)
+        bool chained; // sigue con el patrón siguiente
+        std::vector<std::pair<DrumSlot, const char*>> lanes;
+    };
+    inline const std::vector<Classic>& classics()
+    {
+        using S = DrumSlot; // CP = HC (palmada) en el 909
+        static const std::vector<Classic> list {
+            { "Jack House", 0, false, { { S::BD, "x...x...x...x..." }, { S::SD, "....x.......x..." }, { S::CP, "....x.......x..." },
+                                        { S::CH, ".x....xxxx.x..x." }, { S::OH, "..xx......x....x" } } },          // 120,6 BPM
+            { "Swung Break", 1, false, { { S::BD, "x..x..x...x....." }, { S::SD, "....x.......x..." },
+                                         { S::CH, "xxxx..x.xxxx..xx" }, { S::OH, ".......x........" } } },         // 93,3 BPM
+            { "Shuffle Clap House", 3, false, { { S::BD, "x...x...x...x..." }, { S::CP, "....x.......x..." },
+                                                { S::CH, "xx...x.xxx.....x" }, { S::OH, "..x...x...x...x." } } },  // 126,1 BPM
+            { "Garage Toms", 3, false, { { S::BD, "x...x...x...x..." }, { S::SD, "....x.......x..." }, { S::CP, ".......x........" },
+                                         { S::RS, "..........x..x.." }, { S::HT, ".......x.x.x...." },
+                                         { S::CH, "xx.....xxx.x.x.." }, { S::OH, "..x...x...x...x." } } }, // 120,6 BPM
+            { "Offbeat Clap Ride", 0, false, { { S::BD, "x...x...x...x..." }, { S::CP, "..x...x...x...x." },
+                                               { S::OH, "..x...x...x...x." }, { S::RD, "x...x...x...x..." } } },   // 137,7 BPM
+            { "Deep Rim House", 3, false, { { S::BD, "x...x...x...x..." }, { S::CP, "....x.......x..." },
+                                            { S::OH, "..x...x...x...x." }, { S::RS, ".............x.." } } },      // 120,5 BPM
+            { "Pickup Snare House", 0, false, { { S::BD, "x...x...x...x..." }, { S::SD, "....x.......x..x" },
+                                                { S::CH, ".......xx......." }, { S::OH, "..x...x...x...x." } } },  // 116,1 BPM
+            { "Electro Toms A", 0, true, { { S::BD, "x..............." }, { S::HT, "x.x.....x..x..xx" }, { S::RS, ".......x.....x.." },
+                                           { S::CP, "........x......." }, { S::CH, "xxxxxxxxxxxxxxxx" } } },        // 118,3 BPM
+            { "Electro Toms B", 0, false, { { S::BD, "x..x............" }, { S::HT, "x.x.....x..x..xx" }, { S::RS, ".......x.....x.." },
+                                            { S::CP, "........x......." }, { S::CH, "xxxxxxxxxxxxxxxx" } } },
+            { "Rim Tom Groove A", 0, true, { { S::BD, "x...x...x...x..." }, { S::RS, ".x.x.xx...x...xx" }, { S::OH, "x.x.x.x.x.x.x.x." },
+                                             { S::HT, "..x............." }, { S::MT, "...x............" } } },      // 132,0 BPM
+            { "Rim Tom Groove B", 0, false, { { S::BD, "x...x...x...x..." }, { S::RS, ".x.x.xx...x...x." }, { S::OH, "x.x.x.x.x.x.x.x." },
+                                              { S::HT, "............x..x" }, { S::MT, ".............x.." } } },
+            { "Swing House", 2, false, { { S::BD, "x...x...x...x..." }, { S::CP, "....x.......x..." },
+                                         { S::CH, "x......xxx.....x" }, { S::OH, "..x...x...x...x." } } },          // 129,7 BPM
+            { "Electro Break A", 0, true, { { S::BD, ".xx.....x..x..x." }, { S::SD, "....X.......X..x" },
+                                            { S::CP, "....x.......x..." }, { S::CH, "x.......x.x....." } } },       // 125,0 BPM
+            { "Electro Break B", 0, false, { { S::BD, "...x.x..x..x.xx." }, { S::SD, ".x..X.......X..." },
+                                             { S::CP, "....x.......x..." }, { S::CH, "x.......x.x....." } } },
+            { "Off-Kick Techno", 0, false, { { S::BD, "..x...x...x...x." }, { S::SD, "....x.......x..." }, { S::LT, ".x.......x......" },
+                                             { S::CP, ".x..x..........." }, { S::OH, "x.......x......." },
+                                             { S::CH, "..xx...x..xx..xx" } } },                                   // 132,0 BPM
+            { "Open Hat House", 0, false, { { S::BD, "x...x...x...x..." }, { S::CP, "....x.......x..." },
+                                            { S::CH, "xx......xx...x.." }, { S::OH, "..xx..xx..xx..xx" } } },      // 125,2 BPM
+        };
+        return list;
+    }
+
+    // Los clásicos en el banco II, grupo 1, solo en las teclas libres: nunca pisan un patrón del usuario
+    inline void writeClassics()
+    {
+        const auto& list = classics();
+        for (int i = 0; i < (int) list.size(); ++i)
+        {
+            const auto file = slotFile (Target::tr909, Tr909Tracks::perBankPatterns + i);
+            if (file.existsAsFile())
+                continue;
+            const auto& c = list[(size_t) i];
+            Sections secs;
+            auto& r = secs.sec[(size_t) secA];
+            r.clear (16, 4);
+            r.name = c.name;
+            r.shuffle = c.shuffle;
+            r.chained = c.chained;
+            for (const auto& [slot, cells] : c.lanes)
+                r.lanes[(size_t) slot] = cells;
+            secs.has[(size_t) secA] = true;
+            writeSections (secs, r.name, file);
+        }
+    }
+
+    // Primera vez (sin carpeta TR-909): los clásicos (banco II, grupo 1) y la memoria de fábrica si está el ROM v1.0.
+    // Después la memoria es del usuario
     inline void seedIfMissing (const juce::File& romFolder)
     {
         const auto dir = folder (Target::tr909);
         if (dir.isDirectory() || ! dir.createDirectory())
             return;
+        writeClassics();
         loadFactory (romFolder);
     }
 }

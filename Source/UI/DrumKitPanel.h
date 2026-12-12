@@ -4734,7 +4734,8 @@ public:
         if (! model.confirm) return;
         model.confirm ("Factory patterns", "Bank I goes back to the factory memory of the v1.0 program ROM: patterns 1-8 of "
                        "group 1 and track 1 (65 bars, stored tempo 110 BPM). Its 48 patterns and 4 tracks are erased first, as on "
-                       "the original (TRACK 1 + PATTERN 1 at power-on). Bank II is kept.", "Reload", [this]
+                       "the original (TRACK 1 + PATTERN 1 at power-on). Bank II is kept; empty keys of its group 1 get back the "
+                       "16 classic dance patterns.", "Reload", [this]
         {
             if (! model.koni.load909Factory() && model.notify)
                 model.notify ("ROM not found", "The TR-909 ROM folder has no v1.0 program ROM (tr909_v1.ic609, 8 KB). Only the "
