@@ -93,6 +93,15 @@ IC35 = [("low_timbale",), ("whistle",), ("hi_agogo", "low_agogo"), ("cabasa", "m
 FILES = {"ic34": "hn61256p_15179694.ic34", "ic35": "hn61256p_15179695.ic35",
          "ic19": "hn61256p_15179696.ic19", "ic22": "hn61256p_15179697.ic22"}
 SIX_BIT = ("quijada", "star_chime")
+IC19, IC22 = "quijada", "star_chime"   # sonido de 32768 muestras de cada ROM de 6 bits
+# Cabecera de RECONSTRUCTED.txt (tools/make_707_rom.py la sustituye)
+HEADER = [
+    "TR-727 sound ROMs: RECONSTRUCTED FROM RECORDINGS, not dumped from the chips.",
+    "No dump of the TR-727 sound ROMs has been published (MAME: NO_DUMP). These images follow the layout and",
+    "encoding of the originals (MAME roland_tr707.cpp, service notes table 1) with content taken from recordings",
+    "of a real unit, so they are an approximation. Do not distribute them.",
+]
+GENERATOR = "tools/make_727_rom.py"
 
 
 def read_mono(path):
@@ -217,28 +226,24 @@ def main(argv):
     roms = {
         "ic34": build_bank(IC34, data),
         "ic35": build_bank(IC35, data),
-        "ic19": data["quijada"],
-        "ic22": data["star_chime"],
+        "ic19": data[IC19],
+        "ic22": data[IC22],
     }
     out.mkdir(parents=True, exist_ok=True)
     for key, rom in roms.items():
         assert len(rom) == 32768
         (out / FILES[key]).write_bytes(bytes(rom))
 
-    lines = [
-        "TR-727 sound ROMs: RECONSTRUCTED FROM RECORDINGS, not dumped from the chips.",
-        "No dump of the TR-727 sound ROMs has been published (MAME: NO_DUMP). These images follow the layout and",
-        "encoding of the originals (MAME roland_tr707.cpp, service notes table 1) with content taken from recordings",
-        "of a real unit, so they are an approximation. Do not distribute them.",
+    lines = HEADER + [
         "",
-        "Generator: tools/make_727_rom.py (KoniSynth), " + date.today().isoformat(),
+        "Generator: " + GENERATOR + " (KoniSynth), " + date.today().isoformat(),
         "",
         "Images (SHA-1):",
     ]
     lines += ["  %s  %s" % (FILES[k], sha1(r)) for k, r in roms.items()]
     lines += ["", "Sources (file, sample rate, length, SHA-1):"]
     lines += ["  %-14s %s  %d Hz  %.3f s  %s" % i for i in info]
-    lines += ["", "Method: see the docstring of tools/make_727_rom.py (envelope removed, polyphase resampling to the",
+    lines += ["", "Method: see the docstring of " + GENERATOR + " (envelope removed, polyphase resampling to the",
               "voice clock, exact region length with the last sample held, peak 0.98, rounding without dither).", ""]
     (out / "RECONSTRUCTED.txt").write_text("\r\n".join(lines), encoding="utf-8", newline="")
 
