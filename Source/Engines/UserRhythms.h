@@ -1344,11 +1344,12 @@ namespace Tr727Factory
         return Tr727Tracks::write (d);
     }
 
-    // Primera vez (sin carpeta TR-727): la memoria de fábrica si está el ROM de programa. Después la memoria es del usuario
+    // Primera vez (sin carpeta TR-727, o con la carpeta vacía: la creaban versiones anteriores a la memoria de fábrica): la
+    // memoria de fábrica si está el ROM de programa. Después la memoria es del usuario (vaciarla deja el fichero de pistas)
     inline void seedIfMissing (const juce::File& romFolder)
     {
         const auto dir = folder (Target::tr727);
-        if (dir.isDirectory() || ! dir.createDirectory())
+        if (dir.isDirectory() ? dir.getNumberOfChildFiles (juce::File::findFiles) > 0 : ! dir.createDirectory())
             return;
         loadFactory (romFolder);
     }

@@ -3651,7 +3651,7 @@ public:
         // (config.settings) solo se lee entonces: esto se llama en cada sondeo de los ficheros
         if (t == UserRhythms::Target::tr909 && ! UserRhythms::folder (t).isDirectory())
             UserRhythms::Tr909Factory::seedIfMissing (tr909RomFolder());
-        if (t == UserRhythms::Target::tr727 && ! UserRhythms::folder (t).isDirectory()) // el 727, desde su ROM de programa
+        if (t == UserRhythms::Target::tr727) // el 727, desde su ROM de programa (sin carpeta o con la carpeta vacía)
             UserRhythms::Tr727Factory::seedIfMissing (tr727RomFolder());
         if (t == UserRhythms::Target::tr808 && ! UserRhythms::folder (t).isDirectory()) // y la 808, sus ritmos de fábrica
             UserRhythms::Tr808Factory::seedIfMissing();
