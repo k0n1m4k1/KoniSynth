@@ -5122,7 +5122,7 @@ private:
 //==============================================================================
 // TR-727 (maqueta TR-727/Panel/gen_mockup.py, aprobada el 2026-12-12; foto ortogonal de TR-727/Panel/SOURCES.md): caja del
 // cartucho con el estado de las ROM, LCD con la rejilla de 16 pasos, 11 deslizadores + VOLUME; fila central de teclas
-// (PATTERN, TRACK, PLAY / WRITE, PATTERN GROUP, ENTER) y TEMPO; barras de escala, 16 LED y teclas abajo. Panel de 1204 px
+// (PATTERN, TRACK, PLAY / WRITE, PATTERN GROUP, ENTER) y TEMPO; barras de escala, 16 LED y teclas abajo. Panel de 1204 px (faceWidth)
 namespace Tr727Look
 {
     inline const juce::Colour panel { 0xffdcdedb }, boxFill { 0xffd3d6d4 }, boxEdge { 0xffaeb2b1 }, slot { 0xff52595d },
@@ -5131,10 +5131,16 @@ namespace Tr727Look
                               bar { 0xff373a3d }, ledOn { 0xffff3b2e }, ledOff { 0xff4a4847 }, lcd { 0xffa9b0a2 },
                               lcdInk { 0xff2a2f2b }, lcdDim { 0xff8e9588 }, lcdFrame { 0xffc9ccc9 }, knobCap { 0xff2f3331 },
                               cheek { 0xff9da2a1 }, bed { 0xffe3e5e2 }, bedEdge { 0xffb9bdbb }, amber { 0xffd9a066 };
-    inline float px (float shown) { return shown < 18.2f ? shown / 1.3f : shown; } // tamaño de la maqueta (silkPx lo agranda)
-    // Coordenadas en px de la foto reducida a 1900 x 1239: x lineal (1825 px de foto -> 1192 px); y lineal a tramos, porque el
-    // rack es 2,4 : 1 y la foto 1,9 : 1 (tabla YK de gen_mockup.py, sin la franja del logotipo)
-    inline float X (float photo) { return 6.0f + (photo - 40.0f) * 0.6532f; }
+    // Tamaño de la maqueta (silkPx lo agranda). Los rótulos de menos de 14 px se agrandan x 1,45 por legibilidad: la maqueta
+    // los copiaba de la foto a escala y quedaban de 5-7 px; caben porque X() reparte el ancho que la maqueta dejaba libre
+    inline constexpr float textScale = 1.45f;
+    inline float px (float shown) { if (shown < 14.0f) shown *= textScale; return shown < 18.2f ? shown / 1.3f : shown; }
+    // Coordenadas en px de la foto reducida a 1900 x 1239. x lineal: lo que dibuja la cara ocupa la foto de 125 a 1790, y
+    // 120 ... 1795 pasa a 8 ... 1196 de los 1204 px (la maqueta llevaba 40 ... 1865 a 6 ... 1198 y dejaba ~55 px vacíos a cada
+    // lado): los grupos se separan un 8,6 % y las teclas y mandos conservan su tamaño. y lineal a tramos, porque el rack es
+    // 2,4 : 1 y la foto 1,9 : 1 (tabla YK de gen_mockup.py, sin la franja del logotipo)
+    inline constexpr float faceWidth = 1204.0f, xScale = (1196.0f - 8.0f) / (1795.0f - 120.0f);
+    inline float X (float photo) { return 8.0f + (photo - 120.0f) * xScale; }
     inline float Y (float photo)
     {
         static constexpr float k[10][2] { { 150, 18 }, { 182, 32 }, { 490, 186 }, { 560, 204 }, { 737, 302 },
@@ -5167,7 +5173,7 @@ struct Tr727Face : DkFace
 {
     std::function<void (juce::Component&)> onRomMenu; // lo conecta DrumKitPanel: el menú de la carpeta de ROM del 727
 
-    explicit Tr727Face (DkModel& m) : DkFace (m, 1204.0f)
+    explicit Tr727Face (DkModel& m) : DkFace (m, Tr727Look::faceWidth)
     {
         using namespace Tr727Look;
         // Deslizadores: AC y los diez canales (ley lineal, DrumMachine.h Tr727; arriba = máximo), VOLUME aparte
@@ -5355,7 +5361,7 @@ struct Tr727Face : DkFace
         text (g, X (232), Y (590) + 3, "STOP/CONT", px (7.6f), print, true, 0);
         bigKey (g, 232, 661);
         bigKey (g, 232, 806);
-        text (g, X (232), Y (872) + 3, "START", px (7.6f), print, true, 0);
+        text (g, X (232), Y (872) + 6, "START", px (7.6f), print, true, 0);
         keyShape (g, 232, 984, 70.0f * 0.6532f, 54.0f, 1.0f, model.shift727); // SHIFT (encendida mientras espera su tecla)
         legendBox (g, 178, 290, 1048, 1071, "SHIFT", 7.2f);
 
@@ -5529,15 +5535,15 @@ private:
     // Rótulo entre dos rayas (PATTERN, TRACK, PLAY, WRITE...)
     void header (juce::Graphics& g, float x0, float x1, float yp, const char* t) const
     {
-        const auto cx = (X (x0) + X (x1)) * 0.5f, tw = (float) std::strlen (t) * 7.6f * 0.62f;
+        const auto cx = (X (x0) + X (x1)) * 0.5f, tw = (float) std::strlen (t) * 7.6f * Tr727Look::textScale * 0.62f;
         line (g, X (x0), Y (yp), cx - tw * 0.5f - 3.0f, Y (yp), Tr727Look::print, 0.9f);
         line (g, cx + tw * 0.5f + 3.0f, Y (yp), X (x1), Y (yp), Tr727Look::print, 0.9f);
-        text (g, cx, Y (yp) + 2.7f, t, Tr727Look::px (7.6f), Tr727Look::print, true, 0);
+        text (g, cx, Y (yp) + 2.7f * Tr727Look::textScale, t, Tr727Look::px (7.6f), Tr727Look::print, true, 0);
     }
     void legendBox (juce::Graphics& g, float x0, float x1, float y0, float y1, const char* t, float size) const
     {
         pbox (g, x0, y0, x1, y1, Tr727Look::blueBox, 0.5f);
-        text (g, (X (x0) + X (x1)) * 0.5f, (Y (y0) + Y (y1)) * 0.5f + size * 0.36f, t, Tr727Look::px (size), juce::Colours::white, true, 0);
+        text (g, (X (x0) + X (x1)) * 0.5f, (Y (y0) + Y (y1)) * 0.5f + size * Tr727Look::textScale * 0.36f, t, Tr727Look::px (size), juce::Colours::white, true, 0);
     }
     // LED rectangular del 707 / 727 (centro en px de la foto)
     void rectLed (juce::Graphics& g, float xp, float yp, bool on, bool dim = false) const
