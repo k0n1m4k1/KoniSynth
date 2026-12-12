@@ -931,7 +931,7 @@ int rhythmTest()
         tempo.addEvent (juce::MidiMessage::timeSignatureMetaEvent (4, 4), 0.0);
         drums.addEvent (juce::MidiMessage::textMetaEvent (3, "DAW Beat"), 0.0);
         const auto at = [&drums] (int note, double tick, int vel) { drums.addEvent (juce::MidiMessage::noteOn (10, note, (juce::uint8) vel), tick); drums.addEvent (juce::MidiMessage::noteOff (10, note), tick + 60.0); };
-        at (35, 0.0, 120);     // bombo acento, paso 0
+        at (35, 0.0, 120);     // bombo 1 acento, paso 0 (carril AB desde el TR-707; en los demás kits suena su bombo)
         at (38, 960.0 + 20.0, 100); // caja normal, paso 8 (retrasada 20 ticks)
         at (44, 480.0 - 20.0, 60);  // charles suave, paso 4 (adelantado)
         at (33, 240.0, 100);   // por debajo del mapa GM (35-84) -> ignorada (la 60, bongo, tiene carril desde el kit TR-727)
@@ -942,13 +942,13 @@ int rhythmTest()
         UserRhythms::Rhythm r; juce::String e;
         const auto read = UserRhythms::read (in, "fallback", r, e);
         check (read && r.name == "DAW Beat" && r.numSteps == 16 && r.stepsPerBeat == 4, "MIDI de DAW: nombre, 16 pasos, semicorcheas " + e);
-        check (read && r.lanes[(size_t) DrumSlot::BD].substr (0, 1) == "X" && r.lanes[(size_t) DrumSlot::SD][8] == 'x'
+        check (read && r.lanes[(size_t) DrumSlot::AB].substr (0, 1) == "X" && r.lanes[(size_t) DrumSlot::SD][8] == 'x'
                && r.lanes[(size_t) DrumSlot::CH][4] == 'o' && r.ignored == 1,
-               "cuantización ±20 ticks, alias GM 35/44, niveles por velocity (120 X, 100 x, 60 o), 1 nota ignorada (33)");
+               "cuantización ±20 ticks, 35 en AB, alias GM 44, niveles por velocity (120 X, 100 x, 60 o), 1 nota ignorada (33)");
     }
 
-    // 3b) Carriles nuevos (MT, RD y el set latino del TR-727, antes de Bass): ida y vuelta de todos los carriles de percusión
-    //     (cada uno en un paso distinto: 30 carriles en 32 pasos) y lectura de las notas de la 1.1.0: 45 sigue en LT, 47 va a MT,
+    // 3b) Carriles nuevos (MT, RD, el set latino del TR-727 y AB/ES del TR-707, antes de Bass): ida y vuelta de todos los
+    //     carriles de percusión (cada uno en un paso distinto: 32 carriles en 32 pasos) y lectura de las notas de la 1.1.0: 45 sigue en LT, 47 va a MT,
     //     51 a RD, 58 a QJ, 62 a CGM; el Omnichord admite los carriles separados y no el set latino
     {
         UserRhythms::Rhythm r, back; juce::String e;

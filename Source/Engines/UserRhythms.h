@@ -40,9 +40,9 @@ inline const juce::String accentMark { "KoniSynth accent:" }; // meta de texto c
 // alargar el patrón): "KoniSynth kept: <carril>=<celdas> ... A=<TOTAL ACCENT>". No son notas: el motor y un DAW no los tocan
 inline const juce::String keptMark { "KoniSynth kept:" };
 
-// tr808 / tr606 / tr909 / tr727: memoria de patrones del panel de la 808 / del 606 / del 909 / del 727 (no son User 1-8).
-// Solo al final
-enum class Target { drums, omnichord, vl1, tr808, tr606, tr909, tr727, count };
+// tr808 / tr606 / tr909 / tr727 / tr707: memoria de patrones del panel de la 808 / del 606 / del 909 / del 727 / del 707 (no
+// son User 1-8). Solo al final
+enum class Target { drums, omnichord, vl1, tr808, tr606, tr909, tr727, tr707, count };
 
 // Secciones de un ritmo (formato ampliado). Los nombres son los marcadores del fichero
 constexpr int numSections = 5;
@@ -68,6 +68,7 @@ struct Spec
     bool emptyAllowed = false; // 808: un patrón borrado (sin golpes) es válido: tiene largo y rejilla
     bool tr909 = false;        // 909: flam ('F'), TOTAL ACCENT y cabecera (shuffle, flam, cadena); en los demás se quitan
     bool tr727 = false;        // 727: golpe sí / no, flam en congas y timbales, acento débil ('x') o fuerte ('X'), shuffle y flam
+    bool tr707 = false;        // 707 (con tr727: la misma plataforma): flam en las cajas y los toms, sus parejas (pairs707)
 };
 
 // TR-727: los dos sonidos de un canal (contador y DAC comunes: el segundo corta al primero, HARDWARE.md §9.4) y la quijada
@@ -79,12 +80,22 @@ inline const std::array<std::pair<DrumSlot, DrumSlot>, 6>& pairs727()
                                                                     { S::CA, S::MA }, { S::WHS, S::WHL }, { S::QJ, S::CHM } } };
     return p;
 }
+// TR-707, igual (User/Drum Machine/TR-707/RESEARCH.md §2 y §5): bombos, cajas, Rim Shot / Cowbell, Hand Clap / Tambourine y
+// charles comparten canal; crash y ride, la fila CYMBAL del LCD
+inline const std::array<std::pair<DrumSlot, DrumSlot>, 6>& pairs707()
+{
+    using S = DrumSlot;
+    static const std::array<std::pair<DrumSlot, DrumSlot>, 6> p { { { S::AB, S::BD }, { S::SD, S::ES }, { S::RS, S::CB },
+                                                                    { S::CP, S::TB }, { S::CH, S::OH }, { S::CY, S::RD } } };
+    return p;
+}
 
 // Carriles nuevos (MT, RD, conga alta apagada / abierta, quijada) cuyas notas GM caían antes en otro carril (47 en HT; 51 y
 // 59 en CY; 62 y 63 en LC; 58 en MA): los kits anteriores y el Omnichord los tocan con la voz de aquel carril
 // (DrumMachine.h slotVoice), así un fichero de antes suena igual
+// Igual AB (35) y ES (40), los carriles del bombo 1 y la caja 2 del TR-707, que antes caían en BD y SD
 constexpr LaneMask splitLanes = laneBit (DrumSlot::MT) | laneBit (DrumSlot::RD) | laneBit (DrumSlot::CGM) | laneBit (DrumSlot::CGO)
-                              | laneBit (DrumSlot::QJ);
+                              | laneBit (DrumSlot::QJ) | laneBit (DrumSlot::AB) | laneBit (DrumSlot::ES);
 
 inline const Spec& spec (Target t)
 {
@@ -109,6 +120,12 @@ inline const Spec& spec (Target t)
                               | laneBit (DrumSlot::AGL) | laneBit (DrumSlot::CA) | laneBit (DrumSlot::MA) | laneBit (DrumSlot::WHS)
                               | laneBit (DrumSlot::WHL) | laneBit (DrumSlot::QJ) | laneBit (DrumSlot::CHM),
                           true, false, true, false, true, false, true },
+        // TR-707: sus 15 sonidos (bombo 1 en AB, bombo 2 en BD, caja 1 en SD, caja 2 en ES; DrumMachine.h kitKeyLane)
+        { "TR-707",       laneBit (DrumSlot::AB) | laneBit (DrumSlot::BD) | laneBit (DrumSlot::SD) | laneBit (DrumSlot::ES)
+                              | laneBit (DrumSlot::LT) | laneBit (DrumSlot::MT) | laneBit (DrumSlot::HT) | laneBit (DrumSlot::RS)
+                              | laneBit (DrumSlot::CB) | laneBit (DrumSlot::CP) | laneBit (DrumSlot::TB) | laneBit (DrumSlot::CH)
+                              | laneBit (DrumSlot::OH) | laneBit (DrumSlot::CY) | laneBit (DrumSlot::RD),
+                          true, false, true, false, true, false, true, true },
     };
     static_assert (sizeof (specs) / sizeof (specs[0]) == (size_t) Target::count, "una Spec por banco");
     return specs[(size_t) t];
@@ -233,7 +250,10 @@ inline int gmNote (DrumSlot s)
                                      // set latino del 727: notas GM (User/Drum Machine/TR-727/HARDWARE.md §6, propuesta [E]: el mapa
                                      // del aparato no se ha leído); quijada 58 (Vibraslap, como la del Mini Pops 7) y Star Chime 84
                                      // (GM no tiene campanillas: 84 es Belltree en GS)
-                                     47, 51, 60, 61, 62, 63, 65, 66, 67, 68, 69, 71, 72, 58, 84 };
+                                     47, 51, 60, 61, 62, 63, 65, 66, 67, 68, 69, 71, 72, 58, 84,
+                                     // TR-707: bombo 1 en 35 (Acoustic Bass Drum) y caja 2 en 40 (Electric Snare), su mapa de
+                                     // fábrica (Setting A, SN p. 13; User/Drum Machine/TR-707/RESEARCH.md §7)
+                                     35, 40 };
     static_assert (std::size (notes) == (size_t) DrumSlot::Bass, "una nota por carril de percusión");
     const auto i = (size_t) s;
     return i < std::size (notes) ? notes[i] : -1;
@@ -248,8 +268,10 @@ inline int slotForNote (int note)
     using S = DrumSlot;
     switch (note)
     {
-        case 35: case 36: return (int) S::BD;
-        case 38: case 40: return (int) S::SD;
+        case 35:          return (int) S::AB; // TR-707 bombo 1; en los demás kits suena como BD (slotVoice)
+        case 36:          return (int) S::BD;
+        case 38:          return (int) S::SD;
+        case 40:          return (int) S::ES; // TR-707 caja 2; en los demás, como SD
         case 37:          return (int) S::RS;
         case 39:          return (int) S::CP;
         case 42: case 44: return (int) S::CH;
@@ -467,6 +489,16 @@ inline bool restrict (Rhythm& r, const Spec& s, juce::String& error)
                          || (r.stepsPerBeat == 3 && r.numSteps == 12);
     if (! s.emptyAllowed && ! classic) { error = "this grid (" + juce::String (r.numSteps) + " steps, " + juce::String (r.stepsPerBeat)
                                                  + " per beat) is only for the TR-808 memories"; return false; }
+    // Bombo 1 y caja 2 del TR-707 (AB, ES) en un banco que no los tiene pero sí BD y SD: a esos (antes de esos carriles, las
+    // notas 35 y 40 se leían como BD y SD), con el golpe más fuerte si coinciden
+    for (const auto& [from, to] : { std::pair<DrumSlot, DrumSlot> { DrumSlot::AB, DrumSlot::BD }, { DrumSlot::ES, DrumSlot::SD } })
+    {
+        auto& l = r.lanes[(size_t) from];
+        if (l.empty() || (s.lanes & laneBit (from)) != 0 || (s.lanes & laneBit (to)) == 0) continue;
+        for (size_t i = 0; i < l.size(); ++i)
+            if (l[i] != '.') r.set (to, (int) i, l[i]);
+        l.clear();
+    }
     for (int k = 0; k < (int) DrumSlot::count; ++k)
     {
         auto& l = r.lanes[(size_t) k];
@@ -485,17 +517,18 @@ inline bool restrict (Rhythm& r, const Spec& s, juce::String& error)
             for (auto& c : l) if (c == 'F') c = 'X'; // flam: solo el 909 y el 727; en los demás, la nota principal
         }
     }
-    if (s.tr727) // 727: golpe sí / no ('x'); flam ('F') solo en congas y timbales; un sonido por canal y paso
+    if (s.tr727) // 727 / 707: golpe sí / no ('x'); flam ('F') en congas y timbales (727) o cajas y toms (707); un sonido por canal y paso
     {
         using S = DrumSlot;
         for (int k = 0; k < (int) DrumSlot::count; ++k)
         {
             const auto slot = (S) k;
-            const auto flamOk = slot == S::CGM || slot == S::CGO || slot == S::LC || slot == S::TBH || slot == S::TBL;
+            const auto flamOk = s.tr707 ? slot == S::SD || slot == S::ES || slot == S::LT || slot == S::MT || slot == S::HT
+                                        : slot == S::CGM || slot == S::CGO || slot == S::LC || slot == S::TBH || slot == S::TBL;
             for (auto& c : r.lanes[(size_t) k])
                 if (c != '.') c = flamOk && c == 'F' ? 'F' : 'x';
         }
-        for (const auto& [a, b] : pairs727())
+        for (const auto& [a, b] : s.tr707 ? pairs707() : pairs727())
         {
             auto& la = r.lanes[(size_t) a];
             auto& lb = r.lanes[(size_t) b];
@@ -692,13 +725,13 @@ inline bool write (const Rhythm& r, const juce::File& file)
 }
 
 // Carpeta del banco de un motor y fichero de una ranura (0..7)
-inline bool isMemory (Target t) { return t == Target::tr808 || t == Target::tr606 || t == Target::tr909 || t == Target::tr727; }
+inline bool isMemory (Target t) { return t == Target::tr808 || t == Target::tr606 || t == Target::tr909 || t == Target::tr727 || t == Target::tr707; }
 inline juce::File folder (Target t) { return rootFolder().getChildFile (spec (t).folder); }
 inline juce::File tracksFile() { return folder (Target::tr808).getChildFile ("tracks.txt"); }
 // Ficheros de un banco: 8 ranuras User; la 808, sus 16 memorias (01.mid ... 16.mid, cada una con A y B); el 606, sus 32
 // patrones (01.mid ... 32.mid: 1-16 grupo I, 17-32 grupo II; solo la sección A); el 909, sus 96 (01.mid ... 96.mid: banco I
 // grupos 1-3 y banco II grupos 1-3, 16 cada uno; solo la sección A)
-inline int numFiles (Target t) { return t == Target::tr808 ? 16 : t == Target::tr606 ? 32 : t == Target::tr909 ? 96 : t == Target::tr727 ? 64 : numSlots; }
+inline int numFiles (Target t) { return t == Target::tr808 ? 16 : t == Target::tr606 ? 32 : t == Target::tr909 ? 96 : t == Target::tr727 || t == Target::tr707 ? 64 : numSlots; }
 inline juce::File slotFile (Target t, int slot)
 {
     if (isMemory (t))
@@ -970,11 +1003,12 @@ namespace Tr909Tracks
 
 // Pistas del TR-727 (OM p. 22-28 [L]): 4 pistas que comparten 998 compases ("4 Tracks retaining 998 bars in all", p. 22).
 // Cada compás guarda un patrón (1-64 = A-1 ... D-16); si está en una cadena, el compás toca la cadena entera (p. 22, 29).
-// Fichero rhythms/TR-727/tracks.txt, una línea por pista: "Track I: 1 1 2 17"
+// Fichero rhythms/TR-727/tracks.txt, una línea por pista: "Track I: 1 1 2 17". El TR-707 es igual (misma memoria: 64
+// patrones y 4 pistas de 998 compases en total; User/Drum Machine/TR-707/RESEARCH.md §1): rhythms/TR-707/tracks.txt
 namespace Tr727Tracks
 {
     constexpr int numTracks = 4, totalMeasures = 998, numPatterns = 64;
-    inline juce::File file() { return folder (Target::tr727).getChildFile ("tracks.txt"); }
+    inline juce::File file (Target t = Target::tr727) { return folder (t).getChildFile ("tracks.txt"); }
     inline juce::String name (int track) { static const char* n[] { "I", "II", "III", "IV" }; return n[juce::jlimit (0, 3, track)]; }
 
     struct Data
@@ -984,11 +1018,11 @@ namespace Tr727Tracks
         int used() const { int n = 0; for (const auto l : length) n += l; return n; }
     };
 
-    inline Data read()
+    inline Data read (Target target = Target::tr727)
     {
         Data d;
         juce::StringArray lines;
-        file().readLines (lines);
+        file (target).readLines (lines);
         for (const auto& line : lines)
         {
             if (! line.startsWithIgnoreCase ("Track")) continue;
@@ -1011,9 +1045,9 @@ namespace Tr727Tracks
         return d;
     }
 
-    inline bool write (const Data& d)
+    inline bool write (const Data& d, Target target = Target::tr727)
     {
-        juce::String text ("# TR-727 tracks (KoniSynth): pattern per bar, 1-64 = A-1 ... D-16 ((group - 1) x 16 + key). A bar "
+        juce::String text (juce::String ("# ") + (target == Target::tr707 ? "TR-707" : "TR-727") + " tracks (KoniSynth): pattern per bar, 1-64 = A-1 ... D-16 ((group - 1) x 16 + key). A bar "
                            "whose pattern is in a chain plays the whole chain. The 4 tracks share 998 bars.\n");
         for (int t = 0; t < numTracks; ++t)
         {
@@ -1021,7 +1055,7 @@ namespace Tr727Tracks
             for (int i = 0; i < d.length[(size_t) t]; ++i) text << " " << (int) d.bars[(size_t) t][(size_t) i];
             text << "\n";
         }
-        const auto f = file();
+        const auto f = file (target);
         f.getParentDirectory().createDirectory();
         juce::TemporaryFile tmp (f); // escritura atómica
         return tmp.getFile().replaceWithText (text) && tmp.overwriteTargetFileWithTemporary();
@@ -1233,13 +1267,76 @@ namespace Tr909Factory
 //   la cantidad en los bits 5-4 (teclas 2-5), bit 3 flam con la cantidad en los bits 1-0 (teclas 10-13); apagados: teclas 1
 //   y 9. Un flam apagado toca el paso una vez: los 'F' de esos patrones pasan a 'x'
 // - pistas desde 2A00h, un byte por compás (patrón 0-63; ADDD #29FFh con el compás desde 1)
+// TR-707: el mismo aparato con otro firmware (User/Drum Machine/TR-707/RESEARCH.md §6; su demo ocupa las pistas I, II y III,
+// OM p. 8) y sin volcado analizado aquí. Por eso las direcciones no se fijan: se buscan en el ROM las tres rutinas de copia
+// (el mismo código que el 727 en 0xE03C: LDX #origen / LDAA 0,X / PSHX / XGDX / SUBD #desplazamiento / XGDX / STAA 0,X /
+// PULX / INX / CPX #fin / BNE / RTS) y, tras las tres llamadas, los LDD #n / STD de los finales de pista; con el ROM del 727
+// la búsqueda da exactamente las direcciones de arriba (Tests/test_tr707.py). Formato de la memoria y bits de voz del 707:
+// los del 727 con sus canales (plano 0 = el primer sonido de cada canal: BD1, SD1, LT, MT, HT, CH, Rim Shot, Hand Clap;
+// plano 1 = el segundo: BD2 (0), SD2 (1), OH (5), Cowbell (6), Tambourine (7); nibble = Crash (2), Ride (3); flam en la
+// caja (SD2), LT, MT y HT), deducidos de la misma placa [E]: sin verificar en su firmware
 namespace Tr727Factory
 {
-    constexpr juce::uint32 romCrc = 0x49954161u;
+    constexpr juce::uint32 romCrc = 0x49954161u;    // TR-727 OS v1.0
+    constexpr juce::uint32 romCrc707 = 0x3517ea00u; // TR-707 (MAME set tr707, versión no indicada; RESEARCH.md §6.1)
     constexpr int romSize = 16384;
 
-    // El ROM de programa en la carpeta de ROM del 727 (cualquier nombre: se reconoce por tamaño y CRC). Vacío si no está
-    inline juce::MemoryBlock findProgram (const juce::File& romFolder)
+    // Copia de la imagen de fábrica: de [src, end) del ROM (direcciones de la CPU) a dest
+    struct Copy { int src = 0, end = 0, dest = 0; };
+    struct Layout { std::vector<Copy> copies; std::vector<std::pair<int, int>> trackEnds; }; // (dirección del STD, valor)
+
+    // Busca las rutinas de copia y los finales de pista (ver arriba). Vacío si el ROM no tiene la forma esperada
+    inline Layout findLayout (const juce::uint8* b, size_t n)
+    {
+        Layout l;
+        if (n != (size_t) romSize)
+            return l;
+        static constexpr int pat[] { 0xCE, -1, -1, 0xA6, 0x00, 0x3C, 0x18, 0x83, -1, -1, 0x18, 0xA7, 0x00, 0x38, 0x08, 0x8C, -1, -1, 0x26, 0xEF, 0x39 };
+        constexpr auto len = (int) std::size (pat);
+        std::vector<int> routines; // direcciones de la CPU de cada rutina
+        for (int i = 0; i + len <= romSize; ++i)
+        {
+            auto ok = true;
+            for (int k = 0; k < len && ok; ++k)
+                ok = pat[k] < 0 || b[i + k] == pat[k];
+            if (! ok) continue;
+            const auto word = [b] (int at) { return (b[at] << 8) | b[at + 1]; };
+            Copy c;
+            c.src = word (i + 1);
+            c.dest = (c.src - word (i + 8)) & 0xffff;
+            c.end = word (i + 16);
+            if (c.src >= 0xC000 && c.end > c.src && c.end <= 0x10000 && c.dest >= 0x2000 && c.dest + (c.end - c.src) <= 0x2F00)
+            {
+                l.copies.push_back (c);
+                routines.push_back (0xC000 + i);
+            }
+        }
+        if (l.copies.size() != 3)
+            return {};
+        // Las tres llamadas seguidas (JSR ext, BD hh ll) y, después, LDD #n (CC) / STD ext (FD) hasta otra instrucción
+        for (int i = 0; i + 9 <= romSize; ++i)
+        {
+            auto calls = true;
+            for (int k = 0; k < 3 && calls; ++k)
+                calls = b[i + 3 * k] == 0xBD && ((b[i + 3 * k + 1] << 8) | b[i + 3 * k + 2]) == routines[(size_t) k];
+            if (! calls) continue;
+            int d = -1;
+            for (int at = i + 9; at + 3 <= romSize;)
+            {
+                if (b[at] == 0xCC) d = (b[at + 1] << 8) | b[at + 2];
+                else if (b[at] == 0xFD && d >= 0) l.trackEnds.push_back ({ (b[at + 1] << 8) | b[at + 2], d });
+                else break;
+                at += 3;
+            }
+            break;
+        }
+        std::sort (l.trackEnds.begin(), l.trackEnds.end());
+        return l;
+    }
+
+    // El ROM de programa del modelo (727 o 707) en su carpeta de ROM (cualquier nombre: se reconoce por tamaño y CRC; para el
+    // 707, también otra versión de su firmware en la que se encuentren las rutinas). Vacío si no está
+    inline juce::MemoryBlock findProgram (const juce::File& romFolder, Target model = Target::tr727)
     {
         if (! romFolder.isDirectory())
             return {};
@@ -1247,7 +1344,11 @@ namespace Tr727Factory
             if (f.getSize() == romSize)
             {
                 juce::MemoryBlock mb;
-                if (f.loadFileAsData (mb) && Tr909Factory::crc32 ((const juce::uint8*) mb.getData(), mb.getSize()) == romCrc)
+                if (! f.loadFileAsData (mb))
+                    continue;
+                const auto crc = Tr909Factory::crc32 ((const juce::uint8*) mb.getData(), mb.getSize());
+                if (model == Target::tr727 ? crc == romCrc
+                                           : crc == romCrc707 || (crc != romCrc && ! findLayout ((const juce::uint8*) mb.getData(), mb.getSize()).copies.empty()))
                     return mb;
             }
         return {};
@@ -1256,25 +1357,37 @@ namespace Tr727Factory
     struct Memory
     {
         std::array<Rhythm, 64> patterns;
-        std::array<bool, 64> used {};   // con algún golpe; los vacíos no se escriben (memoria borrada = sin fichero)
-        std::vector<juce::uint8> track; // pista I: patrón por compás (1-64)
+        std::array<bool, 64> used {};                       // con algún golpe; los vacíos no se escriben (memoria borrada = sin fichero)
+        std::array<std::vector<juce::uint8>, 4> tracks;     // pistas I-IV: patrón por compás (1-64)
     };
 
-    inline bool decode (const juce::MemoryBlock& rom, Memory& m)
+    inline bool decode (const juce::MemoryBlock& rom, Memory& m, Target model = Target::tr727)
     {
-        if (rom.getSize() != (size_t) romSize
-            || Tr909Factory::crc32 ((const juce::uint8*) rom.getData(), rom.getSize()) != romCrc)
+        if (rom.getSize() != (size_t) romSize)
             return false;
-        // RAM 2000h-2EFFh como la deja el firmware: en el fichero, F313h es 3313h (el ROM se ve en C000h)
-        std::array<juce::uint8, 0x1000> ram {};
         const auto* b = (const juce::uint8*) rom.getData();
-        std::copy (b + 0x3313, b + 0x3B13, ram.begin());
-        std::copy (b + 0x3B13, b + 0x3E13, ram.begin() + 0x800);
-        std::copy (b + 0x3E13, b + 0x3E93, ram.begin() + 0xE40);
+        const auto crc = Tr909Factory::crc32 (b, rom.getSize());
+        if (model == Target::tr727 ? crc != romCrc : crc == romCrc)
+            return false;
+        const auto layout = findLayout (b, rom.getSize());
+        if (layout.copies.empty())
+            return false;
+        // RAM 2000h-2EFFh como la deja el firmware (el ROM se ve en C000h: la dirección a de la CPU está en a - C000h)
+        std::array<juce::uint8, 0x1000> ram {};
+        for (const auto& c : layout.copies)
+            std::copy (b + (c.src - 0xC000), b + (c.end - 0xC000), ram.begin() + (c.dest - 0x2000));
         using S = DrumSlot;
-        static constexpr S plane0[8] { S::BGH, S::CGM, S::LC, S::TBH, S::TBL, S::WHS, S::AGH, S::CA };
-        static constexpr std::pair<int, S> plane1[5] { { 0, S::BGL }, { 1, S::CGO }, { 5, S::WHL }, { 6, S::AGL }, { 7, S::MA } };
-        static constexpr S flamLane[5] { S::BGH, S::CGO, S::LC, S::TBH, S::TBL }; // bits 1-4 (el 0 no se usa)
+        const auto is707 = model == Target::tr707;
+        static constexpr S plane0[2][8] { { S::BGH, S::CGM, S::LC, S::TBH, S::TBL, S::WHS, S::AGH, S::CA },
+                                          { S::AB, S::SD, S::LT, S::MT, S::HT, S::CH, S::RS, S::CP } };
+        static constexpr std::pair<int, S> plane1[2][5] { { { 0, S::BGL }, { 1, S::CGO }, { 5, S::WHL }, { 6, S::AGL }, { 7, S::MA } },
+                                                          { { 0, S::BD }, { 1, S::ES }, { 5, S::OH }, { 6, S::CB }, { 7, S::TB } } };
+        static constexpr S nibble[2][2] { { S::QJ, S::CHM }, { S::CY, S::RD } }; // bits 2 y 3
+        static constexpr S flamLane[2][5] { { S::BGH, S::CGO, S::LC, S::TBH, S::TBL }, { S::AB, S::ES, S::LT, S::MT, S::HT } }; // bits 1-4
+        static constexpr S pairFirst[2] { S::CGM, S::SD }; // bit 1 de flam: la pareja suena en un solo carril (ver arriba)
+        static constexpr S lanes707[15] { S::AB, S::BD, S::SD, S::ES, S::LT, S::MT, S::HT, S::RS, S::CB, S::CP, S::TB, S::CH, S::OH, S::CY, S::RD };
+        static constexpr S lanes727[15] { S::BGH, S::BGL, S::CGM, S::CGO, S::LC, S::TBH, S::TBL, S::AGH, S::AGL, S::CA, S::MA, S::WHS, S::WHL, S::QJ, S::CHM };
+        const auto mi = is707 ? 1 : 0;
         static constexpr int perBeat[4] { 4, 8, 3, 6 };
         for (int p = 0; p < 64; ++p)
         {
@@ -1285,8 +1398,7 @@ namespace Tr727Factory
             r.chained = (hdr & 0x40) != 0;
             r.shuffle = (fx & 0x80) != 0 ? ((fx >> 4) & 3) + 1 : 0;
             r.flam = (fx & 0x08) != 0 ? (fx & 3) + 1 : 0;
-            for (const auto s : { S::BGH, S::BGL, S::CGM, S::CGO, S::LC, S::TBH, S::TBL, S::AGH, S::AGL, S::CA, S::MA, S::WHS, S::WHL,
-                                  S::QJ, S::CHM })
+            for (const auto s : is707 ? lanes707 : lanes727)
                 r.lanes[(size_t) s].assign (16, '.');
             r.totalAccent.assign (16, '.');
             const auto a0 = (size_t) ((p / 16) * 0x200 + (p % 16) * 16), a1 = a0 + 0x100, a2 = (size_t) (0x800 + (p % 32) * 16);
@@ -1295,16 +1407,16 @@ namespace Tr727Factory
                 const auto x0 = ram[a0 + i], x1 = ram[a1 + i];
                 const auto nib = p >= 32 ? ram[a2 + i] >> 4 : ram[a2 + i] & 15;
                 for (int bit = 0; bit < 8; ++bit)
-                    if ((x0 >> bit) & 1) r.lanes[(size_t) plane0[bit]][i] = 'x';
-                for (const auto& [bit, s] : plane1)
+                    if ((x0 >> bit) & 1) r.lanes[(size_t) plane0[mi][bit]][i] = 'x';
+                for (const auto& [bit, s] : plane1[mi])
                     if ((x1 >> bit) & 1) r.lanes[(size_t) s][i] = 'x';
-                if ((nib & 4) != 0) r.lanes[(size_t) S::QJ][i] = 'x';
-                if ((nib & 8) != 0) r.lanes[(size_t) S::CHM][i] = 'x';
+                if ((nib & 4) != 0) r.lanes[(size_t) nibble[mi][0]][i] = 'x';
+                if ((nib & 8) != 0) r.lanes[(size_t) nibble[mi][1]][i] = 'x';
                 for (int bit = 1; bit <= 4; ++bit)
                     if (((x0 & x1) >> bit) & 1)
                     {
-                        if (bit == 1) r.lanes[(size_t) S::CGM][i] = '.'; // conga: un solo carril (ver arriba)
-                        r.lanes[(size_t) flamLane[bit]][i] = r.flam > 0 ? 'F' : 'x';
+                        if (bit == 1) r.lanes[(size_t) pairFirst[mi]][i] = '.';
+                        r.lanes[(size_t) flamLane[mi][bit]][i] = r.flam > 0 ? 'F' : 'x';
                     }
                 r.totalAccent[i] = (nib & 3) == 0 ? '.' : (nib & 3) == 1 ? 'x' : 'X';
             }
@@ -1315,43 +1427,55 @@ namespace Tr727Factory
                 if (l.find_first_not_of ('.') == std::string::npos) l.clear();
             if (r.totalAccent.find_first_not_of ('.') == std::string::npos) r.totalAccent.clear();
         }
-        for (int i = 0; i < 75; ++i)
-            m.track.push_back ((juce::uint8) (ram[(size_t) (0xA00 + i)] + 1));
+        // Pistas: los finales (en compases, acumulados) de las pistas I-IV, en el orden de sus direcciones; compases desde 2A00h
+        int start = 0;
+        for (size_t t = 0; t < m.tracks.size() && t < layout.trackEnds.size(); ++t)
+        {
+            const auto end = juce::jlimit (start, (int) Tr727Tracks::totalMeasures, layout.trackEnds[t].second);
+            for (int i = start; i < end && 0xA00 + i < (int) ram.size(); ++i)
+                m.tracks[t].push_back ((juce::uint8) (juce::jlimit (0, 63, (int) ram[(size_t) (0xA00 + i)]) + 1));
+            start = end;
+        }
         return true;
     }
 
     // Como encender con las dos teclas: borra los 64 patrones y las 4 pistas y escribe la memoria de fábrica. false (sin tocar
     // nada) si la carpeta no tiene el ROM de programa
-    inline bool loadFactory (const juce::File& romFolder)
+    inline bool loadFactory (const juce::File& romFolder, Target model = Target::tr727)
     {
         Memory m;
-        if (! decode (findProgram (romFolder), m))
+        if (! decode (findProgram (romFolder, model), m, model))
             return false;
         for (int p = 0; p < 64; ++p)
         {
-            slotFile (Target::tr727, p).deleteFile();
+            slotFile (model, p).deleteFile();
             if (! m.used[(size_t) p])
                 continue;
             Sections secs;
             secs.sec[(size_t) secA] = m.patterns[(size_t) p];
             secs.has[(size_t) secA] = true;
-            writeSections (secs, m.patterns[(size_t) p].name, slotFile (Target::tr727, p));
+            writeSections (secs, m.patterns[(size_t) p].name, slotFile (model, p));
         }
         Tr727Tracks::Data d;
-        for (size_t i = 0; i < m.track.size(); ++i)
-            d.bars[0][i] = m.track[i];
-        d.length[0] = (int) m.track.size();
-        return Tr727Tracks::write (d);
+        for (size_t t = 0; t < m.tracks.size(); ++t)
+        {
+            const auto room = Tr727Tracks::totalMeasures - d.used();
+            const auto n = juce::jmin ((int) m.tracks[t].size(), room);
+            for (int i = 0; i < n; ++i)
+                d.bars[t][(size_t) i] = m.tracks[t][(size_t) i];
+            d.length[t] = n;
+        }
+        return Tr727Tracks::write (d, model);
     }
 
-    // Primera vez (sin carpeta TR-727, o con la carpeta vacía: la creaban versiones anteriores a la memoria de fábrica): la
-    // memoria de fábrica si está el ROM de programa. Después la memoria es del usuario (vaciarla deja el fichero de pistas)
-    inline void seedIfMissing (const juce::File& romFolder)
+    // Primera vez (sin carpeta del modelo, o con la carpeta vacía: la creaban versiones anteriores a la memoria de fábrica):
+    // la memoria de fábrica si está el ROM de programa. Después la memoria es del usuario (vaciarla deja el fichero de pistas)
+    inline void seedIfMissing (const juce::File& romFolder, Target model = Target::tr727)
     {
-        const auto dir = folder (Target::tr727);
+        const auto dir = folder (model);
         if (dir.isDirectory() ? dir.getNumberOfChildFiles (juce::File::findFiles) > 0 : ! dir.createDirectory())
             return;
-        loadFactory (romFolder);
+        loadFactory (romFolder, model);
     }
 }
 // Ritmos de fábrica de la TR-808: lo que traía su memoria al salir de fábrica ("Some commonly used Rhythm patterns have
@@ -1512,7 +1636,7 @@ struct Bank
     Tracks tracks {};                            // 808: sus pistas (RHYTHM TRACK)
     Tr606Tracks::Data tracks606 {};              // 606: sus pistas y marcas D.S. / D.C.
     Tr909Tracks::Data tracks909 {};              // 909: sus 8 pistas y sus tempos
-    Tr727Tracks::Data tracks727 {};              // 727: sus 4 pistas
+    Tr727Tracks::Data tracks727 {};              // 727 y 707: sus 4 pistas (el banco es de uno de los dos)
 
     void buildViews()
     {
@@ -1567,7 +1691,7 @@ inline std::unique_ptr<Bank> loadBank (Target t)
         bank->buildViews();
         return bank;
     }
-    if (t == Target::tr606 || t == Target::tr909 || t == Target::tr727) // 32 / 96 / 64 patrones, la sección A de cada fichero
+    if (t == Target::tr606 || t == Target::tr909 || t == Target::tr727 || t == Target::tr707) // 32 / 96 / 64 patrones, la sección A de cada fichero
     {
         bank->count = numFiles (t);
         if (t == Target::tr606)
@@ -1578,7 +1702,7 @@ inline std::unique_ptr<Bank> loadBank (Target t)
         else if (t == Target::tr909) // 909: la memoria de fábrica la siembra el procesador (Tr909Factory::seedIfMissing)
             bank->tracks909 = Tr909Tracks::read();
         else
-            bank->tracks727 = Tr727Tracks::read();
+            bank->tracks727 = Tr727Tracks::read (t);
         for (int i = 0; i < numFiles (t); ++i)
         {
             const auto f = slotFile (t, i);
@@ -1611,9 +1735,9 @@ inline juce::String signature (Target t)
         const auto f = slotFile (t, i);
         s << (f.existsAsFile() ? juce::String (f.getSize()) + "@" + juce::String (f.getLastModificationTime().toMilliseconds()) : "-") << ";";
     }
-    if (t == Target::tr808 || t == Target::tr606 || t == Target::tr909 || t == Target::tr727)
+    if (t == Target::tr808 || t == Target::tr606 || t == Target::tr909 || t == Target::tr727 || t == Target::tr707)
         if (const auto f = t == Target::tr808 ? tracksFile() : t == Target::tr606 ? Tr606Tracks::file()
-                           : t == Target::tr909 ? Tr909Tracks::file() : Tr727Tracks::file(); f.existsAsFile())
+                           : t == Target::tr909 ? Tr909Tracks::file() : Tr727Tracks::file (t); f.existsAsFile())
             s << "tracks" << f.getSize() << "@" << juce::String (f.getLastModificationTime().toMilliseconds());
     return s;
 }

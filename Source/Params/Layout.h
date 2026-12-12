@@ -454,11 +454,13 @@ static APVTS::ParameterLayout createLayout()
     // carga sin avisos), pero ya no tiene efecto ni control: solo se lee al cargar un estado o un preset sin drumModel, para
     // derivarlo (KoniSynth.cpp setStateInformation, PresetManager::targetValues). Su automatización grabada ya no elige kit
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "drumKit", 1 }, "Drum Kit (legacy)", StringArray { "Mini Pops 7 (1966)", "CR-78 (1978)", "TR-808 (1980)" }, 2));
-    // drumModel (1.1.0): los 6 kits por año; los índices 0-2 son los de drumKit. Es el único que elige kit (DrumMachine.h
+    // drumModel (1.1.0): los kits por año; los índices 0-2 son los de drumKit. Es el único que elige kit (DrumMachine.h
     // kitFromModel). Insertarlo aquí y no al final no cambia la identidad de los demás en VST3, CLAP ni AU: JUCE los identifica
-    // por el hash de su ID (JUCE_FORCE_USE_LEGACY_PARAM_IDS = 0). 606, 909 y 727 aún sin voces: silencio
+    // por el hash de su ID (JUCE_FORCE_USE_LEGACY_PARAM_IDS = 0). El TR-707 (2026-12-12) va en su orden, antes del 727 (índice
+    // 5; el 727 pasa al 6): los presets se migran (PresetManager, formato 24) y los estados guardados (KoniSynth.cpp,
+    // drumModelVersion); una automatización grabada del selector cambia de significado
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "drumModel", 1 }, "Drum Kit",
-                                                   StringArray { "Korg Mini Pops 7 (1966)", "Roland CR-78 (1978)", "Roland TR-808 (1980)", "Roland TR-606 (1981)", "Roland TR-909 (1983)", "Roland TR-727 (1985)" }, 2)); // DrumMachine.h kitFromModel
+                                                   StringArray { "Korg Mini Pops 7 (1966)", "Roland CR-78 (1978)", "Roland TR-808 (1980)", "Roland TR-606 (1981)", "Roland TR-909 (1983)", "Roland TR-707 (1985)", "Roland TR-727 (1985)" }, 2)); // DrumMachine.h kitFromModel
     {
         StringArray patterns { "Off" };
         for (const auto& r : rhythmLibrary()) patterns.add (r.name);
@@ -572,6 +574,24 @@ static APVTS::ParameterLayout createLayout()
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d727Pattern", 1 }, "TR-727 Pattern", patterns, 0));
         // TR-727: pista que suena en TRACK PLAY (I-IV; Off = ninguna; OM p. 22-23)
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d727Track", 1 }, "TR-727 Track", StringArray { "Off", "I", "II", "III", "IV" }, 0));
+    }
+    // TR-707: lo mismo para su panel (User/Drum Machine/TR-707/RESEARCH.md §5): deslizadores BD, SD, LT, MT, HT, RIM/COW,
+    // HCP/TAMB, HH, CRASH, RIDE (ley lineal, arriba por defecto), DAC, teclas MIDI (Setting A, el de fábrica: las notas GM de
+    // batería; Setting B: 36-50 en el orden de las teclas; SN p. 13), patrón y pista de su memoria
+    for (const auto& [id, name] : std::initializer_list<std::pair<const char*, const char*>> {
+             { "d707BdLevel", "TR-707 Bass Drum Level" }, { "d707SdLevel", "TR-707 Snare Drum Level" }, { "d707LtLevel", "TR-707 Low Tom Level" },
+             { "d707MtLevel", "TR-707 Mid Tom Level" }, { "d707HtLevel", "TR-707 Hi Tom Level" }, { "d707RimCowLevel", "TR-707 Rim Shot/Cowbell Level" },
+             { "d707HcpTambLevel", "TR-707 Hand Clap/Tambourine Level" }, { "d707HhLevel", "TR-707 Hi-Hat Level" },
+             { "d707CrashLevel", "TR-707 Crash Level" }, { "d707RideLevel", "TR-707 Ride Level" } })
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (0.0f, 1.0f), 1.0f, percent));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d707Interp", 1 }, "TR-707 DAC", StringArray { "Hold", "Smooth" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d707NoteMap", 1 }, "TR-707 Keys", StringArray { "Setting A (GM)", "Setting B (36-50)" }, 0));
+    {
+        StringArray patterns { "Off" };
+        for (const auto* group : { "A", "B", "C", "D" })
+            for (int i = 1; i <= 16; ++i) patterns.add (String (group) + "-" + String (i));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d707Pattern", 1 }, "TR-707 Pattern", patterns, 0));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d707Track", 1 }, "TR-707 Track", StringArray { "Off", "I", "II", "III", "IV" }, 0));
     }
     // TR-808: mandos de sonido del panel (leyes en DrumMachine.h Tr808Panel). Centro = sonido de fábrica del motor
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808BdLevel", 1 }, "TR-808 BD Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));

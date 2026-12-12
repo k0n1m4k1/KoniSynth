@@ -1,10 +1,10 @@
 # Drum Machine
 
-The Drum Machine engine plays six rhythm machines, each with its own front panel: the Korg Mini Pops 7 (1966), the
-Roland CR-78 (1978), TR-808 (1980), TR-606 (1981), TR-909 (1983) and TR-727 (1985). The analog voices are synthesized,
+The Drum Machine engine plays seven rhythm machines, each with its own front panel: the Korg Mini Pops 7 (1966), the
+Roland CR-78 (1978), TR-808 (1980), TR-606 (1981), TR-909 (1983), TR-707 (1985) and TR-727 (1985). The analog voices are synthesized,
 not sampled: frequencies and decay times come from the tuning tables of the service notes, and the noise filters and
 envelopes were calculated from the schematics. The sampled parts of the originals need ROM dumps that you provide: the
-TR-909 hi-hats and cymbals, and every TR-727 sound. You can play the kit from the keyboard (General MIDI drum map), run
+TR-909 hi-hats and cymbals, and every TR-707 and TR-727 sound. You can play the kit from the keyboard (General MIDI drum map), run
 one of the 58 rhythms of the Rhythm Library or one of your own 8 user rhythms, or both at once. Use it for classic drum
 parts, or for the combined-rhythm trick of the Mini Pops 7.
 
@@ -19,6 +19,7 @@ which KoniSynth does not include:
 | Kit | ROMs | Default folder | Without them |
 |---|---|---|---|
 | TR-909 | Hi-hat (HN61256P C43, IC69), crash (C42, IC62) and ride (C44, IC54), 32 KiB each | `Documents/KoniSynth/ROMs/TR-909` | Hi-hats and cymbals are silent; the analog voices play. |
+| TR-707 | IC34, IC35, IC19 and IC22 (its own: 15179661-15179664), 32 KiB each; optional: the program ROM (IC13, 16 KiB) for the factory patterns | `Documents/KoniSynth/ROMs/TR-707` | The kit is silent; without IC13 the pattern memory starts empty. TR-727 ROMs in this folder are ignored. |
 | TR-727 | IC34, IC35, IC19 and IC22, 32 KiB each; optional: the OS v1.0 program ROM (IC13, 16 KiB) for the factory patterns | `Documents/KoniSynth/ROMs/TR-727` | The kit is silent; without IC13 the pattern memory starts empty. |
 
 Use **ROMs...** in the engine header to choose another folder; the choice is global for all KoniSynth instances.
@@ -26,14 +27,14 @@ Use **ROMs...** in the engine header to choose another folder; the choice is glo
 ## Controls
 
 Select **Drum Machine** in the Engine menu. Choosing it from that menu loads the preset **808 Kit**. With the TR-808,
-CR-78, Mini Pops 7, TR-606, TR-909 or TR-727 the engine shows the panel of that machine (see [Kit panels](#kit-panels)); the
+CR-78, Mini Pops 7, TR-606, TR-909, TR-707 or TR-727 the engine shows the panel of that machine (see [Kit panels](#kit-panels)); the
 two sections described below are the general layout of the same controls.
 
 ### Drum Kit
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Kit menu (header) | Drum kit, by year: Korg Mini Pops 7 (1966), Roland CR-78 (1978), TR-808 (1980), TR-606 (1981), TR-909 (1983) or TR-727 (1985). Keys follow the General MIDI drum map; the TR-727 also takes its own factory keys, 60-74 in pad order (73 Quijada, 74 Star Chime). The TR-909 hi-hats and cymbals and all the TR-727 sounds play from ROM dumps you provide (**ROMs...** in the header: they are not included); without them those voices are silent. | Mini Pops 7, CR-78, TR-808, TR-606, TR-909, TR-727 / TR-808 |
+| Kit menu (header) | Drum kit, by year: Korg Mini Pops 7 (1966), Roland CR-78 (1978), TR-808 (1980), TR-606 (1981), TR-909 (1983), TR-707 (1985) or TR-727 (1985). Keys follow the General MIDI drum map; the TR-727 also takes its own factory keys, 60-74 in pad order (73 Quijada, 74 Star Chime). The TR-909 hi-hats and cymbals and all the TR-707 and TR-727 sounds play from ROM dumps you provide (**ROMs...** in the header: they are not included); without them those voices are silent. | Mini Pops 7, CR-78, TR-808, TR-606, TR-909, TR-707, TR-727 / TR-808 |
 | Velocity (switch) | Off: a MIDI note plays at the normal level, or accented from velocity 100. On: the level follows the velocity, up to the accent level at 127. | Off / On / **Off** |
 | Tune | Tunes all drums together. | -12 to +12 st / 0 st |
 | Decay | Scales all decay times; x1 is the factory decay of each voice. | x0.25 to x4 / x1.00 |
@@ -55,6 +56,17 @@ dot = first sound, flashing = second). INSTRUMENT, then a step key, moves the LC
 row). The side panel adds **PLAYBACK** (Hold, as the original DAC, or Smooth: straight lines between samples, cleaner
 than the original) and **KEYS & NOTES** (727: notes 60-74; Setting B: the TR-707 notes 35-56, so a TR-707 part plays
 the Latin sounds).
+
+The **TR-707** is the same machine with drum sounds (same chassis, panel and firmware; orange legends instead of blue):
+15 sounds on the 16 step keys (BD 1 / 2, SD 1 / 2, low, mid and hi tom, rim shot / cowbell, hand clap / tambourine,
+closed hi-hat on keys 12 and 13, open hi-hat, crash, ride) and the sliders BD, SD, LT, MT, HT, RIM/COW, HCP/TAMB, HH, CRASH
+and RIDE. The toms play at 12.5 kHz and the rest at 25 kHz; the crash and ride go through 6-bit DACs. Each channel has the
+band-pass filter and gain of its mixer stage, so the bass drum is as dull as on the original (about 2.8 kHz). Pairs cut
+each other (BD 1 / 2, SD 1 / 2, rim shot / cowbell, hand clap / tambourine, closed / open hi-hat). **KEYS & NOTES**:
+Setting A, the factory map (the General MIDI drum notes: 35 BD 1, 36 BD 2, 38 SD 1, 40 SD 2, 37 rim shot, 39 hand clap,
+41 / 45 / 48 toms, 42 / 46 hi-hats, 49 crash, 51 ride, 54 tambourine, 56 cowbell), or Setting B (36-50 in key order). Its
+memory is separate from the TR-727 one (`rhythms/TR-707/`) and works the same way, described below; the TAP WRITE guide is
+the rim shot, and flam applies to the snares and toms.
 
 **TR-727 pattern memory.** 64 patterns: PATTERN GROUP A-D and the 16 step keys (TR-727 Pattern parameter; files
 `rhythms/TR-727/01.mid` ... `64.mid`), and 4 tracks with 998 bars in all (TR-727 Track parameter; `rhythms/TR-727/tracks.txt`).
@@ -333,7 +345,7 @@ Optional setting that goes beyond the original: **Velocity** (continuous velocit
   times, and SAMBA A/B, MAMBO, CHA CHA, BEGUINE and RHUMBA (generic patterns: their scores are not legible).
 - TR-909: the relative level between voices is estimated (equal peaks at accent code 47 with the knobs centred;
   the reference recordings are normalised).
-- TR-909 and TR-727: without your ROM dumps their ROM voices are silent (see What you need).
+- TR-909, TR-707 and TR-727: without your ROM dumps their ROM voices are silent (see What you need).
 - The Oxygene presets use estimated tempos.
 - TR-606: the envelope shapes, the click of each drum, the second harmonic of the bass drum and toms, the hat
   intermodulation and the relative level of the voices are fitted to recordings, not taken from the schematic. The open

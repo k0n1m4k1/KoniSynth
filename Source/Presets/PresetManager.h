@@ -85,11 +85,13 @@ public:
     // User 1-8 pasan de 34-41 a 47-54 (drumPatternFromFormat21)
     // 23 (1.1.0): 12 ritmos latinos para el set del TR-727 en la biblioteca, tras los clásicos del 909: User 1-8 pasan de 47-54
     // a 59-66 (drumPatternFromFormat22)
-    static constexpr int formatVersion = 23;
+    // 24 (1.1.0): el TR-707 en drumModel, en su orden (índice 5, antes del 727): el TR-727 pasa de 5 a 6 (drumModelFromFormat23)
+    static constexpr int formatVersion = 24;
     static int styloModelFromFormat19 (int index) { return index >= 1 ? index + 1 : index; }
     static int drumPatternFromFormat20 (int index) { return index > 29 ? index + 4 : index; } // 0 = Off, 1-29 de fábrica
     static int drumPatternFromFormat21 (int index) { return index > 33 ? index + 13 : index; } // 0 = Off, 1-33 de fábrica
     static int drumPatternFromFormat22 (int index) { return index > 46 ? index + 12 : index; } // 0 = Off, 1-46 de la biblioteca
+    static int drumModelFromFormat23 (int index) { return index >= 5 ? index + 1 : index; }    // 5 = TR-727 -> 6
     static int modSourceFromFormat14 (int index) { return index >= 12 ? index + 2 : index; }
     // Formato 15 -> 16 (1.1.0): destinos de la matriz en su orden lógico, con Osc 1 Pitch (Dsp/ModMatrix.h)
     static int modDestinationFromFormat15 (int index)
@@ -751,6 +753,10 @@ private:
             for (const auto* id : { "drumPattern", "drumPattern2" })
                 if (const auto it = real.find (id); it != real.end())
                     it->second = (float) drumPatternFromFormat22 (juce::roundToInt (it->second));
+        // 23 -> 24: el TR-707 delante del TR-727 en drumModel
+        if (from < 24)
+            if (const auto it = real.find ("drumModel"); it != real.end())
+                it->second = (float) drumModelFromFormat23 (juce::roundToInt (it->second));
         if (from < 2) // 1 -> 2: presets anteriores a "engine": thereminOn = 1 -> engine = Theremin
             if (real.count ("engine") == 0 && real.count ("thereminOn") != 0)
                 real["engine"] = real["thereminOn"] > 0.5f ? 1.0f : 0.0f;

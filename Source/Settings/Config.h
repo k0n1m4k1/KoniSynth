@@ -139,6 +139,18 @@ static juce::File tr727RomFolder()
 
 static void setTr727RomFolder (const juce::File& folder) { setConfigText ("tr727Roms", folder.getFullPathName()); }
 
+// Igual para el TR-707 (clave tr707Roms, ROMs/TR-707, KONI_TR707_ROMS): sus cuatro ROM de sonido y, opcional, su ROM de
+// programa (la memoria de fábrica)
+static juce::File tr707RomFolder()
+{
+    if (const auto env = juce::SystemStats::getEnvironmentVariable ("KONI_TR707_ROMS", {}); env.isNotEmpty())
+        return juce::File (env);
+    auto config = openConfig();
+    return chosenOr (config != nullptr ? config->getValue ("tr707Roms") : juce::String(), "TR-707");
+}
+
+static void setTr707RomFolder (const juce::File& folder) { setConfigText ("tr707Roms", folder.getFullPathName()); }
+
 // Carpeta de firmwares del M-VAVE FM-1: una subcarpeta por firmware con sus versiones (.fwsc), p. ej. M-VAVE/FM-1_015.fwsc o
 // GHOULBOX/ghoulbox-2.4.fwsc. La elegida (clave fm1Firmware) o ROMs/FM-1. KONI_FM1_FIRMWARE (pruebas y KoniBench) la sustituye
 // sin tocar el ajuste del usuario. KoniSynth no incluye ningún firmware: los aporta el usuario

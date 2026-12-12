@@ -31,6 +31,9 @@ enum class DrumVoice
     CH909, OH909, CR909, RD909, // TR-909, voces de ROM (DrumKit::romTrigger; no pasan por renderVoice)
     // TR-727, todas de ROM (DrumKit::trigger727): los 15 sonidos en el orden de los pads (HARDWARE.md §2)
     BGH727, BGL727, CGM727, CGO727, LC727, TBH727, TBL727, AGH727, AGL727, CA727, MA727, WHS727, WHL727, QJ727, CHM727,
+    // TR-707, igual (DrumKit::trigger727 con Tr727::sounds707): BD1, BD2, SD1, SD2, LT, MT, HT, Rim Shot, Cowbell, Hand Clap,
+    // Tambourine, charles cerrado y abierto, Crash, Ride
+    BDA707, BDB707, SDA707, SDB707, LT707, MT707, HT707, RS707, CB707, CP707, TA707, CH707, OH707, CR707, RD707,
     count
 };
 
@@ -378,9 +381,10 @@ struct Tr909Roms
 // - Al terminar la región, el contador para y el último byte se queda en el DAC (escalón de continua que quita el paso
 //   banda del canal) [V MAME]. Un disparo nuevo del mismo canal pone el contador a cero: los dos sonidos de una pareja se
 //   cortan entre sí
-// - Salida: paso bajo de 15,9 kHz por canal (1 kΩ / 0,01 µF) [C] y paso banda de salida 0,35 Hz-12,4 kHz [L MAME]; los
-//   paso banda de cada canal (esquinas sin calcular, laguna 7) se resumen en un paso alto de 20 Hz [E] que quita la
-//   continua del DAC. Panorama fijo del aparato (§9.4): el motor de cajas de ritmos es mono; no se aplica
+// - Salida: paso bajo de 15,9 kHz por canal (1 kΩ / 0,01 µF) [C] y paso banda de salida 0,35 Hz-12,4 kHz [L MAME]. Con
+//   ROM reales, el paso banda y la ganancia de cada canal (Tr727::mix727, calculados de los valores de MAME); con las
+//   reconstruidas desde grabaciones (que ya los llevan), un paso alto de 20 Hz [E] que quita la continua del DAC. Panorama
+//   fijo del aparato (§9.4): el motor de cajas de ritmos es mono; entra solo en la ganancia de cada canal ((L + R) / 2)
 struct Tr727
 {
     struct Sound { int channel, rom, base, variation, length; double rate, tau; };
@@ -395,67 +399,157 @@ struct Tr727
         { 5, 1, 0x2000, -1, 8192, 25000.0, 4.7 }, { 5, 1, 0x2000, -1, 8192, 25000.0, 4.7 },   // silbato corto / largo (C47 1 µF)
         { 8, 2, 0x0000, -1, 32768, 25000.0, 0.470 }, { 9, 3, 0x0000, -1, 32768, 25000.0, 0.427 }, // quijada / Star Chime
     };
+    // TR-707 (1985), el mismo aparato con la batería (User/Drum Machine/TR-707/RESEARCH.md §2-§3; etiquetas como allí): los
+    // sonidos en el orden de sus pads (BD1, BD2, SD1, SD2, LT, MT, HT, Rim Shot, Cowbell, Hand Clap, Tambourine, charles
+    // cerrado y abierto, Crash, Ride). Mismos canales y relojes que el 727 salvo el Low Tom, a 12,5 kHz (la conga baja del
+    // 727 va a 25 kHz) [V MAME :192, HKA; M: 655 ms en una grabación = 8192 / 12 500 Hz]. Descargas R·C de su placa [C]. El
+    // charles: los datos del canal 5 con el VCA de Q32, abierto o cerrado, el mismo circuito que el silbato del 727
+    // (RESEARCH.md §3): el cerrado usa la curva medida del silbato corto del 727 (el τ de 14,2 ms de MAME no reproduce las
+    // medidas; RESEARCH.md §3, hueco 2)
+    static constexpr Sound sounds707[15] {
+        { 0, 0, 0x0000, 0, 4096, 25000.0, 0.221 }, { 0, 0, 0x0000, 1, 4096, 25000.0, 0.221 }, // bombos (R95 4,7 M, C53 47 nF)
+        { 1, 0, 0x2000, 0, 4096, 25000.0, 0.103 }, { 1, 0, 0x2000, 1, 4096, 25000.0, 0.103 }, // cajas (R102 2,2 M, C48 47 nF)
+        { 2, 0, 0x4000, -1, 8192, 12500.0, 0.221 }, { 3, 0, 0x6000, -1, 8192, 12500.0, 0.221 }, // toms grave y medio
+        { 4, 1, 0x0000, -1, 8192, 12500.0, 0.221 },                                            // tom agudo
+        { 6, 1, 0x4000, 0, 4096, 25000.0, 0.103 }, { 6, 1, 0x4000, 1, 4096, 25000.0, 0.103 }, // Rim Shot / Cowbell (R82 2,2 M)
+        { 7, 1, 0x6000, 0, 4096, 25000.0, 0.221 }, { 7, 1, 0x6000, 1, 4096, 25000.0, 0.221 }, // Hand Clap / Tambourine (R91 4,7 M)
+        { 5, 1, 0x2000, -1, 8192, 25000.0, 4.7 }, { 5, 1, 0x2000, -1, 8192, 25000.0, 4.7 },   // charles cerrado / abierto (C47 1 µF)
+        { 8, 2, 0x0000, -1, 32768, 25000.0, 0.470 }, { 9, 3, 0x0000, -1, 32768, 25000.0, 0.387 }, // Crash (R58 470 k [E]) / Ride
+    };
+    static const Sound& sound (bool is707, int k) { return (is707 ? sounds707 : sounds)[(size_t) juce::jlimit (0, 14, k)]; }
+
     static constexpr double residual = 0.10 / 2.37;            // referencia del DAC08 con la envolvente a 0 [C]
-    static constexpr double whistleLongTau = 0.185;             // VCA del silbato abierto [C MAME]
+    static constexpr double whistleLongTau = 0.185;             // VCA del silbato abierto [C MAME] (727 y charles abierto del 707)
     static constexpr double whistleHold = 0.100, whistleFallTau = 0.0109; // silbato corto: 0,8 dB/ms = τ 10,9 ms [M]
     static constexpr double chLp = 15915.0, outLp = 12400.0, dcHp = 20.0;  // [C] / [L] / [E]
+
+    // Mezclador por canal (índice = Sound::channel), con ROM reales (las reconstruidas desde grabaciones ya lo llevan dentro:
+    // con ellas, el paso alto de 20 Hz de siempre). Paso banda RC-CC de cada canal con los valores de MAME (:622-704),
+    // factorizado en sus dos polos reales (Q < 0,5): paso alto en hp y paso bajo en lp (Hz); la ganancia en banda, la del
+    // deslizador al máximo (50 kΩ / R2) y la de las resistencias de panorama sumadas a mono ((L + R) / 2) [C]. Cálculo:
+    // User/Drum Machine/TR-707/tools/mixer_mono.py (cierra la laguna 7 del 727, esquinas por canal). Además, la etapa propia
+    // de cada canal respecto a los multiplexados (DAC08, ±5,3 V a fondo de escala): el charles / silbato, divisor 220 Ω /
+    // 10,22 kΩ y VCA de Q32 (0,0084 A/V · 4,7 kΩ), x 0,85; los platos, DAC R-2R de 6 bits (±2,5 V), divisor 470 Ω / 22,5 kΩ y
+    // VCA (0,0043 A/V · 10 kΩ), x 0,42 [C de las constantes de MAME :568-591; sus V2I son estimaciones de MAME]. Normalizado
+    // con el bombo del 707 = 1. El paso alto de 15,6 Hz del charles y el de 7 Hz de los platos quedan por debajo de su paso
+    // banda (357 y 495 Hz) y no se aplican
+    struct Mix { double hp, lp, gain; };
+    static constexpr Mix mix707[10] {
+        { 3.99, 2798.0, 1.0 },        // BD
+        { 4.55, 179575.0, 0.7597 },   // SD
+        { 3.13, 4449.0, 0.5755 },     // LT (panorama 22k / 47k)
+        { 3.13, 4449.0, 0.5227 },     // MT (33k / 33k)
+        { 3.13, 4449.0, 0.5755 },     // HT (47k / 22k)
+        { 357.47, 31150.0, 0.5590 },  // HH (0,6576 x 0,85)
+        { 229.55, 22706.0, 0.3835 },  // RIM / COW
+        { 287.19, 25849.0, 0.4798 },  // HCP / TAMB
+        { 495.06, 49483.0, 0.4342 },  // CRASH (1,0339 x 0,42)
+        { 495.06, 49483.0, 0.3825 },  // RIDE (0,9107 x 0,42)
+    };
+    static constexpr Mix mix727[10] {
+        { 3.62, 4106.0, 0.6652 },     // bongos
+        { 2.57, 2981.0, 0.4722 },     // congas altas
+        { 3.13, 4449.0, 0.5755 },     // conga baja
+        { 6.15, 4029.0, 1.2844 },     // timbal alto (R2 22k; pan 22k "not sure" en MAME / 33k)
+        { 0.43, 3827.0, 0.9014 },     // timbal bajo
+        { 357.47, 31150.0, 0.5590 },  // silbatos (0,6576 x 0,85)
+        { 229.55, 22706.0, 0.3835 },  // agogós
+        { 1025.13, 23111.0, 0.3768 }, // cabasa / maracas
+        { 495.06, 49483.0, 0.4342 },  // quijada (1,0339 x 0,42)
+        { 3424.52, 71535.0, 0.5821 }, // Star Chime (1,3860 x 0,42)
+    };
+
     // Nivel fijo del kit (no es del aparato): iguala su golpe con el de la TR-808, como Tr606::kitTrim. Medido con las ROM
     // reconstruidas (HARDWARE.md §9.8; su pico está normalizado a 0,98, el nivel absoluto de las originales no se conoce):
     // 2026-12-12, notas 60-74 a velocidad 90 frente a la 808 (36 38 41 42 46 49), máximo de la sonoridad K en 400 ms, media
     // en potencia: TR-808 -30,6 LUFS, TR-727 -34,1 LUFS -> +3,4 dB. Con ROM reales, a medir de nuevo
     static constexpr float kitTrim = 1.479f; // 10^(3,4 / 20)
+    // TR-707 y 727 con ROM reales (mezclador por canal): mismo nivel con el bombo del 707 a fondo de escala [E]; a medir con
+    // las ROM reales frente a la 808 (Tests/test_tr707.py lo mide con ROM sintéticas a fondo de escala)
+    static constexpr float kitTrimMixer = 1.479f;
 };
 
-// TR-727: las cuatro ROM de sonido que aporta el usuario (IC34, IC35, IC19, IC22; 32 KiB cada una). No hay CRC publicado:
-// se identifican por el nombre (número de pieza Roland, chip HN61256PC o posición en la placa, HARDWARE.md §9.2). Se
-// rechazan las del TR-707 (mismo tamaño y nombres parecidos en MAME): CRC32 de sus cuatro ROM
+// TR-727 y TR-707: las cuatro ROM de sonido que aporta el usuario (IC34, IC35, IC19, IC22; 32 KiB cada una), cada modelo
+// en su carpeta. 727: no hay CRC publicado (MAME NO_DUMP): se identifican por el nombre (número de pieza Roland, chip
+// HN61256PC o posición en la placa, HARDWARE.md §9.2) y se rechazan las del 707. 707: sí hay volcado (MAME set tr707,
+// RESEARCH.md §8): por su CRC32, con cualquier nombre (MAME las nombra con los números de pieza del 727, 15179694-97, y el
+// chip del 707, c71-c74); si no casa (otro volcado), por el chip o la pieza del 707 (15179661-64) o, sin marcas del 727, por
+// la posición. reconstructed: la carpeta trae RECONSTRUCTED.txt (ROM hechas desde grabaciones, tools/make_727_rom.py)
 struct Tr727Roms
 {
     static constexpr int size = 32768;
     std::array<std::array<unsigned char, size>, 4> data {};
     std::array<bool, 4> present {};
+    bool reconstructed = false;
 
-    static std::unique_ptr<Tr727Roms> load (const juce::File& folder, juce::String& report)
+    static std::unique_ptr<Tr727Roms> load (const juce::File& folder, juce::String& report, bool is707 = false)
     {
-        static constexpr const char* names[4] { "IC34 (bongos, congas, timbale)", "IC35 (timbale, whistle, agogo, cabasa)",
-                                                "IC19 (quijada)", "IC22 (star chime)" };
-        // Por número de pieza (15179694-97), chip (PC79-PC82) o posición (ic34, ic35, ic19, ic22)
-        static const juce::StringArray tags[4] { { "15179694", "pc79", "ic34" }, { "15179695", "pc80", "ic35" },
-                                                 { "15179696", "pc81", "ic19" }, { "15179697", "pc82", "ic22" } };
+        static constexpr const char* names727[4] { "IC34 (bongos, congas, timbale)", "IC35 (timbale, whistle, agogo, cabasa)",
+                                                   "IC19 (quijada)", "IC22 (star chime)" };
+        static constexpr const char* names707[4] { "IC34 (bass drums, snares, low and mid tom)",
+                                                   "IC35 (hi tom, hi-hat, rim shot / cowbell, hand clap / tambourine)",
+                                                   "IC19 (crash)", "IC22 (ride)" };
+        // Por número de pieza, chip o posición (ic34, ic35, ic19, ic22)
+        static const juce::StringArray chip727[4] { { "15179694", "pc79", "c79" }, { "15179695", "pc80", "c80" },
+                                                    { "15179696", "pc81", "c81" }, { "15179697", "pc82", "c82" } };
+        static const juce::StringArray chip707[4] { { "15179661", "pc71", "c71" }, { "15179662", "pc72", "c72" },
+                                                    { "15179663", "pc73", "c73" }, { "15179664", "pc74", "c74" } };
+        static const char* position[4] { "ic34", "ic35", "ic19", "ic22" };
         static constexpr juce::uint32 crc707[4] { 0xa196489bu, 0xb05302e5u, 0xb0bea07fu, 0x9411943au };
+        const auto model = juce::String (is707 ? "TR-707" : "TR-727"), other = juce::String (is707 ? "TR-727" : "TR-707");
+        const auto has = [] (const juce::String& name, const juce::StringArray* tags)
+        {
+            for (int i = 0; i < 4; ++i)
+                for (const auto& t : tags[i])
+                    if (name.containsIgnoreCase (t)) return i;
+            return -1;
+        };
         auto roms = std::make_unique<Tr727Roms>();
-        auto rejected707 = false;
+        auto rejected = false;
         if (folder.isDirectory())
+        {
+            roms->reconstructed = folder.getChildFile ("RECONSTRUCTED.txt").existsAsFile();
             for (const auto& f : folder.findChildFiles (juce::File::findFiles, false))
             {
                 if (f.getSize() != size)
-                    continue;
-                int k = -1;
-                for (int i = 0; i < 4 && k < 0; ++i)
-                    for (const auto& t : tags[i])
-                        if (f.getFileName().containsIgnoreCase (t)) { k = i; break; }
-                if (k < 0 || roms->present[(size_t) k])
                     continue;
                 juce::MemoryBlock mb;
                 if (! f.loadFileAsData (mb) || mb.getSize() != (size_t) size)
                     continue;
                 const auto* bytes = static_cast<const unsigned char*> (mb.getData());
-                if (std::find (std::begin (crc707), std::end (crc707), Tr909Roms::crc32 (bytes, (size_t) size)) != std::end (crc707))
+                const auto crc = Tr909Roms::crc32 (bytes, (size_t) size);
+                const auto byCrc = (int) (std::find (std::begin (crc707), std::end (crc707), crc) - std::begin (crc707));
+                const auto name = f.getFileName();
+                int k = -1;
+                if (is707)
                 {
-                    rejected707 = true; // una ROM del TR-707: no es la del 727
-                    continue;
+                    if (byCrc < 4) k = byCrc;
+                    else if (const auto c = has (name, chip707); c >= 0) k = c;
+                    else if (has (name, chip727) >= 0) rejected = true; // una ROM del TR-727: no son los sonidos del 707
+                    else
+                        for (int i = 0; i < 4 && k < 0; ++i)
+                            if (name.containsIgnoreCase (position[i])) k = i;
                 }
+                else if (byCrc < 4 || has (name, chip707) >= 0)
+                    rejected = true; // una ROM del TR-707: no es la del 727
+                else if (const auto c = has (name, chip727); c >= 0) k = c;
+                else
+                    for (int i = 0; i < 4 && k < 0; ++i)
+                        if (name.containsIgnoreCase (position[i])) k = i;
+                if (k < 0 || roms->present[(size_t) k])
+                    continue;
                 std::memcpy (roms->data[(size_t) k].data(), bytes, (size_t) size);
                 roms->present[(size_t) k] = true;
             }
+        }
         juce::StringArray found, missing;
         for (int k = 0; k < 4; ++k)
-            (roms->present[(size_t) k] ? found : missing).add (names[k]);
-        report = ! folder.isDirectory() ? "TR-727 ROM folder not found: " + folder.getFullPathName()
-               : found.isEmpty() ? "No TR-727 ROMs in " + folder.getFullPathName()
-               : "TR-727 ROMs: " + found.joinIntoString (", ") + (missing.isEmpty() ? juce::String() : "; missing " + missing.joinIntoString (", "));
-        if (rejected707)
-            report << " (TR-707 ROMs ignored: they are not the TR-727 sounds)";
+            (roms->present[(size_t) k] ? found : missing).add ((is707 ? names707 : names727)[k]);
+        report = ! folder.isDirectory() ? model + " ROM folder not found: " + folder.getFullPathName()
+               : found.isEmpty() ? "No " + model + " ROMs in " + folder.getFullPathName()
+               : model + " ROMs: " + found.joinIntoString (", ") + (missing.isEmpty() ? juce::String() : "; missing " + missing.joinIntoString (", "));
+        if (rejected)
+            report << " (" << other << " ROMs ignored: they are not the " << model << " sounds)";
         if (found.isEmpty())
             return nullptr;
         return roms;
@@ -569,11 +663,14 @@ struct DrumKit
             romLp[(size_t) k] = {};
             romLp[(size_t) k].set (1, Tr909::lpF[k], Tr909::lpQ[k], sr);
         }
-        // TR-727: escalones de cada canal (BlepBuffer, como las ROM del 909) y filtros de salida
+        // TR-727 / TR-707: escalones de cada canal (BlepBuffer, como las ROM del 909) y filtros de salida
         blep727.prepare (1);
+        for (auto& b : blepCh727)
+            b.prepare (1);
         lp727a.set (Tr727::chLp, sr);
         lp727b.set (Tr727::outLp, sr);
         hp727.set (Tr727::dcHp, sr);
+        setMixer727();
         reset727();
     }
 
@@ -596,12 +693,26 @@ struct DrumKit
 
     // TR-909: las ROM publicadas (DrumMachine::rom909, DataSlot); nullptr = sin ROM: charles y platos callan
     void setRoms909 (const Tr909Roms* r) noexcept { roms909 = r; }
-    // TR-727: sus cuatro ROM (DrumMachine::rom727); nullptr = sin ROM: el kit calla
-    void setRoms727 (const Tr727Roms* r) noexcept { roms727 = r; }
-    // TR-727: deslizadores de nivel (posición 0..1, en el orden de Params::d727Level) y DAC Smooth; se leen en cada bloque
+    // TR-727 o TR-707 (is707): las cuatro ROM del modelo (DrumMachine::rom727 / rom707); nullptr = sin ROM: el kit calla. Al
+    // cambiar de modelo o de ROM reales a reconstruidas (otro mezclador), los canales se vacían
+    void setRoms727 (const Tr727Roms* r, bool is707 = false) noexcept
+    {
+        const auto mixer = r != nullptr && ! r->reconstructed;
+        if (is707 != model707 || mixer != mixer727)
+        {
+            model707 = is707;
+            mixer727 = mixer;
+            setMixer727();
+            reset727();
+        }
+        roms727 = r;
+    }
+    // TR-727 / TR-707: deslizadores de nivel (posición 0..1, en el orden de Params::d727Level / d707Level) y DAC Smooth; se
+    // leen en cada bloque
     void set727 (const std::array<float, 10>& levels, bool smooth) noexcept
     {
-        // Deslizador -> canal de Tr727::sounds: BG 0, HC 1, LC 2, HTB 3, LTB 4, AG 6, CS/MC 7, WHIS 5, QUIJADA 8, CHIME 9
+        // Deslizador -> canal de Tr727::sounds: BG 0, HC 1, LC 2, HTB 3, LTB 4, AG 6, CS/MC 7, WHIS 5, QUIJADA 8, CHIME 9. En el
+        // 707, igual: BD 0, SD 1, LT 2, MT 3, HT 4, RIM/COW 6, HCP/TAMB 7, HH 5, CRASH 8, RIDE 9
         static constexpr int channelOf[10] { 0, 1, 2, 3, 4, 6, 7, 5, 8, 9 };
         for (size_t i = 0; i < levels.size(); ++i)
             level727[(size_t) channelOf[i]] = levels[i];
@@ -620,6 +731,11 @@ struct DrumKit
         if (id >= DrumVoice::BGH727 && id <= DrumVoice::CHM727)
         {
             trigger727 ((int) id - (int) DrumVoice::BGH727, velocity);
+            return;
+        }
+        if (id >= DrumVoice::BDA707 && id <= DrumVoice::RD707)
+        {
+            trigger727 ((int) id - (int) DrumVoice::BDA707, velocity); // el modelo lo fija setRoms727 con el kit
             return;
         }
         if (id == DrumVoice::CH808)
@@ -777,10 +893,10 @@ private:
         return 0.5f * (float) y; // como renderVoice
     }
 
-    // TR-727: sonido k (orden de los pads, Tr727::sounds) con nivel level. Sin su ROM, calla
+    // TR-727 / TR-707: sonido k (orden de los pads, Tr727::sounds / sounds707) con nivel level. Sin su ROM, calla
     void trigger727 (int k, float level)
     {
-        const auto& snd = Tr727::sounds[(size_t) juce::jlimit (0, 14, k)];
+        const auto& snd = Tr727::sound (model707, k);
         if (roms727 == nullptr || ! roms727->present[(size_t) snd.rom])
             return;
         auto& c = ch727[(size_t) snd.channel]; // el otro sonido de la pareja se corta: mismo contador
@@ -808,14 +924,17 @@ private:
     float render727()
     {
         auto any = false;
-        for (auto& c : ch727)
+        for (size_t chIndex = 0; chIndex < ch727.size(); ++chIndex)
         {
+            auto& c = ch727[chIndex];
             if (! c.active)
                 continue;
-            const auto& snd = Tr727::sounds[(size_t) c.sound];
+            // Con el mezclador por canal, cada canal tiene sus escalones y su filtro; sin él, una sola suma
+            auto& blep = mixer727 ? blepCh727[chIndex] : blep727;
+            const auto& snd = Tr727::sound (model707, c.sound);
             if (roms727 == nullptr || ! roms727->present[(size_t) snd.rom])
             {
-                blep727.addDelta (0.0, -c.last); // ROM retiradas mientras sonaba: calla en ese instante
+                blep.addDelta (0.0, -c.last); // ROM retiradas mientras sonaba: calla en ese instante
                 c.last = 0.0;
                 c.active = false;
                 continue;
@@ -845,7 +964,7 @@ private:
                 c.cur = value;
                 if (! smooth727 && value != c.last)
                 {
-                    blep727.addDelta (c.next, value - c.last);
+                    blep.addDelta (c.next, value - c.last);
                     c.last = value;
                 }
                 if (! c.active)
@@ -856,15 +975,39 @@ private:
             // Smooth: recta entre la muestra anterior y la actual, con una muestra de ROM de retraso (40 µs a 25 kHz; 80 µs
             // en los timbales). Al acabar la región, la salida del canal pasa a 0 (su cola ya está por debajo de -40 dB)
             if (smooth727)
-                smoothOut += c.prev + (c.cur - c.prev) * juce::jlimit (0.0, 1.0, (1.0 - (c.next - c.period)) / c.period);
+                smoothCh727[chIndex] += c.prev + (c.cur - c.prev) * juce::jlimit (0.0, 1.0, (1.0 - (c.next - c.period)) / c.period);
             c.next -= 1.0;
         }
-        float out = 0.0f;
-        blep727.read (1, &out);
-        if (smooth727)
+        double out = 0.0;
+        if (mixer727) // ROM reales: paso banda y ganancia de cada canal (Tr727::mix727 / mix707)
         {
-            out = (float) smoothOut;
-            smoothOut = 0.0;
+            const auto& mix = model707 ? Tr727::mix707 : Tr727::mix727;
+            for (size_t k = 0; k < ch727.size(); ++k)
+            {
+                float held = 0.0f;
+                blepCh727[k].read (1, &held);
+                auto x = smooth727 ? smoothCh727[k] : (double) held;
+                smoothCh727[k] = 0.0;
+                x = hpCh727[k].process (x);
+                if (lpOnCh727[k])
+                    x = lpCh727[k].process (x);
+                out += mix[k].gain * x;
+            }
+        }
+        else
+        {
+            float held = 0.0f;
+            blep727.read (1, &held);
+            out = held;
+            if (smooth727) // Smooth: la suma de las rectas de cada canal
+            {
+                out = 0.0;
+                for (auto& v : smoothCh727)
+                {
+                    out += v;
+                    v = 0.0;
+                }
+            }
         }
         if (any)
             tail727 = tailSamples727();
@@ -873,18 +1016,39 @@ private:
             reset727();
             return 0.0f;
         }
-        const auto y = hp727.process (lp727b.process (lp727a.process ((double) out)));
-        return 0.5f * Tr727::kitTrim * (float) y; // como renderVoice
+        auto y = lp727b.process (lp727a.process (out));
+        if (! mixer727)
+            y = hp727.process (y);
+        return 0.5f * (mixer727 ? Tr727::kitTrimMixer : Tr727::kitTrim) * (float) y; // como renderVoice
     }
 
-    // Cola tras el último escalón: el núcleo del BlepBuffer y 50 ms para que el paso alto de 20 Hz (τ 8 ms) llegue a 0
-    int tailSamples727() const { return BlepBuffer::kTaps + 2 + (int) (0.05 * sampleRate); }
+    // Cola tras el último escalón: el núcleo del BlepBuffer y el tiempo para que el paso alto llegue a 0 (sin mezclador, el
+    // de 20 Hz, τ 8 ms: 50 ms; con él, el más bajo, 0,43 Hz en el timbal bajo del 727, τ 370 ms: 2 s, -94 dB [C])
+    int tailSamples727() const { return BlepBuffer::kTaps + 2 + (int) ((mixer727 ? 2.0 : 0.05) * sampleRate); }
+
+    // Filtros de cada canal del modelo (Tr727::mix): el paso bajo, solo si cae por debajo de 0,45 fs (el de la caja del 707
+    // está en 180 kHz: por encima de la banda, no se aplica)
+    void setMixer727()
+    {
+        const auto& mix = model707 ? Tr727::mix707 : Tr727::mix727;
+        for (size_t k = 0; k < hpCh727.size(); ++k)
+        {
+            hpCh727[k].set (mix[k].hp, sampleRate);
+            lpOnCh727[k] = mix[k].lp < 0.45 * sampleRate;
+            lpCh727[k].set (mix[k].lp, sampleRate);
+        }
+    }
 
     void reset727()
     {
         for (auto& c : ch727)
             c = {};
         blep727.reset();
+        for (auto& b : blepCh727)
+            b.reset();
+        smoothCh727.fill (0.0);
+        for (size_t k = 0; k < hpCh727.size(); ++k)
+            hpCh727[k].x1 = hpCh727[k].y1 = lpCh727[k].x1 = lpCh727[k].y1 = 0.0;
         tail727 = 0;
         lp727a.x1 = lp727a.y1 = lp727b.x1 = lp727b.y1 = hp727.x1 = hp727.y1 = 0.0;
     }
@@ -1525,21 +1689,27 @@ private:
     std::array<double, 64> crEnv {}, rdEnv {};
     std::array<Biquad, 2> romLp;
     bool romLpOn = false;
-    // TR-727 (trigger727, render727): diez canales, como la placa (ocho multiplexados, quijada y Star Chime)
+    // TR-727 / TR-707 (trigger727, render727): diez canales, como la placa (ocho multiplexados y los dos de platos)
     struct Channel727
     {
         bool active = false;
-        int sound = 0, n = 0;            // sonido (Tr727::sounds) y muestras leídas desde el disparo
+        int sound = 0, n = 0;            // sonido (Tr727::sounds / sounds707) y muestras leídas desde el disparo
         double next = 0.0, period = 1.0; // instante de la próxima muestra (muestras del host) y su separación
         double gain = 0.0, last = 0.0;
         double prev = 0.0, cur = 0.0; // Smooth: muestra anterior y actual
     };
     const Tr727Roms* roms727 = nullptr;
+    bool model707 = false;  // el modelo que suena: TR-707 (sounds707, mix707) o TR-727
+    bool mixer727 = false;  // ROM reales: mezclador por canal; reconstruidas o sin ROM: la suma con el paso alto de 20 Hz
     std::array<float, 10> level727 { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f }; // por canal
     bool smooth727 = false;
-    double smoothOut = 0.0;
     std::array<Channel727, 10> ch727 {};
-    BlepBuffer blep727;
+    BlepBuffer blep727;                        // suma de todos los canales (sin mezclador)
+    std::array<BlepBuffer, 10> blepCh727;      // un canal cada uno (con mezclador)
+    std::array<double, 10> smoothCh727 {};     // Smooth: la recta de cada canal en esta muestra
+    std::array<OnePoleHp, 10> hpCh727;         // paso banda de cada canal: sus dos polos (Tr727::Mix)
+    std::array<OnePoleLp, 10> lpCh727;
+    std::array<bool, 10> lpOnCh727 {};
     int tail727 = 0;
     OnePoleLp lp727a, lp727b;
     OnePoleHp hp727;
@@ -1548,7 +1718,9 @@ private:
 //==============================================================================
 // Tabla de kits. Índice interno (el que usan slotVoice, gmVoice y el Omnichord, que toca el kit 1): los tres primeros
 // conservan el de siempre; los nuevos van detrás. El parámetro drumModel los ordena por año (kitFromModel)
-enum DrumKitId { kit808 = 0, kitCR78 = 1, kitMiniPops7 = 2, kit606 = 3, kit909 = 4, kit727 = 5, numDrumKits = 6 };
+enum DrumKitId { kit808 = 0, kitCR78 = 1, kitMiniPops7 = 2, kit606 = 3, kit909 = 4, kit727 = 5, kit707 = 6, numDrumKits = 7 };
+// Los dos de la misma plataforma (memoria, secuenciador, LCD y ROM): TR-727 y TR-707
+static constexpr bool isTr7x7 (int kit) { return kit == kit727 || kit == kit707; }
 
 struct DrumKitInfo
 {
@@ -1566,7 +1738,7 @@ static const DrumKitInfo& drumKitInfo (int kit)
     // (INSTRUMENT-SELECT, sin AC); LT/LC, MT/MC, HT/HC, RS/CL y CP/MA comparten pista y el conmutador elige (channel808). CR-78: sin
     // charles abierto (un solo charles; el carril OH suena con el platillo). 606: 7 voces (service notes, spec; HARDWARE.md
     // §1). 909: 11 instrumentos (service notes p.14). 727: 15 sonidos en los 16 pads (HARDWARE.md §2; los pads 12 y 13 son el
-    // mismo silbato corto)
+    // mismo silbato corto). 707: igual, 15 sonidos (RESEARCH.md §2; los pads 12 y 13, el charles cerrado)
     static const DrumKitInfo table[numDrumKits] {
         { "TR-808",      1980, lanes ({ S::BD, S::SD, S::RS, S::CP, S::CH, S::OH, S::CY, S::CB, S::LT, S::MT, S::HT }), true },
         { "CR-78",       1978, lanes ({ S::BD, S::SD, S::RS, S::CH, S::CY, S::CB, S::LT, S::HT, S::LC, S::MA, S::CL, S::TB, S::GU }), true },
@@ -1575,26 +1747,57 @@ static const DrumKitInfo& drumKitInfo (int kit)
         { "TR-909",      1983, lanes ({ S::BD, S::SD, S::LT, S::MT, S::HT, S::RS, S::CP, S::CH, S::OH, S::CY, S::RD }), false },
         { "TR-727",      1985, lanes ({ S::BGH, S::BGL, S::CGM, S::CGO, S::LC, S::TBH, S::TBL, S::AGH, S::AGL, S::CA, S::MA,
                                         S::WHS, S::WHL, S::QJ, S::CHM }), false },
+        { "TR-707",      1985, lanes ({ S::AB, S::BD, S::SD, S::ES, S::LT, S::MT, S::HT, S::RS, S::CB, S::CP, S::TB, S::CH,
+                                        S::OH, S::CY, S::RD }), false },
     };
     return table[juce::jlimit (0, numDrumKits - 1, kit)];
 }
 
-// Parámetro drumModel (6 kits por año: Mini Pops 7, CR-78, TR-808, TR-606, TR-909, TR-727) -> kit interno
+// Parámetro drumModel (7 kits por año: Mini Pops 7, CR-78, TR-808, TR-606, TR-909, TR-707, TR-727; el 707 antes que el 727:
+// salió primero, RESEARCH.md §1) -> kit interno
 static int kitFromModel (float value)
 {
-    static constexpr int map[numDrumKits] { kitMiniPops7, kitCR78, kit808, kit606, kit909, kit727 };
+    static constexpr int map[numDrumKits] { kitMiniPops7, kitCR78, kit808, kit606, kit909, kit707, kit727 };
     return map[juce::jlimit (0, numDrumKits - 1, (int) value)];
 }
 // El parámetro drumKit de la 1.1.0 y anteriores (3 kits por año: Mini Pops 7, CR-78, TR-808) tiene los índices 0-2 de
 // drumModel. Ya no elige kit: solo se lee al cargar un estado o un preset sin drumModel (drumModel = índice de drumKit)
 
 // Teclas de los kits nuevos -> carril (los anteriores tienen su mapa directo a voces en gmVoice); -1 = sin instrumento
-// map727: TR-727, 0 = mapa de fábrica (60-74), 1 = Setting B (las notas del TR-707; SN p. 13, HARDWARE.md §9.5)
+// map727: TR-727, 0 = mapa de fábrica (60-74), 1 = Setting B (las notas del TR-707; SN p. 13, HARDWARE.md §9.5). En el
+// TR-707: 0 = Setting A, el de fábrica (las notas GM de batería), 1 = Setting B (36-50 en el orden de las teclas; SN p. 13,
+// RESEARCH.md §7)
 static int kitKeyLane (int kit, int note, int map727 = 0)
 {
     using S = DrumSlot;
     switch (kit)
     {
+        case kit707:
+            if (map727 == 1) // Setting B: BD1 36, BD2 37, SD1 38, SD2 39, LT 40, MT 41, HT 42, RIM 43, COW 44, HCP 45, TAMB 46, CH 47, OH 48, CRASH 49, RIDE 50
+            {
+                static constexpr S keysB[15] { S::AB, S::BD, S::SD, S::ES, S::LT, S::MT, S::HT, S::RS, S::CB, S::CP, S::TB,
+                                               S::CH, S::OH, S::CY, S::RD };
+                return note >= 36 && note <= 50 ? (int) keysB[note - 36] : -1;
+            }
+            switch (note) // Setting A (fábrica): recibe también 43, 47 y 50 en los toms y 44 en el charles cerrado
+            {
+                case 35:          return (int) S::AB;
+                case 36:          return (int) S::BD;
+                case 37:          return (int) S::RS;
+                case 38:          return (int) S::SD;
+                case 39:          return (int) S::CP;
+                case 40:          return (int) S::ES;
+                case 41: case 43: return (int) S::LT;
+                case 42: case 44: return (int) S::CH;
+                case 45: case 47: return (int) S::MT;
+                case 46:          return (int) S::OH;
+                case 48: case 50: return (int) S::HT;
+                case 49:          return (int) S::CY;
+                case 51:          return (int) S::RD;
+                case 54:          return (int) S::TB;
+                case 56:          return (int) S::CB;
+                default:          return -1;
+            }
         case kit606: // sin MIDI en el aparato (HARDWARE.md §4): notas GM (DESIGN-kits-ui.md §2)
             switch (note)
             {
@@ -1684,40 +1887,47 @@ static int slotVoice (int kit, DrumSlot slot)
     static const V k808[] = { V::BD808, V::SD808, V::RS808, V::CP808, V::CH808, V::OH808, V::CY808, V::CB808,
                               V::LT808, V::HT808, V::LC808, V::MA808, V::CL808, none, none,
                               V::MT808, V::CY808, none, none, V::HC808, V::MC808, none, none, none, none, none, none, none,
-                              V::MA808, none };
+                              V::MA808, none, V::BD808, V::SD808 };
     // CR-78: LT/HT -> bongos (no tiene toms); OH -> platillo (no tiene charles abierto; la tecla 46 también)
     static const V k78[]  = { V::BD78, V::SD78, V::RS78, none, V::HH78, V::CY78, V::CY78, V::CB78,
                               V::LB78, V::HB78, V::LC78, V::M78, V::C78, V::TB78, V::GU78S,
                               V::HB78, V::CY78, V::HB78, V::LB78, V::LC78, V::LC78, none, none, none, none, none, none, none,
-                              V::M78, none };
+                              V::M78, none, V::BD78, V::SD78 };
     // Mini Pops 7: CP -> Snare 2, MA -> quijada (no tiene maracas), LT/HT -> bongos
     static const V kMP[]  = { V::BDMP, V::SN1MP, V::RSMP, V::SN2MP, V::HHMP, V::CY1MP, V::CY2MP, V::CBMP,
                               V::LBMP, V::SBMP, V::COMP, V::QUMP, V::CLMP, V::TAMP, V::GUMP,
                               V::SBMP, V::CY2MP, V::SBMP, V::LBMP, V::COMP, V::COMP, none, none, none, none, none, none, none,
-                              V::QUMP, none };
+                              V::QUMP, none, V::BDMP, V::SN1MP };
     // TR-606: sus 7 instrumentos (drumKitInfo); los demás carriles, sin voz (el aparato no los tiene)
     static const V k606[] = { V::BD606, V::SD606, none, none, V::CH606, V::OH606, V::CY606, none,
                               V::LT606, V::HT606, none, none, none, none, none,
                               none, none, none, none, none, none, none, none, none, none, none, none, none,
-                              none, none };
+                              none, none, V::BD606, V::SD606 };
     // TR-909: CP -> palmada, CY -> crash, RD -> ride; charles y platillos suenan con las ROM del usuario (sin ellas, callan)
     static const V k909[] = { V::BD909, V::SD909, V::RS909, V::HC909, V::CH909, V::OH909, V::CR909, none,
                               V::LT909, V::HT909, none, none, none, none, none,
                               V::MT909, V::RD909, none, none, none, none, none, none, none, none, none, none, none,
-                              none, none };
+                              none, none, V::BD909, V::SD909 };
     // TR-727: sus 15 sonidos (todos de ROM: sin ellas, callan); los demás carriles, sin voz
     static const V k727[] = { none, none, none, none, none, none, none, none,
                               none, none, V::LC727, V::MA727, none, none, none,
                               none, none, V::BGH727, V::BGL727, V::CGM727, V::CGO727, V::TBH727, V::TBL727, V::AGH727, V::AGL727,
-                              V::CA727, V::WHS727, V::WHL727, V::QJ727, V::CHM727 };
+                              V::CA727, V::WHS727, V::WHL727, V::QJ727, V::CHM727, none, none };
+    // TR-707: sus 15 sonidos (todos de ROM). Bombo 2 en BD y bombo 1 en AB, caja 1 en SD y caja 2 en ES (sus notas: 36, 35,
+    // 38 y 40); TB = Tambourine, CY = Crash, RD = Ride; el set latino, sin voz. AB y ES, en los demás kits: su bombo y su caja
+    static const V k707[] = { V::BDB707, V::SDA707, V::RS707, V::CP707, V::CH707, V::OH707, V::CR707, V::CB707,
+                              V::LT707, V::HT707, none, none, none, V::TA707, none,
+                              V::MT707, V::RD707, none, none, none, none, none, none, none, none, none, none, none, none, none,
+                              V::BDA707, V::SDB707 };
     static_assert (std::size (k808) == numLanes && std::size (k78) == numLanes && std::size (kMP) == numLanes
-                       && std::size (k606) == numLanes && std::size (k909) == numLanes && std::size (k727) == numLanes,
+                       && std::size (k606) == numLanes && std::size (k909) == numLanes && std::size (k727) == numLanes
+                       && std::size (k707) == numLanes,
                    "una voz (o none) por carril de percusión");
     const auto i = (size_t) slot;
-    if (i >= numLanes || kit < kit808 || kit > kit727)
+    if (i >= numLanes || kit < kit808 || kit >= numDrumKits)
         return -1; // Bass
     const auto v = kit == kit808 ? k808[i] : kit == kitCR78 ? k78[i] : kit == kitMiniPops7 ? kMP[i]
-                 : kit == kit606 ? k606[i] : kit == kit909 ? k909[i] : k727[i];
+                 : kit == kit606 ? k606[i] : kit == kit909 ? k909[i] : kit == kit727 ? k727[i] : k707[i];
     return v == none ? -1 : (int) v;
 }
 
@@ -1901,6 +2111,8 @@ struct DrumMachine
     DataSlot<Tr909Roms> rom909;
     // TR-727: sus cuatro ROM de sonido (KoniSynth::rebuildTr727Roms)
     DataSlot<Tr727Roms> rom727;
+    // TR-707: las suyas (KoniSynth::rebuildTr707Roms; mismo formato, Tr727Roms con is707)
+    DataSlot<Tr727Roms> rom707;
 
 
     // LED encendido de la fila de pasos (se lee desde la UI): posición en el compás del último paso, 0..15; -1 parado
@@ -1928,12 +2140,15 @@ struct DrumMachine
     {
         const auto kitIndex = kitFromModel (p.drumModel->load()); // drumKit (1.1.0) ya no elige kit: solo drumModel
         kit.setRoms909 (rom909.current.load (std::memory_order_acquire)); // (vale todo el bloque: DataSlot)
-        kit.setRoms727 (rom727.current.load (std::memory_order_acquire));
+        const auto is707 = kitIndex == kit707; // TR-707: la plataforma del 727 con sus sonidos, ROM y parámetros
+        kit.setRoms727 ((is707 ? rom707 : rom727).current.load (std::memory_order_acquire), is707);
         {
+            const auto& lv = is707 ? p.d707Level : p.d727Level;
+            const auto* interp = is707 ? p.d707Interp : p.d727Interp;
             std::array<float, 10> levels {};
             for (size_t i = 0; i < levels.size(); ++i)
-                levels[i] = p.d727Level[i] != nullptr ? p.d727Level[i]->load() : 1.0f;
-            kit.set727 (levels, p.d727Interp != nullptr && p.d727Interp->load() > 0.5f);
+                levels[i] = lv[i] != nullptr ? lv[i]->load() : 1.0f;
+            kit.set727 (levels, interp != nullptr && interp->load() > 0.5f);
         }
         DrumKit::Settings s;
         s.tune = std::exp2 (p.drumTune->load() / 12.0);
@@ -2006,7 +2221,8 @@ struct DrumMachine
         // TR-909: el nivel que llega a fire es el código del DAC de acento (Tr909); aquí se lee la fila de mandos del panel
         // (giro 0..1) y se devuelve la ganancia de su LEVEL. TOTAL ACCENT = Drum Accent, 32 posiciones como el firmware
         const auto tr909 = kitIndex == kit909;
-        const auto map727 = p.d727NoteMap != nullptr ? juce::roundToInt (p.d727NoteMap->load()) : 0; // teclas del TR-727
+        const auto* noteMap7 = is707 ? p.d707NoteMap : p.d727NoteMap;
+        const auto map727 = noteMap7 != nullptr ? juce::roundToInt (noteMap7->load()) : 0; // teclas del TR-727 / TR-707
         const auto ta909 = juce::roundToInt (31.0f * accent);
         const auto panel909 = [&p] (int voice, DrumKit::Settings& vs) -> double
         {
@@ -2143,9 +2359,10 @@ struct DrumMachine
         const auto pattern909 = tr909 ? juce::jlimit (0, 96, choice606 (p.d909Pattern)) : 0;
         const auto track909 = tr909 ? juce::jlimit (0, UserRhythms::Tr909Tracks::numTracks, choice606 (p.d909Track)) : 0;
         const auto mode909 = pattern909 > 0 || track909 > 0;
-        // TR-727 con un patrón (d727Pattern) o una pista (d727Track) elegidos: suena su memoria (abajo); la pista manda
-        const auto track727 = kitIndex == kit727 ? juce::jlimit (0, 4, choice606 (p.d727Track)) : 0;
-        const auto pattern727 = kitIndex == kit727 && track727 == 0 ? juce::jlimit (0, 64, choice606 (p.d727Pattern)) : 0;
+        // TR-727 / TR-707 con un patrón (d727Pattern / d707Pattern) o una pista (d727Track / d707Track) elegidos: suena su
+        // memoria (abajo); la pista manda
+        const auto track727 = isTr7x7 (kitIndex) ? juce::jlimit (0, 4, choice606 (is707 ? p.d707Track : p.d727Track)) : 0;
+        const auto pattern727 = isTr7x7 (kitIndex) && track727 == 0 ? juce::jlimit (0, 64, choice606 (is707 ? p.d707Pattern : p.d727Pattern)) : 0;
         const auto mode727 = pattern727 > 0 || track727 > 0;
         const auto memoryMode = mode808 || mode606 || mode909 || mode727; // la lista de ritmos (Pattern, + Pattern) calla
         const std::array<const RhythmPattern*, 2> active { memoryMode ? nullptr : patternAt (pattern, userBank),
@@ -2654,6 +2871,12 @@ struct DrumMachine
             // START con la pista acabada (el parámetro no cambia): de nuevo desde su compás de arranque
             if (restart727.exchange (false) && m727Ended)
                 m727Running = false;
+            if (kitIndex != m727Kit) // del 727 al 707 o al revés: otra memoria, desde el principio
+            {
+                m727Running = false;
+                m727Track = -1;
+                m727Kit = kitIndex;
+            }
             if (! m727Running || track727 != m727Track)
             {
                 clock.restart();
@@ -2739,8 +2962,8 @@ struct DrumMachine
                     if (m727Ended)
                         return;
                     const auto beat = sec != nullptr ? juce::jmax (1, sec->stepsPerBeat) : 4;
-                    if (guide && m727Pos % beat == 0 && numHits < (int) hits.size()) // guía: agogó alto en cada negra
-                        hits[(size_t) numHits++] = { sample, slotVoice (kit727, DrumSlot::AGH), 0.75f };
+                    if (guide && m727Pos % beat == 0 && numHits < (int) hits.size()) // guía: agogó alto (727) o Rim Shot (707) en cada negra
+                        hits[(size_t) numHits++] = { sample, slotVoice (kitIndex, is707 ? DrumSlot::RS : DrumSlot::AGH), 0.75f };
                     if (sec == nullptr)
                         return;
                     const auto pos = (size_t) m727Pos;
@@ -2754,7 +2977,7 @@ struct DrumMachine
                     for (const auto& [slot, lane] : sec->lanes)
                     {
                         const auto c = lane[pos];
-                        const auto voice = slotVoice (kit727, slot);
+                        const auto voice = slotVoice (kitIndex, slot);
                         if (c == '.' || voice < 0 || numHits >= (int) hits.size())
                             continue;
                         hits[(size_t) numHits++] = { sample, voice, level };
@@ -3206,6 +3429,7 @@ struct DrumMachine
     // compás de la pista (-1 fuera de TRACK PLAY), pista acabada y fase dentro del paso (0-1, para cuantizar TAP WRITE)
     std::atomic<int> playing727 { 0 }, trackStart727 { 0 }, bar727 { -1 };
     std::atomic<bool> cont727 { false }, restart727 { false }, single727 { false }, guide727 { false }, ended727 { false };
+    int m727Kit = -1; // kit de la memoria que suena (727 o 707)
     std::atomic<float> phase727 { 0.0f };
     std::atomic<int> ledStep { -1 };
     std::atomic<long long> stepCount { -1 };

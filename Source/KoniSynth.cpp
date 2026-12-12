@@ -470,6 +470,31 @@ public:
     }
     bool wantsTr727Roms() const { return (int) params.engine->load() == 5 && kitFromModel (params.drumModel->load()) == kit727; }
 
+    // TR-707 (la misma plataforma; Tr727Roms con is707): sus cuatro ROM de sonido, de su carpeta. Sin ellas, el kit calla
+    void rebuildTr707Roms()
+    {
+        const juce::ScopedLock loadLock (engineLoadLock);
+        tr707RomsBuilt = true;
+        juce::String report;
+        drumMachine.rom707.replace (Tr727Roms::load (tr707RomFolder(), report, true));
+        const juce::ScopedLock sl (sampleInfoLock);
+        tr707RomStatus = report;
+    }
+    void setTr707Folder (const juce::File& folder) { setTr707RomFolder (folder); rebuildTr707Roms(); }
+    juce::String getTr707RomStatus() const { const juce::ScopedLock sl (sampleInfoLock); return tr707RomStatus; }
+    int tr707RomCount() const
+    {
+        int n = 0;
+        drumMachine.rom707.withCurrent ([&n] (const Tr727Roms* r) { if (r != nullptr) for (auto p : r->present) n += p ? 1 : 0; });
+        return n;
+    }
+    bool wantsTr707Roms() const { return (int) params.engine->load() == 5 && kitFromModel (params.drumModel->load()) == kit707; }
+    // Los dos modelos de la plataforma por el kit (la UI del 727 sirve a los dos)
+    int tr7RomCount (bool is707) const { return is707 ? tr707RomCount() : tr727RomCount(); }
+    juce::String getTr7RomStatus (bool is707) const { return is707 ? getTr707RomStatus() : getTr727RomStatus(); }
+    void rebuildTr7Roms (bool is707) { if (is707) rebuildTr707Roms(); else rebuildTr727Roms(); }
+    void setTr7Folder (bool is707, const juce::File& folder) { if (is707) setTr707Folder (folder); else setTr727Folder (folder); }
+
     // Banco DX7 (.syx) del motor FM: la ruta va en la propiedad de estado "dx7Bank" (preset y proyecto). Sus voces, en
     // dx7BankVoices (hilo de mensajes: lista del bloque FM) y, ya convertidas a parámetros, en dx7ProgramSlot para el Program
     // Change, que el DX7 usa para elegir voz (0-31 = voz 1-32)
@@ -620,6 +645,15 @@ public:
         return ok;
     }
     bool has727FactoryRom() const { return UserRhythms::Tr727Factory::findProgram (tr727RomFolder()).getSize() > 0; }
+    // TR-707: igual, desde su ROM de programa (la imagen de fábrica se busca en él: Tr727Factory)
+    bool load707Factory()
+    {
+        const auto ok = UserRhythms::Tr727Factory::loadFactory (tr707RomFolder(), UserRhythms::Target::tr707);
+        if (ok)
+            updateUserRhythms (UserRhythms::Target::tr707, true);
+        return ok;
+    }
+    bool has707FactoryRom() const { return UserRhythms::Tr727Factory::findProgram (tr707RomFolder(), UserRhythms::Target::tr707).getSize() > 0; }
     // Kit interno que suena (DrumMachine.h DrumKitId, de drumModel): el editor de ritmos atenúa los carriles que no tiene
     int getDrumKit() const { return kitFromModel (params.drumModel->load()); }
     // Paso del ritmo que suena (-1 parado) para el editor de ritmos de cada motor
@@ -717,6 +751,8 @@ public:
             rebuildTr909Roms();
         if (wantsTr727Roms() && ! tr727RomsBuilt) // TR-727, igual
             rebuildTr727Roms();
+        if (wantsTr707Roms() && ! tr707RomsBuilt) // TR-707, igual
+            rebuildTr707Roms();
         if ((int) params.engine->load() == 16 && ! fm1Tried) // FM-1: el firmware, la primera vez (también sin editor)
             startFm1();
         updateAnsScore(); // la partitura existe antes del primer bloque (no espera al temporizador)
@@ -1234,7 +1270,7 @@ public:
             }
             drumMachine.render (buffer, midi, params, transport, rhythmBank (UserRhythms::Target::drums), rhythmBank (UserRhythms::Target::tr808),
                                 rhythmBank (UserRhythms::Target::tr606), rhythmBank (UserRhythms::Target::tr909),
-                                rhythmBank (UserRhythms::Target::tr727));
+                                rhythmBank (getDrumKit() == kit707 ? UserRhythms::Target::tr707 : UserRhythms::Target::tr727));
         }
         else if (fmOn)
         {
@@ -1850,6 +1886,7 @@ public:
         gusEngine.slot.blocksDone.fetch_add (1, std::memory_order_release);
         drumMachine.rom909.blocksDone.fetch_add (1, std::memory_order_release);
         drumMachine.rom727.blocksDone.fetch_add (1, std::memory_order_release);
+        drumMachine.rom707.blocksDone.fetch_add (1, std::memory_order_release);
         dx7ProgramSlot.blocksDone.fetch_add (1, std::memory_order_release);
     }
 
@@ -1987,6 +2024,8 @@ public:
             xml->setAttribute (styloS1Attribute, 1); // styloModel con el S-1 en el índice 1; sin la marca, Gen X-2 = 1
             xml->setAttribute (rhythms33Attribute, 1); // 33 ritmos de fábrica antes de User 1-8; sin la marca, 29
             xml->setAttribute (rhythms46Attribute, 1); // y los 13 clásicos del 909 detrás; sin la marca, User 1 = 34
+            xml->setAttribute (rhythms58Attribute, 1); // y los 12 latinos del 727 detrás; sin la marca, User 1 = 47
+            xml->setAttribute (tr707Attribute, 1);     // drumModel con el TR-707 en el 5 (el 727, en el 6); sin la marca, 727 = 5
             copyXmlToBinary (*xml, dest);
         }
     }
@@ -2003,6 +2042,8 @@ public:
     static constexpr const char* styloS1Attribute = "styloS1";
     static constexpr const char* rhythms33Attribute = "rhythms33";
     static constexpr const char* rhythms46Attribute = "rhythms46";
+    static constexpr const char* rhythms58Attribute = "rhythms58";
+    static constexpr const char* tr707Attribute = "drumModel707";
     //==============================================================================
     // MIDI learn: destino <-> id estable (parámetro por su ID, "action:<id>", "fm1:...") y asignaciones <-> XML / texto.
     // Un MAP lleva param (destino), src ("cc74", "cc1+33", "bend", "nrpn1234"; sin src, el cc de antes de 1.1.0) y engine
@@ -2368,6 +2409,15 @@ public:
                         if (auto* m = xml->getChildByAttribute ("id", id))
                             m->setAttribute ("value", PresetManager::drumPatternFromFormat21 (juce::roundToInt (m->getDoubleAttribute ("value"))));
                 xml->removeAttribute (rhythms46Attribute);
+                if (xml->getIntAttribute (rhythms58Attribute, 0) != 1) // anteriores a los latinos del 727 en la lista: User 1-8 suben 12
+                    for (const auto* id : { "drumPattern", "drumPattern2" })
+                        if (auto* m = xml->getChildByAttribute ("id", id))
+                            m->setAttribute ("value", PresetManager::drumPatternFromFormat22 (juce::roundToInt (m->getDoubleAttribute ("value"))));
+                xml->removeAttribute (rhythms58Attribute);
+                if (xml->getIntAttribute (tr707Attribute, 0) != 1) // anteriores al TR-707 en drumModel: el 727 pasa de 5 a 6
+                    if (auto* m = xml->getChildByAttribute ("id", "drumModel"))
+                        m->setAttribute ("value", PresetManager::drumModelFromFormat23 (juce::roundToInt (m->getDoubleAttribute ("value"))));
+                xml->removeAttribute (tr707Attribute);
                 // Estados anteriores a pvRangeMode (sin ese PARAM): con DETUNE o ENV AMOUNT fuera del rango original, Extended
                 if (xml->getChildByAttribute ("id", "pvRangeMode") == nullptr)
                     PresetManager::polivoksRangeFromFormat17 (
@@ -3300,6 +3350,8 @@ private:
     juce::String tr909RomStatus; // protegido por sampleInfoLock
     bool tr727RomsBuilt = false; // ídem, TR-727
     juce::String tr727RomStatus; // protegido por sampleInfoLock
+    bool tr707RomsBuilt = false; // ídem, TR-707
+    juce::String tr707RomStatus; // protegido por sampleInfoLock
     double mt32Rate = 0.0;
     // rebuildMt32, rebuildGus y startFm1: los llaman prepareToPlay (algunos hosts lo hacen fuera del hilo de mensajes) y el
     // temporizador; como updateConsoleSources con consoleSourcesLock, no deben solaparse
@@ -3582,6 +3634,7 @@ private:
         gusEngine.slot.collect();
         drumMachine.rom909.collect();
         drumMachine.rom727.collect();
+        drumMachine.rom707.collect();
         updateDx7Bank();
         for (auto& b : rhythmBanks) b.slot.collect();
         if (++rhythmPollTicks >= 10) // ficheros de ritmos de usuario: una vez por segundo
@@ -3599,6 +3652,8 @@ private:
             rebuildTr909Roms(); // y las ROM del TR-909, con ese kit elegido
         if (wantsTr727Roms() && ! tr727RomsBuilt)
             rebuildTr727Roms(); // y las del TR-727
+        if (wantsTr707Roms() && ! tr707RomsBuilt)
+            rebuildTr707Roms(); // y las del TR-707
         if ((int) params.engine->load() == 16)
         {
             if (! fm1Tried)
@@ -3651,8 +3706,10 @@ public:
         // (config.settings) solo se lee entonces: esto se llama en cada sondeo de los ficheros
         if (t == UserRhythms::Target::tr909 && ! UserRhythms::folder (t).isDirectory())
             UserRhythms::Tr909Factory::seedIfMissing (tr909RomFolder());
-        if (t == UserRhythms::Target::tr727) // el 727, desde su ROM de programa (sin carpeta o con la carpeta vacía)
-            UserRhythms::Tr727Factory::seedIfMissing (tr727RomFolder());
+        // El 727 y el 707, desde su ROM de programa (sin carpeta o con la carpeta vacía; la carpeta de ROM solo se lee entonces)
+        if (t == UserRhythms::Target::tr727 || t == UserRhythms::Target::tr707)
+            if (const auto dir = UserRhythms::folder (t); ! dir.isDirectory() || dir.getNumberOfChildFiles (juce::File::findFiles) == 0)
+                UserRhythms::Tr727Factory::seedIfMissing (t == UserRhythms::Target::tr707 ? tr707RomFolder() : tr727RomFolder(), t);
         if (t == UserRhythms::Target::tr808 && ! UserRhythms::folder (t).isDirectory()) // y la 808, sus ritmos de fábrica
             UserRhythms::Tr808Factory::seedIfMissing();
         const auto sig = UserRhythms::signature (t);

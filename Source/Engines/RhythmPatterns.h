@@ -11,13 +11,17 @@
 // Carriles (instrumentos de patrón). BD..GU son los de la 1.1.0 y anteriores; detrás, los de los kits TR-909 (MT tom medio,
 // RD ride) y TR-727 (set latino, en el orden de sus pads: bongo alto/bajo, conga alta apagada/abierta, timbal alto/bajo,
 // agogó alto/bajo, cabasa, silbato corto/largo, quijada, Star Chime). La conga baja y las maracas del 727 usan LC y MA, que
-// ya existían con la misma nota GM (64 y 70). Bass (bajo automático del Omnichord) va siempre el último: allDrumLanes =
-// todos los anteriores. Los ficheros de ritmos guardan notas GM, no estos índices (Engines/UserRhythms.h gmNote)
+// ya existían con la misma nota GM (64 y 70). Después, los del TR-707: AB (bombo 1, nota GM 35 Acoustic Bass Drum) y ES
+// (caja 2, nota GM 40 Electric Snare): el 707 tiene dos bombos y dos cajas y su mapa MIDI de fábrica pone BD1 en 35, BD2 en
+// 36, SD1 en 38 y SD2 en 40 (User/Drum Machine/TR-707/RESEARCH.md §7). Bass (bajo automático del Omnichord) va siempre el
+// último: allDrumLanes = todos los anteriores. Los ficheros de ritmos guardan notas GM, no estos índices (Engines/UserRhythms.h
+// gmNote)
 enum class DrumSlot { BD, SD, RS, CP, CH, OH, CY, CB, LT, HT, LC, MA, CL, TB, GU,
                       MT, RD, BGH, BGL, CGM, CGO, TBH, TBL, AGH, AGL, CA, WHS, WHL, QJ, CHM,
+                      AB, ES,
                       Bass, count };
 
-// Máscara de carriles: un bit por DrumSlot (31 hoy; 64 bits para los kits que vengan)
+// Máscara de carriles: un bit por DrumSlot (33 hoy; 64 bits para los kits que vengan)
 using LaneMask = juce::uint64;
 static_assert ((int) DrumSlot::count <= 64, "LaneMask tiene 64 bits");
 constexpr LaneMask laneBit (DrumSlot s) { return LaneMask { 1 } << (int) s; }

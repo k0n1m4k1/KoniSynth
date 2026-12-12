@@ -509,7 +509,7 @@ public:
                                       "you can also edit elsewhere (drums on channel 10, bass on channel 2).",
                                       [this] { openPanel ("Omnichord Rhythm Editor", std::make_unique<RhythmEditor> (koni, UserRhythms::Target::omnichord), 1300, 560); })
                    .withCombo (s, "omniModel").withExtraToggle (s, "rhythmSync", "Sync").withBody (omniPanel, 0, OmnichordPanel::minWidth);
-        // Selector de kit: drumModel (6 kits). drumKit, el de antes, no tiene control: su función la cubre este (Layout.h)
+        // Selector de kit: drumModel (7 kits). drumKit, el de antes, no tiene control: su función la cubre este (Layout.h)
         drumSection.withCombo (s, "drumModel").withExtraToggle (s, "drumVelocity", "Velocity <-> Accent")
                    .withKnob (s, "drumTune", "Tune").withKnob (s, "drumDecay", "Decay").withKnob (s, "drumTone", "Tone")
                    .withKnob (s, "drumSnappy", "Snappy").withKnob (s, "drumAccent", "Accent")
@@ -528,11 +528,11 @@ public:
                    .withKnob (s, "d909HcLevel", "HC Lvl").withKnob (s, "d909HhLevel", "HH Lvl").withKnob (s, "d909ChDecay", "CH Dec")
                    .withKnob (s, "d909OhDecay", "OH Dec").withKnob (s, "d909CrLevel", "CR Lvl").withKnob (s, "d909CrTune", "CR Tune")
                    .withKnob (s, "d909RdLevel", "RD Lvl").withKnob (s, "d909RdTune", "RD Tune")
-                   // TR-909 / TR-727: carpeta de sus ROM (solo visible con esos kits, updateInert)
+                   // TR-909 / TR-707 / TR-727: carpeta de sus ROM (solo visible con esos kits, updateInert)
                    .withHeaderButton ("ROMs...", "TR-909 hi-hat, crash and ride ROMs (HN61256P PC43, PC42 and PC44) or the four "
-                                      "TR-727 sound ROMs (IC34, IC35, IC19, IC22), 32 KiB each: they are not included, you "
+                                      "TR-707 or TR-727 sound ROMs (IC34, IC35, IC19, IC22), 32 KiB each: they are not included, you "
                                       "provide them. Choose their folder, open it or rescan it. Without them those voices are "
-                                      "silent.", [this] { if (kitFromModel (koni.apvts.getRawParameterValue ("drumModel")->load()) == kit727) tr727RomMenu(); else tr909RomMenu(); })
+                                      "silent.", [this] { if (isTr7x7 (kitFromModel (koni.apvts.getRawParameterValue ("drumModel")->load()))) tr727RomMenu(); else tr909RomMenu(); })
                    .withHeaderControl ({}, drumCh10Toggle, 120); // LED GM channel 10 (solo el canal de percusión GM)
         drumPatternSection.withHeaderButton ("Edit Rhythms...", "Open the rhythm editor: draw your own rhythms (User 1-8) on a grid of "
                                              "instrument lanes and steps. Each one is a MIDI file you can also edit elsewhere.",
@@ -620,9 +620,9 @@ public:
         drumKitSection.bodyFlush = true;
         drumKitSection.withBody (drumKitPanel, 0, (int) DrumKitPanel::designW);
         drumKitPanel.onEditRhythms() = [this] { openPanel ("Rhythm Editor", std::make_unique<RhythmEditor> (koni, UserRhythms::Target::drums), 1300, 560); };
-        drumKitPanel.onRomMenu() = [this] (juce::Component& button) // Locate... del lateral (909 o 727) y la ranura del cartucho del 727
+        drumKitPanel.onRomMenu() = [this] (juce::Component& button) // Locate... del lateral (909, 707 o 727) y la ranura del cartucho
         {
-            if (kitFromModel (koni.apvts.getRawParameterValue ("drumModel")->load()) == kit727) tr727RomMenu (&button);
+            if (isTr7x7 (kitFromModel (koni.apvts.getRawParameterValue ("drumModel")->load()))) tr727RomMenu (&button);
             else tr909RomMenu (&button);
         };
         // MT-32: un solo módulo de 2U con el frontal del aparato (UI/Mt32Panel.h, maqueta aprobada: User/MT-32/Panel); ROMs... en
@@ -1122,26 +1122,32 @@ private:
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target != nullptr ? target : &drumSection));
     }
 
-    // ROM de sonido del TR-727 (IC34, IC35, IC19, IC22): carpeta (global), abrirla, volver a leerla y el estado
+    // ROM de sonido del TR-727 o del TR-707 (IC34, IC35, IC19, IC22; cada uno su carpeta, global): carpeta, abrirla, volver a
+    // leerla y el estado
     void tr727RomMenu (juce::Component* target = nullptr)
     {
+        const auto is707 = kitFromModel (koni.apvts.getRawParameterValue ("drumModel")->load()) == kit707;
         juce::PopupMenu m;
-        const auto status = koni.getTr727RomStatus();
+        const auto status = koni.getTr7RomStatus (is707);
         m.addSectionHeader (status.isEmpty() ? juce::String ("Not read yet") : status);
-        m.addItem ("Choose ROM folder...", [this]
+        m.addItem ("Choose ROM folder...", [this, is707]
         {
-            fileChooser = std::make_unique<juce::FileChooser> ("TR-727 ROM folder (IC34, IC35, IC19, IC22)", tr727RomFolder());
+            fileChooser = std::make_unique<juce::FileChooser> (juce::String (is707 ? "TR-707" : "TR-727") + " ROM folder (IC34, IC35, IC19, IC22)",
+                                                               is707 ? tr707RomFolder() : tr727RomFolder());
             fileChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
-                [safe = SafePointer<KoniSynthEditor> (this)] (const juce::FileChooser& fc)
+                [safe = SafePointer<KoniSynthEditor> (this), is707] (const juce::FileChooser& fc)
                 {
                     if (safe != nullptr && fc.getResult() != juce::File())
-                        safe->koni.setTr727Folder (fc.getResult());
+                        safe->koni.setTr7Folder (is707, fc.getResult());
                 });
         });
-        m.addItem ("Open ROM folder", [] { const auto f = tr727RomFolder(); f.createDirectory(); f.startAsProcess(); });
-        m.addItem ("Rescan", [this] { koni.rebuildTr727Roms(); });
+        m.addItem ("Open ROM folder", [is707] { const auto f = is707 ? tr707RomFolder() : tr727RomFolder(); f.createDirectory(); f.startAsProcess(); });
+        m.addItem ("Rescan", [this, is707] { koni.rebuildTr7Roms (is707); });
         m.addSeparator();
-        m.addItem ("Reload factory patterns (OS v1.0 ROM)...", koni.has727FactoryRom(), false, [this] { drumKitPanel.reload727Factory(); });
+        if (is707)
+            m.addItem ("Reload factory patterns (program ROM)...", koni.has707FactoryRom(), false, [this] { drumKitPanel.reload707Factory(); });
+        else
+            m.addItem ("Reload factory patterns (OS v1.0 ROM)...", koni.has727FactoryRom(), false, [this] { drumKitPanel.reload727Factory(); });
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target != nullptr ? target : &drumSection));
     }
     // FM-1: el firmware es un fichero, como el .syx del DX7 (el preset guarda su ruta). Load .fwsc... abre el selector en la
@@ -2158,7 +2164,7 @@ private:
         // Accent es su TOTAL ACCENT. El TR-727 (todo ROM): el botón ROMs... con sus cuatro ROM
         {
             const auto kitNow = kitFromModel (v ("drumModel"));
-            const auto tr606 = kitNow == kit606, tr909 = kitNow == kit909, tr727 = kitNow == kit727;
+            const auto tr606 = kitNow == kit606, tr909 = kitNow == kit909, tr727 = isTr7x7 (kitNow); // el 707, igual
             auto changed = false;
             const auto show = [&] (const char* id, bool on)
             {
@@ -2182,7 +2188,7 @@ private:
             }
             // Sin ROM, los mandos de charles y platillos no actúan (atenuados) y el botón lo dice: "ROMs missing..." o cuántas hay
             const auto roms = tr909 ? koni.tr909RomCount() : 3;
-            const auto romsNeeded = tr727 ? 4 : 3, romsHave = tr727 ? koni.tr727RomCount() : roms;
+            const auto romsNeeded = tr727 ? 4 : 3, romsHave = tr727 ? koni.tr7RomCount (kitNow == kit707) : roms;
             for (const char* id : { "d909HhLevel", "d909ChDecay", "d909OhDecay", "d909CrLevel", "d909CrTune", "d909RdLevel", "d909RdTune" })
                 dim (drumSection.knobFor (id), roms == 0);
             if (auto* b = drumSection.headerButton (0))

@@ -225,7 +225,7 @@ static juce::String paramHelp (const juce::String& id)
         { "omniRhythmLevel", "Volume of the Omnichord drums." },
         { "drumPattern2", "Second rhythm of the Rhythm Library played at the same time, like holding two rhythm buttons on the Mini Pops 7: hits add up, and waltz or triplet rhythms make the counter skip steps (the trick behind the Oxygene rhythms)." },
         { "drumKit", "Drum kit selector of KoniSynth 1.1.0 and earlier. It no longer has any effect: Drum Kit replaces it. Old projects and presets take their kit from it when they load. Default: TR-808." },
-        { "drumModel", "Drum kit, by year: Korg Mini Pops 7 (1966), or Roland CR-78 (1978), TR-808 (1980), TR-606 (1981), TR-909 (1983) or TR-727 (1985). Mini Pops 7, CR-78, TR-808 and TR-606 are synthesized from their circuits (the TR-606 has its own six level knobs, as on its panel); TR-909 and TR-727 are silent for now (their voices are not built yet). Keys follow the General MIDI drum map (C2 kick, D2 snare, F#2 closed hat, A#2 open hat...). Default: TR-808." },
+        { "drumModel", "Drum kit, by year: Korg Mini Pops 7 (1966), or Roland CR-78 (1978), TR-808 (1980), TR-606 (1981), TR-909 (1983), TR-707 (1985) or TR-727 (1985). Mini Pops 7, CR-78, TR-808 and TR-606 are synthesized from their circuits; the TR-909 too, except its hi-hats and cymbals, and the TR-707 and TR-727 play their sound ROMs, which you provide (without them they are silent). Keys follow the General MIDI drum map (C2 kick, D2 snare, F#2 closed hat, A#2 open hat...). Default: TR-808." },
         { "drumPattern", "Rhythm Library: a rhythm of KoniSynth played with the selected kit, without writing anything in the memory of "
                          "the drum machine (its own patterns are on its panel). Off: play the kit from the keys only. The rhythms are "
                          "KoniSynth's own, in each style, then the classic TR-909 dance patterns (transcribed from recordings, not "
@@ -298,9 +298,29 @@ static juce::String paramHelp (const juce::String& id)
         { "d727Interp", "TR-727 DAC. Hold: each ROM sample is held until the next, as the original DAC does (brighter, with the "
                         "images of the 25 kHz clock). Smooth: straight lines between samples, cleaner than the original. Default: Hold." },
         { "d727NoteMap", "TR-727 keys. 727: its factory notes, 60-74 in pad order (Hi Bongo 60 ... Star Chime 74). Setting B: the "
-                         "TR-707 notes (35-56), so a TR-707 part plays the Latin sounds. Default: 727 (60-74)." },        { "d727Pattern", "TR-727 pattern that plays (PATTERN PLAY): group A-D and key 1-16, the 64 patterns of its memory. A new "
+                         "TR-707 notes (35-56), so a TR-707 part plays the Latin sounds. Default: 727 (60-74)." },
+        { "d727Pattern", "TR-727 pattern that plays (PATTERN PLAY): group A-D and key 1-16, the 64 patterns of its memory. A new "
                          "pattern chosen while running starts at the end of the bar. The panel keys choose it. Default: Off (stopped)." },
         { "d727Track", "TR-727 track that plays (TRACK PLAY): I-IV, the four tracks of its memory (998 bars in all). It plays its "
+                       "bars in order and stops at the end. The panel keys choose it. Default: Off." },
+        { "d707BdLevel", "TR-707 BD slider: level of the bass drums (1 and 2 share it). Default: 100 % (top)." },
+        { "d707SdLevel", "TR-707 SD slider: level of the snare drums (1 and 2 share it). Default: 100 % (top)." },
+        { "d707LtLevel", "TR-707 LT slider: level of the low tom. Default: 100 % (top)." },
+        { "d707MtLevel", "TR-707 MT slider: level of the mid tom. Default: 100 % (top)." },
+        { "d707HtLevel", "TR-707 HT slider: level of the hi tom. Default: 100 % (top)." },
+        { "d707RimCowLevel", "TR-707 RIM/COW slider: level of the rim shot and the cowbell (they share it). Default: 100 % (top)." },
+        { "d707HcpTambLevel", "TR-707 HCP/TAMB slider: level of the hand clap and the tambourine (they share it). Default: 100 % (top)." },
+        { "d707HhLevel", "TR-707 HH slider: level of the closed and the open hi-hat. Default: 100 % (top)." },
+        { "d707CrashLevel", "TR-707 CRASH slider: level of the crash cymbal. Default: 100 % (top)." },
+        { "d707RideLevel", "TR-707 RIDE slider: level of the ride cymbal. Default: 100 % (top)." },
+        { "d707Interp", "TR-707 DAC. Hold: each ROM sample is held until the next, as the original DAC does (brighter, with the "
+                        "images of the 25 kHz clock). Smooth: straight lines between samples, cleaner than the original. Default: Hold." },
+        { "d707NoteMap", "TR-707 keys. Setting A: its factory notes, the General MIDI drum map (BD1 35, BD2 36, Rim 37, SD1 38, "
+                         "Hand Clap 39, SD2 40, toms 41/45/48, hi-hats 42/46, Crash 49, Ride 51, Tambourine 54, Cowbell 56). "
+                         "Setting B: 36-50 in key order (BD1 36 ... Ride 50). Default: Setting A." },
+        { "d707Pattern", "TR-707 pattern that plays (PATTERN PLAY): group A-D and key 1-16, the 64 patterns of its memory. A new "
+                         "pattern chosen while running starts at the end of the bar. The panel keys choose it. Default: Off (stopped)." },
+        { "d707Track", "TR-707 track that plays (TRACK PLAY): I-IV, the four tracks of its memory (998 bars in all). It plays its "
                        "bars in order and stops at the end. The panel keys choose it. Default: Off." },
         { "d909HcLevel", "TR-909 HAND CLAP LEVEL knob: hand clap volume (linear). Default: 50 % (full turn is +6 dB)." },
         { "d909HhLevel", "TR-909 HI HAT LEVEL knob: volume of the closed and the open hi-hat (one knob, as on the original). They play from the TR-909 hi-hat ROM you provide (drum section, ROMs...); without it they are silent. Default: 50 % (full turn is +6 dB)." },
