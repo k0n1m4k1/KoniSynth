@@ -83,6 +83,38 @@ namespace DkLook
     // Tooltip de un mando planeado (parámetro nuevo de §10.2, aún sin DSP)
     inline juce::String planned (const juce::String& what) { return "Planned: " + what + " (a new parameter, not built yet)."; }
     inline const juce::String noPattern { "No KoniSynth pattern with this name yet (patterns are KoniSynth's own, not ROM transcriptions)." };
+
+    // Tecla pulsada: sombra interior arriba (el borde superior tapa la luz) y reflejo abajo (bisel). overlay: además oscurece
+    // lo que hay debajo (una zona transparente sobre una tecla que pinta la cara)
+    inline void sunk (juce::Graphics& g, juce::Rectangle<float> area, bool isRound, float s, float op, bool overlay)
+    {
+        const auto rad = isRound ? area.getHeight() * 0.5f : 2.0f * s;
+        juce::Path shape;
+        if (isRound) shape.addEllipse (area);
+        else shape.addRoundedRectangle (area, rad);
+        const juce::Graphics::ScopedSaveState save (g);
+        g.reduceClipRegion (shape);
+        if (overlay)
+        {
+            g.setColour (juce::Colours::black.withAlpha (0.22f * op));
+            g.fillPath (shape);
+        }
+        const auto depth = juce::jmin (area.getHeight() * 0.45f, 7.0f * s);
+        g.setGradientFill (juce::ColourGradient (juce::Colours::black.withAlpha (0.38f * op), area.getCentreX(), area.getY(),
+                                                 juce::Colours::transparentBlack, area.getCentreX(), area.getY() + depth, false));
+        g.fillRect (area.withHeight (depth));
+        g.setColour (juce::Colours::white.withAlpha (0.22f * op));
+        g.drawLine (area.getX() + rad, area.getBottom() - 1.0f * s, area.getRight() - rad, area.getBottom() - 1.0f * s, 1.2f * s);
+    }
+
+    // Sombra de una tecla en reposo sobre el panel (desaparece al hundirla)
+    inline void keyShadow (juce::Graphics& g, juce::Rectangle<float> area, float s, float op)
+    {
+        g.setColour (juce::Colours::black.withAlpha (0.30f * op));
+        g.fillRoundedRectangle (area.translated (1.0f * s, 2.5f * s), 2.5f * s);
+        g.setColour (juce::Colours::black.withAlpha (0.15f * op));
+        g.fillRoundedRectangle (area.translated (1.5f * s, 3.5f * s).expanded (0.5f * s), 3.0f * s);
+    }
 }
 
 //==============================================================================
@@ -345,6 +377,7 @@ struct DkControl : juce::Component, public juce::SettableTooltipClient
     juce::Colour fill { 0xffcccccc }, captionColour { 0xff222222 }, frame { 0x88000000 };
     bool round = false;
     float downShift = 3.0f, captionPx = 9.0f;
+    bool shadow = false; // sombra sobre el panel en reposo (808)
     juce::String caption, caption2;
     std::function<bool()> lit, down;
     std::function<void (const juce::MouseEvent&)> onPress;
@@ -512,6 +545,8 @@ private:
         auto area = juce::Rectangle<float> (w * s, h * s).withCentre (centre);
         if (isDown)
             area = area.withTrimmedTop (downShift * s);
+        if (shadow && ! isDown)
+            DkLook::keyShadow (g, area, s, op);
         auto c = fill;
         if (isDown) c = c.darker (0.12f);
         if (interactive() && hovered) c = c.brighter (0.08f);
@@ -521,6 +556,8 @@ private:
         g.setColour (frame.withMultipliedAlpha (op));
         if (round) g.drawEllipse (area, 1.0f);
         else g.drawRoundedRectangle (area, 2.0f * s, 1.0f);
+        if (isDown) // hundida: sombra interior arriba (el borde superior tapa la luz) y reflejo abajo (bisel)
+            DkLook::sunk (g, area, round, s, op, fill.getAlpha() == 0);
         if (lit && lit()) // tecla elegida: marco blanco interior
         {
             g.setColour (juce::Colours::white.withMultipliedAlpha (op));
@@ -3546,6 +3583,8 @@ struct DkSteps : juce::Component, public juce::SettableTooltipClient
         const auto i = keyAt (e.position);
         if (i < 0)
             return;
+        pressedKey = i; // hundida hasta soltar (mouseUp)
+        repaint();
         if (style == Style::keys606)
         {
             model.key606 (i, e.mods.isShiftDown());
@@ -3590,7 +3629,17 @@ struct DkSteps : juce::Component, public juce::SettableTooltipClient
                           "of the last step (STEP NO.). In 2nd PART this adds a second part of up to 16 steps.");
     }
 
+    void mouseUp (const juce::MouseEvent&) override
+    {
+        if (pressedKey >= 0)
+        {
+            pressedKey = -1;
+            repaint();
+        }
+    }
+
 private:
+    int pressedKey = -1; // tecla bajo el ratón pulsado (808, 606, 909): se dibuja hundida
     static constexpr float kp808 = 49.4f, kw808 = 40.0f, pitch78 = 10.5f, cell78 = 8.0f;
     // 606 (maqueta tr606 v2, gen_mockup.py): teclas cada 53,5 px; el componente empieza medio paso antes de la primera.
     // LED a 8 px del borde de arriba, tecla de 18 x 44 desde 20 px
@@ -3629,12 +3678,18 @@ private:
         {
             const auto step = model.stepFor (i, part);
             const auto op = step >= 0 ? 1.0f : 0.35f;
-            const auto key = r ((float) i * kp808, 16.0f, kw808, 58.0f);
-            DkLook::text (g, { key.getCentreX(), 10.0f * sy }, juce::String (i + 1), 8.0f, juce::Colours::white, true, 0, s);
+            const auto down = i == pressedKey;
+            const auto rest = r ((float) i * kp808, 16.0f, kw808, 58.0f);
+            const auto key = down ? rest.translated (0.0f, 2.0f * s) : rest; // hundida: baja y pierde la sombra
+            DkLook::text (g, { rest.getCentreX(), 10.0f * sy }, juce::String (i + 1), 8.0f, juce::Colours::white, true, 0, s);
+            if (! down)
+                DkLook::keyShadow (g, key, s, op);
             g.setColour (groups[i / 4].withMultipliedAlpha (op));
             g.fillRoundedRectangle (key, 2.0f * s);
             g.setColour (juce::Colour (0x88000000));
             g.drawRoundedRectangle (key, 2.0f * s, 1.0f);
+            if (down)
+                DkLook::sunk (g, key, false, s, op, false);
             // LED de la tecla, como en el aparato. 1st / 2nd PART: los golpes del instrumento elegido (aro claro = acento), y el
             // paso en curso lo recorre ("the LED indicators on the STEP buttons flash in sequence from the left to the right",
             // OM p. 11; apagado se enciende, encendido se apaga mientras pasa [E]). PLAY, TRACK y COMPOSE: el recorrido de los
@@ -3693,6 +3748,8 @@ private:
             g.fillRoundedRectangle (key.withHeight (key.getHeight() * 0.42f).reduced (2.0f * s, 2.0f * s), 1.5f * s);
             g.setColour (juce::Colour (0xff2e2c25));
             g.drawRoundedRectangle (key, 2.0f * s, 1.0f);
+            if (i == pressedKey)
+                DkLook::sunk (g, key, false, s, 1.0f, false);
         }
     }
 
@@ -3716,6 +3773,8 @@ private:
             const auto top = juce::Rectangle<float> (k.getX() + 8.0f * s, k.getY() + 5.0f * s, k.getWidth() - 16.0f * s, k.getHeight() - 14.0f * s);
             g.setColour (juce::Colour (0xffdcd8cc).withMultipliedAlpha (op));
             g.fillRoundedRectangle (top, 2.0f * s);
+            if (i == pressedKey)
+                DkLook::sunk (g, side, false, s, op, false);
             auto c = patternLed >= 0 ? (patternLed == 2 ? 'X' : patternLed == 1 ? 'x' : '.') : step >= 0 ? model.shownCell (step) : '.';
             // Paso en curso: el mismo LED rojo de la tecla, que recorre las teclas de izquierda a derecha (OM p. 9; excepción de
             // los paneles fieles a la norma del verde): un LED apagado se enciende tenue; uno que muestra pasos se apaga
@@ -4142,6 +4201,11 @@ struct Tr808Face : DkFace
             if (model.mode808 <= 1 && model.running808() && model.memoryShown()) model.tapWrite();
         };
         tap.onRelease = [this] { if (! model.tapIsFill808()) model.tap (false); };
+
+        // Teclas visibles con sombra en reposo (la pierden al hundirse); las zonas transparentes, no
+        for (auto* ch : getChildren())
+            if (auto* c = dynamic_cast<DkControl*> (ch); c != nullptr && c->kind == K::key && c->fill.getAlpha() > 0)
+                c->shadow = true;
     }
 
     void paint (juce::Graphics& g) override
