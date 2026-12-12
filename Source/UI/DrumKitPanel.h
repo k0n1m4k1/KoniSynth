@@ -694,6 +694,7 @@ struct DkModel
     std::array<int, 2> parked { 0, 0 }; // START/STOP: Pattern y + Pattern guardados al parar
     bool last606 = true;                // kit 606: lo último que sonó fue su memoria (si no, la lista del lateral)
     std::array<int, 2> lastList808 { 0, 0 };
+    std::array<int, 2> lastList78 { -1, -1 }, lastRows78 { -1, -1 }; // CR-78: Pattern / + Pattern y teclas de ritmo (-1: sin leer)
     bool last808 = true;                // 808: lo último que sonó fue su memoria o pista (si no, la lista del lateral)
     std::array<int, 2> lastList606 { 0, 0 };
     int version = 0;               // cambia con cada lectura o edición del ritmo (las caras repintan)
@@ -785,6 +786,30 @@ struct DkModel
             }
             if (list[0] > 0 || list[1] > 0) last808 = false;
             lastList808 = list;
+        }
+        // CR-78: el motor toca las teclas de ritmo (cr78Row1/2) si hay alguna y, si no, Pattern y + Pattern (PROGRAM RHYTHM I-IV
+        // o la Rhythm Library; DrumMachine.h, next78). Lo último que se elige manda: elegir Pattern con una tecla de ritmo puesta
+        // suelta las teclas, y pulsar una tecla de ritmo quita Pattern y + Pattern. Antes, tras una tecla de ritmo, PROGRAM
+        // RHYTHM y la lista no cambiaban lo que sonaba. Si cambian los dos a la vez (un preset), se respeta lo que trae
+        if (koni.getDrumKit() == kitCR78)
+        {
+            const std::array<int, 2> list { patternParam (0), patternParam (1) };
+            const std::array<int, 2> rows { DkLook::choice (koni.apvts, "cr78Row1"), DkLook::choice (koni.apvts, "cr78Row2") };
+            const auto listChanged = list != lastList78, rowsChanged = rows != lastRows78;
+            const auto anyList = list[0] > 0 || list[1] > 0, anyRow = rows[0] > 0 || rows[1] > 0;
+            const auto seen = lastList78[0] >= 0; // el primer tick solo lee el estado
+            if (seen && listChanged && ! rowsChanged && anyList && anyRow)
+            {
+                DkLook::setChoice (koni.apvts, "cr78Row1", 0);
+                DkLook::setChoice (koni.apvts, "cr78Row2", 0);
+            }
+            else if (seen && rowsChanged && ! listChanged && anyRow && anyList)
+            {
+                DkLook::setChoice (koni.apvts, "drumPattern", 0);
+                DkLook::setChoice (koni.apvts, "drumPattern2", 0);
+            }
+            lastList78 = list; // lo que se acaba de soltar se lee en el tick siguiente: cambia a 0 y no suelta nada más
+            lastRows78 = rows;
         }
         // 1st / 2nd PART con un INTRO/FILL IN elegido: el motor toca ese I/F en bucle (OM p. 16, "Programming is done in both
         // BASIC RHYTHM and INTRO/FILL IN positions in exactly the same manner")
