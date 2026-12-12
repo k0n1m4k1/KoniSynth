@@ -137,6 +137,18 @@ if real:
                ticks=[(0, 10, 66, 95), (2, 10, 66, 127)])
     off, _ = render(MEM + ['--param=d727Pattern=7'], 0.3, [], 'tr727_mem_flam0.wav', 'Drum Machine')
     c.check(np.abs(off).max() > 0.01 and np.array_equal(off, plain), 'flam 0 (tecla 9): el paso suena una vez, igual que sin flam')
+    # Shuffle (firmware, 0xE876): el paso impar empieza v pulsos tarde; semicorcheas, 6 pulsos por paso y v = s (s/6 de paso);
+    # fusas, 3 pulsos y v = 1, 1, 2, 2 (FF44h). Bongo alto solo en el paso 2 (impar), 120 BPM: semicorchea 125 ms, fusa 62,5 ms
+    def onset(pattern, per_beat, s, slot):
+        write_midi(os.path.join(tmp, 'TR-727', '%02d.mid' % slot), 'TR-727 A-%d' % slot, 16, per_beat, [(1, 10, 60, 95)],
+                   head=', shuffle %d' % s)
+        y, _ = render(MEM + ['--param=d727Pattern=%d' % slot], 0.5, [], 'tr727_mem_shuffle%d.wav' % slot, 'Drum Machine')
+        return 1000 * np.flatnonzero(np.abs(y) > 1e-4)[0] / fs
+    got = [onset(None, 4, 0, 8), onset(None, 4, 3, 9), onset(None, 8, 3, 10), onset(None, 8, 1, 11)]
+    want = [125.0, 125.0 + 3 / 6 * 125.0, 62.5 + 2 / 3 * 62.5, 62.5 + 1 / 3 * 62.5]
+    got = [a - (got[0] - 125.0) for a in got] # sin el retardo de arranque del golpe (el mismo en los cuatro)
+    c.check(all(abs(a - b) < 0.5 for a, b in zip(got, want)),
+            'shuffle: paso 2 a %s ms (esperado %s)' % (', '.join('%.1f' % a for a in got), ', '.join('%.1f' % b for b in want)))
     # Cadena y pistas (OM p. 22-29 [L]). A-5 (bongo alto en el paso 1, encadenado) + A-6 (timbal bajo en el paso 1): elegir
     # A-6 toca la cadena entera desde A-5. Pista I = A-1 sin acentos ... aquí A-5 (bongo) y A-6 (timbal): a 120 BPM, un
     # compás de 16 semicorcheas = 2 s

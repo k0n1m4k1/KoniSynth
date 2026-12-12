@@ -88,8 +88,9 @@ patterns (OS v1.0 ROM)...** brings it back; it erases the 64 patterns and the 4 
   (or LAST MEAS) + ENTER deletes from the bar shown to that bar; COPY (key 11) + first bar + ENTER + last bar + ENTER
   copies those bars into the bar shown. PATTERN CLEAR, then a PATTERN GROUP key, clears that track.
 
-Accent levels and flam intervals follow the OS v1.0 firmware (accent DAC codes per AC slider position; the main flam hit
-slightly louder than the grace note). Estimated: the shuffle timing, and that a write in TRACK WRITE while running lets
+Accent levels, flam intervals and shuffle follow the OS v1.0 firmware (accent DAC codes per AC slider position; the main
+flam hit slightly louder than the grace note; shuffle delays every second step by 1/6 to 4/6 of a step in 16ths, 1/3 or
+2/3 in 32nds, none in triplets). Estimated: that a write in TRACK WRITE while running lets
 the next bar play what it already held.
 
 | Control | What it does | Range / default |

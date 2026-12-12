@@ -2605,8 +2605,9 @@ struct DrumMachine
         //   código + 3 (DDD4h), n = 8, 11, 15, 20 cuentas de 2,8 ms después (tabla FF3Ch; cuenta cada 4.ª interrupción OCF de
         //   700 µs): entre (n - 1) y n cuentas según la fase del temporizador; aquí el centro, (n - 0,5) · 2,8 ms = 21,0 /
         //   29,4 / 40,6 / 54,6 ms (+-1,4 ms). Tecla 9 (f = 0): sin flam, el paso suena una vez
-        // Estimación [E], refinable: shuffle como el 909, el 2.º paso de cada par se retrasa s/12 de paso en semicorcheas
-        // (s/48 de negra; s = 0-4), floor(s/2)/6 de paso en fusas y nada en tresillos
+        // - Shuffle (teclas 2-5, s = 1-4; 0xE876): el paso par dura v pulsos más y el impar v menos, así que el impar empieza v
+        //   pulsos tarde. Semicorcheas (6 pulsos por paso): v = 1, 2, 3, 4 (FF40h), s/6 de paso; fusas (3 pulsos): v = 1, 1, 2, 2
+        //   (FF44h), 1/3 o 2/3 de paso; tresillos: ninguno
         // TAP WRITE con la guía (guide727): agogó alto en cada negra, que no se graba (p. 15)
         if (! mode727)
         {
@@ -2697,7 +2698,7 @@ struct DrumMachine
             const auto* now = section();
             const auto grid = now != nullptr ? now->stepsPerBeat : 4;
             const auto shuffle = now != nullptr ? now->shuffle : 0;
-            const auto swing = grid == 4 ? shuffle / 12.0 : grid == 8 ? (shuffle / 2) / 6.0 : 0.0;
+            const auto swing = shuffle <= 0 ? 0.0 : grid == 4 ? shuffle / 6.0 : grid == 8 ? ((shuffle + 1) / 2) / 3.0 : 0.0;
             if (m727Grid > 0 && grid != m727Grid && clock.lastFired >= 0)
                 clock.pos = (double) clock.lastFired + (clock.pos - (double) clock.lastFired) * grid / m727Grid;
             m727Grid = grid;
