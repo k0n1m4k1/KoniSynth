@@ -54,6 +54,83 @@ if real:
     rms = lambda v: np.sqrt(np.mean(v * v))
     d = 20 * np.log10(rms(smooth) / rms(full))
     c.check(not np.array_equal(smooth, full) and abs(d) < 1.0, 'Smooth: distinto de Hold, RMS %.2f dB respecto a Hold' % d)
+
+    # Memoria de patrones (d727Pattern; rhythms/TR-727/01.mid ... 64.mid) en una carpeta temporal (KONISYNTH_RHYTHMS_DIR).
+    # A-1: bongo alto en los pasos 1, 5, 9 y 13, a 120 BPM (semicorchea = 125 ms): golpes a 0, 0,5, 1 y 1,5 s. Fila de
+    # acento: paso 5 débil (x), paso 9 fuerte (X). Nivel [E]: normal 0,75, débil 0,75 + 0,25·AC, fuerte 0,75 + 0,5·AC
+    import shutil
+    from common import RENDERS
+    import struct
+
+    def varlen(n):
+        out = [n & 0x7f]
+        n >>= 7
+        while n:
+            out.insert(0, (n & 0x7f) | 0x80)
+            n >>= 7
+        return bytes(out)
+
+    def write_midi(path, name, steps, per_beat, notes, texts=(), head='', ticks=()):
+        """MIDI tipo 0 como el que guarda KoniSynth (igual que test_rhythms.py): notes = [(paso, canal, nota, velocity)];
+        head, cabecera tras la rejilla (", shuffle s, flam f"); ticks = [(tick, canal, nota, velocity)]"""
+        meta = lambda kind, data: b'\xff' + bytes([kind]) + varlen(len(data)) + data
+        step = 96 // per_beat
+        ev = [(0, meta(0x03, name.encode())), (0, meta(0x58, bytes([4, 2, 24, 8]))),
+              (0, meta(0x01, ('KoniSynth rhythm: %d steps, %d per beat%s' % (steps, per_beat, head)).encode()))]
+        ev += [(0, meta(0x01, x.encode())) for x in texts]
+        for s, ch, n, v in notes:
+            ev += [(s * step, bytes([0x90 | (ch - 1), n, v])), (s * step + step // 2, bytes([0x80 | (ch - 1), n, 0]))]
+        for k, ch, n, v in ticks:
+            ev += [(k, bytes([0x90 | (ch - 1), n, v])), (k + step // 2, bytes([0x80 | (ch - 1), n, 0]))]
+        ev.sort(key=lambda e: (e[0], e[1][0] == 0x90))
+        body, now = b'', 0
+        for t, e in ev:
+            body += varlen(t - now) + e
+            now = t
+        body += varlen(steps * step - now) + meta(0x2f, b'')
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'wb') as f:
+            f.write(b'MThd' + struct.pack('>IHHH', 6, 0, 1, 96) + b'MTrk' + struct.pack('>I', len(body)) + body)
+
+    lane = lambda pattern, ch, note: [(i, ch, note, 95) for i, ch_ in enumerate(pattern) if ch_ != '.']
+    tmp = os.path.join(RENDERS, 'tr727_rhythms_tmp')
+    shutil.rmtree(tmp, ignore_errors=True)
+    os.environ['KONISYNTH_RHYTHMS_DIR'] = tmp
+    write_midi(os.path.join(tmp, 'TR-727', '01.mid'), 'TR-727 A-1', 16, 4, lane('x...x...x...x...', 10, 60),
+               ['KoniSynth accent: ....x...X.......'])
+    MEM = KIT + ['--param=drumTempo=120', '--param=drumAccent=1']
+    x, fs = render(MEM + ['--param=d727Pattern=1'], 2.0, [], 'tr727_mem.wav', 'Drum Machine')
+    peaks = [np.abs(x[int(t * fs):int((t + 0.2) * fs)]).max() for t in (0.0, 0.5, 1.0, 1.5)]
+    onsets = [(int(t * fs) + np.flatnonzero(np.abs(x[int(t * fs):int((t + 0.2) * fs)]) > 1e-4)[0]) / fs if p > 0 else -1
+              for t, p in zip((0.0, 0.5, 1.0, 1.5), peaks)]
+    steps = np.diff(onsets)
+    c.check(min(peaks) > 0.01 and np.all(np.abs(steps - 0.5) < 0.002),
+            'memoria A-1: 4 golpes cada 500 ms (%s ms)' % ', '.join('%.1f' % (1000 * s) for s in steps))
+    db = lambda a, b: 20 * np.log10(a / b)
+    weak, strong, again = db(peaks[1], peaks[0]), db(peaks[2], peaks[0]), db(peaks[3], peaks[0])
+    # AC = 1: débil 1,0 / 0,75 = +2,50 dB; fuerte 1,25 / 0,75 = +4,44 dB
+    c.check(abs(weak - 2.50) < 0.1 and abs(strong - 4.44) < 0.1 and abs(again) < 0.1,
+            'acento débil %+.2f dB (2,50), fuerte %+.2f dB (4,44), sin acento %+.2f dB' % (weak, strong, again))
+    e, _ = render(MEM + ['--param=d727Pattern=2'], 1.0, [], 'tr727_mem_empty.wav', 'Drum Machine')
+    c.check(np.abs(e).max() == 0.0, 'memoria A-2 vacía: silencio')
+    o, _ = render(MEM + ['--param=d727Pattern=0'], 1.0, [], 'tr727_mem_off.wav', 'Drum Machine')
+    c.check(np.abs(o).max() == 0.0, 'd727Pattern Off: silencio')
+    # Flam (A-3; congas y timbales): en el fichero, adorno (95) en el paso y principal (127) 2 ticks después (UserRhythms.h:27).
+    # Cabecera "flam 2": la principal suena 8·(2 + 1) = 24 ms después del adorno [E]; A-4, el mismo golpe sin flam
+    write_midi(os.path.join(tmp, 'TR-727', '03.mid'), 'TR-727 A-3', 16, 4, [], head=', flam 2',
+               ticks=[(0, 10, 66, 95), (2, 10, 66, 127)])
+    write_midi(os.path.join(tmp, 'TR-727', '04.mid'), 'TR-727 A-4', 16, 4, [(0, 10, 66, 95)], head=', flam 2')
+    fl, _ = render(MEM + ['--param=d727Pattern=3'], 0.3, [], 'tr727_mem_flam.wav', 'Drum Machine')
+    plain, _ = render(MEM + ['--param=d727Pattern=4'], 0.3, [], 'tr727_mem_noflam.wav', 'Drum Machine')
+    first = np.flatnonzero(np.abs(plain) > 1e-4)[0]
+    lag = int(round(0.024 * fs))
+    # La principal reinicia el canal (mismo contador, corta al adorno): tras ella, el golpe entero desplazado 24 ms
+    k = first + lag
+    tail = fl[k + 64:k + int(0.2 * fs)]
+    err = np.abs(tail - plain[first + 64:first + 64 + len(tail)]).max() / np.abs(plain).max()
+    c.check(np.abs(fl).max() > 0.01 and err < 0.02 and np.allclose(fl[:k - 64], plain[:k - 64]),
+            'flam 2: adorno en el paso y la principal 24 ms después (error %.1f %% del pico)' % (100 * err))
+    shutil.rmtree(tmp, ignore_errors=True)
 else:
     print('  (sin KONI_TR727_ROMS_REAL: solo la prueba sin ROM)')
 

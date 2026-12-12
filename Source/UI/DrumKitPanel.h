@@ -626,6 +626,19 @@ private:
 // - Editar escribe el fichero de la ranura User (escritura atómica de UserRhythms::write) y pide al procesador que relea el
 //   banco (updateUserRhythms), como el editor de ritmos. Un ritmo de fábrica no se edita: antes del primer cambio se copia a
 //   la primera ranura User libre, que pasa a sonar, con un aviso (decisión 8 de §11)
+// TR-727: sonido de cada tecla de paso (recuadros bajo las teclas; SN p. 13). Las teclas 12 y 13 dan el silbato corto
+// (HARDWARE.md §9.6, MAME); INSTRUMENT + tecla elige ese sonido
+namespace Tr727Keys
+{
+    inline DrumSlot slot (int k)
+    {
+        using S = DrumSlot;
+        static constexpr S slots[16] { S::BGH, S::BGL, S::CGM, S::CGO, S::LC, S::TBH, S::TBL, S::AGH,
+                                       S::AGL, S::CA, S::MA, S::WHS, S::WHS, S::WHL, S::QJ, S::CHM };
+        return slots[juce::jlimit (0, 15, k)];
+    }
+}
+
 struct DkModel
 {
     explicit DkModel (KoniSynthProcessor& p) : koni (p), factoryCount ((int) rhythmLibrary().size()) {}
@@ -703,9 +716,14 @@ struct DkModel
             update909 (poll);
             return;
         }
-        if (memory606 || memory909) // vuelta a otro kit: se releen los ritmos de la lista
+        if (kit727Shown()) // 727: el LCD y las teclas muestran su memoria
         {
-            memory606 = memory909 = false;
+            update727 (poll);
+            return;
+        }
+        if (memory606 || memory909 || memory727) // vuelta a otro kit: se releen los ritmos de la lista
+        {
+            memory606 = memory909 = memory727 = false;
             views[0].index = views[1].index = -2;
         }
         const auto basic = param808 ("d808Basic");
@@ -1637,6 +1655,7 @@ struct DkModel
     {
         if (kit606Shown()) return running606() || listRunning();
         if (kit909Shown()) return running909() || listRunning();
+        if (kit727Shown()) return running727() || listRunning();
         if (kit808Shown()) return running808() || listRunning();
         if (koni.getDrumKit() == kitCR78) return koni.is78Running();
         return listRunning();
@@ -1695,6 +1714,27 @@ struct DkModel
             }
             else
                 start909 (false);
+            return;
+        }
+        if (kit727Shown()) // 727: como el 909 (memoria o lista; parado, lo último que sonó)
+        {
+            if (running727())
+            {
+                last727 = true;
+                stop727();
+            }
+            else if (listRunning())
+            {
+                last727 = false;
+                parkList();
+            }
+            else if (! last727 && (parked[0] > 0 || parked[1] > 0))
+            {
+                DkLook::setChoice (koni.apvts, "drumPattern", parked[0]);
+                DkLook::setChoice (koni.apvts, "drumPattern2", parked[1]);
+            }
+            else
+                start727 (false);
             return;
         }
         if (koni.getDrumKit() == kitCR78) // CR-78: START/STOP del aparato (FADE OUT incluido), sin tocar las teclas
@@ -2463,6 +2503,318 @@ private:
     }
 
     // Ritmo que se puede escribir: el de la ranura User elegida o, si es de fábrica, una copia en la primera ranura libre
+public:
+    // TR-727 (User/Drum Machine/TR-727/HARDWARE.md §9.1; OM p. 11-23 [L]). Memoria UserRhythms::Target::tr727: 64 patrones
+    // (grupos A-D x 16); suena con d727Pattern. Modos: 0 PATTERN PLAY, 1 STEP WRITE (SHIFT + PATTERN). TAP WRITE y las
+    // pistas (TRACK PLAY / WRITE) aún no están. Lo demás es estado de la interfaz, no del preset
+    int mode727 = 0;
+    int group727 = 0;              // grupo A-D elegido (0-3)
+    int sel727 = 1;                // patrón elegido (1-64)
+    bool memory727 = false;        // views[0] es un patrón de la memoria del 727
+    int edit727 = 0;               // patrón cargado en views[0] (1-64)
+    int lastPattern727 = -1;       // d727Pattern visto: si cambia fuera (automatización, preset), la elección lo sigue
+    bool stopped727 = false;       // STOP/CONT: el patrón se paró (el siguiente STOP/CONT continúa)
+    bool last727 = true;           // lo último que sonó fue su memoria (si no, la lista del lateral)
+    std::array<int, 2> lastList727 { 0, 0 };
+    // Teclas que en el aparato se mantienen pulsadas con otra: con el ratón quedan a la espera de la tecla siguiente (como
+    // la 808). shift727: SHIFT; select727: INSTRUMENT; hold727: 1 PATTERN CLEAR, 2 LAST STEP, 3 SHUFFLE/FLAM
+    bool shift727 = false, select727 = false;
+    int hold727 = 0;
+    bool flam727 = false;          // escritura de flam del sonido elegido (INSTRUMENT + su tecla otra vez; congas y timbales)
+
+    bool kit727Shown() const { return koni.getDrumKit() == kit727; }
+    bool running727() const { return param808 ("d727Pattern") > 0; }
+    bool writing727() const { return mode727 == 1 && running727(); }
+    static juce::String patternName727 (int n)
+    {
+        n = juce::jlimit (1, 64, n);
+        return juce::String::charToString ((juce::juce_wchar) ('A' + (n - 1) / 16)) + "-" + juce::String ((n - 1) % 16 + 1);
+    }
+    // Patrón que muestran el LCD y las teclas: el que suena o, parado, el elegido
+    int shown727() const
+    {
+        if (const auto playing = koni.get727Playing(); playing > 0 && running727()) return playing;
+        return sel727;
+    }
+
+    void start727 (bool cont)
+    {
+        if (listRunning())
+            parkList();
+        last727 = true;
+        if (cont)
+            koni.drum727Continue();
+        DkLook::setChoice (koni.apvts, "d727Pattern", sel727);
+        stopped727 = false;
+    }
+    void stop727()
+    {
+        stopped727 = running727();
+        DkLook::setChoice (koni.apvts, "d727Pattern", 0);
+    }
+    // START: desde el principio del patrón (OM p. 18); en marcha no hace nada
+    void startKey727() { if (! running727()) start727 (false); }
+    // STOP/CONT: para; otra vez, sigue donde se paró (OM p. 13, 18)
+    void stopCont727()
+    {
+        if (running727()) stop727();
+        else start727 (stopped727);
+    }
+
+    // PLAY: PATTERN (PATTERN PLAY); SHIFT + PATTERN: STEP WRITE (OM p. 11, 16-18; cambia también en marcha)
+    void patternKey727()
+    {
+        mode727 = shift727 ? 1 : 0;
+        shift727 = false;
+        hold727 = 0;
+        if (mode727 == 0) flam727 = false;
+        ++version;
+    }
+    // PATTERN GROUP A-D: el grupo cuyas 16 teclas eligen patrón (SHIFT: TRACK NUMBER, con las pistas)
+    void groupKey727 (int g)
+    {
+        if (shift727) { shift727 = false; ++version; return; }
+        group727 = juce::jlimit (0, 3, g);
+        ++version;
+    }
+    // Teclas de función que esperan su tecla: un clic las arma; otro, o la tecla, las suelta
+    void holdKey727 (int what)
+    {
+        hold727 = hold727 == what ? 0 : what;
+        select727 = false;
+        ++version;
+    }
+    void selectKey727()
+    {
+        select727 = ! select727;
+        hold727 = 0;
+        ++version;
+    }
+
+    // Tecla de paso i (0-15)
+    void key727 (int i)
+    {
+        i = juce::jlimit (0, 15, i);
+        const auto n = group727 * 16 + i + 1;
+        if (select727) // INSTRUMENT + tecla: el sonido que escriben las teclas; el mismo otra vez en conga o timbal: flam (OM p. 13)
+        {
+            select727 = false;
+            const auto slot = Tr727Keys::slot (i);
+            const auto flamOk = slot == DrumSlot::CGM || slot == DrumSlot::CGO || slot == DrumSlot::LC || slot == DrumSlot::TBH
+                                || slot == DrumSlot::TBL;
+            flam727 = flamOk && ! accentLane && lane == slot && ! flam727;
+            lane = slot;
+            accentLane = false;
+            ++version;
+            return;
+        }
+        if (hold727 != 0)
+        {
+            const auto what = hold727;
+            hold727 = 0;
+            if (what == 1) clearPattern727 (n);                  // PATTERN CLEAR + tecla: elige ese patrón y lo borra
+            else if (what == 2) setLastStep727 (i + 1);          // LAST STEP + tecla: largo 1-16
+            else setShuffleFlam727 (i);                          // SHUFFLE/FLAM + tecla
+            ++version;
+            return;
+        }
+        if (shift727) // leyendas de SHIFT (0-9, COPY, INS, DEL...): con las pistas
+        {
+            shift727 = false;
+            ++version;
+            return;
+        }
+        if (writing727())
+        {
+            writeStep727 (i);
+            return;
+        }
+        // PATTERN PLAY, o STEP WRITE parado: la tecla elige el patrón; en marcha entra al acabar el compás (OM p. 18)
+        sel727 = n;
+        if (running727())
+            DkLook::setChoice (koni.apvts, "d727Pattern", n);
+        ++version;
+    }
+
+    // INSTRUMENT + ENTER: la fila ACCENT (OM p. 13). El resto de ENTER es de las pistas; SHIFT + ENTER, el cartucho
+    void enter727()
+    {
+        if (select727)
+        {
+            select727 = false;
+            accentLane = true;
+            flam727 = false;
+            ++version;
+            return;
+        }
+        shift727 = false;
+    }
+
+    // SCALE (STEP WRITE): la luz sube una línea y vuelve abajo (OM p. 19-20): semicorchea -> fusa -> tresillo de corchea ->
+    // tresillo de semicorchea; en tresillo, último paso 12 (como el 909) [L]
+    void scaleKey727()
+    {
+        if (mode727 != 1) return;
+        if (auto* r = writable())
+        {
+            const auto g = r->stepsPerBeat;
+            r->stepsPerBeat = g == 4 ? 8 : g == 8 ? 3 : g == 3 ? 6 : 4;
+            r->resize (r->stepsPerBeat == 3 || r->stepsPerBeat == 6 ? 12 : 16);
+            save();
+        }
+    }
+    void setLastStep727 (int steps)
+    {
+        if (mode727 != 1) return;
+        if (auto* r = writable())
+        {
+            r->resize (juce::jlimit (1, 16, steps));
+            save();
+        }
+    }
+    // SHUFFLE/FLAM + tecla 1-5: shuffle 0-4 (OM p. 22); + tecla 9-12: intervalo de flam 0-3. El manual da cuatro intervalos
+    // en las teclas sin decir cuáles [E: 9-12, como el bloque de flam del 909]
+    void setShuffleFlam727 (int i)
+    {
+        if (mode727 != 1 || (i > 4 && (i < 8 || i > 11))) return;
+        if (auto* r = writable())
+        {
+            if (i <= 4) r->shuffle = i;
+            else r->flam = i - 8;
+            save();
+        }
+    }
+    // PATTERN CLEAR + tecla (STEP WRITE): elige ese patrón y lo borra (OM p. 12)
+    void clearPattern727 (int n)
+    {
+        if (mode727 != 1) return;
+        sel727 = n;
+        if (running727()) DkLook::setChoice (koni.apvts, "d727Pattern", n);
+        loadMemory727 (n);
+        auto& v = views[0];
+        v.rhythm = {};
+        v.rhythm.clear (16, 4);
+        v.rhythm.name = "TR-727 " + patternName727 (n);
+        v.present = true;
+        save();
+    }
+
+    // Paso i del sonido elegido (STEP WRITE en marcha; OM p. 13): sí / no; en una pareja, el sonido nuevo sustituye al otro
+    // del paso (un canal, un sonido). Flam: sí / no. ACCENT: nada -> débil -> fuerte -> nada
+    void writeStep727 (int i)
+    {
+        auto* r = writable();
+        if (r == nullptr || i < 0 || i >= r->numSteps)
+            return;
+        const auto steps = (size_t) r->numSteps;
+        if (accentLane)
+        {
+            auto& t = r->totalAccent;
+            if (t.size() != steps) t.resize (steps, '.');
+            auto& c = t[(size_t) i];
+            c = c == '.' ? 'x' : c == 'x' ? 'X' : '.';
+            if (t.find_first_not_of ('.') == std::string::npos) t.clear();
+        }
+        else
+        {
+            auto& l = r->lanes[(size_t) lane];
+            if (l.size() != steps) l.resize (steps, '.');
+            auto& c = l[(size_t) i];
+            c = flam727 ? (c == 'F' ? '.' : 'F') : (c == '.' ? 'x' : '.');
+            if (c != '.')
+                for (const auto& [a, b] : UserRhythms::pairs727())
+                    if (a == lane || b == lane)
+                        if (auto& other = r->lanes[(size_t) (a == lane ? b : a)]; other.size() > (size_t) i)
+                            other[(size_t) i] = '.';
+        }
+        save();
+    }
+
+    // LED de la tecla i: 2 encendido, 1 tenue, 0 apagado. Esperando LAST STEP, el último paso; SHUFFLE/FLAM, sus dos valores;
+    // STEP WRITE en marcha, los golpes del sonido elegido (acento débil tenue, fuerte vivo); si no, el patrón elegido (vivo) y
+    // el que suena (tenue)
+    int keyLed727 (int i) const
+    {
+        if (select727) return 0;
+        if (hold727 == 2) return i + 1 == numSteps() ? 2 : 0;
+        if (hold727 == 3) return i == shuffle727() || i == flamValue727() + 8 ? 2 : 0;
+        if (writing727())
+        {
+            const auto c = i < numSteps() ? shownCell727 (i) : '.';
+            return c == 'X' || (c != '.' && ! accentLane) ? 2 : c == 'x' ? 1 : 0;
+        }
+        const auto n = group727 * 16 + i + 1;
+        if (n == sel727) return 2;
+        return running727() && n == koni.get727Playing() ? 1 : 0;
+    }
+    int shuffle727() const { return views[0].present ? views[0].rhythm.shuffle : 0; }
+    int flamValue727() const { return views[0].present ? juce::jlimit (0, 3, views[0].rhythm.flam) : 1; }
+    // Lo que muestra el paso i: el golpe del sonido elegido ('F' en escritura de flam) o, en ACCENT, 'x' débil / 'X' fuerte
+    char shownCell727 (int i) const
+    {
+        const auto& v = views[0];
+        if (! v.present || i < 0 || i >= v.rhythm.numSteps) return '.';
+        if (accentLane)
+            return v.rhythm.totalAccent.size() > (size_t) i ? v.rhythm.totalAccent[(size_t) i] : '.';
+        const auto c = cell (lane, i);
+        if (flam727) return c == 'F' ? 'X' : '.';
+        return c;
+    }
+
+    void loadMemory727 (int n)
+    {
+        memory727 = true;
+        edit727 = n;
+        auto& v = views[0];
+        v = View();
+        v.index = 4000 + n; // positivo: hay patrón elegido (no es un índice de la lista)
+        v.user = true;
+        v.slot = n - 1;
+        views[1] = View();
+        views[1].index = 0;
+        ++version;
+        const auto file = UserRhythms::slotFile (UserRhythms::Target::tr727, n - 1);
+        v.fileTime = file.getLastModificationTime();
+        UserRhythms::Sections secs;
+        juce::String error;
+        if (file.existsAsFile() && UserRhythms::readSections (file, secs, error) && secs.has[(size_t) UserRhythms::secA])
+        {
+            v.rhythm = secs.sec[(size_t) UserRhythms::secA];
+            v.present = UserRhythms::restrict (v.rhythm, UserRhythms::spec (UserRhythms::Target::tr727), error);
+        }
+        v.rhythm.name = "TR-727 " + patternName727 (n);
+    }
+
+    void update727 (bool poll)
+    {
+        // Pattern / + Pattern elegidos en el lateral con la memoria sonando: se para la memoria y suena lo elegido
+        if (const std::array<int, 2> list { patternParam (0), patternParam (1) }; list != lastList727)
+        {
+            if ((list[0] > 0 || list[1] > 0) && running727())
+                stop727();
+            if (list[0] > 0 || list[1] > 0)
+                last727 = false;
+            lastList727 = list;
+        }
+        if (const auto p = param808 ("d727Pattern"); p != lastPattern727) // cambiado fuera: la elección lo sigue
+        {
+            if (p > 0)
+            {
+                sel727 = p;
+                group727 = (p - 1) / 16;
+            }
+            lastPattern727 = p;
+        }
+        const auto shown = juce::jlimit (1, 64, shown727());
+        const auto file = UserRhythms::slotFile (UserRhythms::Target::tr727, shown - 1);
+        if (! memory727 || shown != edit727 || (poll && file.getLastModificationTime() != views[0].fileTime))
+            loadMemory727 (shown);
+        led = koni.getDrumLed();
+        step = koni.getRhythmStep (UserRhythms::Target::drums);
+    }
+
+private:
+
     UserRhythms::Rhythm* writable()
     {
         auto& v = views[0];
@@ -2473,6 +2825,17 @@ private:
                 v.rhythm = {};
                 v.rhythm.clear (16, 4);
                 v.rhythm.name = "TR-606 " + patternName606 (edit606);
+                v.present = true;
+            }
+            return &v.rhythm;
+        }
+        if (memory727) // 727: patrón de su memoria; sin escribir, el de CLEAR (16 pasos de semicorchea)
+        {
+            if (! v.present)
+            {
+                v.rhythm = {};
+                v.rhythm.clear (16, 4);
+                v.rhythm.name = "TR-727 " + patternName727 (edit727);
                 v.present = true;
             }
             return &v.rhythm;
@@ -2557,13 +2920,13 @@ private:
     void save()
     {
         auto& v = views[0];
-        if (memory606 || memory909)
+        if (memory606 || memory909 || memory727)
         {
             UserRhythms::Sections secs;
             secs.sec[(size_t) UserRhythms::secA] = v.rhythm;
             secs.has[(size_t) UserRhythms::secA] = true;
-            const auto target = memory909 ? UserRhythms::Target::tr909 : UserRhythms::Target::tr606;
-            const auto file = UserRhythms::slotFile (target, (memory909 ? edit909 : edit606) - 1);
+            const auto target = memory727 ? UserRhythms::Target::tr727 : memory909 ? UserRhythms::Target::tr909 : UserRhythms::Target::tr606;
+            const auto file = UserRhythms::slotFile (target, (memory727 ? edit727 : memory909 ? edit909 : edit606) - 1);
             if (! UserRhythms::writeSections (secs, v.rhythm.name, file))
             {
                 if (notify) notify ("Could not save", "Could not write " + file.getFullPathName() + ".");
@@ -4294,15 +4657,8 @@ namespace Tr727Look
     }
     // Teclas de paso: x de la tecla k (0-15) en la foto
     inline float keyX (int k) { return 375.0f + 86.67f * (float) k; }
-    // Sonido de cada tecla de paso (recuadros bajo las teclas; SN p. 13): las teclas 12 y 13 dan el silbato corto
-    // (HARDWARE.md §1, MAME); INSTRUMENT + tecla elige ese sonido
-    inline DrumSlot keySlot (int k)
-    {
-        using S = DrumSlot;
-        static constexpr S slots[16] { S::BGH, S::BGL, S::CGM, S::CGO, S::LC, S::TBH, S::TBL, S::AGH,
-                                       S::AGL, S::CA, S::MA, S::WHS, S::WHS, S::WHL, S::QJ, S::CHM };
-        return slots[juce::jlimit (0, 15, k)];
-    }
+    // Teclas de PATTERN GROUP A-D y sus LED: x en la foto
+    inline float groupKeyX (int k) { static constexpr float x[4] { 1055, 1113, 1170, 1228 }; return x[juce::jlimit (0, 3, k)]; }
     // Filas del LCD, de arriba abajo, con sus dos sonidos (el segundo, punto intermitente; SN p. 5); ACCENT aparte
     struct Row { const char* name; DrumSlot a, b; };
     inline const std::array<Row, 9>& rows()
@@ -4366,66 +4722,70 @@ struct Tr727Face : DkFace
                                "memory cartridge itself has no use in software.");
         slotZone.onPress = [this, &slotZone] (const juce::MouseEvent&) { if (onRomMenu) onRomMenu (slotZone); };
 
-        // START y STOP/CONT: la Rhythm Library del lateral mientras la memoria de patrones del 727 no esté hecha
+        // START y STOP/CONT: el patrón elegido de la memoria (OM p. 13, 18)
         const auto bigW = 70.0f * 0.6532f, bigH = 54.0f;
-        zone (232, 806, bigW, bigH, "START: plays from the beginning. Until the TR-727 pattern memory is built, it plays the "
-                                    "Rhythm Library rhythm of the side panel. Running, it does nothing.")
-            .onPress = [this] (const juce::MouseEvent&) { if (! model.running()) model.startStop(); };
-        zone (232, 661, bigW, bigH, "STOP/CONT: stops; pressed again, it continues (until the TR-727 pattern memory is built, the "
-                                    "Rhythm Library rhythm of the side panel starts again).")
-            .onPress = [this] (const juce::MouseEvent&) { model.startStop(); };
+        zone (232, 806, bigW, bigH, "START: plays the selected pattern of the TR-727 memory from its first step (PATTERN PLAY, or "
+                                    "STEP WRITE to write it while it plays). Running, it does nothing.")
+            .onPress = [this] (const juce::MouseEvent&) { model.startKey727(); };
+        zone (232, 661, bigW, bigH, "STOP/CONT: stops; pressed again, it continues from where it stopped.")
+            .onPress = [this] (const juce::MouseEvent&) { model.stopCont727(); };
 
-        // Teclas de la memoria: sin función hasta la memoria de patrones del 727 (64 patrones A-D, 4 pistas)
-        const juce::String later = " Not active yet: it comes with the TR-727 pattern memory (next step).";
-        struct Z { float x, y; const char* tip; };
-        static const Z memKeys[] {
-            { 232, 984, "SHIFT: second functions (blue legends) and the digits 0-9." },
-            { 424, 647, "CLEAR (PATTERN): + key 1-16 erases that pattern. TRACK: CLEAR + TRACK NUMBER clears a track." },
-            { 481, 647, "SCALE (PATTERN): next scale line. TRACK: BACK, the previous measure." },
-            { 539, 647, "LAST STEP (PATTERN): + key 1-16, the pattern length. TRACK: FWD, the next measure." },
-            { 690, 647, "SHUFFLE/FLAM: + key 1-5, the shuffle; held while tapping, flam. SHIFT: MIDI CH." },
-            { 787, 647, "TEMPO/MEAS: the display shows the tempo or the measure. SHIFT: SYNC MODE (in software KoniSynth "
-                        "follows the host with Sync)." },
-            { 891, 647, "PLAY TRACK: track play. SHIFT: TRACK write." },
-            { 949, 647, "PLAY PATTERN: pattern play. SHIFT: STEP / TAP write." },
-            { 1055, 648, "PATTERN GROUP A: patterns A1-A16. SHIFT: TRACK NUMBER I." },
-            { 1113, 648, "PATTERN GROUP B: patterns B1-B16. SHIFT: TRACK NUMBER II." },
-            { 1170, 648, "PATTERN GROUP C: patterns C1-C16. SHIFT: TRACK NUMBER III." },
-            { 1228, 648, "PATTERN GROUP D: patterns D1-D16. SHIFT: TRACK NUMBER IV." } };
-        for (const auto& k : memKeys)
-            zone (k.x, k.y, k.x == 232 ? bigW : 30.0f, k.x == 232 ? bigH : 26.0f, juce::String (k.tip) + later).makeInert();
-        // INSTRUMENT: en el aparato se mantiene pulsada con la tecla; con el ratón queda a la espera de la tecla (como la 808)
-        zone (596, 647, 30.0f, 26.0f, "INSTRUMENT: its LCD mark moves to the next key's sound: then a step key chooses the sound "
-                                      "the step keys write (the boxes under the keys; keys 12 and 13 are both the short whistle), "
-                                      "ENTER chooses the ACCENT row. On the TR-727 you hold it while pressing the key; here a "
-                                      "click arms it (lit) until the key, and another click cancels it. GUIDE (tap write) and "
-                                      "LAST MEAS (track) come with the pattern memory.")
-            .onPress = [this] (const juce::MouseEvent&) { select = ! select; };
-        zone (1402, 661, bigW, bigH, "ENTER. INSTRUMENT, then ENTER: the ACCENT row (shown on the LCD). Entering measures and "
-                                     "numbers comes with the pattern memory. SHIFT: CARTRIDGE (save / load on the M-64C), no use "
-                                     "in software.")
-            .onPress = [this] (const juce::MouseEvent&)
-            {
-                if (! select) return;
-                select = false;
-                model.accentLane = true;
-                ++model.version;
-            };
-        // Teclas de paso: INSTRUMENT + tecla elige el sonido; lo demás, con la memoria
+        // Teclas que en el aparato se mantienen pulsadas con otra: un clic las arma (encendidas) hasta la tecla siguiente
+        const juce::String held = " On the TR-727 you hold it while pressing the other key; here a click arms it (lit) until "
+                                  "that key, and another click cancels it.";
+        const juce::String tracks = " Not active yet: it comes with the TR-727 tracks (next step).";
+        zone (232, 984, bigW, bigH, "SHIFT: second functions (the blue legends). Active now: SHIFT + PATTERN, STEP WRITE. The "
+                                    "rest (TRACK write, TRACK NUMBER I-IV, MIDI CH, SYNC MODE, the digits, COPY, INS, DEL) comes "
+                                    "with the tracks; SAVE / VERIFY / LOAD (tape) and CARTRIDGE have no use in software." + held)
+            .onPress = [this] (const juce::MouseEvent&) { model.shift727 = ! model.shift727; ++model.version; };
+        zone (424, 647, 30.0f, 26.0f, "PATTERN CLEAR (STEP WRITE): then a step key selects that pattern of the group and "
+                                      "erases it. TRACK: CLEAR + TRACK NUMBER clears a track (with the tracks)." + held)
+            .onPress = [this] (const juce::MouseEvent&) { model.holdKey727 (1); };
+        zone (481, 647, 30.0f, 26.0f, "SCALE (STEP WRITE): the scale LED moves one line up and wraps to the bottom: 16th notes "
+                                      "-> 32nd notes -> 8th-note triplets -> 16th-note triplets (triplets: last step 12). TRACK: "
+                                      "BACK, the previous measure (with the tracks).")
+            .onPress = [this] (const juce::MouseEvent&) { model.scaleKey727(); };
+        zone (539, 647, 30.0f, 26.0f, "LAST STEP (STEP WRITE): then a step key sets the pattern length, 1-16 (its LED lights while "
+                                      "it waits). Steps cut off are kept and come back when the pattern grows. TRACK: FWD, the "
+                                      "next measure (with the tracks)." + held)
+            .onPress = [this] (const juce::MouseEvent&) { model.holdKey727 (2); };
+        zone (596, 647, 30.0f, 26.0f, "INSTRUMENT: then a step key chooses the sound the step keys write (the boxes under the "
+                                      "keys; 12 and 13 are both the short whistle); the same conga or timbale key again: flam "
+                                      "write of that sound. INSTRUMENT, then ENTER: the ACCENT row (none -> weak -> strong). "
+                                      "The LCD mark shows the choice. GUIDE (tap write) and LAST MEAS come later." + held)
+            .onPress = [this] (const juce::MouseEvent&) { model.selectKey727(); };
+        zone (690, 647, 30.0f, 26.0f, "SHUFFLE/FLAM (STEP WRITE): its keys light; then key 1-5 sets the shuffle (1 = none, 5 = "
+                                      "most) and key 9-12 the flam interval (longer towards 12; which keys the original uses is "
+                                      "not documented). SHIFT: MIDI CH (with the tracks)." + held)
+            .onPress = [this] (const juce::MouseEvent&) { model.holdKey727 (3); };
+        zone (787, 647, 30.0f, 26.0f, "TEMPO/MEAS: the display shows the tempo or the measure (track modes). SHIFT: SYNC MODE (in "
+                                      "software KoniSynth follows the host with Sync)." + tracks).makeInert();
+        zone (891, 647, 30.0f, 26.0f, "PLAY TRACK: track play. SHIFT: TRACK write." + tracks).makeInert();
+        zone (949, 647, 30.0f, 26.0f, "PLAY PATTERN: PATTERN PLAY (the step keys choose a pattern of the group; a new one starts at "
+                                      "the end of the bar). SHIFT + PATTERN: STEP WRITE (stopped, a step key chooses the pattern "
+                                      "to write; START, then the step keys write the selected sound). TAP WRITE comes later.")
+            .onPress = [this] (const juce::MouseEvent&) { model.patternKey727(); };
+        for (int k = 0; k < 4; ++k)
+        {
+            const auto name = juce::String::charToString ((juce::juce_wchar) ('A' + k));
+            zone (Tr727Look::groupKeyX (k), 648, 30.0f, 26.0f, "PATTERN GROUP " + name + ": the step keys choose patterns " + name
+                                                                + "1-" + name + "16 (its LED lights). SHIFT: TRACK NUMBER (with the tracks).")
+                .onPress = [this, k] (const juce::MouseEvent&) { model.groupKey727 (k); };
+        }
+        zone (1402, 661, bigW, bigH, "ENTER. INSTRUMENT, then ENTER: the ACCENT row (the step keys then write none -> weak -> "
+                                     "strong accent). Entering measures comes with the tracks. SHIFT: CARTRIDGE (save / load on "
+                                     "the M-64C), no use in software.")
+            .onPress = [this] (const juce::MouseEvent&) { model.enter727(); };
         for (int k = 0; k < 16; ++k)
-            zone (keyX (k), 984, 68.0f * 0.6532f, 46.0f, "Key " + juce::String (k + 1) + ": after INSTRUMENT, chooses the sound of its "
-                                                       "box for the LCD mark. Step write (pattern write), pattern choice (pattern "
-                                                       "play) and the SHIFT legends (0-9, COPY, INS, DEL) come with the TR-727 "
-                                                       "pattern memory; SAVE / VERIFY / LOAD (tape) have no use in software. The "
-                                                       "LED above runs along the steps while a rhythm plays.")
-                .onPress = [this, k] (const juce::MouseEvent&)
-                {
-                    if (! select) return;
-                    select = false;
-                    model.accentLane = false;
-                    model.lane = keySlot (k);
-                    ++model.version;
-                };
+            zone (keyX (k), 984, 68.0f * 0.6532f, 46.0f, "Key " + juce::String (k + 1) + ". PATTERN PLAY: chooses pattern "
+                                                       + juce::String (k + 1) + " of the group (running, it starts at the end of "
+                                                       "the bar). STEP WRITE running: writes the selected sound on step "
+                                                       + juce::String (k + 1) + " (on / off; in a pair the new sound replaces the "
+                                                       "other). After INSTRUMENT: chooses the sound of its box. After LAST STEP, "
+                                                       "PATTERN CLEAR or SHUFFLE/FLAM: their value. The LEDs show the hits of the "
+                                                       "selected sound while writing, otherwise the pattern; a LED runs along the "
+                                                       "steps while writing.")
+                .onPress = [this, k] (const juce::MouseEvent&) { model.key727 (k); };
     }
 
     void paint (juce::Graphics& g) override
@@ -4492,7 +4852,7 @@ struct Tr727Face : DkFace
         bigKey (g, 232, 661);
         bigKey (g, 232, 806);
         text (g, X (232), Y (872) + 3, "START", px (7.6f), print, true, 0);
-        bigKey (g, 232, 984, 1.0f, true);
+        keyShape (g, 232, 984, 70.0f * 0.6532f, 54.0f, 1.0f, model.shift727); // SHIFT (encendida mientras espera su tecla)
         legendBox (g, 178, 290, 1048, 1071, "SHIFT", 7.2f);
 
         // PATTERN / TRACK
@@ -4509,7 +4869,8 @@ struct Tr727Face : DkFace
             }
             else
                 text (g, X (k.x), Y (600) + 2.4f, k.top, px (6.8f), print, true, 0);
-            smallKey (g, k.x, 647, k.x == 596 ? 1.0f : 0.35f, k.x == 596 && select);
+            const auto lit = (k.x == 424 && model.hold727 == 1) || (k.x == 539 && model.hold727 == 2) || (k.x == 596 && model.select727);
+            smallKey (g, k.x, 647, 1.0f, lit);
             if (k.bottom != nullptr)
                 text (g, X (k.x), Y (686) + 2.4f, k.bottom, px (6.6f), print, true, 0);
         }
@@ -4518,7 +4879,7 @@ struct Tr727Face : DkFace
         header (g, 380, 640, 720, "TRACK");
         text (g, X (690), Y (590) + 2.4f, "SHUFFLE", px (6.6f), print, true, 0);
         text (g, X (690), Y (603) + 2.4f, "/FLAM", px (6.6f), print, true, 0);
-        smallKey (g, 690, 647, 0.35f, false);
+        smallKey (g, 690, 647, 1.0f, model.hold727 == 3);
         legendBox (g, 652, 738, 682, 703, "MIDI CH", 6.6f);
         text (g, X (787), Y (590) + 2.4f, "TEMPO", px (6.6f), print, true, 0);
         text (g, X (787), Y (603) + 2.4f, "/MEAS", px (6.6f), print, true, 0);
@@ -4528,7 +4889,7 @@ struct Tr727Face : DkFace
         text (g, X (891), Y (603) + 2.4f, "TRACK", px (6.6f), print, true, 0);
         smallKey (g, 891, 647, 0.35f, false);
         text (g, X (949), Y (603) + 2.4f, "PATTERN", px (6.6f), print, true, 0);
-        smallKey (g, 949, 647, 0.35f, false);
+        smallKey (g, 949, 647, 1.0f, false);
         pbox (g, 853, 682, 997, 703, blueBox, 0.5f);
         text (g, X (891), (Y (682) + Y (703)) * 0.5f + 2.5f, "TRACK", px (6.4f), juce::Colours::white, true, 0);
         text (g, X (949), (Y (682) + Y (703)) * 0.5f + 2.5f, "STEP/TAP", px (6.4f), juce::Colours::white, true, 0);
@@ -4540,9 +4901,9 @@ struct Tr727Face : DkFace
         pbox (g, 1025, 682, 1265, 703, blueBox, 0.5f);
         for (int k = 0; k < 4; ++k)
         {
-            rectLed (g, groupLed[k], 599, false);
+            rectLed (g, groupLed[k], 599, model.group727 == k);
             text (g, X (groupLed[k] + 20), Y (599) + 2.6f, groupName[k], px (7.4f), print, true, 0);
-            smallKey (g, groupKey[k], 648, 0.35f, false);
+            smallKey (g, groupKey[k], 648, 1.0f, false);
             text (g, X (groupKey[k]), (Y (682) + Y (703)) * 0.5f + 2.7f, trackName[k], px (7.6f), juce::Colours::white, true, 0);
         }
         header (g, 1025, 1262, 722, "TRACK NUMBER");
@@ -4594,7 +4955,11 @@ struct Tr727Face : DkFace
         for (int k = 0; k < 16; ++k)
         {
             const auto x = keyX (k);
-            rectLed (g, x - 20, 906, model.runningAt (k, part));
+            // LED: lo que dice keyLed727; escribiendo en marcha, el paso en curso lo recorre (apagado se enciende, encendido se
+            // apaga mientras pasa [E]); tenue = acento débil
+            const auto l = model.keyLed727 (k);
+            const auto running = model.writing727() && model.runningAt (k, part);
+            rectLed (g, x - 20, 906, (l > 0) != running, l == 1 && ! running);
             text (g, X (x + 6), Y (906) + 3, juce::String (k + 1), px (7.8f), print, true, -1);
             stepKey (g, x, 984);
         }
@@ -4670,11 +5035,11 @@ private:
         text (g, (X (x0) + X (x1)) * 0.5f, (Y (y0) + Y (y1)) * 0.5f + size * 0.36f, t, Tr727Look::px (size), juce::Colours::white, true, 0);
     }
     // LED rectangular del 707 / 727 (centro en px de la foto)
-    void rectLed (juce::Graphics& g, float xp, float yp, bool on) const
+    void rectLed (juce::Graphics& g, float xp, float yp, bool on, bool dim = false) const
     {
-        if (on)
+        if (on && ! dim)
             pbox (g, xp - 15, yp - 8, xp + 15, yp + 8, Tr727Look::ledOn.withAlpha (0.2f), 2.0f);
-        pbox (g, xp - 11, yp - 5, xp + 11, yp + 5, on ? Tr727Look::ledOn : Tr727Look::ledOff, 0.8f);
+        pbox (g, xp - 11, yp - 5, xp + 11, yp + 5, on ? (dim ? juce::Colour (0xffa3281e) : Tr727Look::ledOn) : Tr727Look::ledOff, 0.8f);
     }
     // Teclas cuadradas gris oscuro (sin LED propio). alpha 0,35 = sin función todavía; lit = a la espera de su tecla
     void keyShape (juce::Graphics& g, float xp, float yp, float w, float h, float alpha, bool lit) const
@@ -4690,7 +5055,7 @@ private:
         keyShape (g, xp, yp, 70.0f * 0.6532f, 54.0f, inertKey ? 0.35f : juce::jmax (0.35f, alpha), false);
     }
     void smallKey (juce::Graphics& g, float xp, float yp, float alpha, bool lit) const { keyShape (g, xp, yp, 28.7f, 24.4f, alpha, lit); }
-    void stepKey (juce::Graphics& g, float xp, float yp) const { keyShape (g, xp, yp, 68.0f * 0.6532f, 46.0f, 1.0f, select); }
+    void stepKey (juce::Graphics& g, float xp, float yp) const { keyShape (g, xp, yp, 68.0f * 0.6532f, 46.0f, 1.0f, false); }
 
     // LCD: rejilla de 16 pasos del ritmo que muestran los pasos (DkModel::views[0]), 9 filas de canal + ACCENT; punto fijo =
     // primer sonido del par (o acento), intermitente = segundo (SN p. 5); marca del instrumento elegido; TEMPO, TRACK, MODE
@@ -4726,8 +5091,13 @@ private:
             for (int r = 0; r < 10; ++r)
             {
                 auto first = false, second = false;
-                if (r == 9)
-                    first = model.accentAt (st);
+                if (r == 9) // ACCENT: fuerte fijo, débil intermitente (OM p. 13)
+                {
+                    const auto& acc = model.views[0].rhythm.totalAccent;
+                    const auto c = model.views[0].present && acc.size() > (size_t) st ? acc[(size_t) st] : '.';
+                    first = c == 'X';
+                    second = c == 'x';
+                }
                 else
                 {
                     const auto& row = rws[(size_t) r];
@@ -4741,7 +5111,7 @@ private:
             }
         }
         // Marca del instrumento elegido (intermitente mientras INSTRUMENT espera la tecla)
-        if (! select || blink)
+        if (! model.select727 || blink)
         {
             auto markRow = 9;
             if (! model.accentLane)
@@ -4771,8 +5141,9 @@ private:
         text (g, X (756), Y (394), "-", px (8.0f), lcdInk, true, 0);
         poutline (g, 620, 404, 800, 453, lcdInk, 0.6f, 1.0f);
         text (g, X (628), Y (418) + 1.8f, "MODE", px (4.6f), lcdInk, true, -1);
-        text (g, X (793), Y (420) + 1.8f, model.running() ? "PLAY" : "STOP", px (5.0f), lcdInk, true, 1);
-        text (g, X (793), Y (440) + 1.8f, "RHYTHM LIBRARY", px (4.4f), lcdInk, true, 1);
+        text (g, X (793), Y (420) + 1.8f, model.mode727 == 1 ? "STEP WRITE" : "PATTERN PLAY", px (5.0f), lcdInk, true, 1);
+        text (g, X (793), Y (440) + 1.8f, "PATTERN " + DkModel::patternName727 (model.edit727 > 0 ? model.edit727 : model.sel727)
+                                              + (model.flam727 ? "  FLAM" : ""), px (4.4f), lcdInk, true, 1);
     }
 
     // Dígito de 7 segmentos del LCD (digit -1: apagado); segmentos apagados en gris claro, como un LCD
@@ -4795,13 +5166,14 @@ private:
         romCount = model.koni.tr727RomCount();
         tempoShown = juce::roundToInt (model.koni.apvts.getRawParameterValue ("drumTempo")->load());
         const auto blink = Knob::blinkOn() ? 1 : 0;
-        return (juce::int64) romCount | (juce::int64) (select ? 1 : 0) << 3 | (juce::int64) (model.accentLane ? 1 : 0) << 4
+        const auto state = model.mode727 | model.group727 << 1 | model.sel727 << 3 | model.hold727 << 10 | (model.shift727 ? 1 : 0) << 12
+                         | (model.flam727 ? 1 : 0) << 13 | (model.writing727() ? 1 : 0) << 14 | model.koni.get727Playing() << 15;
+        return (juce::int64) romCount ^ (juce::int64) state << 34 | (juce::int64) (model.select727 ? 1 : 0) << 3 | (juce::int64) (model.accentLane ? 1 : 0) << 4
              | (juce::int64) model.lane << 5 | (juce::int64) model.stepsPerBeat() << 11 | (juce::int64) tempoShown << 16
              | (juce::int64) blink << 27 | (juce::int64) (model.running() ? 1 : 0) << 28 | (juce::int64) (model.led + 1) << 29
              | (juce::int64) (model.version & 0xffff) << 40 | (juce::int64) model.shownPart (false) << 58;
     }
 
-    bool select = false; // INSTRUMENT a la espera de su tecla (en el aparato se mantiene pulsada)
     mutable int romCount = 4, tempoShown = 120;
 };
 

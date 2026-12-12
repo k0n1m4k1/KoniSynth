@@ -1874,7 +1874,7 @@ struct DrumMachine
 {
     void prepare (double sr) { sampleRate = sr; kit.prepare (sr); reset(); }
     void reseed (juce::int64 seed) { kit.reseed (seed); }
-    void reset() { kit.reset(); clock.restart(); pattern = pattern2 = -2; m808Running = m78Running = m606Running = m909Running = false; numFlam909 = 0; ledStep.store (-1, std::memory_order_relaxed); }
+    void reset() { kit.reset(); clock.restart(); pattern = pattern2 = -2; m808Running = m78Running = m606Running = m909Running = m727Running = false; numFlam909 = numFlam727 = 0; ledStep.store (-1, std::memory_order_relaxed); }
     // PANIC (silencio total): el ritmo queda parado hasta la siguiente nota
     void stopRhythm() { rhythmStopped = true; }
 
@@ -1904,7 +1904,8 @@ struct DrumMachine
     // memory909: la del 909 (Target::tr909), igual con d909Pattern / d909Track
     void render (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi, const Params& p, const StepClock::Transport& transport,
                  const UserRhythms::Bank* userBank, const UserRhythms::Bank* memory808 = nullptr,
-                 const UserRhythms::Bank* memory606 = nullptr, const UserRhythms::Bank* memory909 = nullptr)
+                 const UserRhythms::Bank* memory606 = nullptr, const UserRhythms::Bank* memory909 = nullptr,
+                 const UserRhythms::Bank* memory727 = nullptr)
     {
         const auto kitIndex = kitFromModel (p.drumModel->load()); // drumKit (1.1.0) ya no elige kit: solo drumModel
         kit.setRoms909 (rom909.current.load (std::memory_order_acquire)); // (vale todo el bloque: DataSlot)
@@ -2123,7 +2124,10 @@ struct DrumMachine
         const auto pattern909 = tr909 ? juce::jlimit (0, 96, choice606 (p.d909Pattern)) : 0;
         const auto track909 = tr909 ? juce::jlimit (0, UserRhythms::Tr909Tracks::numTracks, choice606 (p.d909Track)) : 0;
         const auto mode909 = pattern909 > 0 || track909 > 0;
-        const auto memoryMode = mode808 || mode606 || mode909; // la lista de ritmos (Pattern, + Pattern) calla
+        // TR-727 con un patrón (d727Pattern) elegido: suena su memoria (abajo)
+        const auto pattern727 = kitIndex == kit727 ? juce::jlimit (0, 64, choice606 (p.d727Pattern)) : 0;
+        const auto mode727 = pattern727 > 0;
+        const auto memoryMode = mode808 || mode606 || mode909 || mode727; // la lista de ritmos (Pattern, + Pattern) calla
         const std::array<const RhythmPattern*, 2> active { memoryMode ? nullptr : patternAt (pattern, userBank),
                                                            memoryMode ? nullptr : patternAt (pattern2, userBank) };
         std::array<unsigned, 2> ownSkips {};
@@ -2583,6 +2587,96 @@ struct DrumMachine
             m909Samples += out.getNumSamples();
         }
 
+        // TR-727: secuenciador de su memoria (User/Drum Machine/TR-727/HARDWARE.md §9.1; OM p. 11-23 [L]). PATTERN PLAY y STEP
+        // WRITE (d727Pattern): el patrón elegido en bucle; uno nuevo entra al acabar el compás (OM p. 18). Cada patrón lleva su
+        // último paso (1-16), escala (4, 8, 3 o 6 pasos por negra), shuffle (0-4) y flam. Estimaciones [E], refinables (el
+        // firmware no está analizado; laguna §9.7):
+        // - Nivel: normal 0,75 (el de una nota MIDI); acento débil 0,75 + 0,25·AC; fuerte 0,75 + 0,5·AC (el de una nota acentuada)
+        // - Shuffle: como el 909, el 2.º paso de cada par se retrasa s/12 de paso en semicorcheas (s/48 de negra; s = 0-4),
+        //   floor(s/2)/6 de paso en fusas y nada en tresillos
+        // - Flam (congas y timbales): adorno a nivel normal en el paso y la principal, con el acento del paso, 8·(f + 1) ms
+        //   después (f = 0-3)
+        // STOP/CONT: la UI pone el parámetro a Off; con cont727 el arranque siguiente sigue donde se paró (OM p. 13, 18)
+        if (! mode727)
+        {
+            if (m727Running)
+                clock.swingBase = 0;
+            m727Running = false;
+            playing727.store (0, std::memory_order_relaxed);
+        }
+        else if (! rhythmStopped)
+        {
+            const auto patternAt727 = [&] (int slot) -> const RhythmPattern* { return memory727 != nullptr ? memory727->pattern (slot) : nullptr; };
+            if (! m727Running)
+            {
+                clock.restart();
+                if (cont727.exchange (false) && m727Slot >= 0) // STOP/CONT: el paso siguiente, con la paridad del shuffle
+                    clock.swingBase = -(long long) (m727Pos + 1);
+                else
+                {
+                    m727Pos = -1;
+                    m727Slot = -1;
+                }
+                m727Grid = 0;
+                numFlam727 = 0;
+                m727Running = true;
+            }
+            if (m727Slot < 0)
+                m727Slot = pattern727 - 1;
+            const auto* now = patternAt727 (m727Slot);
+            const auto grid = now != nullptr ? now->stepsPerBeat : 4;
+            const auto shuffle = now != nullptr ? now->shuffle : 0;
+            const auto swing = grid == 4 ? shuffle / 12.0 : grid == 8 ? (shuffle / 2) / 6.0 : 0.0;
+            if (m727Grid > 0 && grid != m727Grid && clock.lastFired >= 0)
+                clock.pos = (double) clock.lastFired + (clock.pos - (double) clock.lastFired) * grid / m727Grid;
+            m727Grid = grid;
+            clock.process (out.getNumSamples(), sampleRate, tempo, grid, swing, transport,
+                [&] (int sample, long long step)
+                {
+                    const auto* sec = patternAt727 (m727Slot);
+                    if (++m727Pos >= (sec != nullptr ? sec->numSteps : 16))
+                    {
+                        m727Slot = pattern727 - 1; // el patrón elegido entra al acabar el compás
+                        m727Pos = 0;
+                        sec = patternAt727 (m727Slot);
+                    }
+                    if (m727Pos == 0)
+                        clock.swingBase = step; // cada compás empieza en par
+                    if (sec == nullptr)
+                        return;
+                    const auto pos = (size_t) m727Pos;
+                    const auto ac = sec->totalAccent != nullptr ? sec->totalAccent[pos] : '.';
+                    const auto level = ac == 'X' ? 0.75f + 0.5f * accent : ac == 'x' ? 0.75f + 0.25f * accent : 0.75f;
+                    for (const auto& [slot, lane] : sec->lanes)
+                    {
+                        const auto c = lane[pos];
+                        const auto voice = slotVoice (kit727, slot);
+                        if (c == '.' || voice < 0 || numHits >= (int) hits.size())
+                            continue;
+                        hits[(size_t) numHits++] = { sample, voice, c == 'F' ? 0.75f : level };
+                        if (c == 'F' && numFlam727 < (int) flam727.size())
+                            flam727[(size_t) numFlam727++] = { sample + juce::roundToInt (0.008 * (sec->flam + 1) * sampleRate), voice, level };
+                    }
+                });
+            playing727.store (m727Slot >= 0 ? m727Slot + 1 : 0, std::memory_order_relaxed);
+            for (int k = 0; k < numFlam727;)
+            {
+                auto& f = flam727[(size_t) k];
+                if (f.due < out.getNumSamples())
+                {
+                    if (numHits < (int) hits.size())
+                        hits[(size_t) numHits++] = { juce::jmax (0, f.due), f.voice, f.level };
+                    f = flam727[(size_t) --numFlam727];
+                }
+                else
+                {
+                    f.due -= out.getNumSamples();
+                    ++k;
+                }
+            }
+            std::stable_sort (hits.begin(), hits.begin() + numHits, [] (const Hit& x, const Hit& y) { return x.sample < y.sample; });
+        }
+
         // Roland CR-78 (User/Drum Machine/CR-78/HARDWARE.md): secuenciador propio con el reloj del aparato, 48 pulsos por compás
         // de 4/4 (SN PDF p. 9; 12 por negra: semicorchea = 3 pulsos, corchea de tresillo = 4, seisillo = 2). Así caben las
         // rejillas de 4, 3 y 6 pasos por negra y dos ritmos combinados. Cada compás se decide al empezar (el aparato escanea los
@@ -2863,6 +2957,13 @@ struct DrumMachine
             stepCount.store (on ? clock.lastFired : -1, std::memory_order_relaxed);
             return;
         }
+        if (m727Running) // 727: el paso dentro del compás (patrón) en curso
+        {
+            const auto on = ! rhythmStopped && clock.lastFired >= 0 && m727Pos >= 0;
+            ledStep.store (on ? m727Pos : -1, std::memory_order_relaxed);
+            stepCount.store (on ? clock.lastFired : -1, std::memory_order_relaxed);
+            return;
+        }
         if (m606Running) // 606: el paso dentro del compás (patrón) en curso
         {
             const auto on = ! rhythmStopped && clock.lastFired >= 0 && m606Pos >= 0;
@@ -2981,6 +3082,16 @@ struct DrumMachine
     // 0 nada), compás de la pista (-1 fuera de TRACK PLAY) y si la pista acabó
     std::atomic<int> block909 { 0 }, trackStart909 { 0 }, playing909 { 0 }, bar909 { -1 };
     std::atomic<bool> cont909 { false }, cycle909 { false }, ended909 { false }, restart909 { false };
+    // TR-727, memoria (render): en marcha, paso dentro del compás (-1 = arranque), patrón en curso (0..63; -1 por elegir),
+    // rejilla del reloj y notas principales de flam pendientes. Mensajes -> audio: STOP/CONT (el arranque siguiente sigue donde
+    // se paró). Audio -> mensajes: patrón que suena (1-64; 0 nada)
+    bool m727Running = false;
+    int m727Pos = -1, m727Slot = -1, m727Grid = 0;
+    struct Flam727 { int due, voice; float level; };
+    std::array<Flam727, 16> flam727 {};
+    int numFlam727 = 0;
+    std::atomic<int> playing727 { 0 };
+    std::atomic<bool> cont727 { false };
     std::atomic<int> ledStep { -1 };
     std::atomic<long long> stepCount { -1 };
 

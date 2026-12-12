@@ -298,7 +298,9 @@ static juce::String paramHelp (const juce::String& id)
         { "d727Interp", "TR-727 DAC. Hold: each ROM sample is held until the next, as the original DAC does (brighter, with the "
                         "images of the 25 kHz clock). Smooth: straight lines between samples, cleaner than the original. Default: Hold." },
         { "d727NoteMap", "TR-727 keys. 727: its factory notes, 60-74 in pad order (Hi Bongo 60 ... Star Chime 74). Setting B: the "
-                         "TR-707 notes (35-56), so a TR-707 part plays the Latin sounds. Default: 727 (60-74)." },        { "d909HcLevel", "TR-909 HAND CLAP LEVEL knob: hand clap volume (linear). Default: 50 % (full turn is +6 dB)." },
+                         "TR-707 notes (35-56), so a TR-707 part plays the Latin sounds. Default: 727 (60-74)." },        { "d727Pattern", "TR-727 pattern that plays (PATTERN PLAY): group A-D and key 1-16, the 64 patterns of its memory. A new "
+                         "pattern chosen while running starts at the end of the bar. The panel keys choose it. Default: Off (stopped)." },
+        { "d909HcLevel", "TR-909 HAND CLAP LEVEL knob: hand clap volume (linear). Default: 50 % (full turn is +6 dB)." },
         { "d909HhLevel", "TR-909 HI HAT LEVEL knob: volume of the closed and the open hi-hat (one knob, as on the original). They play from the TR-909 hi-hat ROM you provide (drum section, ROMs...); without it they are silent. Default: 50 % (full turn is +6 dB)." },
         { "d909ChDecay", "TR-909 CH DECAY knob: length of the closed hi-hat. As on the original it also depends on OH DECAY (both charge the same envelope capacitor). Default: 50 %." },
         { "d909OhDecay", "TR-909 OH DECAY knob: length of the open hi-hat, about 0.07-0.18 s of envelope time; the sample itself stops at 0.78 s. A closed hi-hat cuts an open one. Default: 50 %." },

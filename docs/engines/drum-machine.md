@@ -54,8 +54,19 @@ click opens the ROM folder menu) and the LCD shows the 16-step grid of the rhyth
 dot = first sound, flashing = second). INSTRUMENT, then a step key, moves the LCD mark to that sound (ENTER: the ACCENT
 row). The side panel adds **PLAYBACK** (Hold, as the original DAC, or Smooth: straight lines between samples, cleaner
 than the original) and **KEYS & NOTES** (727: notes 60-74; Setting B: the TR-707 notes 35-56, so a TR-707 part plays
-the Latin sounds). The TR-727 pattern memory (64 patterns, 4 tracks) is not built yet: until then START and STOP/CONT
-play the Rhythm Library rhythm and the other memory keys are dimmed.
+the Latin sounds).
+
+**TR-727 pattern memory.** 64 patterns: PATTERN GROUP A-D and the 16 step keys (TR-727 Pattern parameter; files
+`rhythms/TR-727/01.mid` ... `64.mid`). PLAY PATTERN is PATTERN PLAY: a step key chooses a pattern of the group (while
+running, it starts at the end of the bar); START plays it from the first step and STOP/CONT stops and, pressed again,
+continues. SHIFT + PATTERN is STEP WRITE: stopped, a step key chooses the pattern; running, the step keys write the
+selected sound (on / off; the other sound of a pair is removed from that step), and their lights show its hits. Keys that
+the original holds together with another (SHIFT, INSTRUMENT, PATTERN CLEAR, LAST STEP, SHUFFLE/FLAM) are armed with a
+click until the next key. INSTRUMENT, then the same conga or timbale key twice: flam. INSTRUMENT, then ENTER: the ACCENT
+row (none, weak, strong). SCALE: 16th notes, 32nd notes, 8th-note triplets, 16th-note triplets. LAST STEP: length 1-16.
+SHUFFLE/FLAM: keys 1-5 the shuffle, keys 9-12 the flam interval. PATTERN CLEAR + key: erases that pattern. Estimated
+(the firmware is not analysed): the accent levels, the shuffle and flam timings and which keys set the flam interval.
+The tracks (TRACK PLAY / WRITE, TRACK NUMBER I-IV) and TAP WRITE are not built yet; their keys are dimmed.
 
 | Control | What it does | Range / default |
 |---|---|---|

@@ -581,6 +581,9 @@ public:
     bool get909Cycle() const { return drumMachine.cycle909.load(); }
     void set909TrackStart (int bar) { drumMachine.trackStart909.store (bar); }
     int get909Playing() const { return drumMachine.playing909.load (std::memory_order_relaxed); }
+    // TR-727 (DrumMachine: cont727, playing727): STOP/CONT sigue donde se paró; patrón que suena (1-64; 0 nada)
+    void drum727Continue() { drumMachine.cont727.store (true); }
+    int get727Playing() const { return drumMachine.playing727.load (std::memory_order_relaxed); }
     int get909Bar() const { return drumMachine.bar909.load (std::memory_order_relaxed); }
     bool get909Ended() const { return drumMachine.ended909.load (std::memory_order_relaxed); }
     // Como TRACK 1 + PATTERN 1 al encender el aparato: el banco I vuelve a la memoria de fábrica del ROM v1.0 (borra sus 48
@@ -1213,7 +1216,8 @@ public:
                 drumMachine.reset();
             }
             drumMachine.render (buffer, midi, params, transport, rhythmBank (UserRhythms::Target::drums), rhythmBank (UserRhythms::Target::tr808),
-                                rhythmBank (UserRhythms::Target::tr606), rhythmBank (UserRhythms::Target::tr909));
+                                rhythmBank (UserRhythms::Target::tr606), rhythmBank (UserRhythms::Target::tr909),
+                                rhythmBank (UserRhythms::Target::tr727));
         }
         else if (fmOn)
         {

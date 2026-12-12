@@ -563,6 +563,14 @@ static APVTS::ParameterLayout createLayout()
     // apagado por defecto: principio 1); teclas MIDI: mapa de fábrica "727" (60-74) o "Setting B" (las notas del TR-707)
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d727Interp", 1 }, "TR-727 DAC", StringArray { "Hold", "Smooth" }, 0));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d727NoteMap", 1 }, "TR-727 Keys", StringArray { "727 (60-74)", "Setting B (707)" }, 0));
+    // TR-727: patrón de su memoria que suena en PATTERN PLAY y STEP WRITE (grupo A-D y tecla 1-16; Off = parado; User/Drum
+    // Machine/TR-727/HARDWARE.md §9.1)
+    {
+        StringArray patterns { "Off" };
+        for (const auto* group : { "A", "B", "C", "D" })
+            for (int i = 1; i <= 16; ++i) patterns.add (String (group) + "-" + String (i));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d727Pattern", 1 }, "TR-727 Pattern", patterns, 0));
+    }
     // TR-808: mandos de sonido del panel (leyes en DrumMachine.h Tr808Panel). Centro = sonido de fábrica del motor
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808BdLevel", 1 }, "TR-808 BD Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "d808SdLevel", 1 }, "TR-808 SD Level", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));

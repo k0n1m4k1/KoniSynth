@@ -26,6 +26,8 @@
 //   patrones) y tracks.txt. La cabecera del patrón va en el meta de rejilla ("..., shuffle 3, flam 4, chained"), TOTAL ACCENT
 //   en un meta de texto ("KoniSynth accent: X...X..."), y un flam son dos notas: la de adorno (95) en el paso y la principal
 //   (127) dos ticks después
+//   Memoria del TR-727 (banco tr727): rhythms/TR-727/01.mid ... 64.mid (grupos A-D, 16 cada uno). Igual que el 909; la fila
+//   de acento lleva 'x' (débil) o 'X' (fuerte)
 // Un banco por motor con ritmos (Spec): carriles que admite, si tiene niveles, bajo y rejilla de tresillo
 namespace UserRhythms
 {
@@ -38,8 +40,9 @@ inline const juce::String accentMark { "KoniSynth accent:" }; // meta de texto c
 // alargar el patrón): "KoniSynth kept: <carril>=<celdas> ... A=<TOTAL ACCENT>". No son notas: el motor y un DAW no los tocan
 inline const juce::String keptMark { "KoniSynth kept:" };
 
-// tr808 / tr606 / tr909: memoria de patrones del panel de la 808 / del 606 / del 909 (no son User 1-8). Solo al final
-enum class Target { drums, omnichord, vl1, tr808, tr606, tr909, count };
+// tr808 / tr606 / tr909 / tr727: memoria de patrones del panel de la 808 / del 606 / del 909 / del 727 (no son User 1-8).
+// Solo al final
+enum class Target { drums, omnichord, vl1, tr808, tr606, tr909, tr727, count };
 
 // Secciones de un ritmo (formato ampliado). Los nombres son los marcadores del fichero
 constexpr int numSections = 5;
@@ -64,7 +67,18 @@ struct Spec
                           // tocar (VL1::hitUserStep) y el editor al dibujar; el fichero guarda todos los golpes
     bool emptyAllowed = false; // 808: un patrón borrado (sin golpes) es válido: tiene largo y rejilla
     bool tr909 = false;        // 909: flam ('F'), TOTAL ACCENT y cabecera (shuffle, flam, cadena); en los demás se quitan
+    bool tr727 = false;        // 727: golpe sí / no, flam en congas y timbales, acento débil ('x') o fuerte ('X'), shuffle y flam
 };
+
+// TR-727: los dos sonidos de un canal (contador y DAC comunes: el segundo corta al primero, HARDWARE.md §9.4) y la quijada
+// con la campana (canales distintos, pero una sola fila del LCD: un punto fijo o intermitente por paso [E]): uno por paso
+inline const std::array<std::pair<DrumSlot, DrumSlot>, 6>& pairs727()
+{
+    using S = DrumSlot;
+    static const std::array<std::pair<DrumSlot, DrumSlot>, 6> p { { { S::BGH, S::BGL }, { S::CGM, S::CGO }, { S::AGH, S::AGL },
+                                                                    { S::CA, S::MA }, { S::WHS, S::WHL }, { S::QJ, S::CHM } } };
+    return p;
+}
 
 // Carriles nuevos (MT, RD, conga alta apagada / abierta, quijada) cuyas notas GM caían antes en otro carril (47 en HT; 51 y
 // 59 en CY; 62 y 63 en LC; 58 en MA): los kits anteriores y el Omnichord los tocan con la voz de aquel carril
@@ -89,6 +103,12 @@ inline const Spec& spec (Target t)
         { "TR-909",       laneBit (DrumSlot::BD) | laneBit (DrumSlot::SD) | laneBit (DrumSlot::LT) | laneBit (DrumSlot::MT)
                               | laneBit (DrumSlot::HT) | laneBit (DrumSlot::RS) | laneBit (DrumSlot::CP) | laneBit (DrumSlot::CH)
                               | laneBit (DrumSlot::OH) | laneBit (DrumSlot::CY) | laneBit (DrumSlot::RD), true, false, true, false, true, true },
+        // TR-727: sus 15 sonidos (DrumMachine.h kitKeyLane, carriles del set latino)
+        { "TR-727",       laneBit (DrumSlot::BGH) | laneBit (DrumSlot::BGL) | laneBit (DrumSlot::CGM) | laneBit (DrumSlot::CGO)
+                              | laneBit (DrumSlot::LC) | laneBit (DrumSlot::TBH) | laneBit (DrumSlot::TBL) | laneBit (DrumSlot::AGH)
+                              | laneBit (DrumSlot::AGL) | laneBit (DrumSlot::CA) | laneBit (DrumSlot::MA) | laneBit (DrumSlot::WHS)
+                              | laneBit (DrumSlot::WHL) | laneBit (DrumSlot::QJ) | laneBit (DrumSlot::CHM),
+                          true, false, true, false, true, false, true },
     };
     static_assert (sizeof (specs) / sizeof (specs[0]) == (size_t) Target::count, "una Spec por banco");
     return specs[(size_t) t];
@@ -155,7 +175,7 @@ struct Rhythm
         for (size_t s = 0; s < lanes.size(); ++s)
             fit (lanes[s], kept[s]);
         fit (totalAccent, keptAccent);
-        if (totalAccent.find ('X') == std::string::npos) totalAccent.clear();
+        if (totalAccent.find_first_not_of ('.') == std::string::npos) totalAccent.clear();
         numSteps = steps;
     }
     // Texto del meta keptMark ("" si no hay nada conservado) y su lectura
@@ -385,7 +405,7 @@ inline bool readSections (juce::InputStream& in, const juce::String& fallbackNam
         {
             s.totalAccent.assign ((size_t) s.numSteps, '.');
             for (int i = 0; i < juce::jmin (s.numSteps, r.accent.length()); ++i)
-                if (r.accent[i] == 'X') s.totalAccent[(size_t) i] = 'X';
+                if (r.accent[i] == 'X' || r.accent[i] == 'x') s.totalAccent[(size_t) i] = (char) r.accent[i]; // 727: x = débil
         }
         // Flam: dos notas del mismo carril en un paso, la primera sin acento y la segunda, más tarde, con acento -> 'F'.
         // first[(carril, paso)] = (tick, nivel) de la primera nota leída
@@ -460,12 +480,35 @@ inline bool restrict (Rhythm& r, const Spec& s, juce::String& error)
         {
             for (auto& c : l) if (c != '.') c = 'x';
         }
-        else if (! s.tr909)
+        else if (! s.tr909 && ! s.tr727)
         {
-            for (auto& c : l) if (c == 'F') c = 'X'; // flam: solo el 909; en los demás, la nota principal
+            for (auto& c : l) if (c == 'F') c = 'X'; // flam: solo el 909 y el 727; en los demás, la nota principal
         }
     }
-    if (! s.tr909)
+    if (s.tr727) // 727: golpe sí / no ('x'); flam ('F') solo en congas y timbales; un sonido por canal y paso
+    {
+        using S = DrumSlot;
+        for (int k = 0; k < (int) DrumSlot::count; ++k)
+        {
+            const auto slot = (S) k;
+            const auto flamOk = slot == S::CGM || slot == S::CGO || slot == S::LC || slot == S::TBH || slot == S::TBL;
+            for (auto& c : r.lanes[(size_t) k])
+                if (c != '.') c = flamOk && c == 'F' ? 'F' : 'x';
+        }
+        for (const auto& [a, b] : pairs727())
+        {
+            auto& la = r.lanes[(size_t) a];
+            auto& lb = r.lanes[(size_t) b];
+            for (size_t i = 0; i < la.size() && i < lb.size(); ++i)
+                if (la[i] != '.' && lb[i] != '.') la[i] = '.'; // los dos de la pareja: queda el segundo (el último escrito)
+        }
+        for (auto& c : r.totalAccent)
+            if (c != '.' && c != 'x' && c != 'X') c = '.';
+        r.shuffle = juce::jlimit (0, 4, r.shuffle);
+        r.flam = r.flam > 3 ? 1 : r.flam; // sin cabecera (4, la de CLEAR): el intervalo 2 de 4 [E]
+        r.chained = false;
+    }
+    else if (! s.tr909)
     {
         if (! s.levels) r.totalAccent.clear(); // con acentos, la fila es la pista AC del paso (stepVelocity)
         r.shuffle = 0;
@@ -541,7 +584,7 @@ inline double addSection (const Rhythm& r, juce::MidiMessageSequence& seq, doubl
                                                        + header), at);
     if (const auto kept = r.keptText(); kept.isNotEmpty())
         seq.addEvent (juce::MidiMessage::textMetaEvent (1, keptMark + " " + kept), at);
-    if (r.totalAccent.find ('X') != std::string::npos)
+    if (r.totalAccent.find_first_not_of ('.') != std::string::npos)
         seq.addEvent (juce::MidiMessage::textMetaEvent (1, accentMark + " " + juce::String (r.totalAccent)), at);
     const auto stepTicks = (double) ticksPerQuarter / juce::jmax (1, r.stepsPerBeat);
     for (int s = 0; s < (int) DrumSlot::count; ++s)
@@ -649,15 +692,16 @@ inline bool write (const Rhythm& r, const juce::File& file)
 }
 
 // Carpeta del banco de un motor y fichero de una ranura (0..7)
+inline bool isMemory (Target t) { return t == Target::tr808 || t == Target::tr606 || t == Target::tr909 || t == Target::tr727; }
 inline juce::File folder (Target t) { return rootFolder().getChildFile (spec (t).folder); }
 inline juce::File tracksFile() { return folder (Target::tr808).getChildFile ("tracks.txt"); }
 // Ficheros de un banco: 8 ranuras User; la 808, sus 16 memorias (01.mid ... 16.mid, cada una con A y B); el 606, sus 32
 // patrones (01.mid ... 32.mid: 1-16 grupo I, 17-32 grupo II; solo la sección A); el 909, sus 96 (01.mid ... 96.mid: banco I
 // grupos 1-3 y banco II grupos 1-3, 16 cada uno; solo la sección A)
-inline int numFiles (Target t) { return t == Target::tr808 ? 16 : t == Target::tr606 ? 32 : t == Target::tr909 ? 96 : numSlots; }
+inline int numFiles (Target t) { return t == Target::tr808 ? 16 : t == Target::tr606 ? 32 : t == Target::tr909 ? 96 : t == Target::tr727 ? 64 : numSlots; }
 inline juce::File slotFile (Target t, int slot)
 {
-    if (t == Target::tr808 || t == Target::tr606 || t == Target::tr909)
+    if (isMemory (t))
         return folder (t).getChildFile (juce::String (slot + 1).paddedLeft ('0', 2) + ".mid");
     return folder (t).getChildFile ("User " + juce::String (slot + 1) + ".mid");
 }
@@ -1320,7 +1364,7 @@ inline std::unique_ptr<Bank> loadBank (Target t)
         bank->buildViews();
         return bank;
     }
-    if (t == Target::tr606 || t == Target::tr909) // 32 / 96 patrones, la sección A de cada fichero
+    if (t == Target::tr606 || t == Target::tr909 || t == Target::tr727) // 32 / 96 / 64 patrones, la sección A de cada fichero
     {
         bank->count = numFiles (t);
         if (t == Target::tr606)
@@ -1328,7 +1372,7 @@ inline std::unique_ptr<Bank> loadBank (Target t)
             Tr606Factory::seedIfMissing(); // primera vez: los ejemplos del OM
             bank->tracks606 = Tr606Tracks::read();
         }
-        else // 909: la memoria de fábrica la siembra el procesador (necesita la carpeta de ROM: Tr909Factory::seedIfMissing)
+        else if (t == Target::tr909) // 909: la memoria de fábrica la siembra el procesador (Tr909Factory::seedIfMissing)
             bank->tracks909 = Tr909Tracks::read();
         for (int i = 0; i < numFiles (t); ++i)
         {
