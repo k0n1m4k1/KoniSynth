@@ -5212,10 +5212,11 @@ struct Tr727Face : DkFace
         tempo.capRing = false;
 
         // Ranura del cartucho = estado de las ROM de sonido (añadido de KoniSynth: el M-64C no tiene uso en software)
-        auto& slotZone = zone (253, 333.5f, X (291) - X (215), Y (470) - Y (197),
+        auto& slotZone = key (slotX0 + slotW * 0.5f, slotY0 + slotH * 0.5f, slotW, slotH, juce::Colours::transparentBlack,
                                "Cartridge slot: here, the state of the four sound ROMs (IC34, IC35, IC19, IC22): NO ROM while "
                                "they are not found, then how many. Click: choose their folder, open it or rescan it. The M-64C "
                                "memory cartridge itself has no use in software.");
+        slotZone.frame = juce::Colours::transparentBlack;
         slotZone.onPress = [this, &slotZone] (const juce::MouseEvent&) { if (onRomMenu) onRomMenu (slotZone); };
 
         // START y STOP/CONT: el patrón elegido o la pista de la memoria (OM p. 13, 18, 23)
@@ -5306,30 +5307,37 @@ struct Tr727Face : DkFace
         box (g, 0, 0, 5, designH, cheek, 0.0f);
         box (g, designW - 5, 0, 5, designH, cheek, 0.0f);
 
-        // Marca y modelo en texto plano (sin logotipos)
-        text (g, X (130), 21, "Roland", 15.0f, juce::Colour (0xff4a4e53), true, -1);
+        // Marca y modelo en texto plano (sin logotipos). Roland va a la izquierda del LCD, dentro de su caja (ver abajo)
         text (g, X (1775), 22, "TR-727", 19.0f, juce::Colour (0xff4a4e53), true, 1);
         text (g, X (1775) - 88, 21, "RHYTHM COMPOSER", 13.0f, blue, true, 1);
         if (romCount < 4) // aviso de las ROM (añadido de KoniSynth: el aparato las lleva dentro)
-            text (g, X (760), 19, romCount == 0 ? juce::String ("Sound ROMs not found: the TR-727 is silent (side panel: Locate...)")
+            text (g, 772.0f, 19, romCount == 0 ? juce::String ("Sound ROMs not found: the TR-727 is silent (side panel: Locate...)")
                                                 : "Sound ROMs: " + juce::String (romCount) + " of 4 found",
                   px (8), juce::Colour (0xffa0522d), true, 0);
 
-        // Caja del cartucho y del LCD
-        pbox (g, 130, 182, 922, 488, boxFill, 2.0f);
-        poutline (g, 130, 182, 922, 488, boxEdge, 0.8f, 2.0f);
-        line (g, X (372), Y (186), X (372), Y (484), boxEdge, 0.8f);
-        text (g, X (162), Y (222), "CARTRIDGE", px (6), juce::Colour (0xff8c9192), true, 0);
-        text (g, X (162), Y (236), "M-64C", px (6), juce::Colour (0xff8c9192), true, 0);
-        pbox (g, 215, 197, 291, 470, slot, 2.0f);
+        // Caja del cartucho y del LCD. Licencia sobre el original: la caja sube hasta arriba (la marca, que en el aparato va
+        // encima, pasa a su izquierda) y el LCD se agranda a todo su alto conservando la proporción, por legibilidad; el
+        // cartucho, que aquí solo indica el estado de las ROM, se reduce a una ranura horizontal
+        box (g, X (130), lcdBoxTop, X (922) - X (130), Y (488) - lcdBoxTop, boxFill, 2.0f);
+        outline (g, X (130), lcdBoxTop, X (922) - X (130), Y (488) - lcdBoxTop, boxEdge, 0.8f, 2.0f);
+        line (g, lcdDivider, lcdBoxTop + 4.0f, lcdDivider, Y (488) - 4.0f, boxEdge, 0.8f);
+        text (g, slotX0, 40, "Roland", 34.0f, juce::Colour (0xff4a4e53), true, -1);
+        text (g, slotX0, slotY0 - 9.0f, "CARTRIDGE  M-64C", px (6), juce::Colour (0xff8c9192), true, -1);
+        box (g, slotX0, slotY0, slotW, slotH, slot, 2.0f);
         {
             const auto status = romCount == 0 ? juce::String ("NO ROM") : romCount < 4 ? "ROM " + juce::String (romCount) + "/4" : juce::String ("ROM OK");
             const auto c = romCount == 4 ? juce::Colour (0xff9fc08a) : amber;
-            for (int i = 0; i < status.length(); ++i)
-                text (g, X (253), Y (262.0f + 26.0f * (float) i * 6.0f / (float) juce::jmax (6, status.length())),
-                      juce::String::charToString (status[i]), px (8), c, true, 0);
+            text (g, slotX0 + slotW * 0.5f, slotY0 + slotH * 0.5f, status, px (9), c, true, 0);
         }
-        paintLcd (g);
+        {
+            // El LCD se dibuja en las coordenadas de la foto y se escala entero (rótulos, puntos y trazos) k veces
+            const juce::Graphics::ScopedSaveState save (g);
+            const auto x0 = X (468), y0 = Y (203), h0 = Y (468) - y0;
+            const auto k = (Y (488) - lcdBoxTop - 8.0f) / h0;
+            const auto left = X (922) - 6.0f - (X (816) - x0) * k;
+            g.addTransform (juce::AffineTransform::translation (-x0 * sx, -y0 * sy).scaled (k).translated (left * sx, (lcdBoxTop + 4.0f) * sy));
+            paintLcd (g);
+        }
 
         // Caja de los deslizadores: escalas y rótulos
         pbox (g, 932, 184, 1778, 488, boxFill, 2.0f);
@@ -5513,6 +5521,9 @@ struct Tr727Face : DkFace
 private:
     static float X (float photo) { return Tr727Look::X (photo); }
     static float Y (float photo) { return Tr727Look::Y (photo); }
+
+    // Caja del cartucho y del LCD (px de diseño): arriba del todo, Roland y la ranura de las ROM a la izquierda del separador
+    static constexpr float lcdBoxTop = 4.0f, lcdDivider = 238.0f, slotX0 = 30.0f, slotY0 = 134.0f, slotW = 176.0f, slotH = 30.0f;
 
     // Rectángulos en coordenadas de la foto
     void pbox (juce::Graphics& g, float x0, float y0, float x1, float y1, juce::Colour c, float radius) const
