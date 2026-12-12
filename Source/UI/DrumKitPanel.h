@@ -1743,7 +1743,9 @@ struct DkModel
     // de la interfaz, como en el aparato: modo, banco, grupo, patrón y pista elegidos, SHIFT. Con el ratón no se pueden
     // mantener dos teclas: SHIFT queda encendida hasta la tecla siguiente (o Mayúsculas + clic), y dos teclas de patrón a la
     // vez (bloque, OM p. 14) son clic en la primera y Ctrl + clic en la última
-    int mode909 = 0;               // 0 PATTERN PLAY, 1 TRACK PLAY (los modos de escritura llegan en las fases 4b-4d)
+    // 0 PATTERN PLAY, 1 TRACK PLAY, 2 PATTERN WRITE. Al encender, TRACK PLAY con la pista 1: las teclas tocan sus
+    // instrumentos (Manual Play) y START toca la demostración (OM p. 7)
+    int mode909 = 1;
     int bank909 = 0, group909 = 0; // banco (0 I, 1 II) y grupo de patrones (0-2) elegidos
     int sel909 = 1;                // patrón elegido (1-96)
     int track909 = 1;              // pista elegida (1-8: I-1 ... II-4)
@@ -1799,6 +1801,8 @@ struct DkModel
         {
             koni.set909TrackStart (0);
             DkLook::setChoice (koni.apvts, "d909Pattern", 0);
+            if (param808 ("d909Track") == track909) // la pista ya acabó: el parámetro no cambia, el motor la rearranca
+                koni.drum909Restart();
             DkLook::setChoice (koni.apvts, "d909Track", track909);
         }
         else
@@ -1891,7 +1895,11 @@ struct DkModel
         if (hold909 == 1) return i + 1 == numSteps() ? 2 : 0;
         if (hold909 == 2) return i == shuffle909() || i == flam909Value() + 8 ? 2 : 0;
         if (copy909) return i == copyKey909 ? 2 : 0;
-        if (mode909 == 1) return 0;
+        if (mode909 == 1) // TRACK PLAY: en marcha, la tecla del patrón que suena (vivo); parada, nada (Manual Play)
+        {
+            const auto playing = koni.get909Playing();
+            return running909() && playing > 0 && (playing - 1) % 16 == i ? 2 : 0;
+        }
         if (writing909()) return -1;
         const auto n = bank909 * 48 + group909 * 16 + i + 1;
         if (n == sel909) return 2;
@@ -2037,8 +2045,11 @@ struct DkModel
             }
             if (mode909 == 2) { ++version; return; } // el resto de leyendas de SHIFT, en las pistas (fase 4d)
         }
-        if (mode909 == 1)
-            return; // TRACK PLAY: las teclas de paso son de la entrada de compás (fase 4d)
+        if (mode909 == 1) // TRACK PLAY, parado o en marcha: Manual Play (OM p. 7)
+        {
+            manualPlay909 (i, shift);
+            return;
+        }
         if (writing909())
         {
             writeStep909 (i);
@@ -2063,6 +2074,23 @@ struct DkModel
             DkLook::setChoice (koni.apvts, "d909Pattern", n);
         ++version;
     }
+    // Manual Play (OM p. 7, "Sound Check"): la tecla toca su instrumento. 1-10, por pares, BD, SD, LT, MT y HT; la impar con
+    // acento y la par sin él (en los toms, 5, 7 y 9 con acento y 6, 8 y 10 sin él). 11 RS, 12 HC, 13 / 14 charles cerrado con
+    // / sin acento; las dos a la vez (Mayúsculas + clic en la 13 o la 14), charles abierto a volumen normal. 15 crash, 16
+    // ride. Va por el teclado en pantalla, canal 10, con las notas del mapa MIDI del 909 (DrumMachine.h kitKeyLane):
+    // velocidad 127 = acento, 89 = normal (el motor acentúa desde 100)
+    void manualPlay909 (int i, bool both)
+    {
+        static constexpr int notes[16] { 36, 36, 38, 38, 41, 41, 45, 45, 48, 48, 37, 39, 42, 42, 49, 51 };
+        static constexpr bool accent[16] { true, false, true, false, true, false, true, false, true, false,
+                                           false, false, true, false, false, false };
+        i = juce::jlimit (0, 15, i);
+        const auto open = both && (i == 12 || i == 13);
+        const auto note = open ? 46 : notes[i];
+        koni.keyboardState.noteOn (10, note, open || ! accent[i] ? 0.7f : 1.0f);
+        koni.keyboardState.noteOff (10, note, 0.0f); // voces de un golpe: la nota no se mantiene
+    }
+
     void enter909()
     {
         if (select909) // INSTRUMENT SELECT + ENTER: TOTAL ACCENT
@@ -2417,7 +2445,9 @@ struct DkSteps : juce::Component, public juce::SettableTooltipClient
     DkSteps (DkModel& m, Style st) : model (m), style (st)
     {
         if (style == Style::keys909)
-            setTooltip ("Step keys. PATTERN PLAY: a click chooses one of the 16 patterns of the group (Ctrl + click on a later "
+            setTooltip ("Step keys. TRACK PLAY (Manual Play, OM p. 7): a click plays the instrument of the key: odd keys of BD, SD and "
+                        "the toms with accent, even keys without; 13 / 14 closed hi-hat with / without accent, Shift-click on 13 or 14 "
+                        "the open hi-hat (both keys on the original), 15 crash, 16 ride. PATTERN PLAY: a click chooses one of the 16 patterns of the group (Ctrl + click on a later "
                         "key: a block of them in turn). PATTERN WRITE stopped: a click chooses the pattern to write. PATTERN WRITE "
                         "running: a click writes the selected instrument on its step: BD, SD, toms and closed hi-hat go from none "
                         "to normal (dim LED) to accent (bright) to none; rim shot, hand clap, open hi-hat, crash and ride on / off. "
@@ -2584,10 +2614,12 @@ private:
                 g.setColour (juce::Colours::white);
                 g.drawRoundedRectangle (key.reduced (3.0f * s), 2.0f * s, 1.6f * s);
             }
-            // LED de la tecla: golpe del instrumento elegido; aro claro = acento
+            // LED de la tecla: golpe del instrumento elegido; aro claro = acento. Paso en curso: el mismo LED rojo, que recorre las
+            // teclas ("the LED indicators on the STEP buttons flash in sequence from the left to the right", OM p. 11; excepción
+            // de los paneles fieles a la norma del verde): apagado se enciende; encendido se apaga mientras pasa [E]
             const auto c = step >= 0 ? model.shownCell (step) : '.';
             const auto ledCentre = juce::Point<float> (key.getCentreX(), key.getY() + 10.0f * s);
-            const auto on = c != '.';
+            const auto on = (c != '.') != model.runningAt (i, part);
             if (on)
             {
                 g.setColour (juce::Colour (0xffff2a14).withAlpha (0.25f));
@@ -2595,18 +2627,10 @@ private:
             }
             g.setColour (on ? juce::Colour (0xffff2a14) : juce::Colour (0xff5a1a12));
             g.fillEllipse (juce::Rectangle<float> (7.2f * s, 7.2f * s).withCentre (ledCentre));
-            if (c == 'X')
+            if (c == 'X' && on)
             {
                 g.setColour (juce::Colour (0xffffd0a0));
                 g.drawEllipse (juce::Rectangle<float> (12.0f * s, 12.0f * s).withCentre (ledCentre), 1.4f * s);
-            }
-            // Luz que recorre los pasos: marco y flecha debajo, verdes (monitor, MonitorLed). El LED rojo de la tecla sigue
-            // siendo el contenido del patrón; el paso en curso no lo tiñe para no mezclar las dos cosas
-            if (model.runningAt (i, part))
-            {
-                g.setColour (MonitorLed::on);
-                g.drawRoundedRectangle (key.reduced (1.5f * s), 2.0f * s, 1.5f * s);
-                DkLook::text (g, { key.getCentreX(), 88.0f * sy }, DkLook::utf8 ("\xe2\x96\xb2"), 8.0f, MonitorLed::on, false, 0, s);
             }
         }
         if (! editing) // fuera de 1st / 2nd PART, las teclas no escriben: un velo suave sobre los LED lo indica
@@ -2617,7 +2641,7 @@ private:
     }
 
     // 606: LED rojo encima de cada tecla (lo que toque: patrón elegido, pasos del instrumento, tiempos o el número de compás;
-    // DkModel::keyLed606) y la tecla gris del aparato. Paso en curso: marco verde (monitor, MonitorLed)
+    // DkModel::keyLed606) y la tecla gris del aparato. Paso en curso: el mismo LED rojo (como en el aparato)
     void paintKeys606 (juce::Graphics& g) const
     {
         const auto frame = model.stepFrame606();
@@ -2626,7 +2650,9 @@ private:
         {
             const auto x = kx606 + (float) i * kp606;
             const auto l = model.keyLed606 (i);
-            const auto on = l == 1 || (l == 2 && Knob::blinkOn());
+            // Paso en curso: el mismo LED rojo recorre las teclas (excepción de los paneles fieles a la norma del verde): apagado
+            // se enciende; encendido se apaga mientras pasa [E]
+            const auto on = (l == 1 || (l == 2 && Knob::blinkOn())) != (frame && model.runningAt (i, part));
             const auto ledCentre = juce::Point<float> (x * sx, 8.0f * sy);
             if (on)
             {
@@ -2650,17 +2676,12 @@ private:
             g.fillRoundedRectangle (key.withHeight (key.getHeight() * 0.42f).reduced (2.0f * s, 2.0f * s), 1.5f * s);
             g.setColour (juce::Colour (0xff2e2c25));
             g.drawRoundedRectangle (key, 2.0f * s, 1.0f);
-            if (frame && model.runningAt (i, part))
-            {
-                g.setColour (MonitorLed::on);
-                g.drawRoundedRectangle (key.expanded (3.0f * s), 2.0f * s, 1.6f * s);
-            }
         }
     }
 
     // 909: tecla gris de dos tonos en su hueco negro, con el LED rectangular arriba. PATTERN PLAY: el LED del patrón elegido
     // (vivo) y el del que suena (tenue); con INSTRUMENT SELECT, el golpe del instrumento elegido (tenue = normal, vivo =
-    // acento). Teclas fuera del largo del patrón al 35 %. Paso en curso: marco verde (monitor, MonitorLed)
+    // acento). Teclas fuera del largo del patrón al 35 %. Paso en curso: el LED rojo de la tecla (como en el aparato)
     void paintKeys909 (juce::Graphics& g) const
     {
         const auto part = model.shownPart (false);
@@ -2678,7 +2699,13 @@ private:
             const auto top = juce::Rectangle<float> (k.getX() + 8.0f * s, k.getY() + 5.0f * s, k.getWidth() - 16.0f * s, k.getHeight() - 14.0f * s);
             g.setColour (juce::Colour (0xffdcd8cc).withMultipliedAlpha (op));
             g.fillRoundedRectangle (top, 2.0f * s);
-            const auto c = patternLed >= 0 ? (patternLed == 2 ? 'X' : patternLed == 1 ? 'x' : '.') : step >= 0 ? model.shownCell (step) : '.';
+            auto c = patternLed >= 0 ? (patternLed == 2 ? 'X' : patternLed == 1 ? 'x' : '.') : step >= 0 ? model.shownCell (step) : '.';
+            // Paso en curso: el mismo LED rojo de la tecla, que recorre las teclas de izquierda a derecha (OM p. 9; excepción de
+            // los paneles fieles a la norma del verde): un LED apagado se enciende tenue; uno que muestra pasos se apaga
+            // mientras pasa, para que se vea. El de la elección (patrón elegido o que suena) se queda como está. Qué hace el
+            // aparato cuando coinciden: [E] (Lemus lo enseña con el firmware, sin medida publicada)
+            if (model.runningAt (i, part) && ! (patternLed > 0))
+                c = c == '.' ? 'x' : '.';
             const auto ledArea = juce::Rectangle<float> (16.0f * s, 6.0f * s).withCentre ({ k.getCentreX(), k.getY() + 11.0f * s });
             if (c == 'X')
             {
@@ -2687,11 +2714,6 @@ private:
             }
             g.setColour ((c == 'X' ? juce::Colour (0xffff2a1e) : c != '.' ? juce::Colour (0xffa3281e) : juce::Colour (0xff3a3a3c)).withMultipliedAlpha (op));
             g.fillRoundedRectangle (ledArea, 1.0f * s);
-            if (model.runningAt (i, part))
-            {
-                g.setColour (MonitorLed::on);
-                g.drawRoundedRectangle (k.expanded (2.0f * s), 2.0f * s, 1.6f * s);
-            }
         }
     }
 
@@ -3677,7 +3699,8 @@ struct Tr909Face : DkFace
         for (int n = 1; n <= 4; ++n)
             zone (193.58f + 12.0f * (float) (n - 1), 173.61f, 24, 24, "TRACK PLAY " + juce::String (n) + ": selects track " + juce::String (n)
                   + " of the bank (I or II) at its first measure; START plays it to its end (with CYCLE, again and again). "
-                    "SHIFT + this key (TRACK WRITE) is not active yet.")
+                    "In TRACK PLAY the step keys play their instrument (Manual Play). SHIFT + this key (TRACK WRITE) is not "
+                    "active yet.")
                 .onPress = [this, n] (const juce::MouseEvent&) { model.track909Key (n); };
         for (int gk = 0; gk < 3; ++gk)
             zone (247.41f + 12.0f * (float) gk, 173.61f, 24, 24, "PATTERN PLAY group " + juce::String (gk + 1) + ": the step keys then "

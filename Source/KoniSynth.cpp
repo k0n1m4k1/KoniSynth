@@ -552,6 +552,7 @@ public:
     // fuera de TRACK PLAY) y si la pista acabó
     void set909Block (int last) { drumMachine.block909.store (last); }
     void drum909Continue() { drumMachine.cont909.store (true); }
+    void drum909Restart() { drumMachine.restart909.store (true); } // START tras el final de una pista
     void set909Cycle (bool on) { drumMachine.cycle909.store (on); }
     bool get909Cycle() const { return drumMachine.cycle909.load(); }
     void set909TrackStart (int bar) { drumMachine.trackStart909.store (bar); }

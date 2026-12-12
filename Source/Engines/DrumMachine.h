@@ -2133,6 +2133,9 @@ struct DrumMachine
             const auto* data909 = memory909 != nullptr ? &memory909->tracks909 : nullptr;
             const auto patternAt909 = [&] (int slot) -> const RhythmPattern* { return memory909 != nullptr ? memory909->pattern (slot) : nullptr; };
             const auto chainedAt = [&] (int slot) { const auto* q = patternAt909 (slot); return q != nullptr && q->chained; };
+            // START con la pista acabada (el parámetro no cambia: sigue en la misma pista): de nuevo desde su compás de arranque
+            if (restart909.exchange (false) && m909Ended)
+                m909Running = false;
             if (! m909Running || track909 != m909Track)
             {
                 clock.restart();
@@ -2671,7 +2674,7 @@ struct DrumMachine
     // siguiente sigue donde se paró), CYCLE y compás de arranque de TRACK PLAY. Audio -> mensajes: patrón que suena (1-96;
     // 0 nada), compás de la pista (-1 fuera de TRACK PLAY) y si la pista acabó
     std::atomic<int> block909 { 0 }, trackStart909 { 0 }, playing909 { 0 }, bar909 { -1 };
-    std::atomic<bool> cont909 { false }, cycle909 { false }, ended909 { false };
+    std::atomic<bool> cont909 { false }, cycle909 { false }, ended909 { false }, restart909 { false };
     std::atomic<int> ledStep { -1 };
     std::atomic<long long> stepCount { -1 };
 
