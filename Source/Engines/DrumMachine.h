@@ -2597,12 +2597,16 @@ struct DrumMachine
         //   Patterns which belong to the Chain and the whole chain will play", p. 29); en STEP / TAP WRITE (single727), solo
         //   el patrón que se escribe. Un cambio entra al acabar el compás (p. 18)
         // STOP/CONT: la UI pone el parámetro a Off; con cont727 el arranque siguiente sigue donde se paró (p. 13, 18, 23).
-        // Estimaciones [E], refinables (firmware sin analizar; laguna §9.7):
-        // - Nivel: normal 0,75 (el de una nota MIDI); acento débil 0,75 + 0,25·AC; fuerte 0,75 + 0,5·AC (el de una nota acentuada)
-        // - Shuffle: como el 909, el 2.º paso de cada par se retrasa s/12 de paso en semicorcheas (s/48 de negra; s = 0-4),
-        //   floor(s/2)/6 de paso en fusas y nada en tresillos
-        // - Flam (congas y timbales): adorno a nivel normal en el paso y la principal, con el acento del paso, 8·(f + 1) ms
-        //   después (f = 0-4, teclas 9-13)
+        // Del firmware OS v1.0 (HARDWARE.md §9.9, leído en el código):
+        // - Acento: código del DAC de acento de 6 bits por paso, según la posición del deslizador AC (0-15; tabla FF18h): sin
+        //   acento 20, débil 20 + pos, fuerte FF28h (20 ... 56). El DAC es la tensión a la que se carga la envolvente: nivel
+        //   proporcional al código (lineal, como supone MAME [E]), con el código 20 en 0,75 (el nivel de una nota MIDI)
+        // - Flam (congas y timbales; teclas 10-13, f = 1-4): adorno en el paso con el código del paso y la principal con el
+        //   código + 3 (DDD4h), n = 8, 11, 15, 20 cuentas de 2,8 ms después (tabla FF3Ch; cuenta cada 4.ª interrupción OCF de
+        //   700 µs): entre (n - 1) y n cuentas según la fase del temporizador; aquí el centro, (n - 0,5) · 2,8 ms = 21,0 /
+        //   29,4 / 40,6 / 54,6 ms (+-1,4 ms). Tecla 9 (f = 0): sin flam, el paso suena una vez
+        // Estimación [E], refinable: shuffle como el 909, el 2.º paso de cada par se retrasa s/12 de paso en semicorcheas
+        // (s/48 de negra; s = 0-4), floor(s/2)/6 de paso en fusas y nada en tresillos
         // TAP WRITE con la guía (guide727): agogó alto en cada negra, que no se graba (p. 15)
         if (! mode727)
         {
@@ -2721,16 +2725,25 @@ struct DrumMachine
                         return;
                     const auto pos = (size_t) m727Pos;
                     const auto ac = sec->totalAccent != nullptr ? sec->totalAccent[pos] : '.';
-                    const auto level = ac == 'X' ? 0.75f + 0.5f * accent : ac == 'x' ? 0.75f + 0.25f * accent : 0.75f;
+                    static constexpr int strong[16] { 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 43, 46, 49, 52, 56 }; // FF28h
+                    const auto acPos = juce::jlimit (0, 15, juce::roundToInt (accent * 15.0f));
+                    const auto code = ac == 'X' ? strong[acPos] : ac == 'x' ? 20 + acPos : 20;
+                    const auto dac = [] (int c) { return 0.75f * (float) juce::jmin (63, c) / 20.0f; };
+                    const auto level = dac (code);
+                    const auto flam = sec->flam > 0 ? sec->flam : 0;
                     for (const auto& [slot, lane] : sec->lanes)
                     {
                         const auto c = lane[pos];
                         const auto voice = slotVoice (kit727, slot);
                         if (c == '.' || voice < 0 || numHits >= (int) hits.size())
                             continue;
-                        hits[(size_t) numHits++] = { sample, voice, c == 'F' ? 0.75f : level };
-                        if (c == 'F' && numFlam727 < (int) flam727.size())
-                            flam727[(size_t) numFlam727++] = { sample + juce::roundToInt (0.008 * (sec->flam + 1) * sampleRate), voice, level };
+                        hits[(size_t) numHits++] = { sample, voice, level };
+                        if (c == 'F' && flam > 0 && numFlam727 < (int) flam727.size())
+                        {
+                            static constexpr double counts[4] { 8, 11, 15, 20 }; // FF3Ch
+                            const auto delay = (counts[flam - 1] - 0.5) * 0.0028;
+                            flam727[(size_t) numFlam727++] = { sample + juce::roundToInt (delay * sampleRate), voice, dac (code + 3) };
+                        }
                     }
                 });
             for (int k = 0; k < numFlam727;)

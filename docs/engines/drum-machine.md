@@ -71,7 +71,7 @@ patterns (OS v1.0 ROM)...** brings it back; it erases the 64 patterns and the 4 
 - **STEP WRITE** (SHIFT + PATTERN): stopped, a step key chooses the pattern; running, the step keys write the selected
   sound (on / off; the other sound of a pair is removed from that step). INSTRUMENT, then the same conga or timbale key
   twice: flam. INSTRUMENT, then ENTER: the ACCENT row (none, weak, strong). SCALE: 16th notes, 32nd notes, 8th-note
-  triplets, 16th-note triplets. LAST STEP: length 1-16. SHUFFLE/FLAM: keys 1-5 the shuffle, keys 9-13 the flam interval.
+  triplets, 16th-note triplets. LAST STEP: length 1-16. SHUFFLE/FLAM: keys 1-5 the shuffle; key 9 flam off, keys 10-13 the flam interval (about 21, 29, 41 and 55 ms).
   PATTERN CLEAR + key: erases that pattern. Stopped: a key, Ctrl-click a later key of the group and ENTER chain them;
   one key + ENTER takes it out of its chain. SHIFT + COPY (key 11), the source key and ENTER copy a pattern onto the
   selected one.
@@ -88,8 +88,9 @@ patterns (OS v1.0 ROM)...** brings it back; it erases the 64 patterns and the 4 
   (or LAST MEAS) + ENTER deletes from the bar shown to that bar; COPY (key 11) + first bar + ENTER + last bar + ENTER
   copies those bars into the bar shown. PATTERN CLEAR, then a PATTERN GROUP key, clears that track.
 
-Estimated: the accent levels, the shuffle and flam timings, and that a write in TRACK WRITE while running lets the next
-bar play what it already held.
+Accent levels and flam intervals follow the OS v1.0 firmware (accent DAC codes per AC slider position; the main flam hit
+slightly louder than the grace note). Estimated: the shuffle timing, and that a write in TRACK WRITE while running lets
+the next bar play what it already held.
 
 | Control | What it does | Range / default |
 |---|---|---|

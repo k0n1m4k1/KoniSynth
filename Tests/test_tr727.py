@@ -57,7 +57,8 @@ if real:
 
     # Memoria de patrones (d727Pattern; rhythms/TR-727/01.mid ... 64.mid) en una carpeta temporal (KONISYNTH_RHYTHMS_DIR).
     # A-1: bongo alto en los pasos 1, 5, 9 y 13, a 120 BPM (semicorchea = 125 ms): golpes a 0, 0,5, 1 y 1,5 s. Fila de
-    # acento: paso 5 débil (x), paso 9 fuerte (X). Nivel [E]: normal 0,75, débil 0,75 + 0,25·AC, fuerte 0,75 + 0,5·AC
+    # acento: paso 5 débil (x), paso 9 fuerte (X). Nivel del firmware (HARDWARE.md §9.9): código del DAC de acento 20 sin
+    # acento, 20 + pos débil, tabla FF28h fuerte (56 con AC al máximo, pos 15), proporcional al código
     import shutil
     from common import RENDERS
     import struct
@@ -108,28 +109,34 @@ if real:
             'memoria A-1: 4 golpes cada 500 ms (%s ms)' % ', '.join('%.1f' % (1000 * s) for s in steps))
     db = lambda a, b: 20 * np.log10(a / b)
     weak, strong, again = db(peaks[1], peaks[0]), db(peaks[2], peaks[0]), db(peaks[3], peaks[0])
-    # AC = 1: débil 1,0 / 0,75 = +2,50 dB; fuerte 1,25 / 0,75 = +4,44 dB
-    c.check(abs(weak - 2.50) < 0.1 and abs(strong - 4.44) < 0.1 and abs(again) < 0.1,
-            'acento débil %+.2f dB (2,50), fuerte %+.2f dB (4,44), sin acento %+.2f dB' % (weak, strong, again))
+    # AC = 1: débil 35 / 20 = +4,86 dB; fuerte 56 / 20 = +8,94 dB
+    c.check(abs(weak - 4.86) < 0.1 and abs(strong - 8.94) < 0.1 and abs(again) < 0.1,
+            'acento débil %+.2f dB (4,86), fuerte %+.2f dB (8,94), sin acento %+.2f dB' % (weak, strong, again))
     e, _ = render(MEM + ['--param=d727Pattern=2'], 1.0, [], 'tr727_mem_empty.wav', 'Drum Machine')
     c.check(np.abs(e).max() == 0.0, 'memoria A-2 vacía: silencio')
     o, _ = render(MEM + ['--param=d727Pattern=0'], 1.0, [], 'tr727_mem_off.wav', 'Drum Machine')
     c.check(np.abs(o).max() == 0.0, 'd727Pattern Off: silencio')
     # Flam (A-3; congas y timbales): en el fichero, adorno (95) en el paso y principal (127) 2 ticks después (UserRhythms.h:27).
-    # Cabecera "flam 2": la principal suena 8·(2 + 1) = 24 ms después del adorno [E]; A-4, el mismo golpe sin flam
+    # Cabecera "flam 2" (tecla 11): la principal suena (11 - 0,5) · 2,8 = 29,4 ms después del adorno, con el código del DAC
+    # + 3 (23 / 20 = x1,15; firmware, HARDWARE.md §9.9); A-4, el mismo golpe sin flam
     write_midi(os.path.join(tmp, 'TR-727', '03.mid'), 'TR-727 A-3', 16, 4, [], head=', flam 2',
                ticks=[(0, 10, 66, 95), (2, 10, 66, 127)])
     write_midi(os.path.join(tmp, 'TR-727', '04.mid'), 'TR-727 A-4', 16, 4, [(0, 10, 66, 95)], head=', flam 2')
     fl, _ = render(MEM + ['--param=d727Pattern=3'], 0.3, [], 'tr727_mem_flam.wav', 'Drum Machine')
     plain, _ = render(MEM + ['--param=d727Pattern=4'], 0.3, [], 'tr727_mem_noflam.wav', 'Drum Machine')
     first = np.flatnonzero(np.abs(plain) > 1e-4)[0]
-    lag = int(round(0.024 * fs))
-    # La principal reinicia el canal (mismo contador, corta al adorno): tras ella, el golpe entero desplazado 24 ms
+    lag = int(round(0.0294 * fs))
+    # La principal reinicia el canal (mismo contador, corta al adorno): tras ella, el golpe entero desplazado 29,4 ms y x1,15
     k = first + lag
     tail = fl[k + 64:k + int(0.2 * fs)]
-    err = np.abs(tail - plain[first + 64:first + 64 + len(tail)]).max() / np.abs(plain).max()
+    err = np.abs(tail - 1.15 * plain[first + 64:first + 64 + len(tail)]).max() / np.abs(plain).max()
     c.check(np.abs(fl).max() > 0.01 and err < 0.02 and np.allclose(fl[:k - 64], plain[:k - 64]),
-            'flam 2: adorno en el paso y la principal 24 ms después (error %.1f %% del pico)' % (100 * err))
+            'flam 2: adorno en el paso y la principal 29,4 ms después, x1,15 (error %.1f %% del pico)' % (100 * err))
+    # Tecla 9 (flam 0): sin flam, el paso 'F' suena una vez, igual que el golpe sin flam (bit a bit)
+    write_midi(os.path.join(tmp, 'TR-727', '07.mid'), 'TR-727 A-7', 16, 4, [], head=', flam 0',
+               ticks=[(0, 10, 66, 95), (2, 10, 66, 127)])
+    off, _ = render(MEM + ['--param=d727Pattern=7'], 0.3, [], 'tr727_mem_flam0.wav', 'Drum Machine')
+    c.check(np.abs(off).max() > 0.01 and np.array_equal(off, plain), 'flam 0 (tecla 9): el paso suena una vez, igual que sin flam')
     # Cadena y pistas (OM p. 22-29 [L]). A-5 (bongo alto en el paso 1, encadenado) + A-6 (timbal bajo en el paso 1): elegir
     # A-6 toca la cadena entera desde A-5. Pista I = A-1 sin acentos ... aquí A-5 (bongo) y A-6 (timbal): a 120 BPM, un
     # compás de 16 semicorcheas = 2 s
