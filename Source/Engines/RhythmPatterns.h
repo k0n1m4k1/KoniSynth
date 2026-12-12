@@ -158,8 +158,47 @@ static const std::vector<RhythmPattern>& tr909Classics()
     return list;
 }
 
-// Biblioteca de ritmos (Rhythm Library, desplegables drumPattern / drumPattern2): los de KoniSynth y, detrás, los clásicos
-// del 909. No es la memoria de ningún aparato. Solo se añade al final (antes de User 1-8, que van tras esta lista): si
+// Ritmos latinos para el set del TR-727 (bongos, congas, timbales, agogó, cabasa, maracas, silbatos, quijada, Star Chime):
+// el 727 no tiene bombo, caja ni charles, así que los ritmos de batería de la biblioteca no le suenan. Patrones propios,
+// escritos con las convenciones de cada estilo (no transcritos de ningún aparato ni grabación). El 727 no tiene claves ni
+// cencerro: la clave y la campana van en el agogó; la cáscara, en el timbal alto; el güiro y la güira, en la cabasa; el
+// surdo y la tambora, en el timbal bajo y la conga baja. CGM = slap (conga apagada), CGO = tono abierto
+static const std::vector<RhythmPattern>& latinPercussion()
+{
+    using S = DrumSlot;
+    static const std::vector<RhythmPattern> list {
+        { "Salsa 2-3",   16, 4, { { S::AGH, "..x.x...x..x..x." }, { S::TBH, "x.x.x.x.x.xx.x.x" }, { S::CGM, "....x..........." },
+                                  { S::CGO, "............x.x." }, { S::MA, "x.x.x.x.x.x.x.x." } } },
+        { "Son Montuno", 16, 4, { { S::AGH, "x..x...x..x.x..." }, { S::BGH, "x.o.x.o.x.o.x.o." }, { S::BGL, "......x.......x." },
+                                  { S::CGM, "....x..........." }, { S::CGO, "............x.x." }, { S::QJ, "x..............." },
+                                  { S::MA, "x.x.x.x.x.x.x.x." } } },
+        { "Cha-Cha-Cha", 16, 4, { { S::AGH, "x...x...x...x..." }, { S::CA, "x..xx...x..xx..." }, { S::CGM, "....x.......x..." },
+                                  { S::CGO, "............x.x." }, { S::LC, "x..............." } } },
+        { "Mambo Bell",  16, 4, { { S::AGL, "x.x.xx.x.x.xx.x." }, { S::AGH, "x...x...x...x..." }, { S::TBH, "....X.......X..." },
+                                  { S::CGM, "..x.......x....." }, { S::CGO, "......x.......xx" }, { S::MA, "xoxoxoxoxoxoxoxo" } } },
+        { "Bolero",      16, 4, { { S::BGH, "x..xx.x.x..xx.x." }, { S::BGL, "......x.......x." }, { S::MA, "x.xxx.xxx.xxx.xx" },
+                                  { S::CGO, "............x..." }, { S::AGH, "x..............." } } },
+        { "Cumbia",      16, 4, { { S::CA, "x.xxx.xxx.xxx.xx" }, { S::CGO, "..x...x...x...x." }, { S::BGL, "x.......x......." },
+                                  { S::TBL, "....x.......x..." } } },
+        { "Merengue Guira", 16, 4, { { S::CA, "x.xxx.xxx.xxx.xx" }, { S::TBL, "x.....x.x...x.x." }, { S::TBH, "....x.......x..." },
+                                     { S::CGO, "......xx......xx" }, { S::AGH, "x...x...x...x..." } } },
+        { "Batucada",    16, 4, { { S::TBL, "....X.......X..." }, { S::LC, "x.......x......." }, { S::AGH, "x.x....x.x......" },
+                                  { S::AGL, "...x.x....x.x.x." }, { S::CA, "xoxoxoxoxoxoxoxo" }, { S::CGM, "x..x..x...x..x.." },
+                                  { S::WHS, "X...........X..." }, { S::WHL, "........X......." } } },
+        { "Baiao",       16, 4, { { S::TBL, "x..x....x..x...." }, { S::TBH, "....x.......x..." }, { S::MA, "xoxoxoxoxoxoxoxo" },
+                                  { S::AGH, "..x...x...x...x." } } },
+        { "Calypso",     16, 4, { { S::CGO, "x..x..x.x..x..x." }, { S::CGM, "....x.......x..." }, { S::BGH, "..x...x...x...x." },
+                                  { S::CA, "x.x.x.x.x.x.x.x." }, { S::WHS, "............X..." } } },
+        { "Afro 6/8",    12, 3, { { S::AGH, "x.x.xx.x.x.x" }, { S::MA, "x.xx.xx.xx.x" }, { S::CGO, "...x.....x.." },
+                                  { S::CGM, ".....x.....x" }, { S::LC, "x.....x....." }, { S::QJ, ".........x.." } } },
+        { "Bossa Percussion", 16, 4, { { S::TBH, "x..x..x...x..x.." }, { S::BGL, "x......xx......." }, { S::MA, "oooooooooooooooo" },
+                                       { S::CA, "..x...x...x...x." }, { S::CHM, "x..............." } } },
+    };
+    return list;
+}
+
+// Biblioteca de ritmos (Rhythm Library, desplegables drumPattern / drumPattern2): los de KoniSynth, detrás los clásicos
+// del 909 y los latinos del set del 727. El desplegable solo ofrece los que el kit elegido puede tocar (rhythmFitsKit). No es la memoria de ningún aparato. Solo se añade al final (antes de User 1-8, que van tras esta lista): si
 // cambia, migrar los índices (PresetManager drumPatternFrom...)
 [[maybe_unused]] static const std::vector<RhythmPattern>& rhythmLibrary()
 {
@@ -167,6 +206,8 @@ static const std::vector<RhythmPattern>& tr909Classics()
     {
         auto all = drumPatterns();
         for (const auto& r : tr909Classics())
+            all.push_back (r);
+        for (const auto& r : latinPercussion())
             all.push_back (r);
         return all;
     }();

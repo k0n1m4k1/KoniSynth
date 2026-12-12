@@ -51,13 +51,13 @@ def lane(pattern, ch, note):
 
 c = Checker('ritmos de usuario')
 
-# Caja de ritmos: Rock 1 de fábrica (Engines/RhythmPatterns.h) = índice 1; User 1 = 1 + 46 de la biblioteca (33 de KoniSynth y 13 clásicos del 909)
+# Caja de ritmos: Rock 1 de fábrica (Engines/RhythmPatterns.h) = índice 1; User 1 = 1 + 58 de la biblioteca (33 de KoniSynth, 13 clásicos del 909 y 12 latinos del 727)
 write_midi(os.path.join(TMP, 'Drum Machine', 'User 1.mid'), 'Rock copy', 16, 4,
            lane('x.......x.x.....', 10, 36) + lane('....X.......X...', 10, 38) + lane('x.x.x.x.x.x.x.x.', 10, 42))
 a, _ = render(['--param=drumPattern=1'], 3.0, [], 'rh_dm_fac.wav', 'Drum Machine')
-b, _ = render(['--param=drumPattern=47'], 3.0, [], 'rh_dm_user.wav', 'Drum Machine')
+b, _ = render(['--param=drumPattern=59'], 3.0, [], 'rh_dm_user.wav', 'Drum Machine')
 c.check(np.abs(a).max() > 0.01 and np.array_equal(a, b), 'caja de ritmos: User 1 = Rock 1 de fábrica, bit a bit (pico %.3f)' % np.abs(a).max())
-e, _ = render(['--param=drumPattern=48'], 1.0, [], 'rh_dm_empty.wav', 'Drum Machine')
+e, _ = render(['--param=drumPattern=60'], 1.0, [], 'rh_dm_empty.wav', 'Drum Machine')
 c.check(np.abs(e).max() == 0.0, 'caja de ritmos: ranura vacía (User 2) en silencio')
 
 # Pista AC (fila de acento del paso, "KoniSynth accent:"): golpes normales en pasos con AC suenan como golpes con acento.
@@ -72,10 +72,10 @@ write_midi(os.path.join(TMP, 'Drum Machine', 'User 5.mid'), 'Plain', 16, 4,
            lane('x.......x.x.....', 10, 36) + lane(hits, 10, 38))
 write_midi(os.path.join(TMP, 'Drum Machine', 'User 6.mid'), 'Kept', 16, 4,
            lane('x.......x.x.....', 10, 36) + lane(hits, 10, 38), ['KoniSynth kept: 0=x.x. A=X...'])
-r3, _ = render(['--param=drumPattern=49'], 2.0, [], 'rh_dm_acrow.wav', 'Drum Machine')
-r4, _ = render(['--param=drumPattern=50'], 2.0, [], 'rh_dm_acc.wav', 'Drum Machine')
-r5, _ = render(['--param=drumPattern=51'], 2.0, [], 'rh_dm_plain.wav', 'Drum Machine')
-r6, _ = render(['--param=drumPattern=52'], 2.0, [], 'rh_dm_kept.wav', 'Drum Machine')
+r3, _ = render(['--param=drumPattern=61'], 2.0, [], 'rh_dm_acrow.wav', 'Drum Machine')
+r4, _ = render(['--param=drumPattern=62'], 2.0, [], 'rh_dm_acc.wav', 'Drum Machine')
+r5, _ = render(['--param=drumPattern=63'], 2.0, [], 'rh_dm_plain.wav', 'Drum Machine')
+r6, _ = render(['--param=drumPattern=64'], 2.0, [], 'rh_dm_kept.wav', 'Drum Machine')
 c.check(np.abs(r3).max() > 0.01 and np.array_equal(r3, r4) and not np.array_equal(r3, r5),
         'caja de ritmos: pista AC = acento por golpe, bit a bit (pico %.3f con AC, %.3f sin)' % (np.abs(r3).max(), np.abs(r5).max()))
 c.check(np.abs(r5).max() > 0.01 and np.array_equal(r5, r6), 'caja de ritmos: los pasos conservados (kept) no suenan')

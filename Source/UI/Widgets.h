@@ -2519,8 +2519,8 @@ struct SortableComboBox : juce::ComboBox
             const auto shownText = itemText != nullptr ? itemText (i) : getItemText (i);
             if (juce::isPositiveAndBelow (i, itemTooltips.size()) && itemTooltips[i].isNotEmpty())
                 m.addCustomItem (getItemId (i), std::make_unique<TooltipItem> (shownText, itemTooltips[i], ticked), nullptr, shownText);
-            else
-                m.addItem (getItemId (i), shownText, true, ticked);
+            else // deshabilitado (setItemEnabled): atenuado y no se puede elegir
+                m.addItem (getItemId (i), shownText, isItemEnabled (getItemId (i)), ticked);
         }
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMinimumWidth (getWidth())
                                                    .withItemThatMustBeVisible (getSelectedId()),

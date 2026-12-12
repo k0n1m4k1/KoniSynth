@@ -1721,6 +1721,25 @@ static int slotVoice (int kit, DrumSlot slot)
     return v == none ? -1 : (int) v;
 }
 
+// Ritmo de la biblioteca que el kit puede tocar: al menos 2/3 de sus golpes caen en carriles con voz en ese kit (slotVoice;
+// cuenta los pasos que no son '.'). Con el umbral de 2/3, el 727 (solo percusión latina) no toca ninguno de los ritmos de
+// batería (el que más, Rumba: 58 %) y los kits de batería no tocan los del set latino del 727 salvo los que caben en sus
+// bongos y congas (Son Montuno y Bolero en el Mini Pops y el CR-78, Afro 6/8 al 68 %)
+static bool rhythmFitsKit (const RhythmPattern& r, int kit)
+{
+    int all = 0, heard = 0;
+    for (const auto& [slot, steps] : r.lanes)
+    {
+        if (slot == DrumSlot::Bass || steps == nullptr) continue;
+        int n = 0;
+        for (auto* c = steps; *c != '\0'; ++c)
+            n += *c != '.' ? 1 : 0;
+        all += n;
+        heard += slotVoice (kit, slot) >= 0 ? n : 0;
+    }
+    return all == 0 || 3 * heard >= 2 * all;
+}
+
 // TR-808: conmutadores de instrumento (parámetros d808*Sel). En el aparato, LT/LC, MT/MC, HT/HC, RS/CL y CP/MA comparten
 // canal (pista del secuenciador, LEVEL y TUNING): el conmutador decide qué circuito dispara la pista. Aquí, los carriles de
 // los dos sonidos de un canal (LT y LC; MT y CGO, la conga media; HT y CGM, la alta; RS y CL; CP y MA) suenan con el que

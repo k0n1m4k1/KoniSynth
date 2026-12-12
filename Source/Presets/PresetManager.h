@@ -83,10 +83,13 @@ public:
     // User 1-8: en drumPattern / drumPattern2, User 1-8 pasan de 30-37 a 34-41 (drumPatternFromFormat20)
     // 22 (1.1.0): los 13 clásicos del 909 en la biblioteca de ritmos (RhythmPatterns.h rhythmLibrary), tras los 33 de KoniSynth:
     // User 1-8 pasan de 34-41 a 47-54 (drumPatternFromFormat21)
-    static constexpr int formatVersion = 22;
+    // 23 (1.1.0): 12 ritmos latinos para el set del TR-727 en la biblioteca, tras los clásicos del 909: User 1-8 pasan de 47-54
+    // a 59-66 (drumPatternFromFormat22)
+    static constexpr int formatVersion = 23;
     static int styloModelFromFormat19 (int index) { return index >= 1 ? index + 1 : index; }
     static int drumPatternFromFormat20 (int index) { return index > 29 ? index + 4 : index; } // 0 = Off, 1-29 de fábrica
     static int drumPatternFromFormat21 (int index) { return index > 33 ? index + 13 : index; } // 0 = Off, 1-33 de fábrica
+    static int drumPatternFromFormat22 (int index) { return index > 46 ? index + 12 : index; } // 0 = Off, 1-46 de la biblioteca
     static int modSourceFromFormat14 (int index) { return index >= 12 ? index + 2 : index; }
     // Formato 15 -> 16 (1.1.0): destinos de la matriz en su orden lógico, con Osc 1 Pitch (Dsp/ModMatrix.h)
     static int modDestinationFromFormat15 (int index)
@@ -743,6 +746,11 @@ private:
             for (const auto* id : { "drumPattern", "drumPattern2" })
                 if (const auto it = real.find (id); it != real.end())
                     it->second = (float) drumPatternFromFormat21 (juce::roundToInt (it->second));
+        // 22 -> 23: los latinos del 727 delante de User 1-8
+        if (from < 23)
+            for (const auto* id : { "drumPattern", "drumPattern2" })
+                if (const auto it = real.find (id); it != real.end())
+                    it->second = (float) drumPatternFromFormat22 (juce::roundToInt (it->second));
         if (from < 2) // 1 -> 2: presets anteriores a "engine": thereminOn = 1 -> engine = Theremin
             if (real.count ("engine") == 0 && real.count ("thereminOn") != 0)
                 real["engine"] = real["thereminOn"] > 0.5f ? 1.0f : 0.0f;

@@ -6696,6 +6696,14 @@ struct DkSoftware : juce::Component
             playStop.setButtonText (on ? "Stop" : "Play");
         }
         swing->refresh();
+        if (kit != fitKit) // Rhythm Library: los ritmos que el kit no puede tocar, atenuados y no seleccionables (rhythmFitsKit)
+        {
+            fitKit = kit;
+            const auto& lib = rhythmLibrary();
+            for (auto* box : { &pattern, &pattern2 })
+                for (size_t i = 0; i < lib.size(); ++i)
+                    box->setItemEnabled ((int) i + 2, rhythmFitsKit (lib[i], kit)); // id = índice del parámetro + 1; 0 = Off
+        }
         auto changed = false;
         for (int i = 0; i < numExtras; ++i)
         {
@@ -6804,6 +6812,7 @@ private:
     juce::Label keys;
     bool shownRunning = false;
     int shownRoms = -1; // ROM del 909 o del 727 encontradas (-1: aún sin leer)
+    int fitKit = -1; // kit con el que se habilitaron los ritmos de la Rhythm Library
     juce::String shownReadout;
     int kit = 2, numExtras = 3;
     std::array<int, 5> order { 0, 1, 2, -1, -1 }; // índices de extras visibles, en orden (setKit)

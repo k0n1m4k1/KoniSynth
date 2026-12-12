@@ -5,7 +5,7 @@ Roland CR-78 (1978), TR-808 (1980), TR-606 (1981), TR-909 (1983) and TR-727 (198
 not sampled: frequencies and decay times come from the tuning tables of the service notes, and the noise filters and
 envelopes were calculated from the schematics. The sampled parts of the originals need ROM dumps that you provide: the
 TR-909 hi-hats and cymbals, and every TR-727 sound. You can play the kit from the keyboard (General MIDI drum map), run
-one of the 46 rhythms of the Rhythm Library or one of your own 8 user rhythms, or both at once. Use it for classic drum
+one of the 58 rhythms of the Rhythm Library or one of your own 8 user rhythms, or both at once. Use it for classic drum
 parts, or for the combined-rhythm trick of the Mini Pops 7.
 
 As with every emulated engine in KoniSynth, the defaults reproduce the original behaviour, quirks included. Anything that
@@ -124,8 +124,12 @@ Rhythm Library (shown alphabetically in the menus): Rock 1, Rock 2, Disco, Funk,
 Mambo, Beguine, Tango, Reggae, March, Foxtrot, Waltz, Shuffle, Slow Rock, Swing, Boogie, Rumba, Merengue, Habanera,
 Rock 4, Latin Swing, Jazz Waltz, March 6/8, Hardbass, Techno, Acid House, Acid Techno, Progressive House, then the TR-909
 classics: Jack House, Swung Break, Shuffle Clap House, Garage Toms, Offbeat Clap Ride, Deep Rim House, Pickup Snare
-House, Electro Toms, Rim Tom Groove, Swing House, Electro Break, Off-Kick Techno, Open Hat House. The Rhythm Library
-belongs to KoniSynth; it is not the pattern memory of any machine.
+House, Electro Toms, Rim Tom Groove, Swing House, Electro Break, Off-Kick Techno, Open Hat House, then the Latin percussion
+rhythms for the TR-727 set: Salsa 2-3, Son Montuno, Cha-Cha-Cha, Mambo Bell, Bolero, Cumbia, Merengue Guira, Batucada, Baiao,
+Calypso, Afro 6/8, Bossa Percussion. The Rhythm Library belongs to KoniSynth; it is not the pattern memory of any machine.
+The menus grey out the rhythms the chosen kit cannot play: those with less than two thirds of their hits on instruments
+the kit has. The TR-727 has no kick, snare or hi-hats, so it only plays the Latin percussion rhythms; the drum kits play
+those that fit their bongos and congas.
 
 Above the knobs, a row of 16 green step lights works like the LEDs of the TR-808 STEP buttons (TR-808 Owner's Manual,
 p. 11): while a pattern runs, the light moves across the steps of the measure from left to right. A 12-step measure
