@@ -610,6 +610,16 @@ public:
         return ok;
     }
     bool has909FactoryRom() const { return UserRhythms::Tr909Factory::findV1 (tr909RomFolder()).getSize() > 0; }
+    // TR-727: como encender con las dos teclas, la memoria vuelve a la de fábrica del ROM de programa OS v1.0 (borra los 64
+    // patrones y las 4 pistas). false si la carpeta de ROM no tiene ese ROM
+    bool load727Factory()
+    {
+        const auto ok = UserRhythms::Tr727Factory::loadFactory (tr727RomFolder());
+        if (ok)
+            updateUserRhythms (UserRhythms::Target::tr727, true);
+        return ok;
+    }
+    bool has727FactoryRom() const { return UserRhythms::Tr727Factory::findProgram (tr727RomFolder()).getSize() > 0; }
     // Kit interno que suena (DrumMachine.h DrumKitId, de drumModel): el editor de ritmos atenúa los carriles que no tiene
     int getDrumKit() const { return kitFromModel (params.drumModel->load()); }
     // Paso del ritmo que suena (-1 parado) para el editor de ritmos de cada motor
@@ -3641,6 +3651,8 @@ public:
         // (config.settings) solo se lee entonces: esto se llama en cada sondeo de los ficheros
         if (t == UserRhythms::Target::tr909 && ! UserRhythms::folder (t).isDirectory())
             UserRhythms::Tr909Factory::seedIfMissing (tr909RomFolder());
+        if (t == UserRhythms::Target::tr727 && ! UserRhythms::folder (t).isDirectory()) // el 727, desde su ROM de programa
+            UserRhythms::Tr727Factory::seedIfMissing (tr727RomFolder());
         if (t == UserRhythms::Target::tr808 && ! UserRhythms::folder (t).isDirectory()) // y la 808, sus ritmos de fábrica
             UserRhythms::Tr808Factory::seedIfMissing();
         const auto sig = UserRhythms::signature (t);

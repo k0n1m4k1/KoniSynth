@@ -1212,6 +1212,147 @@ namespace Tr909Factory
         loadFactory (romFolder);
     }
 }
+
+// Memoria de fábrica del TR-727. El ROM de programa OS v1.0 (IC13, HN4827128, 16 KiB, CRC32 49954161; MAME roland_tr707.cpp
+// set tr727) guarda una imagen de la RAM con pila que el firmware copia al encender con dos teclas pulsadas (0xC0B6:
+// $53 == 0x12; lo cita "TRACK + PATTERN A al encender", MatrixSynth 2017-07 "TR-707 & TR-727 Factory Demos"): borra
+// 2000h-2EFFh (0xE030) y copia F313h-FB12h -> 2000h, FB13h-FE12h -> 2800h y FE13h-FE92h -> 2E40h (0xE03C, 0xE051, 0xE066);
+// después pone el fin de las 4 pistas en 004Bh (0xC0D7): la pista I tiene 75 compases y las demás quedan vacías.
+// Formato, leído en el código (CPU vista en C000h-FFFFh; desensamblado propio, User/Drum Machine/TR-727/HARDWARE.md):
+// - patrón p = grupo x 16 + tecla (0xDA0A); plano 0: 2000h + grupo x 200h + tecla x 16, un byte por paso (0xDDFD); plano 1:
+//   el mismo + 100h (0xDE13); plano 2: 2800h + (p mod 32) x 16, un nibble por paso (bajo en A y B, alto en C y D; 0xDE1B,
+//   0xDE33)
+// - bits de voz (salida MIDI 0xE1FD con la tabla de notas FFA6h, Setting A): plano 0 = Hi Bongo, Mute Hi Conga, Low Conga,
+//   Hi Timbale, Low Timbale, Short Whistle, Hi Agogo, Cabasa (bits 0-7); plano 1 = Low Bongo (0), Open Hi Conga (1), Long
+//   Whistle (5), Low Agogo (6), Maracas (7); nibble = Quijada (2), Star Chime (3)
+// - flam: el mismo bit en los planos 0 y 1 (bits 1-4: conga, Low Conga, timbales; 0xDD89 y 0xE1CD). En la conga son los dos
+//   sonidos a la vez: el firmware conmuta el de la pareja entre los dos golpes (0xDD6C); aquí va en Open Hi Conga [E]
+// - acento: bits 0-1 del nibble (0 ninguno, 1 débil, 2-3 fuerte; 0xE1B4)
+// - 2E40h + p: bit 6 encadenado con el siguiente (0xD97F), bits 5-4 escala (0xC7B7: 16, 32, tresillo de corchea, de
+//   semicorchea; pulsos por paso en FE93h), bits 3-0 último paso. 2E80h + p (tecla SHUFFLE/FLAM, 0xC7FF): bit 7 shuffle con
+//   la cantidad en los bits 5-4 (teclas 2-5), bit 3 flam con la cantidad en los bits 1-0 (teclas 10-13); apagados: teclas 1
+//   y 9. Un flam apagado toca el paso una vez: los 'F' de esos patrones pasan a 'x'
+// - pistas desde 2A00h, un byte por compás (patrón 0-63; ADDD #29FFh con el compás desde 1)
+namespace Tr727Factory
+{
+    constexpr juce::uint32 romCrc = 0x49954161u;
+    constexpr int romSize = 16384;
+
+    // El ROM de programa en la carpeta de ROM del 727 (cualquier nombre: se reconoce por tamaño y CRC). Vacío si no está
+    inline juce::MemoryBlock findProgram (const juce::File& romFolder)
+    {
+        if (! romFolder.isDirectory())
+            return {};
+        for (const auto& f : romFolder.findChildFiles (juce::File::findFiles, false))
+            if (f.getSize() == romSize)
+            {
+                juce::MemoryBlock mb;
+                if (f.loadFileAsData (mb) && Tr909Factory::crc32 ((const juce::uint8*) mb.getData(), mb.getSize()) == romCrc)
+                    return mb;
+            }
+        return {};
+    }
+
+    struct Memory
+    {
+        std::array<Rhythm, 64> patterns;
+        std::array<bool, 64> used {};   // con algún golpe; los vacíos no se escriben (memoria borrada = sin fichero)
+        std::vector<juce::uint8> track; // pista I: patrón por compás (1-64)
+    };
+
+    inline bool decode (const juce::MemoryBlock& rom, Memory& m)
+    {
+        if (rom.getSize() != (size_t) romSize
+            || Tr909Factory::crc32 ((const juce::uint8*) rom.getData(), rom.getSize()) != romCrc)
+            return false;
+        // RAM 2000h-2EFFh como la deja el firmware: en el fichero, F313h es 3313h (el ROM se ve en C000h)
+        std::array<juce::uint8, 0x1000> ram {};
+        const auto* b = (const juce::uint8*) rom.getData();
+        std::copy (b + 0x3313, b + 0x3B13, ram.begin());
+        std::copy (b + 0x3B13, b + 0x3E13, ram.begin() + 0x800);
+        std::copy (b + 0x3E13, b + 0x3E93, ram.begin() + 0xE40);
+        using S = DrumSlot;
+        static constexpr S plane0[8] { S::BGH, S::CGM, S::LC, S::TBH, S::TBL, S::WHS, S::AGH, S::CA };
+        static constexpr std::pair<int, S> plane1[5] { { 0, S::BGL }, { 1, S::CGO }, { 5, S::WHL }, { 6, S::AGL }, { 7, S::MA } };
+        static constexpr S flamLane[5] { S::BGH, S::CGO, S::LC, S::TBH, S::TBL }; // bits 1-4 (el 0 no se usa)
+        static constexpr int perBeat[4] { 4, 8, 3, 6 };
+        for (int p = 0; p < 64; ++p)
+        {
+            auto& r = m.patterns[(size_t) p];
+            const auto hdr = ram[(size_t) (0xE40 + p)], fx = ram[(size_t) (0xE80 + p)];
+            r.clear (16, perBeat[(hdr >> 4) & 3]);
+            r.name = "Factory " + juce::String::charToString ((juce::juce_wchar) ('A' + p / 16)) + "-" + juce::String (p % 16 + 1);
+            r.chained = (hdr & 0x40) != 0;
+            r.shuffle = (fx & 0x80) != 0 ? ((fx >> 4) & 3) + 1 : 0;
+            r.flam = (fx & 0x08) != 0 ? (fx & 3) + 1 : 0;
+            for (const auto s : { S::BGH, S::BGL, S::CGM, S::CGO, S::LC, S::TBH, S::TBL, S::AGH, S::AGL, S::CA, S::MA, S::WHS, S::WHL,
+                                  S::QJ, S::CHM })
+                r.lanes[(size_t) s].assign (16, '.');
+            r.totalAccent.assign (16, '.');
+            const auto a0 = (size_t) ((p / 16) * 0x200 + (p % 16) * 16), a1 = a0 + 0x100, a2 = (size_t) (0x800 + (p % 32) * 16);
+            for (size_t i = 0; i < 16; ++i)
+            {
+                const auto x0 = ram[a0 + i], x1 = ram[a1 + i];
+                const auto nib = p >= 32 ? ram[a2 + i] >> 4 : ram[a2 + i] & 15;
+                for (int bit = 0; bit < 8; ++bit)
+                    if ((x0 >> bit) & 1) r.lanes[(size_t) plane0[bit]][i] = 'x';
+                for (const auto& [bit, s] : plane1)
+                    if ((x1 >> bit) & 1) r.lanes[(size_t) s][i] = 'x';
+                if ((nib & 4) != 0) r.lanes[(size_t) S::QJ][i] = 'x';
+                if ((nib & 8) != 0) r.lanes[(size_t) S::CHM][i] = 'x';
+                for (int bit = 1; bit <= 4; ++bit)
+                    if (((x0 & x1) >> bit) & 1)
+                    {
+                        if (bit == 1) r.lanes[(size_t) S::CGM][i] = '.'; // conga: un solo carril (ver arriba)
+                        r.lanes[(size_t) flamLane[bit]][i] = r.flam > 0 ? 'F' : 'x';
+                    }
+                r.totalAccent[i] = (nib & 3) == 0 ? '.' : (nib & 3) == 1 ? 'x' : 'X';
+            }
+            for (const auto& l : r.lanes)
+                m.used[(size_t) p] = m.used[(size_t) p] || l.find_first_not_of ('.') != std::string::npos;
+            r.resize ((hdr & 0x0f) + 1);
+            for (auto& l : r.lanes) // carriles sin golpes: fuera (el fichero solo lleva los que suenan)
+                if (l.find_first_not_of ('.') == std::string::npos) l.clear();
+            if (r.totalAccent.find_first_not_of ('.') == std::string::npos) r.totalAccent.clear();
+        }
+        for (int i = 0; i < 75; ++i)
+            m.track.push_back ((juce::uint8) (ram[(size_t) (0xA00 + i)] + 1));
+        return true;
+    }
+
+    // Como encender con las dos teclas: borra los 64 patrones y las 4 pistas y escribe la memoria de fábrica. false (sin tocar
+    // nada) si la carpeta no tiene el ROM de programa
+    inline bool loadFactory (const juce::File& romFolder)
+    {
+        Memory m;
+        if (! decode (findProgram (romFolder), m))
+            return false;
+        for (int p = 0; p < 64; ++p)
+        {
+            slotFile (Target::tr727, p).deleteFile();
+            if (! m.used[(size_t) p])
+                continue;
+            Sections secs;
+            secs.sec[(size_t) secA] = m.patterns[(size_t) p];
+            secs.has[(size_t) secA] = true;
+            writeSections (secs, m.patterns[(size_t) p].name, slotFile (Target::tr727, p));
+        }
+        Tr727Tracks::Data d;
+        for (size_t i = 0; i < m.track.size(); ++i)
+            d.bars[0][i] = m.track[i];
+        d.length[0] = (int) m.track.size();
+        return Tr727Tracks::write (d);
+    }
+
+    // Primera vez (sin carpeta TR-727): la memoria de fábrica si está el ROM de programa. Después la memoria es del usuario
+    inline void seedIfMissing (const juce::File& romFolder)
+    {
+        const auto dir = folder (Target::tr727);
+        if (dir.isDirectory() || ! dir.createDirectory())
+            return;
+        loadFactory (romFolder);
+    }
+}
 // Ritmos de fábrica de la TR-808: lo que traía su memoria al salir de fábrica ("Some commonly used Rhythm patterns have
 // already been programmed into your TR-808", OM p. 11). Los patrones viven en la RAM con pila (4 x uPD444C, SN p. 5), no en
 // la ROM de la CPU. Datos de las hojas de ritmos que venían con el aparato (Rhythm Chart, RC p. 2-7), transcritos por el

@@ -1140,6 +1140,8 @@ private:
         });
         m.addItem ("Open ROM folder", [] { const auto f = tr727RomFolder(); f.createDirectory(); f.startAsProcess(); });
         m.addItem ("Rescan", [this] { koni.rebuildTr727Roms(); });
+        m.addSeparator();
+        m.addItem ("Reload factory patterns (OS v1.0 ROM)...", koni.has727FactoryRom(), false, [this] { drumKitPanel.reload727Factory(); });
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target != nullptr ? target : &drumSection));
     }
     // FM-1: el firmware es un fichero, como el .syx del DX7 (el preset guarda su ruta). Load .fwsc... abre el selector en la

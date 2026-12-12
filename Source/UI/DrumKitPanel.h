@@ -6766,6 +6766,21 @@ public:
         });
     }
 
+    // TR-727: como encender con las dos teclas (firmware 0xC0B6), tras confirmar: la memoria vuelve a la de fábrica del ROM de
+    // programa OS v1.0 (se borran sus 64 patrones y sus 4 pistas)
+    void reload727Factory()
+    {
+        if (! model.confirm) return;
+        model.confirm ("Factory patterns", "The pattern memory goes back to the factory demo of the OS v1.0 program ROM: all 64 "
+                       "patterns and track I (75 bars). Its 64 patterns and 4 tracks are erased first, as "
+                       "on the original (two keys held at power-on).", "Reload", [this]
+        {
+            if (! model.koni.load727Factory() && model.notify)
+                model.notify ("ROM not found", "The TR-727 ROM folder has no OS v1.0 program ROM (IC13, 16 KB). The factory "
+                              "patterns live in that ROM; the sound ROMs don't hold them.");
+        });
+    }
+
     // Valores de drumModel con cara propia: 0 Mini Pops 7, 1 CR-78, 2 TR-808, 3 TR-606, 4 TR-909, 5 TR-727 (todos)
     static bool hasPanel (int drumModel) { return drumModel >= 0 && drumModel <= 5; }
 

@@ -19,7 +19,7 @@ which KoniSynth does not include:
 | Kit | ROMs | Default folder | Without them |
 |---|---|---|---|
 | TR-909 | Hi-hat (HN61256P C43, IC69), crash (C42, IC62) and ride (C44, IC54), 32 KiB each | `Documents/KoniSynth/ROMs/TR-909` | Hi-hats and cymbals are silent; the analog voices play. |
-| TR-727 | IC34, IC35, IC19 and IC22, 32 KiB each | `Documents/KoniSynth/ROMs/TR-727` | The kit is silent. |
+| TR-727 | IC34, IC35, IC19 and IC22, 32 KiB each; optional: the OS v1.0 program ROM (IC13, 16 KiB) for the factory patterns | `Documents/KoniSynth/ROMs/TR-727` | The kit is silent; without IC13 the pattern memory starts empty. |
 
 Use **ROMs...** in the engine header to choose another folder; the choice is global for all KoniSynth instances.
 
@@ -61,6 +61,10 @@ the Latin sounds).
 Keys that the original holds together with another (SHIFT, INSTRUMENT, PATTERN CLEAR, LAST STEP, SHUFFLE/FLAM) are armed
 with a click until the next key; two step keys at once are a click and a Ctrl-click.
 
+The memory starts with the factory demo: all 64 patterns and track I (75 bars from A-1), read from the OS v1.0 program
+ROM if it is in the ROM folder (the original loads it with two keys held at power-on). **ROMs... > Reload factory
+patterns (OS v1.0 ROM)...** brings it back; it erases the 64 patterns and the 4 tracks first.
+
 - **PATTERN PLAY** (PLAY PATTERN): a step key chooses a pattern of the group (while running, it starts at the end of the
   bar); a pattern in a chain plays the whole chain. START plays from the first step; STOP/CONT stops and, pressed again,
   continues.
@@ -84,8 +88,8 @@ with a click until the next key; two step keys at once are a click and a Ctrl-cl
   (or LAST MEAS) + ENTER deletes from the bar shown to that bar; COPY (key 11) + first bar + ENTER + last bar + ENTER
   copies those bars into the bar shown. PATTERN CLEAR, then a PATTERN GROUP key, clears that track.
 
-Estimated (the firmware is not analysed): the accent levels, the shuffle and flam timings, and that a write in TRACK
-WRITE while running lets the next bar play what it already held.
+Estimated: the accent levels, the shuffle and flam timings, and that a write in TRACK WRITE while running lets the next
+bar play what it already held.
 
 | Control | What it does | Range / default |
 |---|---|---|

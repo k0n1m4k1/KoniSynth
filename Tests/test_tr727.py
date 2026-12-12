@@ -156,6 +156,27 @@ if real:
     c.check(got == ['BG', 'LTB', 'BG', '-'] and np.abs(tr[int(6.0 * fs):]).max() == 0.0,
             'pista I (6, 1): %s y silencio al acabar (esperado BG, LTB, BG, -)' % ', '.join(got))
     shutil.rmtree(tmp, ignore_errors=True)
+
+    # Memoria de fábrica (UserRhythms.h Tr727Factory): sin carpeta TR-727, se siembra desde el ROM de programa OS v1.0 si está
+    # en la carpeta de ROM (como en la del autor). Los 64 patrones (A-1 ... D-16) y la pista I de 75 compases desde A-1.
+    # A-1: Star Chime con acento fuerte en los pasos 1 y 9: a 120 BPM, golpes a 0 y 1 s y nada más en 2 s
+    has_program = any(os.path.getsize(os.path.join(real, f)) == 16384 for f in os.listdir(real))
+    if has_program:
+        os.makedirs(tmp)
+        x, fs = render(MEM + ['--param=d727Pattern=1'], 2.0, [], 'tr727_factory_a1.wav', 'Drum Machine')
+        files = sorted(f for f in os.listdir(os.path.join(tmp, 'TR-727')) if f.endswith('.mid'))
+        c.check(len(files) == 64, 'fábrica: %d patrones escritos (esperado los 64)' % len(files))
+        with open(os.path.join(tmp, 'TR-727', 'tracks.txt')) as f:
+            track = [l.split(':')[1].split() for l in f if l.startswith('Track I:')][0]
+        c.check(len(track) == 75 and track[:3] == ['1', '2', '2'] and track[-1] == '47',
+                'fábrica: pista I de %d compases (%s ... %s; esperado 75, 1 2 2 ... 47)' % (len(track), ' '.join(track[:3]), track[-1]))
+        env = np.abs(x)
+        hits = [t for t in np.arange(0.0, 2.0, 0.125) if env[int(t * fs):int((t + 0.1) * fs)].max() > 1e-3
+                and (t == 0.0 or env[int((t - 0.01) * fs):int(t * fs)].max() < env[int(t * fs):int((t + 0.1) * fs)].max() * 0.5)]
+        c.check(hits == [0.0, 1.0], 'fábrica A-1: golpes a %s s (esperado 0 y 1)' % ', '.join('%.3f' % t for t in hits))
+        shutil.rmtree(tmp, ignore_errors=True)
+    else:
+        print('  (la carpeta de ROM no tiene el ROM de programa: sin la prueba de la memoria de fábrica)')
 else:
     print('  (sin KONI_TR727_ROMS_REAL: solo la prueba sin ROM)')
 
