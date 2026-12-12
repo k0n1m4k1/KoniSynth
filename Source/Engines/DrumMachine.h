@@ -1992,7 +1992,7 @@ struct DrumMachine
                     if (sec == nullptr)
                         return;
                     for (const auto& [slot, lane] : sec->lanes)
-                        if (const auto vel = stepVelocity (lane[(size_t) m808Pos]); vel > 0.0f)
+                        if (const auto vel = stepVelocity (lane[(size_t) m808Pos], *sec, (size_t) m808Pos); vel > 0.0f)
                             if (const auto voice = channel808 (slotVoice (kit808, slot), switches808); voice >= 0 && numHits < (int) hits.size())
                                 hits[(size_t) numHits++] = { sample, voice, vel < 1.0f ? vel : 0.75f + 0.5f * accent };
                 });
@@ -2099,7 +2099,7 @@ struct DrumMachine
                     const auto ohOnCh = cellOf (DrumSlot::OH) != '.' && cellOf (DrumSlot::CH) != '.';
                     for (const auto& [slot, lane] : sec->lanes)
                     {
-                        const auto vel = stepVelocity (lane[(size_t) m606Pos]);
+                        const auto vel = stepVelocity (lane[(size_t) m606Pos], *sec, (size_t) m606Pos);
                         if (vel <= 0.0f || (ohOnCh && slot == DrumSlot::OH))
                             continue;
                         const auto accented = vel >= 1.0f || (ohOnCh && slot == DrumSlot::CH);
@@ -2421,7 +2421,7 @@ struct DrumMachine
                         // CANCEL VOICE calla los ritmos preset (tabla, fills y la lista de fábrica), no los de usuario [E]
                         const auto preset = code >= Cr78Rhythms::presetCode || code < (int) rhythmLibrary().size();
                         for (const auto& [slot, lane] : pat->lanes)
-                            if (const auto vel = stepVelocity (lane[(size_t) idx]); vel > 0.0f)
+                            if (const auto vel = stepVelocity (lane[(size_t) idx], *pat, (size_t) idx); vel > 0.0f)
                                 if (const auto voice = slotVoice (kitCR78, slot);
                                     voice >= 0 && numHits < (int) hits.size() && ! (preset && cancelled78 (voice)))
                                 {
@@ -2478,7 +2478,7 @@ struct DrumMachine
                         const auto idx = (size_t) stepMod (cycle * own + rank, pat.numSteps);
                         const auto preset = (k == 0 ? pattern : pattern2) < (int) rhythmLibrary().size();
                         for (const auto& [slot, lane] : pat.lanes)
-                            if (const auto vel = stepVelocity (lane[idx]); vel > 0.0f)
+                            if (const auto vel = tr909 ? stepVelocity (lane[idx]) : stepVelocity (lane[idx], pat, idx); vel > 0.0f)
                                 if (const auto voice = kitIndex == kit808 ? channel808 (slotVoice (kitIndex, slot), switches808)
                                                                           : slotVoice (kitIndex, slot);
                                     voice >= 0 && numHits < (int) hits.size() && ! (preset && cancelled78 (voice)))

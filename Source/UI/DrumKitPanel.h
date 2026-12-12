@@ -1232,9 +1232,7 @@ struct DkModel
     {
         auto* r = writable();
         if (r == nullptr) return;
-        for (auto& l : r->lanes)
-            if (! l.empty()) l.resize ((size_t) steps, '.');
-        r->numSteps = steps;
+        r->resize (steps); // los pasos que quedan fuera se conservan y vuelven al alargar
         r->part1 = 0;
         save();
     }
@@ -1550,6 +1548,9 @@ struct DkModel
     }
     bool accentAt (int i) const
     {
+        if (const auto& v = views[0]; v.present && ! memory909 && v.rhythm.totalAccent.size() > (size_t) i
+                                      && v.rhythm.totalAccent[(size_t) i] == 'X')
+            return true; // pista AC (fila de acento del paso)
         for (int s = 0; s < (int) DrumSlot::Bass; ++s)
             if (cell ((DrumSlot) s, i) == 'X') return true;
         return false;
@@ -2390,18 +2391,17 @@ struct DkModel
         auto* r = writable();
         if (r == nullptr || i < 0 || i >= r->numSteps)
             return;
-        if (accentLane)
+        if (accentLane) // pista AC: el acento es del paso, también vacío; acentúa lo que suene en él (OM 808 p. 5, 606 p. 13)
         {
             const auto on = accentAt (i);
-            auto any = false;
-            for (int s = 0; s < (int) DrumSlot::Bass; ++s)
-            {
-                auto& l = r->lanes[(size_t) s];
-                if (l.size() <= (size_t) i || l[(size_t) i] == '.') continue;
-                any = true;
-                l[(size_t) i] = on ? (l[(size_t) i] == 'X' ? 'x' : l[(size_t) i]) : 'X';
-            }
-            if (! any) return; // sin golpes en el paso: nada que acentuar
+            auto& t = r->totalAccent;
+            if (t.size() != (size_t) r->numSteps) t.resize ((size_t) r->numSteps, '.');
+            t[(size_t) i] = on ? '.' : 'X';
+            if (on) // quitar: también los acentos por golpe de ficheros anteriores
+                for (int s = 0; s < (int) DrumSlot::Bass; ++s)
+                    if (auto& l = r->lanes[(size_t) s]; l.size() > (size_t) i && l[(size_t) i] == 'X')
+                        l[(size_t) i] = 'x';
+            if (t.find ('X') == std::string::npos) t.clear();
         }
         else
         {

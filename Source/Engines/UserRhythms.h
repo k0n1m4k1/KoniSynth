@@ -34,6 +34,9 @@ constexpr int ticksPerQuarter = 96;
 constexpr int bassChannel = 2;
 inline const juce::String gridMark { "KoniSynth rhythm:" }; // meta de texto con la rejilla exacta (ver read)
 inline const juce::String accentMark { "KoniSynth accent:" }; // meta de texto con la fila TOTAL ACCENT del TR-909
+// Meta de texto con los pasos que el último paso dejó fuera (606, 909: la memoria del aparato los conserva y vuelven al
+// alargar el patrón): "KoniSynth kept: <carril>=<celdas> ... A=<TOTAL ACCENT>". No son notas: el motor y un DAW no los tocan
+inline const juce::String keptMark { "KoniSynth kept:" };
 
 // tr808 / tr606 / tr909: memoria de patrones del panel de la 808 / del 606 / del 909 (no son User 1-8). Solo al final
 enum class Target { drums, omnichord, vl1, tr808, tr606, tr909, count };
@@ -116,23 +119,67 @@ struct Rhythm
     bool chained = false;
     std::string totalAccent;
 
+    // Pasos conservados más allá de numSteps (606, 909): kept[carril] = celdas de numSteps en adelante; keptAccent, la fila
+    // TOTAL ACCENT. No suenan; vuelven al alargar el patrón (resize)
+    std::array<std::string, (size_t) DrumSlot::count> kept;
+    std::string keptAccent;
+
     bool isWaltz() const { return numSteps == 12 && stepsPerBeat == 4; }
     void clear (int steps, int perBeat)
     {
         numSteps = steps; stepsPerBeat = perBeat; part1 = 0;
         shuffle = 0; flam = 4; chained = false;
         totalAccent.clear();
+        keptAccent.clear();
         for (auto& l : lanes) l.clear();
+        for (auto& k : kept) k.clear();
     }
     // Largo de la 1.ª parte (808): part1, o todo hasta 16 pasos
     int firstPart() const { return part1 > 0 ? juce::jmin (part1, numSteps) : juce::jmin (numSteps, 16); }
-    // Cambia el largo conservando los golpes que caben (808 STEP NO.)
+    // Cambia el largo (LAST STEP del 606 y del 909, SCALE del 909). Como en la memoria del aparato, los pasos que quedan
+    // fuera se conservan (kept) y vuelven al alargar (909: Lemus sequencer.md; 606: la memoria guarda los 16 pasos [E])
     void resize (int steps)
     {
-        numSteps = juce::jlimit (1, maxSteps, steps);
-        for (auto& l : lanes)
-            if (! l.empty()) l.resize ((size_t) numSteps, '.');
-        if (! totalAccent.empty()) totalAccent.resize ((size_t) numSteps, '.');
+        steps = juce::jlimit (1, maxSteps, steps);
+        const auto fit = [this, steps] (std::string& l, std::string& k)
+        {
+            if (l.empty() && k.empty()) return;
+            auto all = l;
+            all.resize ((size_t) numSteps, '.');
+            all += k;
+            if (all.size() < (size_t) steps) all.resize ((size_t) steps, '.');
+            l = all.substr (0, (size_t) steps);
+            k = all.substr ((size_t) steps);
+            if (k.find_first_not_of ('.') == std::string::npos) k.clear();
+        };
+        for (size_t s = 0; s < lanes.size(); ++s)
+            fit (lanes[s], kept[s]);
+        fit (totalAccent, keptAccent);
+        if (totalAccent.find ('X') == std::string::npos) totalAccent.clear();
+        numSteps = steps;
+    }
+    // Texto del meta keptMark ("" si no hay nada conservado) y su lectura
+    juce::String keptText() const
+    {
+        juce::String out;
+        for (size_t s = 0; s < kept.size(); ++s)
+            if (kept[s].find_first_not_of ('.') != std::string::npos)
+                out << (out.isEmpty() ? "" : " ") << (int) s << "=" << juce::String (kept[s]);
+        if (keptAccent.find ('X') != std::string::npos)
+            out << (out.isEmpty() ? "" : " ") << "A=" << juce::String (keptAccent);
+        return out;
+    }
+    void readKept (const juce::String& text)
+    {
+        for (const auto& tok : juce::StringArray::fromTokens (text, " ", {}))
+        {
+            const auto key = tok.upToFirstOccurrenceOf ("=", false, false);
+            const auto cells = tok.fromFirstOccurrenceOf ("=", false, false).substring (0, maxSteps).toStdString();
+            if (cells.empty() || cells.find_first_not_of (".xXF") != std::string::npos) continue;
+            if (key == "A") keptAccent = cells;
+            else if (const auto s = key.getIntValue(); key.containsOnly ("0123456789") && s >= 0 && s < (int) DrumSlot::count)
+                kept[(size_t) s] = cells;
+        }
     }
     void set (DrumSlot slot, int step, char level)
     {
@@ -248,6 +295,7 @@ inline bool readSections (juce::InputStream& in, const juce::String& fallbackNam
         int markShuffle = 0, markFlam = 4; // 909: cabecera (por defecto, la de CLEAR)
         bool markChained = false;
         juce::String accent;               // 909: fila TOTAL ACCENT
+        juce::String kept;                 // pasos conservados más allá del último (keptMark)
         std::vector<std::pair<double, std::pair<int, int>>> notes; // (tick relativo, (nota, velocity)) del canal 10
         std::vector<std::pair<double, int>> bass;                  // (tick relativo, nota) del canal 2
     };
@@ -291,6 +339,8 @@ inline bool readSections (juce::InputStream& in, const juce::String& fallbackNam
         }
         else if (m.isTextMetaEvent() && m.getTextFromTextMetaEvent().startsWith (accentMark))
             raw[(size_t) cur].accent = m.getTextFromTextMetaEvent().fromFirstOccurrenceOf (":", false, false).trim();
+        else if (m.isTextMetaEvent() && m.getTextFromTextMetaEvent().startsWith (keptMark))
+            raw[(size_t) cur].kept = m.getTextFromTextMetaEvent().fromFirstOccurrenceOf (":", false, false).trim();
         else if (m.isNoteOn() && m.getChannel() == 10) raw[(size_t) cur].notes.push_back ({ tick - raw[(size_t) cur].start, { m.getNoteNumber(), m.getVelocity() } });
         else if (m.isNoteOn() && m.getChannel() == bassChannel) raw[(size_t) cur].bass.push_back ({ tick - raw[(size_t) cur].start, m.getNoteNumber() });
     }
@@ -330,6 +380,7 @@ inline bool readSections (juce::InputStream& in, const juce::String& fallbackNam
         s.shuffle = r.markShuffle;
         s.flam = r.markFlam;
         s.chained = r.markChained;
+        s.readKept (r.kept);
         if (r.accent.isNotEmpty())
         {
             s.totalAccent.assign ((size_t) s.numSteps, '.');
@@ -416,7 +467,7 @@ inline bool restrict (Rhythm& r, const Spec& s, juce::String& error)
     }
     if (! s.tr909)
     {
-        r.totalAccent.clear();
+        if (! s.levels) r.totalAccent.clear(); // con acentos, la fila es la pista AC del paso (stepVelocity)
         r.shuffle = 0;
         r.flam = 4;
         r.chained = false;
@@ -488,6 +539,8 @@ inline double addSection (const Rhythm& r, juce::MidiMessageSequence& seq, doubl
                                                        + juce::String (r.stepsPerBeat) + " per beat"
                                                        + (r.part1 > 0 ? ", part1 " + juce::String (r.part1) : juce::String())
                                                        + header), at);
+    if (const auto kept = r.keptText(); kept.isNotEmpty())
+        seq.addEvent (juce::MidiMessage::textMetaEvent (1, keptMark + " " + kept), at);
     if (r.totalAccent.find ('X') != std::string::npos)
         seq.addEvent (juce::MidiMessage::textMetaEvent (1, accentMark + " " + juce::String (r.totalAccent)), at);
     const auto stepTicks = (double) ticksPerQuarter / juce::jmax (1, r.stepsPerBeat);

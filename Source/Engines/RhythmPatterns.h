@@ -214,3 +214,15 @@ static const std::vector<RhythmPattern>& tr909Classics()
         default:  return 0.0f;
     }
 }
+
+// Con la fila de acento del paso (totalAccent: la pista AC de la 808, el 606 y el CR-78, que acentúa todo lo que suena en
+// el paso, también lo escrito después; OM 808 p. 5, 606 p. 13): un golpe de ese paso suena con acento. El TOTAL ACCENT del
+// 909 usa la misma fila con otro efecto y no pasa por aquí
+[[maybe_unused]] static float stepVelocity (char c, const RhythmPattern& p, size_t i)
+{
+    const auto v = stepVelocity (c);
+    if (v <= 0.0f || p.totalAccent == nullptr) return v;
+    for (size_t k = 0; k <= i; ++k)
+        if (p.totalAccent[k] == '\0') return v; // fila más corta que el patrón
+    return p.totalAccent[i] == 'X' ? 1.0f : v;
+}

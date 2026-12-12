@@ -25,11 +25,12 @@ def meta(kind, data):
     return b'\xff' + bytes([kind]) + varlen(len(data)) + data
 
 
-def write_midi(path, name, steps, per_beat, notes):
-    """MIDI tipo 0 como el que guarda KoniSynth: notes = [(paso, canal 1-16, nota, velocity)]."""
+def write_midi(path, name, steps, per_beat, notes, texts=()):
+    """MIDI tipo 0 como el que guarda KoniSynth: notes = [(paso, canal 1-16, nota, velocity)]; texts, metas de texto extra."""
     step = TPQ // per_beat
     ev = [(0, meta(0x03, name.encode())), (0, meta(0x58, bytes([4, 2, 24, 8]))),
           (0, meta(0x01, ('KoniSynth rhythm: %d steps, %d per beat' % (steps, per_beat)).encode()))]
+    ev += [(0, meta(0x01, x.encode())) for x in texts]
     for s, ch, n, v in notes:
         ev.append((s * step, bytes([0x90 | (ch - 1), n, v])))
         ev.append((s * step + step // 2, bytes([0x80 | (ch - 1), n, 0])))
@@ -58,6 +59,26 @@ b, _ = render(['--param=drumPattern=47'], 3.0, [], 'rh_dm_user.wav', 'Drum Machi
 c.check(np.abs(a).max() > 0.01 and np.array_equal(a, b), 'caja de ritmos: User 1 = Rock 1 de fábrica, bit a bit (pico %.3f)' % np.abs(a).max())
 e, _ = render(['--param=drumPattern=48'], 1.0, [], 'rh_dm_empty.wav', 'Drum Machine')
 c.check(np.abs(e).max() == 0.0, 'caja de ritmos: ranura vacía (User 2) en silencio')
+
+# Pista AC (fila de acento del paso, "KoniSynth accent:"): golpes normales en pasos con AC suenan como golpes con acento.
+# User 3 = BD/SD normales + AC en todos; User 4 = los mismos con acento por golpe; User 5 = normales sin AC. "KoniSynth
+# kept:" (pasos conservados más allá del último) no suena: User 6 = User 5 con pasos conservados
+hits = '....x.......x...'
+write_midi(os.path.join(TMP, 'Drum Machine', 'User 3.mid'), 'AC row', 16, 4,
+           lane('x.......x.x.....', 10, 36) + lane(hits, 10, 38), ['KoniSynth accent: ' + 'X' * 16])
+write_midi(os.path.join(TMP, 'Drum Machine', 'User 4.mid'), 'Accented', 16, 4,
+           lane('X.......X.X.....', 10, 36) + lane(hits.replace('x', 'X'), 10, 38))
+write_midi(os.path.join(TMP, 'Drum Machine', 'User 5.mid'), 'Plain', 16, 4,
+           lane('x.......x.x.....', 10, 36) + lane(hits, 10, 38))
+write_midi(os.path.join(TMP, 'Drum Machine', 'User 6.mid'), 'Kept', 16, 4,
+           lane('x.......x.x.....', 10, 36) + lane(hits, 10, 38), ['KoniSynth kept: 0=x.x. A=X...'])
+r3, _ = render(['--param=drumPattern=49'], 2.0, [], 'rh_dm_acrow.wav', 'Drum Machine')
+r4, _ = render(['--param=drumPattern=50'], 2.0, [], 'rh_dm_acc.wav', 'Drum Machine')
+r5, _ = render(['--param=drumPattern=51'], 2.0, [], 'rh_dm_plain.wav', 'Drum Machine')
+r6, _ = render(['--param=drumPattern=52'], 2.0, [], 'rh_dm_kept.wav', 'Drum Machine')
+c.check(np.abs(r3).max() > 0.01 and np.array_equal(r3, r4) and not np.array_equal(r3, r5),
+        'caja de ritmos: pista AC = acento por golpe, bit a bit (pico %.3f con AC, %.3f sin)' % (np.abs(r3).max(), np.abs(r5).max()))
+c.check(np.abs(r5).max() > 0.01 and np.array_equal(r5, r6), 'caja de ritmos: los pasos conservados (kept) no suenan')
 
 # Omnichord: Rock 1 de fábrica (índice 1) con su bajo; User 1 = 1 + 12. Acorde de Do mantenido (C3, por debajo de Split)
 write_midi(os.path.join(TMP, 'Omnichord', 'User 1.mid'), 'Rock copy', 16, 4,
