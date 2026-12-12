@@ -46,6 +46,9 @@ Proceso por sonido:
        427 ms. La ganancia de la inversión se limita a MAX_GAIN_DB para no levantar el ruido de fondo [E].
     3. Remuestreo polifásico (scipy.signal.resample_poly, ventana de Kaiser) al reloj de la voz: el filtro
        antialiasing quita lo que está por encima de reloj / 2.
+       Después, precompensación en banda de lo que el motor añade al reproducir y la grabación ya trae (retención del
+       DAC al reloj de la voz y los pasos bajo de 15,9 y 12,4 kHz): se divide por esa respuesta (hasta +9 dB en reloj / 2).
+       Sin ella, los platos salían un 16-20 % más oscuros que la grabación (centroide; TR-707, 2026-12-12).
     4. Longitud exacta de la región: se corta o se rellena repitiendo la última muestra.
     5. Normalización a pico 0,98 de fondo de escala, por sonido: el nivel absoluto de las grabaciones no se conoce [E].
     6. Cuantización por redondeo, sin dither (no hay datos de cómo se masterizaron las originales) [E].
@@ -68,6 +71,9 @@ from scipy.signal import resample_poly
 R_MUX = 0.10 / 2.37      # residuo de la referencia del DAC08 con la envolvente a 0 V (HARDWARE.md §9.4, calculado)
 MAX_GAIN_DB = 27.6       # tope de la inversión de envolvente: el propio residuo de las voces multiplexadas [E]
 PEAK = 0.98              # pico tras la normalización [E]
+# Etapas que el motor aplica al reproducir (Engines/DrumMachine.h, Tr727::chLp / outLp y la retención del DAC, modo Hold) y
+# que la grabación del aparato ya trae: la onda se precompensa en banda para no contarlas dos veces
+CH_LP, OUT_LP = 15915.0, 12400.0
 
 # sonido: (reloj Hz, muestras, tau de la envolvente s, residuo, tau del VCA posterior s o None)
 VOICES = {
@@ -131,6 +137,19 @@ def resample(x, fs_in, fs_out):
     return resample_poly(x, ratio.numerator, ratio.denominator, window=("kaiser", 8.0))
 
 
+def playback(n, clock):
+    """Respuesta del motor por bin de una rfft de n puntos al reloj de la voz: retención de orden cero (|sinc|; su retraso
+    de media muestra no se compensa) y los dos pasos bajo de un polo."""
+    f = np.fft.rfftfreq(n, 1.0 / clock)
+    return np.sinc(f / clock) / ((1.0 + 1j * f / CH_LP) * (1.0 + 1j * f / OUT_LP))
+
+
+def filtered(y, clock, inverse):
+    n = 2 * len(y)  # relleno: sin aliasing circular
+    h = playback(n, clock)
+    return np.fft.irfft(np.fft.rfft(y, n) * (1.0 / h if inverse else h), n)[:len(y)]
+
+
 def voice_data(name, fs, x):
     """Onda de la ROM, en [-1, 1], a su reloj y con su longitud exacta."""
     clock, length, tau, residual, vca_tau = VOICES[name]
@@ -138,7 +157,7 @@ def voice_data(name, fs, x):
     x = x[max(0, onset - int(0.0005 * fs)):]                                # 0,5 ms antes del ataque
     g = envelope(len(x), fs, tau, residual, vca_tau)
     g = np.maximum(g, 10 ** (-MAX_GAIN_DB / 20))
-    y = resample(x / g, fs, clock)
+    y = filtered(resample(x / g, fs, clock), clock, inverse=True)
     if len(y) >= length:
         y = y[:length]
     else:
@@ -185,7 +204,7 @@ def check(name, fs, x, b):
     """Reproduce la ROM con el modelo y la compara con la grabación limitada a la misma banda."""
     clock, length, tau, residual, vca_tau = VOICES[name]
     y = dequantise(name, b)
-    play = resample(y, clock, fs)  # banda limitada: compara contenido, no las imágenes de la retención
+    play = resample(filtered(y, clock, inverse=False), clock, fs)  # banda limitada: compara contenido, no las imágenes de la retención
     onset = int(np.argmax(np.abs(x) > 10 ** (-40 / 20) * np.abs(x).max()))
     ref = x[max(0, onset - int(0.0005 * fs)):]
     ref = resample(resample(ref, fs, clock), clock, fs)

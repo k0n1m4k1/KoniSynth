@@ -404,8 +404,8 @@ struct Tr727
     // cerrado y abierto, Crash, Ride). Mismos canales y relojes que el 727 salvo el Low Tom, a 12,5 kHz (la conga baja del
     // 727 va a 25 kHz) [V MAME :192, HKA; M: 655 ms en una grabación = 8192 / 12 500 Hz]. Descargas R·C de su placa [C]. El
     // charles: los datos del canal 5 con el VCA de Q32, abierto o cerrado, el mismo circuito que el silbato del 727
-    // (RESEARCH.md §3): el cerrado usa la curva medida del silbato corto del 727 (el τ de 14,2 ms de MAME no reproduce las
-    // medidas; RESEARCH.md §3, hueco 2)
+    // (RESEARCH.md §3): el cerrado, con su curva medida (closedHat707; el τ de 14,2 ms de MAME no reproduce las medidas;
+    // RESEARCH.md §3, hueco 2)
     static constexpr Sound sounds707[15] {
         { 0, 0, 0x0000, 0, 4096, 25000.0, 0.221 }, { 0, 0, 0x0000, 1, 4096, 25000.0, 0.221 }, // bombos (R95 4,7 M, C53 47 nF)
         { 1, 0, 0x2000, 0, 4096, 25000.0, 0.103 }, { 1, 0, 0x2000, 1, 4096, 25000.0, 0.103 }, // cajas (R102 2,2 M, C48 47 nF)
@@ -921,6 +921,22 @@ private:
         return juce::Decibels::decibelsToGain (db[i] + (x - ms[i]) / (ms[i + 1] - ms[i]) * (db[i + 1] - db[i]));
     }
 
+    // Charles cerrado del TR-707: atenuación respecto al abierto (dB), mismos datos de ROM, así que el cociente de las dos
+    // envolventes es su VCA. Medido en una grabación de la prueba de sonidos (User/Drum Machine/TR-707/ref/yt-0eRhSRHFkMA,
+    // 0-130 ms, hasta el suelo de -44 dB) y en las muestras de hyperreal (iguales ±0,8 dB hasta 50 ms; después recortadas)
+    // [M]; de 130 a 180 ms, la pendiente final (-0,3 dB/ms) prolongada [E]; después, silencio. Cae mucho antes que el silbato
+    // corto del 727 (-11 frente a -3 dB a 50 ms): RESEARCH.md §3, hueco 2
+    static double closedHat707 (double t)
+    {
+        static constexpr double ms[15] { 0.0, 10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 90.0, 100.0, 110.0, 120.0, 130.0, 180.0 };
+        static constexpr double db[15] { 0.0, -1.3, -3.2, -5.3, -8.2, -11.3, -15.1, -19.6, -24.5, -30.0, -34.8, -38.3, -41.6, -44.4, -60.0 };
+        const auto x = t * 1000.0;
+        if (x >= ms[14]) return 0.0;
+        int i = 0;
+        while (x > ms[i + 1]) ++i;
+        return juce::Decibels::decibelsToGain (db[i] + (x - ms[i]) / (ms[i + 1] - ms[i]) * (db[i + 1] - db[i]));
+    }
+
     float render727()
     {
         auto any = false;
@@ -956,7 +972,7 @@ private:
                     const auto t = c.n / snd.rate;
                     auto env = std::exp (-t / snd.tau);
                     if (! six) env = Tr727::residual + (1.0 - Tr727::residual) * env;
-                    if (c.sound == 11) env *= std::exp (-t / Tr727::whistleLongTau) * shortWhistle (t);
+                    if (c.sound == 11) env *= std::exp (-t / Tr727::whistleLongTau) * (model707 ? closedHat707 (t) : shortWhistle (t));
                     else if (c.sound == 12) env *= std::exp (-t / Tr727::whistleLongTau);
                     value = c.gain * level727[(size_t) snd.channel] * env * sample;
                 }
