@@ -550,15 +550,15 @@ struct MidiLearn
     enum Panel { panel808Mode = 0, panel808Inst, panel808PreScale, panel78Inst, panel78Lock, panel78Ab, panelMpRow,
                  panelMt32Select, panel606Mode, panel606Inst, panel606Scale,
                  // Teclas que en el aparato tienen pedal: START/STOP y TAP (INTRO/FILL IN) de la 808, RUN/STOP del 606,
-                 // START/STOP y VARIATION (MANUAL) del CR-78
-                 panel808Start, panel808Tap, panel606Run, panel78Start, panel78Manual, panelCount };
+                 // START/STOP, VARIATION (MANUAL) y WRITE (TS-1) del CR-78
+                 panel808Start, panel808Tap, panel606Run, panel78Start, panel78Manual, panel78Write, panelCount };
     static constexpr int panelBase = (1 << 21) + 128;
     static constexpr float kPanelEncSpan = 32.0f;
     static const char* panelId (int k)
     {
         static const char* ids[panelCount] { "808mode", "808inst", "808prescale", "cr78inst", "cr78lock", "cr78ab", "minipopsrow",
                                              "mt32select", "606mode", "606inst", "606scale", "808start", "808tap", "606run",
-                                             "cr78start", "cr78manual" };
+                                             "cr78start", "cr78manual", "cr78write" };
         return ids[k];
     }
     static int panelFromId (const juce::String& id)
@@ -575,7 +575,7 @@ struct MidiLearn
                                                "CR-78 instrument", "CR-78 MEMORY W/D / PLAY / ALL", "CR-78 RHYTHM A / B",
                                                "Mini Pops row", "MT-32 SELECT/VOLUME", "TR-606 MODE", "TR-606 TRACK/INSTRUMENT",
                                                "TR-606 SCALE", "TR-808 START/STOP", "TR-808 TAP", "TR-606 RUN/STOP",
-                                               "CR-78 START/STOP", "CR-78 VARIATION MANUAL" };
+                                               "CR-78 START/STOP", "CR-78 VARIATION MANUAL", "CR-78 WRITE (TS-1)" };
         return juce::isPositiveAndBelow (k, (int) panelCount) ? juce::String (names[k]) : juce::String ("?");
     }
     int takePanel (int k) { return panelValue[(size_t) k].exchange (-1); }

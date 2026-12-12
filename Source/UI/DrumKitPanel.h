@@ -1244,24 +1244,28 @@ struct DkModel
         save();
     }
 
-    // TAP en marcha (606 PATTERN WRITE, 808 1st / 2nd PART): golpe (o acento, con AC) del instrumento elegido en el paso que
-    // suena. Cuantización al paso en curso [E: laguna 4 del 606, el OM no la describe; en la 808 tampoco]
-    void tapWrite()
+    // TAP en marcha (606 PATTERN WRITE, 808 1st / 2nd PART, TS-1 del CR-78): golpe del instrumento elegido en el paso que
+    // suena (pos; -1 = el LED); con AC, el acento del paso (pista AC: también vacío). Cuantización al paso en curso [E:
+    // laguna 4 del 606, el OM no la describe; en la 808 y en el CR-78 tampoco]
+    void tapWrite (int pos = -1)
     {
+        if (pos < 0) pos = led;
         auto* r = writable();
-        if (r == nullptr || led < 0 || led >= r->numSteps) return;
+        if (r == nullptr || pos < 0 || pos >= r->numSteps) return;
+        const auto at = (size_t) pos;
         if (accentLane)
         {
-            for (int s = 0; s < (int) DrumSlot::Bass; ++s)
-                if (auto& l = r->lanes[(size_t) s]; l.size() > (size_t) led && l[(size_t) led] != '.')
-                    l[(size_t) led] = 'X';
+            auto& t = r->totalAccent;
+            if (t.size() != (size_t) r->numSteps) t.resize ((size_t) r->numSteps, '.');
+            if (t[at] == 'X') return;
+            t[at] = 'X';
         }
         else
         {
             auto& l = r->lanes[(size_t) lane];
             if (l.size() != (size_t) r->numSteps) l.resize ((size_t) r->numSteps, '.');
-            if (l[(size_t) led] != '.') return;
-            l[(size_t) led] = accentAt (led) ? 'X' : 'x';
+            if (l[at] != '.') return;
+            l[at] = accentAt (pos) ? 'X' : 'x';
         }
         save();
     }
@@ -4359,6 +4363,15 @@ struct Cr78Face : DkFace
             model.confirmClear (model.lock78 == 2);
         };
         addSteps (DkSteps::Style::strip78, 378, 279, 16.0f * 10.5f, 12);
+        // WRITE (TS-1 en el jack WRITE de atrás, OM p. 3 F y p. 5): en PLAY, o parado, toca el instrumento elegido; en MEMORY
+        // W/D en marcha, lo escribe en el paso que suena (o el acento del paso, con ACCENT), y se va sumando en cada vuelta
+        auto& write = key (180, 401, 30, 30, cream, "WRITE (the TS-1 pedal of the WRITE jack, OM p. 5): with PLAY, or stopped, it "
+                           "plays the selected instrument; with MEMORY W/D and the rhythm running, it writes it on the step that "
+                           "plays (ACCENT: the accent of that step), and the beats add up at every repeat. Pedal: MIDI Learn.");
+        write.round = true;
+        write.frame = creamEdge;
+        write.onPress = [this] (const juce::MouseEvent&) { tapTs1(); };
+        write.learnable (MidiLearn::panel78Write).learnPress = [this] { tapTs1(); };
 
         // PROGRAM RHYTHM I-IV = User 1-4 (las cuatro memorias del CR-78)
         for (int i = 0; i < 4; ++i)
@@ -4498,6 +4511,7 @@ struct Cr78Face : DkFace
         text (g, 430, 250, "PLAY", 6.5f, print, true, -1);
         text (g, 430, 268, "ALL", 6.5f, print, true, -1);
         text (g, 516, 218, "CLEAR", 8.0f, print);
+        text (g, 180, 378, "WRITE", 7.0f, print); // pedal TS-1 (jack de atrás), junto a MANUAL
         text (g, 372, 288, model.accentLane ? juce::String ("AC") : laneLabel(), 7.0f, orange, true, 1);
         text (g, 462, 302, DkLook::utf8 ("1 \xc2\xb7 \xc2\xb7 \xc2\xb7 5 \xc2\xb7 \xc2\xb7 \xc2\xb7 9 \xc2\xb7 \xc2\xb7 \xc2\xb7 13 \xc2\xb7 \xc2\xb7 16"),
               6.0f, juce::Colour (0xff9a9a95), false);
@@ -4623,6 +4637,25 @@ private:
     // final del compás). Una tecla por fila; las de las dos filas suenan juntas (OM p. 2)
     // Con el CR-78 parado, una tecla de ritmo solo elige: suena con START (OM p. 4)
     void holdIfStopped() { if (! model.koni.is78Running()) model.koni.cr78SelectStopped(); }
+
+    // TS-1 (OM p. 5, pasos 4-5): PLAY o parado = escucha del instrumento elegido; MEMORY W/D en marcha = escritura en tiempo
+    // real en el paso que suena (el LED es el paso del compás: en los ritmos de 32 pasos, + 16 en el 2.º compás)
+    void tapTs1()
+    {
+        if (model.lock78 == 0 && model.koni.is78Running() && model.led >= 0)
+        {
+            const auto& v = model.views[0];
+            const auto second = v.present && v.rhythm.numSteps == 32 && model.playingPart() == 1;
+            model.tapWrite (model.led + (second ? 16 : 0));
+            return;
+        }
+        if (model.accentLane) return; // el acento solo no suena
+        if (const auto note = UserRhythms::gmNote (model.lane); note >= 0)
+        {
+            model.koni.keyboardState.noteOn (10, note, 0.75f);
+            model.koni.keyboardState.noteOff (10, note, 0.0f); // voces de un golpe
+        }
+    }
 
     void addRhythmKey (float x, float y, float w, float h, const RhythmKey& k, const char* id, int index)
     {
