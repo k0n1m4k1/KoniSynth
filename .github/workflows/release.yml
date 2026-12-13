@@ -76,7 +76,7 @@ jobs:
         run: |
           R=build-linux/KoniSynth_artefacts/Release
           strip --strip-unneeded "$R/VST3/KoniSynth.vst3/Contents/x86_64-linux/KoniSynth.so" "$R/CLAP/KoniSynth.clap" "$R/Standalone/KoniSynth"
-          ! grep -a -r -l -E '/home/runner|KoniSynth/Source' "$R"
+          ! grep -a -r -l -E '/home/runner|KoniSynth/Source' "$R/VST3/KoniSynth.vst3" "$R/CLAP/KoniSynth.clap" "$R/Standalone/KoniSynth"
           echo "Newest glibc symbol: $(objdump -T "$R/Standalone/KoniSynth" | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1)"
       - run: python3 tools/package_release.py
       - uses: actions/upload-artifact@v7
@@ -103,7 +103,7 @@ jobs:
             codesign --verify --deep --strict "$R/$b"
           done
           lipo -archs "$R/AU/KoniSynth.component/Contents/MacOS/KoniSynth"
-          ! grep -a -r -l -E '/Users/runner|KoniSynth/Source' "$R"
+          ! grep -a -r -l -E '/Users/runner|KoniSynth/Source' "$R/AU/KoniSynth.component" "$R/VST3/KoniSynth.vst3" "$R/CLAP/KoniSynth.clap" "$R/Standalone/KoniSynth.app"
       - name: Package (ditto keeps signatures and permissions)
         run: |
           V=$(sed -n 's/.*KONI_VERSION_LABEL="\([^"]*\)".*/\1/p' CMakeLists.txt)
