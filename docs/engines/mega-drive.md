@@ -153,9 +153,9 @@ Choosing Mega Drive from the engine menu loads MD Electric Slap Bass.
 
 | | |
 |---|---|
-| CPU | 1.73 % (1 note), 1.69 % (8-note chord) of one core |
+| CPU | 1.79 % (1 note), 1.63 % (8-note chord) of one core |
 | Latency | 0 samples reported to the DAW; internal 0.15 ms (8 chip samples, about 7 samples at 48 kHz) |
-| Memory | no measurable increase (< 0.1 MiB) |
+| Memory | no measurable increase (<= 0.1 MiB) |
 | Voices | FM 6; FM+PSG 6 + 3; PSG Tone 3 |
 | Fidelity | YM2612 from Nuked-OPN2 (silicon analysis); output filter and PSG level from emulator fits |
 | Key limits | Not compared with recordings; no PAL clock, timers or CSM |
@@ -168,12 +168,12 @@ overview](../specifications.md).
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, one held note | 1.73 % (1.69-1.89 %), 92 µs per block | Measured, Init sound (the chip runs whole, so the cost barely depends on the notes) |
-| CPU, 4-note chord | 1.73 % (1.70-1.86 %), 92 µs per block | Measured |
-| CPU, 8-note chord | 1.69 % (1.66-1.79 %), 90 µs per block | Measured |
+| CPU, one held note | 1.79 % (1.55-1.87 %), 96 µs per block | Measured, Init sound (the chip runs whole, so the cost barely depends on the notes) |
+| CPU, 4-note chord | 1.96 % (1.60-2.07 %), 105 µs per block | Measured |
+| CPU, 8-note chord | 1.63 % (1.57-1.93 %), 87 µs per block | Measured |
 | Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
 | Internal delay | 0.15 ms (8 chip samples, about 7 samples at 48 kHz) | Calculated: the 16-tap resampler from the chip rate; not reported to the DAW. Key-on lands on the next chip sample (18.8 µs). |
-| Memory | no measurable increase (< 0.1 MiB) | Measured. Calculated: 32 KiB resampler table, under 2 KiB of channels. Only when used: a DAC sample, up to 60 s at 22,050 Hz, 8-bit (about 1.3 MB). |
+| Memory | no measurable increase (<= 0.1 MiB) | Measured. Calculated: 32 KiB resampler table, under 2 KiB of channels. Only when used: a DAC sample, up to 60 s at 22,050 Hz, 8-bit (about 1.3 MB). |
 | Voices | FM 6; FM+PSG 6 + 3; PSG Tone 3 | PSG Noise, DAC and Ch3 special: 1 |
 | Output | Stereo (hard pan per channel), Mono option |  |
 | Internal rate | 53,267 Hz (NTSC: 53,693,175 / 1008); PSG at 3,579,545 Hz | 3.39 kHz output low-pass at the chip rate |

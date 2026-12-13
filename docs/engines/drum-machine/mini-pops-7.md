@@ -74,9 +74,9 @@ Rhythm"; also "Oxygene VI Rhythm").
 
 | | |
 |---|---|
-| CPU | 0.59 % (pattern playing), 0.87 % (8 voices struck together every 0.5 s) of one core |
+| CPU | 0.74 % (pattern playing), 0.87 % (8 voices struck together every 0.5 s) of one core |
 | Latency | 0 samples reported to the DAW; internal 0 ms |
-| Memory | no measurable increase (< 0.1 MiB) |
+| Memory | no measurable increase (<= 0.1 MiB) |
 | Voices | 15 |
 | Fidelity | Resonators read from the circuit diagram; three decays measured on a sister unit |
 | Key limits | Most decays and the add-on voice patterns estimated |
@@ -91,11 +91,11 @@ Common to every machine (timing, oversampling, tempo): see the [Drum Machine](..
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, pattern playing | 0.59 % (0.55-0.62 %), 31 µs per block | Measured, Rhythm Library "Rock 1", 120 BPM |
-| CPU, 8 voices struck together every 0.5 s | 0.87 % (0.83-0.97 %), 47 µs per block | Measured |
+| CPU, pattern playing | 0.74 % (0.59-0.88 %), 40 µs per block | Measured, Rhythm Library "Rock 1", 120 BPM |
+| CPU, 8 voices struck together every 0.5 s | 0.87 % (0.86-1.15 %), 47 µs per block | Measured |
 | Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
 | Internal delay | 0 ms | Calculated |
-| Memory | no measurable increase (< 0.1 MiB) | Measured. No loaded data. |
+| Memory | no measurable increase (<= 0.1 MiB) | Measured. No loaded data. |
 | Voices | 15 | All can sound together |
 | Output | Mono | The same signal on both channels |
 | Internal rate | Host rate |  |

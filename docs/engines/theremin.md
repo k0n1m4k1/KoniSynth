@@ -118,9 +118,9 @@ Optional "nicer" setting: **Model = Ideal** (linear tuning, no locking, no field
 
 | | |
 |---|---|
-| CPU | 0.35 % (sounding (pad, Volume 80 %)), 0.28 % (idle (notes, pad volume 0)) of one core |
+| CPU | 0.26 % (sounding (pad, Volume 80 %)), 0.32 % (idle (notes, pad volume 0)) of one core |
 | Latency | 0 samples reported to the DAW; internal 0 ms |
-| Memory | no measurable increase (< 0.1 MiB) |
+| Memory | no measurable increase (<= 0.1 MiB) |
 | Voices | 1 (last note wins) |
 | Fidelity | Physical model of the two oscillators and their locking; constants of the order of a Moog Etherwave |
 | Key limits | Not compared with a real theremin; constants estimated |
@@ -133,11 +133,11 @@ overview](../specifications.md).
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, sounding (pad, Volume 80 %) | 0.35 % (0.29-0.51 %), 19 µs per block | Measured. Monophonic: chords cost the same as one note |
-| CPU, idle (notes, pad volume 0) | 0.28 % (0.27-0.41 %), 15 µs per block | Measured |
+| CPU, sounding (pad, Volume 80 %) | 0.26 % (0.25-0.27 %), 14 µs per block | Measured. Monophonic: chords cost the same as one note |
+| CPU, idle (notes, pad volume 0) | 0.32 % (0.26-0.44 %), 17 µs per block | Measured |
 | Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
 | Internal delay | 0 ms | Calculated. The sound is shaped, not delayed: volume follows with 20 ms (Physical) or 15 ms (Ideal) of inertia, pitch with Glide (60 ms by default). |
-| Memory | no measurable increase (< 0.1 MiB) | Measured. Calculated: under 300 bytes of state; no tables or loaded data. |
+| Memory | no measurable increase (<= 0.1 MiB) | Measured. Calculated: under 300 bytes of state; no tables or loaded data. |
 | Voices | 1 (last note wins) |  |
 | Output | Mono (same signal on both channels) |  |
 | Internal rate | Host rate, no oversampling | Physical model computed in double precision |

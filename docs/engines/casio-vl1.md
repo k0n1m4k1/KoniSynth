@@ -219,9 +219,9 @@ Optional "nicer" settings: none.
 
 | | |
 |---|---|
-| CPU | 0.13 % (1 note), 0.13 % (8-note chord) of one core |
+| CPU | 0.13 % (1 note), 0.14 % (8-note chord) of one core |
 | Latency | 0 samples reported to the DAW; internal 0 ms |
-| Memory | no measurable increase (< 0.1 MiB) |
+| Memory | no measurable increase (<= 0.1 MiB) |
 | Voices | 1 (original); 2-16 with the Poly option |
 | Fidelity | Pitch table, envelopes, rhythm sounds and demo measured on real units (29 keys within 0.094 ticks) |
 | Key limits | Monophonic; exact noise sequence and some timings assumed |
@@ -234,13 +234,13 @@ overview](../specifications.md).
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, one held note | 0.13 % (0.12-0.15 %), 7 µs per block | Measured, Init sound (monophonic like the original: extra notes cost nothing) |
-| CPU, 4-note chord | 0.13 % (0.10-0.14 %), 7 µs per block | Measured |
-| CPU, 8-note chord | 0.13 % (0.13-0.15 %), 7 µs per block | Measured |
+| CPU, one held note | 0.13 % (0.12-0.16 %), 7 µs per block | Measured, Init sound (monophonic like the original: extra notes cost nothing) |
+| CPU, 4-note chord | 0.13 % (0.12-0.23 %), 7 µs per block | Measured |
+| CPU, 8-note chord | 0.14 % (0.12-0.22 %), 7 µs per block | Measured |
 | Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
 | Internal delay, notes | 0 ms | Calculated: 2-point PolyBLEP, no oversampling |
 | Internal delay, rhythm (own clock) | 12.8-14.3 ms (612-684 samples) | Calculated: as on the original, a rhythm step waits for the next pass of the firmware loop (12.76 ms + 0.165 ms per volume step). With Sync to the DAW there is no wait. |
-| Memory | no measurable increase (< 0.1 MiB) | Measured. Calculated: about 4 KiB of voices and 2 KB of demo song; no ROM or samples. |
+| Memory | no measurable increase (<= 0.1 MiB) | Measured. Calculated: about 4 KiB of voices and 2 KB of demo song; no ROM or samples. |
 | Voices | 1 (original); 2-16 with the Poly option | Rhythm: 3 sound generators |
 | Output | Mono |  |
 | Internal rate | Host rate | Counts ticks of the emulated 200 kHz clock; noise LFSR at 100 kHz |

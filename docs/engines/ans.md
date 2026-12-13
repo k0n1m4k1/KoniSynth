@@ -124,9 +124,9 @@ The factory scores are KoniSynth's own compositions, inspired by known uses of t
 
 | | |
 |---|---|
-| CPU | 0.93 % (Noise Bands score playing (Hold)), 0.33 % (Init score, one key) of one core |
+| CPU | 0.79 % (Noise Bands score playing (Hold)), 0.37 % (Init score, one key) of one core |
 | Latency | 0 samples reported to the DAW; internal 0 ms |
-| Memory | no measurable increase (< 0.1 MiB) |
+| Memory | no measurable increase (<= 0.1 MiB) |
 | Voices | 720 sine tones |
 | Fidelity | Disc frequencies and scan speed from the published specifications (single source) |
 | Key limits | Not compared with recordings; emulsion law estimated |
@@ -139,11 +139,11 @@ overview](../specifications.md).
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, Noise Bands score playing (Hold) | 0.93 % (0.78-1.31 %), 50 µs per block | Measured. Up to 720 sine tones; the cost follows the score, not the keys |
-| CPU, Init score, one key | 0.33 % (0.30-0.35 %), 18 µs per block | Measured (the Init plate is nearly silent) |
+| CPU, Noise Bands score playing (Hold) | 0.79 % (0.76-0.81 %), 42 µs per block | Measured. Up to 720 sine tones; the cost follows the score, not the keys |
+| CPU, Init score, one key | 0.37 % (0.32-0.51 %), 19 µs per block | Measured (the Init plate is nearly silent) |
 | Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
 | Internal delay | 0 ms | Calculated. Each tone follows the plate with a 1 ms time constant, the fastest attack of the original (brochure). |
-| Memory | no measurable increase (< 0.1 MiB) | Measured. Calculated: about 35 KiB of tone state and a 360 KiB score (720 x 512), both allocated in every instance. |
+| Memory | no measurable increase (<= 0.1 MiB) | Measured. Calculated: about 35 KiB of tone state and a 360 KiB score (720 x 512), both allocated in every instance. |
 | Voices | 720 sine tones | Keys transpose the whole plate |
 | Output | Mono |  |
 | Internal rate | Host rate | Tones above 0.45 x sample rate are muted: at 48 kHz all 720 sound |
