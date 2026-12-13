@@ -46,6 +46,136 @@ struct SampleIds
     }
 };
 
+// Lo que suena con la edición, sobre el resumen mín/máx del fichero (una columna por píxel, en el orden del fichero): Reverse
+// lo da la vuelta, Normalize escala la región que suena, las rampas la atenúan y X-Fade mezcla el final del bucle con el
+// tramo anterior a su comienzo, como hace SampleReader (Synth.h). Fracciones del fichero contadas en el sentido en que suena.
+// Para los samples sin edición (consolas) devuelve el resumen tal cual. Aproximación de dibujo: el mín/máx de cada columna se
+// escala y se mezcla columna a columna (la mezcla real es muestra a muestra)
+struct SampleShape
+{
+    float start = 0.0f, end = 1.0f;          // Start y fin de lo que suena (Length, fin del bucle o del fichero)
+    float loopFrom = 0.0f, loopTo = 1.0f;    // tramo del bucle (con Loop)
+    float xfadeFrom = -1.0f;                 // comienzo del fundido de la vuelta (-1: sin fundido)
+    float fadeInTo = -1.0f, fadeOutFrom = -1.0f;
+    float gain = 1.0f;                       // Normalize
+    bool loop = false, pingPong = false, reversed = false, edited = false;
+};
+
+static std::vector<std::pair<float, float>> shapedOverview (const std::vector<std::pair<float, float>>& raw, APVTS& s,
+                                                             const SampleIds& ids, int length, double rate, SampleShape& out)
+{
+    out = {};
+    const auto n = (int) raw.size();
+    if (n == 0 || length <= 0 || rate <= 0.0)
+        return raw;
+    const auto v = [&s] (const char* id) { return s.getRawParameterValue (id)->load(); };
+    const auto msToFrac = (float) (0.001 * rate / (double) length);
+    out.start = v (ids.start);
+    out.loop = v (ids.loop) > 0.5f;
+    const auto lengthMs = v (ids.length);
+    if (lengthMs >= 0.5f)
+        out.end = juce::jmin (1.0f, out.start + lengthMs * msToFrac);
+    out.loopFrom = out.start;
+    if (ids.edit == nullptr)
+    {
+        out.loopTo = out.end;
+        return raw;
+    }
+    const auto ev = [&] (int k) { return v (ids.edit[k]); };
+    out.edited = true;
+    out.reversed = ev (2) > 0.5f;
+    out.pingPong = out.loop && ev (9) > 0.5f;
+    const auto ls = ev (6), le = ev (7);
+    if (out.loop)
+    {
+        if (ls > 0.0f || le < 1.0f)
+        {
+            out.loopFrom = juce::jmax (out.start, ls);
+            out.loopTo = juce::jlimit (juce::jmin (1.0f, out.loopFrom + 2.0f / (float) length), 1.0f, le);
+        }
+        else
+            out.loopTo = 1.0f;
+        out.end = lengthMs >= 0.5f ? juce::jmin (out.end, out.loopTo) : out.loopTo;
+    }
+    const auto col = [n] (float f) { return juce::jlimit (0, n - 1, (int) (f * (float) n)); };
+    const auto at = [&] (int c) { return raw[(size_t) (out.reversed ? n - 1 - c : c)]; };
+
+    if (ev (5) > 0.5f) // Normalize: pico de la región que suena
+    {
+        float peak = 0.0f;
+        for (int c = col (out.start); c <= col (out.end); ++c)
+            peak = juce::jmax (peak, std::abs (at (c).first), std::abs (at (c).second));
+        out.gain = peak > 1.0e-6f ? juce::jmin (64.0f, 1.0f / peak) : 1.0f;
+    }
+    if (const auto fi = ev (3); fi > 0.0f)
+        out.fadeInTo = juce::jmin (1.0f, out.start + fi * msToFrac);
+    if (const auto fo = ev (4); fo > 0.0f && (! out.loop || lengthMs >= 0.5f))
+        out.fadeOutFrom = juce::jmax (out.start, out.end - fo * msToFrac);
+    auto x = 0.0f;
+    if (out.loop && ! out.pingPong && ev (8) > 0.0f)
+    {
+        x = juce::jmin (ev (8) * msToFrac, out.loopFrom, 0.5f * (out.loopTo - out.loopFrom));
+        if (x * (float) n >= 1.0f)
+            out.xfadeFrom = out.loopTo - x;
+    }
+
+    std::vector<std::pair<float, float>> shaped ((size_t) n);
+    for (int c = 0; c < n; ++c)
+    {
+        const auto f = ((float) c + 0.5f) / (float) n;
+        auto [lo, hi] = at (c);
+        if (out.xfadeFrom >= 0.0f && f > out.xfadeFrom && f < out.loopTo)
+        {
+            const auto m = (f - out.xfadeFrom) / x;
+            const auto other = at (col (f - (out.loopTo - out.loopFrom)));
+            lo = (1.0f - m) * lo + m * other.first;
+            hi = (1.0f - m) * hi + m * other.second;
+        }
+        auto g = out.gain;
+        if (out.fadeInTo > 0.0f && f < out.fadeInTo)
+            g *= juce::jlimit (0.0f, 1.0f, (f - out.start) / juce::jmax (1.0e-6f, out.fadeInTo - out.start));
+        if (out.fadeOutFrom >= 0.0f && f > out.fadeOutFrom)
+            g *= juce::jlimit (0.0f, 1.0f, (out.end - f) / juce::jmax (1.0e-6f, out.end - out.fadeOutFrom));
+        shaped[(size_t) c] = { juce::jlimit (-1.0f, 1.0f, lo * g), juce::jlimit (-1.0f, 1.0f, hi * g) };
+    }
+    return shaped;
+}
+
+// Marcas de la edición sobre la onda (r: el área de la onda): zona del bucle con su comienzo y fin, la rampa del fundido de
+// la vuelta y, con Ping-Pong, la flecha de ida y vuelta
+static void paintSampleShapeMarks (juce::Graphics& g, juce::Rectangle<float> r, const SampleShape& sh, juce::Colour accent)
+{
+    const auto X = [&r] (float f) { return r.getX() + f * r.getWidth(); };
+    if (sh.loop)
+    {
+        const auto a = X (sh.loopFrom), b = X (sh.loopTo);
+        g.setColour (accent.withAlpha (0.16f));
+        g.fillRect (juce::Rectangle<float>::leftTopRightBottom (a, r.getY(), b, r.getBottom()));
+        g.setColour (accent.withAlpha (0.9f));
+        g.drawVerticalLine (juce::roundToInt (a), r.getY(), r.getBottom());
+        g.drawVerticalLine (juce::roundToInt (b), r.getY(), r.getBottom());
+        g.setFont (juce::FontOptions (11.0f));
+        const auto label = juce::Rectangle<float> (a, r.getBottom() - 16.0f, juce::jmax (40.0f, b - a), 14.0f);
+        g.drawText (sh.pingPong ? "<- LOOP ->" : "LOOP ->", label, juce::Justification::centred);
+    }
+    if (sh.xfadeFrom >= 0.0f) // rampa del fundido: del tramo del final al de antes del comienzo
+    {
+        const auto a = X (sh.xfadeFrom), b = X (sh.loopTo);
+        g.setColour (accent.withAlpha (0.28f));
+        juce::Path p;
+        p.addTriangle (a, r.getBottom(), b, r.getY(), b, r.getBottom());
+        g.fillPath (p);
+        const auto w = b - a, a0 = X (sh.loopFrom) - w;
+        g.setColour (accent.withAlpha (0.5f));
+        g.drawRect (juce::Rectangle<float>::leftTopRightBottom (a0, r.getY(), X (sh.loopFrom), r.getBottom()), 1.0f);
+    }
+    g.setColour (accent.withAlpha (0.9f)); // rampas de Fade In / Fade Out
+    if (sh.fadeInTo > 0.0f)
+        g.drawLine (X (sh.start), r.getBottom(), X (sh.fadeInTo), r.getY(), 1.2f);
+    if (sh.fadeOutFrom >= 0.0f)
+        g.drawLine (X (sh.fadeOutFrom), r.getY(), X (sh.end), r.getBottom(), 1.2f);
+}
+
 // UI: forma de onda del sample (mín/máx por columna) con Start (arrastrable), fin de Length y zona de bucle.
 class SampleWaveView : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
 {
@@ -68,60 +198,48 @@ public:
             return;
         }
 
-        auto& s = koni.apvts;
-        const auto start = s.getRawParameterValue (ids.start)->load();
-        const auto lengthMs = s.getRawParameterValue (ids.length)->load();
-        const auto loop = s.getRawParameterValue (ids.loop)->load() > 0.5f;
-        // Con edición: Reverse dibuja el fichero en espejo (las posiciones se cuentan en el sentido en que suena), el bucle propio
-        // sombrea su tramo y las rampas se ven como líneas
-        const auto ev = [&] (int k) { return ids.edit != nullptr ? s.getRawParameterValue (ids.edit[k])->load() : -1.0f; };
-        const auto reversed = ev (2) > 0.5f;
-        const auto loopFrom = ev (6), loopTo = ev (7);
-        const auto custom = ids.edit != nullptr && loop && (loopFrom > 0.0f || loopTo < 1.0f);
-        const auto startX = r.getX() + start * r.getWidth();
-        auto endFrac = 1.0f;
-        if (lengthMs >= 0.5f)
-            endFrac = juce::jmin (1.0f, start + (float) (0.001 * lengthMs * rate / length));
-        if (custom)
-            endFrac = juce::jlimit (start, 1.0f, loopTo);
-        const auto endX = r.getX() + endFrac * r.getWidth();
-
-        g.setColour (Skin::c (0xff42a2c8).withAlpha (loop ? 0.22f : 0.12f));
-        g.fillRect (juce::Rectangle<float>::leftTopRightBottom (startX, r.getY(), endX, r.getBottom()));
-        if (custom) // el tramo que se repite, más marcado
-        {
-            const auto fromX = r.getX() + juce::jmax (start, loopFrom) * r.getWidth();
-            g.setColour (Skin::c (0xff42a2c8).withAlpha (0.2f));
-            g.fillRect (juce::Rectangle<float>::leftTopRightBottom (fromX, r.getY(), endX, r.getBottom()));
-        }
-
+        // Lo que suena: el fichero en gris tenue y encima la onda con la edición (Reverse, Normalize, rampas, X-Fade); fuera de
+        // Start .. fin, oscurecido; marcas del bucle (con Ping-Pong, ida y vuelta) y del fundido
+        SampleShape sh;
+        const auto shaped = shapedOverview (overview, koni.apvts, ids, length, rate, sh);
+        const auto X = [&r] (float f) { return r.getX() + f * r.getWidth(); };
+        const auto startX = X (sh.start), endX = X (sh.end);
         const auto mid = r.getCentreY();
         const auto half = r.getHeight() * 0.45f;
+        const auto column = [&] (const std::vector<std::pair<float, float>>& o, size_t c, bool mirrored)
+        {
+            const auto x = r.getX() + (float) (mirrored ? o.size() - 1 - c : c) * r.getWidth() / (float) o.size();
+            g.drawVerticalLine (juce::roundToInt (x), mid - o[c].second * half, mid - o[c].first * half + 1.0f);
+        };
+        if (sh.edited) // el fichero sin editar, de referencia (en el sentido en que suena)
+        {
+            g.setColour (Skin::c (0xffd8e6ee).withAlpha (0.18f));
+            for (size_t c = 0; c < overview.size(); ++c)
+                column (overview, c, sh.reversed);
+        }
         g.setColour (Skin::c (0xffd8e6ee));
-        for (size_t c = 0; c < overview.size(); ++c)
-        {
-            const auto col = reversed ? overview.size() - 1 - c : c;
-            const auto x = r.getX() + (float) col * r.getWidth() / (float) overview.size();
-            g.drawVerticalLine (juce::roundToInt (x), mid - overview[c].second * half, mid - overview[c].first * half + 1.0f);
-        }
+        for (size_t c = 0; c < shaped.size(); ++c)
+            column (shaped, c, false);
+        g.setColour (juce::Colours::black.withAlpha (0.45f));
+        g.fillRect (juce::Rectangle<float>::leftTopRightBottom (r.getX(), r.getY(), startX, r.getBottom()));
+        if (! sh.loop || sh.end < 1.0f)
+            g.fillRect (juce::Rectangle<float>::leftTopRightBottom (endX, r.getY(), r.getRight(), r.getBottom()));
+        paintSampleShapeMarks (g, r, sh, Skin::c (0xffffc040));
 
-        if (ids.edit != nullptr && rate > 0.0 && length > 0) // rampas: Fade In desde Start; Fade Out hasta el final (sin bucle ni Length)
-        {
-            g.setColour (Skin::c (0xffffc040).withAlpha (0.8f));
-            const auto msToFrac = (float) (0.001 * rate / length);
-            if (const auto fi = ev (3); fi > 0.0f)
-                g.drawLine (startX, r.getBottom(), juce::jmin (r.getRight(), startX + fi * msToFrac * r.getWidth()), r.getY(), 1.5f);
-            if (const auto fo = ev (4); fo > 0.0f && ! loop && lengthMs < 0.5f)
-                g.drawLine (juce::jmax (r.getX(), r.getRight() - fo * msToFrac * r.getWidth()), r.getY(), r.getRight(), r.getBottom(), 1.5f);
-        }
         g.setColour (Skin::c (0xffff5050));
         g.fillRect (startX - 1.0f, r.getY(), 2.0f, r.getHeight());
         g.drawText ("Start", juce::Rectangle<float> (startX + 4.0f, r.getY() + 2.0f, 60.0f, 16.0f), juce::Justification::left);
-        if (lengthMs >= 0.5f || loop)
+        if (! sh.loop && sh.end < 1.0f)
         {
             g.setColour (Skin::c (0xffffc040));
             g.fillRect (endX - 1.0f, r.getY(), 2.0f, r.getHeight());
-            g.drawText (loop ? "Loop end" : "Length", juce::Rectangle<float> (endX - 70.0f, r.getY() + 2.0f, 66.0f, 16.0f), juce::Justification::right);
+            g.drawText ("Length", juce::Rectangle<float> (endX - 70.0f, r.getY() + 2.0f, 66.0f, 16.0f), juce::Justification::right);
+        }
+        if (sh.gain != 1.0f)
+        {
+            g.setColour (Skin::white().withAlpha (0.7f));
+            g.drawText ("Normalize +" + juce::String (juce::Decibels::gainToDecibels (sh.gain), 1) + " dB",
+                        r.reduced (8.0f, 4.0f), juce::Justification::topRight);
         }
         g.setColour (Skin::white().withAlpha (0.7f));
         g.drawText (juce::String ((double) length / rate, 2) + " s  |  " + juce::String (rate / 1000.0, 1) + " kHz",
@@ -206,7 +324,11 @@ public:
         if (ids.edit != nullptr)
         {
             for (int k = 0; k < sampleEditCount; ++k)
+            {
+                if (k == 6) // Loop otra vez aquí (es el mismo que el LED de la cabecera): los mandos del bucle dependen de él
+                    editRow.withKnob (s, ids.loop, "Loop");
                 editRow.withKnob (s, ids.edit[k], sampleEditLabels[k]);
+            }
             addAndMakeVisible (editRow);
         }
         addAndMakeVisible (wave);
@@ -248,7 +370,9 @@ private:
             dim (4, loop && ! lengthSet); // Fade Out: hasta el final sin bucle, o antes del corte de Length
             dim (6, ! loop);
             dim (7, ! loop);
-            dim (8, ! loop || pingPong);
+            // X-Fade necesita sitio antes del comienzo del bucle (Start o Loop Start por encima de 0)
+            const auto room = juce::jmax (s.getRawParameterValue (ids.start)->load(), s.getRawParameterValue (ids.edit[6])->load()) > 0.0f;
+            dim (8, ! loop || pingPong || ! room);
             dim (9, ! loop);
         }
     }

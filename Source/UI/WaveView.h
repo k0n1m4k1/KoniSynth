@@ -680,31 +680,32 @@ private:
             g.drawText ("NO SAMPLE LOADED: Edit Sample... > Load", r, juce::Justification::centred);
             return;
         }
-        // Fichero entero en el tiempo (mín/máx por columna), no un ciclo: un sample no es periódico
+        // Fichero entero en el tiempo (mín/máx por columna), no un ciclo: un sample no es periódico. Con la edición del sample
+        // (SamplePanel.h, shapedOverview), lo que suena: Reverse, Normalize, rampas y X-Fade, con las marcas del bucle
+        SampleShape sh;
+        const auto ids = SampleIds::of (which);
+        const auto shaped = shapedOverview (overview, s, ids, sampleLength, sampleRate, sh);
         juce::Path env;
         const auto mid = r.getCentreY(), half = r.getHeight() * 0.46f;
-        for (size_t c = 0; c < overview.size(); ++c)
+        for (size_t c = 0; c < shaped.size(); ++c)
         {
-            const auto x = r.getX() + (float) c * r.getWidth() / (float) overview.size();
-            if (c == 0) env.startNewSubPath (x, mid - overview[c].second * half); else env.lineTo (x, mid - overview[c].second * half);
+            const auto x = r.getX() + (float) c * r.getWidth() / (float) shaped.size();
+            if (c == 0) env.startNewSubPath (x, mid - shaped[c].second * half); else env.lineTo (x, mid - shaped[c].second * half);
         }
-        for (size_t c = overview.size(); c-- > 0;)
-            env.lineTo (r.getX() + (float) c * r.getWidth() / (float) overview.size(), mid - overview[c].first * half);
+        for (size_t c = shaped.size(); c-- > 0;)
+            env.lineTo (r.getX() + (float) c * r.getWidth() / (float) shaped.size(), mid - shaped[c].first * half);
         env.closeSubPath();
         g.setColour (Skin::trace().withAlpha (0.35f));
         g.fillPath (env);
         strokeTrace (g, env, 0.8f);
+        if (sh.edited)
+            paintSampleShapeMarks (g, r, sh, Skin::accent());
         if (! marks) return;
         // Fuera de Start .. fin, oscurecido; con Loop, la zona del bucle en el acento
         const auto [x0, x1] = sampleSpan();
         g.setColour (juce::Colours::black.withAlpha (0.5f));
         g.fillRect (juce::Rectangle<float>::leftTopRightBottom (r.getX() - 14.0f, r.getY() - 16.0f, x0, r.getBottom() + 16.0f));
         g.fillRect (juce::Rectangle<float>::leftTopRightBottom (x1, r.getY() - 16.0f, r.getRight() + 14.0f, r.getBottom() + 16.0f));
-        if (value ("sampleLoop") > 0.5f)
-        {
-            g.setColour (Skin::accent().withAlpha (0.14f));
-            g.fillRect (juce::Rectangle<float>::leftTopRightBottom (x0, r.getY(), x1, r.getBottom()));
-        }
         g.setColour (Skin::accent());
         g.fillRect (x0 - 1.0f, r.getY() - 16.0f, 2.0f, r.getHeight() + 32.0f);
         g.fillRect (x1 - 1.0f, r.getY() - 16.0f, 2.0f, r.getHeight() + 32.0f);

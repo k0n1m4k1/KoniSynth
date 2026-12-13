@@ -100,7 +100,18 @@ Loop, Level, Root, Start, Length and a **Load** button. The file chooser accepts
 | Loop | Loops from Start to the end while the note is held. | Off / On / Off |
 
 The **Edit** row of the sample editor (the Sample tab, Osc 2 Sample and Osc 3 Sample each have their own) shapes the file
-without changing it on disk. Everything is off or neutral by default, so a preset sounds as before:
+without changing it on disk. Everything is off or neutral by default, so a preset sounds as before.
+
+**Loop Start, Loop End, X-Fade and Ping-Pong only act with Loop on.** Loop is the same switch as the Loop LED in the
+header, repeated in the Edit row next to them; while it is off they are dimmed. X-Fade is also dimmed while there is no
+room before the loop: raise Start or Loop Start above 0 %. Fade Out acts without Loop, or before the Length cut.
+
+Both the editor's waveform and the large wave display of the Synth draw what plays. The edited wave appears over the
+untouched file, which is shown faintly in the editor: mirrored with Reverse, scaled by Normalize (the gain is written in
+the corner), with the fade ramps as lines and the crossfade blended in. The loop zone is marked `LOOP ->`, or
+`<- LOOP ->` with Ping-Pong. The crossfade appears as a ramp at the loop end, with a box over the stretch before the
+loop start that it blends in.
+
 
 | Control | What it does | Range / default |
 |---|---|---|
@@ -110,6 +121,7 @@ without changing it on disk. Everything is off or neutral by default, so a prese
 | Fade In | Linear fade from Start over this time of the file. | 0-2000 ms / 0 ms |
 | Fade Out | Linear fade before the Length cut, or before the end of the file when it does not loop. | 0-2000 ms / 0 ms |
 | Normalize | Raises the part that plays (Start to Length, the loop end or the end of the file) to full level, at most +36 dB. The whole file is already normalized when it loads. | Off / On / Off |
+| Loop | The same switch as the Loop LED in the header: loops while the note is held. The four loop controls need it. | Off / On / Off |
 | Loop Start / Loop End | The loop's own points as positions in the file (never before Start). At 0 % and 100 % the loop is the file's own (SoundFont, BRR) or Start to the end. | 0-100 % / 0 % and 100 % |
 | X-Fade | Crossfades the end of the loop into the part just before its start. It needs that much room before the loop start and at most half the loop. | 0-500 ms / 0 ms |
 | Ping-Pong | The loop plays forwards and backwards in turn. | Off / On / Off |
