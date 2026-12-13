@@ -72,8 +72,10 @@ public:
             b->setBounds (bottom.removeFromLeft (90));
             bottom.removeFromLeft (6);
         }
-        status.setBounds (bottom);
-        r.removeFromBottom (8);
+        // Estado en su propia línea, a todo el ancho: en lo que sobraba a la derecha de los botones (~110 px) se cortaba
+        // ("No MIDI assig...", y más aún "Can't write <ruta>")
+        status.setBounds (r.removeFromBottom (22));
+        r.removeFromBottom (6);
         table.setBounds (r);
     }
 
@@ -132,7 +134,7 @@ private:
     {
         if (scope == MidiLearn::scopePreset) return "This preset";
         if (scope == MidiLearn::scopeGlobal) return "Global (all engines)";
-        return "Engine: " + engineNames[scope - 1];
+        return "Engine: " + engineDisplayName (scope - 1, engineNames); // el nombre del selector de motor (Widgets.h)
     }
 
     // ¿Actúa ahora? (no es de otro motor y no la tapa otra de nivel más alto para el mismo mando)
@@ -190,7 +192,7 @@ private:
         c->addItem (scopeName (MidiLearn::scopeGlobal), levelGlobalId);
         c->addSeparator();
         for (int i = 0; i < engineNames.size() && i < MidiLearn::maxEngines; ++i)
-            c->addItem ("Engine: " + engineNames[i], levelEngineBase + i);
+            c->addItem (scopeName (i + 1), levelEngineBase + i);
         c->setSelectedId (e.scope == MidiLearn::scopePreset ? levelPresetId : e.scope == MidiLearn::scopeGlobal ? levelGlobalId
                                                                                                                : levelEngineBase + e.scope - 1,
                           juce::dontSendNotification);

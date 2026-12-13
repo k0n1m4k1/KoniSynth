@@ -22,7 +22,8 @@ public:
             engineNames = choice->choices;
         presets.refresh();
 
-        search.setTextToShowWhenEmpty ("Search: start of words in name, category or engine (e.g. bass nes)", Skin::white().withAlpha (0.4f));
+        // Ejemplo que encuentra por el motor: "sega" solo está en "Sega Mega Drive (1988)" (los 4 bajos de fábrica son "MD ... Bass")
+        search.setTextToShowWhenEmpty ("Search: start of words in name, category or engine (e.g. bass sega)", Skin::white().withAlpha (0.4f));
         search.setFont (juce::FontOptions (18.0f));
         search.onTextChange = [this] { refilter(); };
         search.onReturnKey = [this] { if (! visible.empty()) { if (table.getSelectedRow() < 0) table.selectRow (0); close(); } };

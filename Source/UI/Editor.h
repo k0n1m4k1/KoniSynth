@@ -116,7 +116,7 @@ public:
         updateMcpButton();
         content.addAndMakeVisible (mcpButton);
         midiButton.setTooltip ("MIDI input (all engines): MIDI channel, fine tune, bend range and controller profiles "
-                               "(M-Audio Oxygen Pro Mini, Casio CT-S400, Yamaha PSR-EW425, Yamaha reface YC).");
+                               "(Arturia KeyLab 88 mk3, M-Audio Oxygen Pro Mini, Casio CT-S400, Yamaha PSR-EW425, Yamaha reface YC).");
         midiButton.onClick = [this] { midiMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&midiButton)); };
         content.addAndMakeVisible (midiButton);
         // Acciones del teclado en pantalla: barrita a su izquierda (acoplado) o franja inferior (oculto / en ventana)
@@ -151,7 +151,7 @@ public:
         // PAD: superficie propia del motor (pad del Theremin, placas del Stylophone), con los mismos modos que KEYS
         padTab = std::make_unique<GroupTab> ("PAD", [] {});
         attachModeTab (*padTab, [this] { return padMode(); }, [this] (int m) { setPadMode (m); });
-        padTab->setTooltip ("Pad of the engine (Theremin pad, Stylophone plates). Click to show or hide; right-click: Docked, Hidden or "
+        padTab->setTooltip ("Pad of the engine (Theremin pad, Stylophone plates). Click to show or hide; right-click: Docked, Folded or "
                             "Floating window (resizable). MIDI and the keyboard keep playing the engine in any mode.");
         content.addChildComponent (*padTab);
         content.addAndMakeVisible (presetBar);

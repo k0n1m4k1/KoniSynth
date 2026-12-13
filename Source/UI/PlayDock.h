@@ -1035,10 +1035,24 @@ private:
         }
     }
 
+    // TIE en una columna estrecha (con 32 pasos quedan unos 22 px junto al LED): el texto de TextButton de V4 deja 7 px de
+    // margen por lado y se queda en "..."; aquí, letra de 10 px sin margen lateral y estrechable hasta el 60 %
+    struct TieButton : juce::TextButton
+    {
+        TieButton() : juce::TextButton ("TIE") {}
+        void paintButton (juce::Graphics& g, bool over, bool down) override
+        {
+            getLookAndFeel().drawButtonBackground (g, *this, findColour (getToggleState() ? buttonOnColourId : buttonColourId), over, down);
+            g.setColour (findColour (getToggleState() ? textColourOnId : textColourOffId).withMultipliedAlpha (isEnabled() ? 1.0f : 0.5f));
+            g.setFont (juce::FontOptions (juce::jmin (10.0f, (float) getHeight() * 0.6f)));
+            g.drawFittedText (getButtonText(), getLocalBounds().reduced (1, 0), juce::Justification::centred, 1, 0.6f);
+        }
+    };
+
     struct Column
     {
         juce::ToggleButton on;
-        juce::TextButton tie { "TIE" };
+        TieButton tie;
         std::unique_ptr<APVTS::ButtonAttachment> onAttachment, tieAttachment;
         std::unique_ptr<ParamMenu> onMenu, tieMenu;
     };
@@ -1072,8 +1086,10 @@ public:
     void resized() override
     {
         section.setBounds (getLocalBounds());
-        closeButton.setBounds (getWidth() - 28, 1, 22, 18);
-        pin.setBounds (getWidth() - 52, 1, 22, 18);
+        // A la izquierda del tornillo de la derecha de la banda (Ø 7 px centrado a 11 px del borde, con el avellanado de
+        // width - 15,5 a width - 6,5 px; KoniLookAndFeel::drawGroupComponentOutline): la X acaba a 17 px del borde
+        closeButton.setBounds (getWidth() - 39, 1, 22, 18);
+        pin.setBounds (getWidth() - 63, 1, 22, 18);
     }
 
     void syncPin() { pin.setToggleState (model.pinned[(size_t) kind], juce::dontSendNotification); }

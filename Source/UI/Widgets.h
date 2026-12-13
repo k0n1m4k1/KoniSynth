@@ -25,12 +25,14 @@ static juce::String paramTooltip (APVTS& s, const juce::String& id)
 // año de salida donde el motor es un aparato concreto. Años: los de los manuales (docs/engines: VL-1 1979, Polivoks 1982,
 // DX7 1983, ANS 1958, Stylophone 1968, Omnichord OM-27 1981, MT-32 1987, UltraSound 1992) y, las consolas, su salida en
 // Japón (Mega Drive 29-10-1988, Super Famicom 21-11-1990, N64 1996: Wikipedia); el Theremin, el año de su invención
-// (1920); OPL, el de su primer chip (YM3526, 1984; cada chip lleva el suyo en oplModel). Sin año: KoniSynth y Drum Machine
-// (varios aparatos): el nombre del parámetro (choices)
+// (1920); OPL, el de su primer chip (YM3526, 1984; cada chip lleva el suyo en oplModel); Drum Machine (varios aparatos), el
+// intervalo de sus kits (drumModel, Layout.h: Mini Pops 7 1966 ... TR-707 y TR-727 1985). Sin año: KoniSynth, el nombre
+// del parámetro (choices)
 static juce::String engineDisplayName (int k, const juce::StringArray& choices)
 {
     static const std::map<int, juce::String> shown {
         { 1, "Theremin (1920)" }, // Lev Termen, Instituto Fisicotécnico de Petrogrado, octubre de 1920 (Wikipedia)
+        { 5, "Drum Machine (1966-1985)" }, // del primer kit al último (cada kit lleva su año en drumModel)
         { 2, "Casio VL-1 (1979)" },
         { 8, juce::String::fromUTF8 ("Polivoks (\xd0\x9f\xd0\xbe\xd0\xbb\xd0\xb8\xd0\xb2\xd0\xbe\xd0\xba\xd1\x81, 1982)") }, // Поливокс; la UI no lleva el nombre de la fábrica (Formanta)
         { 6, "Yamaha DX7 (1983)" },
@@ -2489,6 +2491,18 @@ struct KoniLookAndFeel : juce::LookAndFeel_V4
         LookAndFeel_V4::positionComboBoxText (box, label);
         if (box.getProperties().contains ("waveGlyphs"))
             label.setBounds (label.getBounds().withTrimmedLeft (28));
+    }
+
+    // Texto sin selección ("(none saved)", "Load a .syx"...) en un desplegable de fósforo: el de V2 usa
+    // ComboBox::textColourId al 50 %, que en los skins claros es tinta oscura sobre la pantalla negra (ilegible). Aquí, el
+    // trazo de fósforo atenuado al 55 % (como el texto de las opciones, drawLabel), en el sitio de la etiqueta
+    void drawComboBoxTextWhenNothingSelected (juce::Graphics& g, juce::ComboBox& box, juce::Label& label) override
+    {
+        if (! phosphorStyle (box))
+            return LookAndFeel_V4::drawComboBoxTextWhenNothingSelected (g, box, label);
+        g.setColour (Skin::trace().withMultipliedAlpha (box.isEnabled() ? 0.55f : 0.3f));
+        g.setFont (label.getFont());
+        g.drawFittedText (box.getTextWhenNothingSelected(), label.getBounds(), juce::Justification::centredLeft, 1, 0.8f);
     }
 
     // Opción de menú con icono (formas de onda): franja de 34 px para el icono en vez del cuadrado de una línea de V4, y la

@@ -71,6 +71,11 @@ public:
                                     "effects. Meters: peak in dBFS, left and right. Double-click a fader: default.", juce::dontSendNotification);
         hint.setColour (juce::Label::textColourId, Skin::white().withAlpha (0.6f));
         hint.setMinimumHorizontalScale (0.7f);
+        // Sin fuentes el diálogo mide 360 px (Editor.h, onMixer): el texto (~175 caracteres, ~1000 px a 12 px) no cabe en una
+        // línea; letra de 12 px y hasta 4 líneas (Label parte en alto / alto de letra líneas)
+        hintLines = withSources ? 1 : 4;
+        if (! withSources)
+            hint.setFont (juce::FontOptions (12.0f));
         addAndMakeVisible (hint);
         startTimerHz (60);
     }
@@ -78,7 +83,7 @@ public:
     void resized() override
     {
         auto r = getLocalBounds().reduced (8);
-        hint.setBounds (r.removeFromBottom (22));
+        hint.setBounds (r.removeFromBottom (hintLines > 1 ? hintLines * 13 : 22));
         r.removeFromTop (groupH + 4); // rótulos de grupo, LINK y el botón Vocoder... (sobre Input)
         // Master con el ancho de una tira más media de separación; groupGap entre grupos
         const auto w = (r.getWidth() - numGroups * groupGap) * 2 / (2 * (int) strips.size() + 1);
@@ -129,7 +134,7 @@ public:
             if (strips[k]->group != strips[k - 1]->group)
             {
                 const auto x = (float) (strips[k - 1]->getRight() + strips[k]->getX()) * 0.5f;
-                g.drawVerticalLine (juce::roundToInt (x), 8.0f + (float) groupH, (float) getHeight() - 30.0f);
+                g.drawVerticalLine (juce::roundToInt (x), 8.0f + (float) groupH, (float) hint.getY());
             }
     }
 
@@ -436,7 +441,7 @@ private:
     }
 
     static constexpr int groupH = 18, groupGap = 14;
-    int describeTick = 12;
+    int describeTick = 12, hintLines = 1;
     bool following = false;
     KoniSynthProcessor& processor;
     std::vector<std::unique_ptr<Strip>> strips;
