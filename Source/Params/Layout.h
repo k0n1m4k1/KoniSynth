@@ -1577,5 +1577,30 @@ static APVTS::ParameterLayout createLayout()
     // suma de los 7 primeros taps del FIR da la vuelta (fullsnes). Encendido: las mismas sumas sin recorte ni desbordamiento.
     // Más limpio que el aparato: opción apagada por defecto (principio 1)
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "snesCleanMix", 1 }, "SNES Clean Mix", false));
+
+    // Edición del sample del Synth (1.1.0), para la fuente Sample, Osc 2 y Osc 3 en modo Sample (diálogo Edit Sample...). Todo
+    // apagado o neutro por defecto: suena igual que antes, bit a bit.
+    //  - Fine: afinación fina en cents; Keytrack apagado: suena siempre a su Root (el vibrato, el bend y la deriva siguen).
+    //  - Reverse: el fichero al revés; Start, Length y los puntos de bucle se cuentan en el sentido en que suena.
+    //  - Fade In / Fade Out: rampas lineales sobre el propio sample (ms del fichero) desde Start y hasta el final sin bucle.
+    //  - Normalize: la región que suena (Start..Length o hasta el final) a pico 1. El fichero ya se normaliza entero al cargarlo.
+    //  - Loop Start / Loop End: bucle propio (fracción del fichero); 0 y 100 % = el de siempre (el del formato, o Start-final).
+    //  - Loop X-Fade: fundido lineal de la vuelta, con el tramo anterior al comienzo del bucle; Ping-Pong: ida y vuelta.
+    //  - Keep Length: cambia el tono sin cambiar la duración (WSOLA en tiempo real, sin latencia ni memoria extra)
+    for (const auto* pre : { "sample", "osc2Sample", "osc3Sample" })
+    {
+        const String id (pre), nm (id == "sample" ? "Sample " : id == "osc2Sample" ? "Osc2 Sample " : "Osc3 Sample ");
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { id + "Fine", 1 },       nm + "Fine", NormalisableRange<float> (-100.0f, 100.0f), 0.0f, cents));
+        l.add (std::make_unique<AudioParameterBool>  (ParameterID { id + "Keytrack", 1 },   nm + "Keytrack", true));
+        l.add (std::make_unique<AudioParameterBool>  (ParameterID { id + "Reverse", 1 },    nm + "Reverse", false));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { id + "FadeIn", 1 },     nm + "Fade In", skewed (0.0f, 2000.0f, 150.0f), 0.0f, millis));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { id + "FadeOut", 1 },    nm + "Fade Out", skewed (0.0f, 2000.0f, 150.0f), 0.0f, millis));
+        l.add (std::make_unique<AudioParameterBool>  (ParameterID { id + "Normalize", 1 },  nm + "Normalize", false));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { id + "LoopStart", 1 },  nm + "Loop Start", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { id + "LoopEnd", 1 },    nm + "Loop End", NormalisableRange<float> (0.0f, 1.0f), 1.0f, percent));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { id + "LoopXfade", 1 },  nm + "Loop X-Fade", skewed (0.0f, 500.0f, 50.0f), 0.0f, millis));
+        l.add (std::make_unique<AudioParameterBool>  (ParameterID { id + "PingPong", 1 },   nm + "Ping-Pong", false));
+        l.add (std::make_unique<AudioParameterBool>  (ParameterID { id + "KeepLength", 1 }, nm + "Keep Length", false));
+    }
     return l;
 }

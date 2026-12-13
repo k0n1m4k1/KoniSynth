@@ -98,6 +98,7 @@ struct SampleData
     int loopStart = -1, loopEnd = -1, rootKey = -1;
     std::vector<uint8_t> brr;
     int brrLoopBlock = -1;
+    std::vector<float> blockPeaks; // pico de cada bloque de 256 muestras del nivel 0 (buildLevels)
     std::vector<uint8_t> dpcm; // .dmc: los bytes originales, para que el motor 8-Bit/DPCM los toque sin recodificar
 
     static std::unique_ptr<SampleData> fromFile (const juce::File& file, juce::String& error)
@@ -155,6 +156,11 @@ struct SampleData
             for (auto& s : mono)
                 s /= peak;
 
+        // Picos por bloques de 256 muestras del nivel 0 (Normalize de la región: regionPeak sin recorrer el fichero al pulsar)
+        blockPeaks.assign ((mono.size() + 255) / 256, 0.0f);
+        for (size_t n = 0; n < mono.size(); ++n)
+            blockPeaks[n / 256] = juce::jmax (blockPeaks[n / 256], std::abs (mono[n]));
+
         const auto& h = halfbandCoefficients();
         for (int L = 1; L < maxLevels; ++L)
         {
@@ -191,6 +197,20 @@ struct SampleData
     }
 
     int length() const { return (int) levels[0].size(); }
+
+    // Pico de |x| en las muestras [a, b) del nivel 0: bloques enteros de blockPeaks y los bordes muestra a muestra.
+    // Coste <= 510 + (b - a) / 256 lecturas (60 s a 48 kHz: ~11 000)
+    float regionPeak (int a, int b) const
+    {
+        const auto& d = levels[0];
+        a = juce::jlimit (0, length(), a);
+        b = juce::jlimit (a, length(), b);
+        float peak = 0.0f;
+        while (a < b && (a % 256) != 0) peak = juce::jmax (peak, std::abs (d[(size_t) a++]));
+        while (b > a && (b % 256) != 0) peak = juce::jmax (peak, std::abs (d[(size_t) --b]));
+        for (int k = a / 256; k < b / 256 && k < (int) blockPeaks.size(); ++k) peak = juce::jmax (peak, blockPeaks[(size_t) k]);
+        return peak;
+    }
 };
 
 // Receta de Math Models > Modal (síntesis modal, Adrien 1991): hasta 8 modos, cada uno una senoide que se apaga,

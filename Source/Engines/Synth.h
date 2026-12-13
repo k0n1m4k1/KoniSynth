@@ -534,6 +534,9 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         sample.loop = params.sampleLoop->load() > 0.5f;
         osc2Sample.loop = params.osc2SampleLoop->load() > 0.5f;
         osc3Sample.loop = params.osc3SampleLoop->load() > 0.5f;
+        sample.setEdit (params.sampleEdit[0]); // bucle propio, fundido y Ping-Pong en vivo (el resto vale desde la pulsación)
+        osc2Sample.setEdit (params.sampleEdit[1]);
+        osc3Sample.setEdit (params.sampleEdit[2]);
         const auto* blockSample = sampleSlot.current.load (std::memory_order_acquire);
         cutoffKnobTarget = params.cutoff->load();
         const auto cutoffKeyMul = std::exp2 (params.filterKey->load() * keyOctaves);
@@ -1264,9 +1267,10 @@ private:
             if (blockData != nullptr && r.data == blockData)
             {
                 const auto afterReset = syncs && t0 >= f;
-                const auto at = afterReset ? r.loopStart + (t0 - f) * inc * r.data->sampleRate / r.rootHz
-                                           : r.pos + t0 * inc * r.data->sampleRate / r.rootHz;
-                const auto p = (afterReset ? ! r.cut : r.playing) ? r.place (at) : -1.0;
+                // (con Keep Length, la posición del ancla: el modulador sigue la lectura sin cambio de tono)
+                const auto p = ! (afterReset ? ! r.cut : r.playing) ? -1.0
+                             : afterReset ? r.placeFrom (r.loopStart, 1, (t0 - f) * inc * r.data->sampleRate / r.rootHz * r.rateScale)
+                                          : r.placeFrom (r.pos, r.dir, t0 * inc * r.data->sampleRate / r.rootHz * r.rateScale);
                 if (p >= 0.0)
                     a.extMod = r.valueAt (p) * r.fade();
             }
@@ -1944,20 +1948,54 @@ private:
 
     static constexpr int maxUnison = 7;
 
-    // Reproductor de un sample: la fuente Sample y Osc 2 en modo Sample, cada uno con su fichero. Lee a
-    // f / f_raíz · fs_archivo / fs_host muestras por muestra, desde el nivel diezmado elegido al pulsar la nota (relación ≤ 1,06
-    // en ese nivel: margen de +1 semitono para vibrato y drift). Si el sample cambia durante la nota, esa nota deja de leerlo
-    // (nunca usa un puntero retirado).
+    // Reproductor de un sample: la fuente Sample, Osc 2 y Osc 3 en modo Sample, cada uno con su fichero. Lee a
+    // f / f_raíz · fs_archivo / fs_host · rateScale muestras por muestra, desde el nivel diezmado elegido al pulsar la nota
+    // (relación ≤ 1,06 en ese nivel: margen de +1 semitono para vibrato y drift). Si el sample cambia durante la nota, esa
+    // nota deja de leerlo (nunca usa un puntero retirado).
+    // Posiciones en muestras del nivel 0, contadas en el sentido en que suena (con Reverse, desde el final del fichero).
+    // Con la edición neutra (Layout.h: Fine 0, Keytrack, sin Reverse, rampas, Normalize, bucle propio, Ping-Pong ni Keep
+    // Length) hace las mismas operaciones que antes de existir la edición: suena igual bit a bit
     struct SampleReader
     {
+        // Edición (Edit Sample...): se toma al pulsar (startSample) y en cada bloque. Fine, Keytrack, Reverse, Normalize,
+        // las rampas y Keep Length valen desde la pulsación; el bucle propio, su fundido y Ping-Pong, en vivo
+        struct Edit
+        {
+            float fineCents = 0.0f, fadeInMs = 0.0f, fadeOutMs = 0.0f, loopStart = 0.0f, loopEnd = 1.0f, xfadeMs = 0.0f;
+            bool keytrack = true, reverse = false, normalize = false, pingPong = false, keepLength = false;
+        } edit;
+
+        void setEdit (const Params::SampleEdit& e)
+        {
+            edit.fineCents = e.fine->load();
+            edit.keytrack = e.keytrack->load() > 0.5f;
+            edit.reverse = e.reverse->load() > 0.5f;
+            edit.fadeInMs = e.fadeIn->load();
+            edit.fadeOutMs = e.fadeOut->load();
+            edit.normalize = e.normalize->load() > 0.5f;
+            edit.loopStart = e.loopStart->load();
+            edit.loopEnd = e.loopEnd->load();
+            edit.xfadeMs = e.loopXfade->load();
+            edit.pingPong = e.pingPong->load() > 0.5f;
+            edit.keepLength = e.keepLength->load() > 0.5f;
+        }
+
         const SampleData* data = nullptr;
         bool playing = false, loop = false;
-        bool cut = false; // terminó el fundido de Length: el sync de Osc 2 ya no lo reanuda
+        bool cut = false;      // terminó el fundido de Length: el sync de Osc 2 ya no lo reanuda
+        bool keep = false;     // Keep Length (WSOLA) en esta nota; con sync se apaga (startSample): manda el periodo del maestro
+        bool reversed = false;
+        int dir = 1;           // sentido del cursor: -1 en la vuelta de Ping-Pong
         int levelIndex = 0, cutoffSamples = -1, fadeSamples = 480, elapsed = 0;
-        double pos = 0.0, loopStart = 0.0, rootHz = 261.63;
+        double pos = 0.0, loopStart = 0.0, rootHz = 261.63; // loopStart: la posición de Start
+        double rateScale = 1.0; // 2^(Fine/1200) · (Keytrack apagado: f_raíz / f de la nota)
+        double hostRate = 48000.0;
+        float gain = 1.0f;      // Normalize
+        double fadeInLen = 0.0, fadeOutLen = 0.0; // rampas en muestras del fichero
+        float cutFadeOut = 0.0f; // Fade Out con Length: muestras de salida antes del corte
 
         // hz: frecuencia de la nota al pulsarla (la de Osc 2, con su afinación, para su sample)
-        void start (const SampleData* d, double hz, int root, float startFraction, float lengthMs, double hostRate)
+        void start (const SampleData* d, double hz, int root, float startFraction, float lengthMs, double hostSampleRate)
         {
             data = d;
             playing = data != nullptr;
@@ -1965,31 +2003,142 @@ private:
             if (! playing)
                 return;
 
+            hostRate = hostSampleRate;
             rootHz = juce::MidiMessage::getMidiNoteInHertz (juce::jlimit (0, 127, root));
-            const auto ratio = hz / rootHz * data->sampleRate / hostRate;
+            rateScale = 1.0;
+            if (edit.fineCents != 0.0f)
+                rateScale *= std::exp2 ((double) edit.fineCents / 1200.0);
+            if (! edit.keytrack && hz > 0.0)
+                rateScale *= rootHz / hz;
+            reversed = edit.reverse;
+            dir = 1;
+            const auto ratio = hz / rootHz * data->sampleRate / hostRate * rateScale;
             levelIndex = juce::jlimit (0, SampleData::maxLevels - 1, (int) std::ceil (std::log2 (juce::jmax (1.0e-9, ratio * 1.06))));
             loopStart = juce::jlimit (0.0, (double) data->length() - 2.0, startFraction * (double) data->length());
             pos = loopStart;
             cutoffSamples = lengthMs >= 0.5f ? (int) (0.001 * lengthMs * hostRate) : -1;
             fadeSamples = (int) (0.010 * hostRate);
             elapsed = 0;
+            fadeInLen = 0.001 * edit.fadeInMs * data->sampleRate;
+            fadeOutLen = 0.001 * edit.fadeOutMs * data->sampleRate;
+            cutFadeOut = (float) (0.001 * edit.fadeOutMs * hostRate);
+            gain = 1.0f;
+            if (edit.normalize)
+            {
+                // La región que suena: de Start hasta Length (en tiempo del fichero), el final del bucle o el final del fichero.
+                // Tope +36 dB: un tramo casi en silencio no se dispara
+                auto regionEnd = (double) data->length();
+                if (lengthMs >= 0.5f)
+                    regionEnd = juce::jmin (regionEnd, loopStart + 0.001 * lengthMs * data->sampleRate);
+                double end, from;
+                bounds (end, from);
+                if (loop)
+                    regionEnd = juce::jmin (regionEnd, end);
+                const auto n = data->length(), a = (int) loopStart, b = (int) std::ceil (regionEnd);
+                const auto peak = reversed ? data->regionPeak (n - b, n - a) : data->regionPeak (a, b);
+                gain = peak > 1.0e-6f ? juce::jmin (64.0f, 1.0f / peak) : 1.0f;
+            }
+            keep = edit.keepLength;
+            if (keep)
+                startGrains();
         }
 
-        // Valor en la posición p (muestras del nivel 0), en el nivel diezmado de la nota
-        float valueAt (double p) const
+        // Valor del fichero en la posición p (sin rampas ni ganancia), en el nivel diezmado de la nota
+        float rawAt (double p) const
         {
+            if (reversed)
+                p = (double) data->length() - 1.0 - p;
             const auto scale = 1.0 / (double) (1 << levelIndex);
             return data->read (levelIndex, p * scale);
         }
 
-        // Fin y comienzo del bucle: el bucle propio del formato (SoundFont, BRR) si lo trae y empieza tras Start; si no, de
-        // Start al final
+        // Valor en la posición p con la edición: fundido del bucle, rampas y Normalize
+        float valueAt (double p) const
+        {
+            auto s = rawAt (p);
+            if (loop && ! edit.pingPong && edit.xfadeMs > 0.0f)
+            {
+                // Fundido de la vuelta: los últimos x antes del final se mezclan con el tramo que precede al comienzo del bucle
+                // (lineal, para material parecido); hace falta sitio antes del comienzo (x ≤ comienzo) y x ≤ medio bucle
+                double end, from;
+                bounds (end, from);
+                const auto x = juce::jmin (0.001 * edit.xfadeMs * data->sampleRate, from, 0.5 * (end - from));
+                if (x >= 1.0 && p > end - x && p < end)
+                {
+                    const auto f = (float) ((p - (end - x)) / x);
+                    s = (1.0f - f) * s + f * rawAt (p - (end - from));
+                }
+            }
+            if (fadeInLen > 0.0 && p < loopStart + fadeInLen)
+                s *= (float) juce::jmax (0.0, (p - loopStart) / fadeInLen);
+            if (fadeOutLen > 0.0 && ! loop && cutoffSamples < 0) // con Length, la rampa va en tiempo antes del corte (render)
+            {
+                const auto end = (double) data->length();
+                if (p > end - fadeOutLen)
+                    s *= (float) juce::jmax (0.0, (end - p) / fadeOutLen);
+            }
+            return s * gain;
+        }
+
+        // Fin y comienzo del bucle: el propio (Loop Start / Loop End, si no están en 0 y 100 %); si no, el del formato
+        // (SoundFont, BRR) si lo trae y empieza tras Start; si no, de Start al final
         void bounds (double& end, double& loopFrom) const
         {
-            const auto native = loop && data->loopStart >= 0 && data->loopStart >= (int) loopStart;
-            end = native ? (double) data->loopEnd : (double) data->length();
-            loopFrom = native ? (double) data->loopStart : loopStart;
+            const auto n = (double) data->length();
+            if (loop && (edit.loopStart > 0.0f || edit.loopEnd < 1.0f))
+            {
+                loopFrom = juce::jmax (loopStart, (double) edit.loopStart * n);
+                end = juce::jlimit (juce::jmin (n, loopFrom + 2.0), n, (double) edit.loopEnd * n);
+                return;
+            }
+            auto nativeFrom = (double) data->loopStart, nativeEnd = (double) data->loopEnd;
+            if (reversed && data->loopStart >= 0)
+            {
+                nativeFrom = n - (double) data->loopEnd;
+                nativeEnd = n - (double) data->loopStart;
+            }
+            const auto native = loop && data->loopStart >= 0 && nativeFrom >= (double) (int) loopStart;
+            end = native ? nativeEnd : n;
+            loopFrom = native ? nativeFrom : loopStart;
         }
+
+        // Avanza el cursor p (sentido d) delta muestras con el final, el bucle y Ping-Pong; false si ahí ya no suena.
+        // Ping-Pong: ida y vuelta entre el comienzo del bucle y la última muestra (periodo 2 · tramo, sin repetir el giro)
+        bool advance (double& p, int& d, double delta) const
+        {
+            double end, loopFrom;
+            bounds (end, loopFrom);
+            if (loop && edit.pingPong && end - loopFrom > 2.0)
+            {
+                const auto top = end - 1.0, span = top - loopFrom;
+                if (d > 0 && p + delta <= top) // también el primer paso desde Start, antes del bucle
+                {
+                    p += delta;
+                    return true;
+                }
+                auto u = (d > 0 ? p - loopFrom : 2.0 * span - (p - loopFrom)) + delta;
+                u = std::fmod (u, 2.0 * span);
+                if (u < 0.0)
+                    u += 2.0 * span;
+                d = u < span ? 1 : -1;
+                p = u <= span ? loopFrom + u : top - (u - span);
+                return true;
+            }
+            d = 1;
+            p += delta;
+            if (p >= end)
+            {
+                if (loop && end - loopFrom > 1.0)
+                    p = loopFrom + std::fmod (p - loopFrom, end - loopFrom);
+                else
+                    return false;
+            }
+            return true;
+        }
+
+        // Sin tocar el estado (modulador del Complex, salto del sync): la posición tras avanzar delta desde p en el sentido d,
+        // o -1 si ahí ya no suena
+        double placeFrom (double p, int d, double delta) const { return advance (p, d, delta) ? p : -1.0; }
 
         // Muestra actual y avance; dt = f / fs_host de lo que suena (la nota, u Osc 2 con su afinación y deriva)
         float render (double dt, const SampleData* blockData)
@@ -2000,7 +2149,7 @@ private:
                 return 0.0f;
             }
 
-            auto s = valueAt (pos);
+            auto s = keep ? grainStep (dt) : valueAt (pos);
             if (cutoffSamples >= 0) // modo LA: fundido lineal de 10 ms tras Length
             {
                 const auto over = ++elapsed - cutoffSamples;
@@ -2012,29 +2161,14 @@ private:
                 }
                 if (over > 0)
                     s *= 1.0f - (float) over / (float) fadeSamples;
+                else if (cutFadeOut > 0.0f) // Fade Out: rampa hasta 0 en el corte
+                    s *= juce::jmin (1.0f, (float) -over / cutFadeOut);
             }
-            pos += dt * data->sampleRate / rootHz;
-            double end, loopFrom;
-            bounds (end, loopFrom);
-            if (pos >= end)
-            {
-                if (loop && end - loopFrom > 1.0)
-                    pos = loopFrom + std::fmod (pos - loopFrom, end - loopFrom);
-                else
-                    playing = false;
-            }
+            if (keep) // grainStep ya avanzó el ancla (y apaga playing al terminar)
+                return s;
+            if (! advance (pos, dir, dt * data->sampleRate / rootHz * rateScale))
+                playing = false;
             return s;
-        }
-
-        // Sin tocar el estado (modulador del Complex, salto del sync): la posición p ya con el final y el bucle aplicados,
-        // o -1 si ahí ya no suena
-        double place (double p) const
-        {
-            double end, loopFrom;
-            bounds (end, loopFrom);
-            if (p < end)
-                return p;
-            return loop && end - loopFrom > 1.0 ? loopFrom + std::fmod (p - loopFrom, end - loopFrom) : -1.0;
         }
 
         // Ganancia del fundido de Length en la muestra actual (la que aplicará render)
@@ -2051,10 +2185,143 @@ private:
         {
             if (! canRestart (blockData))
                 return;
-            const auto p = place (loopStart + phaseSinceReset * data->sampleRate / rootHz);
-            playing = p >= 0.0;
+            auto p = loopStart;
+            auto d = 1;
+            playing = advance (p, d, phaseSinceReset * data->sampleRate / rootHz * rateScale);
             if (playing)
+            {
                 pos = p;
+                dir = d;
+            }
+        }
+
+        // Keep Length: WSOLA en tiempo real (medido en User/Synth/sample-pitch-time: tono exacto ≤ 0,1 %, duración conservada).
+        // El ancla (pos) avanza a la velocidad natural del fichero (fs_archivo / fs_host: la duración original) y dos granos Hann
+        // de L = 43 ms de salida con salto L/2 (sus ventanas suman 1) leen a la velocidad de la nota (el tono). Cada grano nuevo
+        // empieza cerca del ancla (±10,7 ms), donde mejor continúa al que sigue sonando: correlación de su primera mitad con lo
+        // que leerá el otro, cada 4 muestras, en el nivel diezmado L + 2 (ya filtrado). Sin latencia ni memoria extra: lee del
+        // sample en memoria. Coste: una búsqueda de ~66 000 productos por grano (cada 21,5 ms) además de la lectura de 2 granos
+        struct Grain
+        {
+            double origin = 0.0, off = 0.0; // comienzo (posición que suena) y lo leído desde él
+            int dir = 1, age = 0;
+            bool on = false;
+        };
+        std::array<Grain, 2> grains {};
+        int grainLen = 2064, grainHop = 1032, older = 0;
+        bool anchorDone = false;
+
+        void startGrains()
+        {
+            grainHop = juce::jmax (32, juce::roundToInt (0.0215 * hostRate));
+            grainLen = 2 * grainHop;
+            anchorDone = false;
+            // Al pulsar, un grano a pleno peso desde Start (el ataque intacto) y otro igual que entra: suman la señal tal cual
+            grains[0] = { loopStart, 0.0, 1, grainHop, true };
+            grains[1] = { loopStart, 0.0, 1, 0, true };
+            older = 0;
+        }
+
+        float grainStep (double dt)
+        {
+            const auto rate = dt * data->sampleRate / rootHz * rateScale; // muestras del fichero por muestra: el tono
+            if (grains[(size_t) older].age >= grainLen) // el más viejo terminó su ventana: nace uno nuevo en su lugar
+            {
+                spawnGrain (older, rate);
+                older ^= 1;
+            }
+            float s = 0.0f;
+            for (auto& g : grains)
+            {
+                if (g.on)
+                {
+                    const auto w = 0.5f - 0.5f * (float) std::cos (juce::MathConstants<double>::twoPi * (double) g.age / (double) grainLen);
+                    const auto p = placeFrom (g.origin, g.dir, g.off);
+                    if (p >= 0.0)
+                        s += w * valueAt (p);
+                    g.off += rate;
+                }
+                ++g.age;
+            }
+            // Ancla: al llegar al final sin bucle no nacen más granos y los que suenan se apagan con su ventana
+            if (! anchorDone && ! advance (pos, dir, data->sampleRate / hostRate))
+                anchorDone = true;
+            if (anchorDone && ! grains[0].on && ! grains[1].on)
+                playing = false;
+            return s;
+        }
+
+        void spawnGrain (int k, double rate)
+        {
+            auto& g = grains[(size_t) k];
+            const auto& other = grains[(size_t) (k ^ 1)];
+            double end, from;
+            bounds (end, from);
+            const auto pp = loop && edit.pingPong && end - from > 2.0;
+            const auto d = pp ? dir : 1;
+            g = { pos, 0.0, d, 0, ! anchorDone };
+            if (anchorDone || ! other.on)
+                return;
+
+            const auto lc = juce::jmin (SampleData::maxLevels - 1, levelIndex + 2);
+            const auto& lv = data->levels[(size_t) lc];
+            const auto n = (int) lv.size();
+            if (n < 4)
+                return;
+            const auto inv = 1.0 / (double) (1 << lc);
+            const auto len1 = (double) data->length() - 1.0;
+            auto at = [&] (double p) // posición que suena (nivel 0) -> muestra del nivel lc, sin interpolar; fuera: 0
+            {
+                if (reversed)
+                    p = len1 - p;
+                const auto i = (int) std::floor (p * inv + 0.5);
+                return i >= 0 && i < n ? lv[(size_t) i] : 0.0f;
+            };
+
+            constexpr int maxTaps = 512;
+            std::array<float, maxTaps> ref;
+            const auto jStep = juce::jmax (4, (grainHop + maxTaps - 1) / maxTaps);
+            const auto taps = juce::jmin (maxTaps, grainHop / jStep);
+            const auto step = rate * (double) jStep;
+            for (int j = 0; j < taps; ++j)
+            {
+                const auto p = placeFrom (other.origin, other.dir, other.off + step * j);
+                ref[(size_t) j] = p >= 0.0 ? at (p) : 0.0f;
+            }
+
+            // Candidatos: ±tol alrededor del ancla (desde Start), cada 2^lc muestras (una del nivel lc). Si el tramo del candidato no cruza el
+            // final ni un giro, lectura directa; si no, con el bucle (placeFrom)
+            const auto tol = 0.0107 * data->sampleRate;
+            const auto stride = (double) (1 << lc);
+            const auto hiLim = pp ? end - 1.0 : end, loLim = pp && d < 0 ? from : -1.0e300;
+            const auto reach = (double) d * step * (double) (taps - 1);
+            auto best = pos;
+            auto bestC = -1.0e30f;
+            for (auto c = juce::jmax (loopStart, pos - tol); c <= pos + tol; c += stride) // nunca antes de Start
+            {
+                float acc = 0.0f;
+                const auto c1 = c + reach;
+                if (juce::jmin (c, c1) > loLim && juce::jmax (c, c1) < hiLim)
+                {
+                    for (int j = 0; j < taps; ++j)
+                        acc += at (c + (double) d * step * j) * ref[(size_t) j];
+                }
+                else
+                {
+                    for (int j = 0; j < taps; ++j)
+                    {
+                        const auto p = placeFrom (c, d, step * j);
+                        if (p >= 0.0)
+                            acc += at (p) * ref[(size_t) j];
+                    }
+                }
+                if (acc > bestC)
+                {
+                    bestC = acc;
+                    best = c;
+                }
+            }
+            g.origin = best;
         }
     };
 
@@ -2066,7 +2333,7 @@ private:
     {
         if (! (level > 0.0f && sync && wraps))
             return 0.0f;
-        const auto before = r.playing && r.data == blockData ? r.place (r.pos + syncAt * dtOsc * r.data->sampleRate / r.rootHz) : -1.0;
+        const auto before = r.playing && r.data == blockData ? r.placeFrom (r.pos, r.dir, syncAt * dtOsc * r.data->sampleRate / r.rootHz * r.rateScale) : -1.0;
         const auto after = r.canRestart (blockData) ? r.valueAt (r.loopStart) : 0.0f;
         return r.fade() * (after - (before >= 0.0 ? r.valueAt (before) : 0.0f));
     }
@@ -2074,6 +2341,13 @@ private:
     void startSample (int note)
     {
         const auto hz = juce::MidiMessage::getMidiNoteInHertz (note) * KoniTuning::ratio (note);
+        // Edición y bucle de este momento (la voz puede no haber renderizado aún ningún bloque con los valores actuales)
+        sample.setEdit (params.sampleEdit[0]);
+        osc2Sample.setEdit (params.sampleEdit[1]);
+        osc3Sample.setEdit (params.sampleEdit[2]);
+        sample.loop = params.sampleLoop->load() > 0.5f;
+        osc2Sample.loop = params.osc2SampleLoop->load() > 0.5f;
+        osc3Sample.loop = params.osc3SampleLoop->load() > 0.5f;
         sample.start (sampleSlot.current.load (std::memory_order_acquire), hz, (int) params.sampleRoot->load(),
                       params.sampleStart->load(), params.sampleLength->load(), getSampleRate());
         // Osc 2: el nivel diezmado se elige con su afinación al pulsar (Oct, Semi y Fine). La deriva, el LFO 2 y la matriz lo
@@ -2085,6 +2359,9 @@ private:
         // Osc 3, igual, con su relación (la de mix.subRatio)
         osc3Sample.start (osc3SampleSlot.current.load (std::memory_order_acquire), hz * osc3Ratio(), (int) params.osc3SampleRoot->load(),
                           params.osc3SampleStart->load(), params.osc3SampleLength->load(), getSampleRate());
+        // Con sync, el periodo del maestro reinicia el sample: Keep Length no aplica
+        osc2Sample.keep = osc2Sample.keep && params.osc2Sync->load() <= 0.5f;
+        osc3Sample.keep = osc3Sample.keep && params.osc3Sync->load() <= 0.5f;
     }
 
     // Relación de Osc 3 con Osc 1: 2^oct · 2^((semi + fine/100)/12). 2^oct es exacto y el producto por una potencia de 2 también:

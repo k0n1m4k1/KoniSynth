@@ -11,23 +11,37 @@ static void setParameterReal (APVTS& s, const juce::String& id, float value)
 
 // Parámetros de cada sample: el mismo panel para la fuente Sample, Osc 2 y Osc 3 del Synth y para el sample propio de cada motor de
 // consola. level y root pueden faltar (nullptr): los de consola no tienen nivel propio y el DPCM no tiene Root
+// Edición del sample del Synth (Layout.h), en el orden de la fila Edit: Fine, Keytrack, Reverse, Fade In, Fade Out, Normalize,
+// Loop Start, Loop End, Loop X-Fade, Ping-Pong y Keep Length
+static constexpr int sampleEditCount = 11;
+static const char* const sampleEditIds[3][sampleEditCount] = {
+    { "sampleFine", "sampleKeytrack", "sampleReverse", "sampleFadeIn", "sampleFadeOut", "sampleNormalize",
+      "sampleLoopStart", "sampleLoopEnd", "sampleLoopXfade", "samplePingPong", "sampleKeepLength" },
+    { "osc2SampleFine", "osc2SampleKeytrack", "osc2SampleReverse", "osc2SampleFadeIn", "osc2SampleFadeOut", "osc2SampleNormalize",
+      "osc2SampleLoopStart", "osc2SampleLoopEnd", "osc2SampleLoopXfade", "osc2SamplePingPong", "osc2SampleKeepLength" },
+    { "osc3SampleFine", "osc3SampleKeytrack", "osc3SampleReverse", "osc3SampleFadeIn", "osc3SampleFadeOut", "osc3SampleNormalize",
+      "osc3SampleLoopStart", "osc3SampleLoopEnd", "osc3SampleLoopXfade", "osc3SamplePingPong", "osc3SampleKeepLength" } };
+static const char* const sampleEditLabels[sampleEditCount] = { "Fine", "Keytrack", "Reverse", "Fade In", "Fade Out", "Normalize",
+                                                               "Loop Start", "Loop End", "X-Fade", "Ping-Pong", "Keep Length" };
+
 struct SampleIds
 {
     int which; // KoniSynthProcessor::sourceSample, osc2Sample, osc3Sample, dpcmSample, mdSample, snesSample o n64Sample
     const char *level, *root, *start, *length, *loop, *title;
+    const char* const* edit = nullptr; // sampleEditIds de las fuentes del Synth; los samples de consola no tienen edición
 
     static SampleIds of (int which)
     {
         using K = KoniSynthProcessor;
         switch (which)
         {
-            case K::osc2Sample: return { which, "osc2SampleLevel", "osc2SampleRoot", "osc2SampleStart", "osc2SampleLength", "osc2SampleLoop", "Osc 2 Sample" };
-            case K::osc3Sample: return { which, "osc3SampleLevel", "osc3SampleRoot", "osc3SampleStart", "osc3SampleLength", "osc3SampleLoop", "Osc 3 Sample" };
+            case K::osc2Sample: return { which, "osc2SampleLevel", "osc2SampleRoot", "osc2SampleStart", "osc2SampleLength", "osc2SampleLoop", "Osc 2 Sample", sampleEditIds[1] };
+            case K::osc3Sample: return { which, "osc3SampleLevel", "osc3SampleRoot", "osc3SampleStart", "osc3SampleLength", "osc3SampleLoop", "Osc 3 Sample", sampleEditIds[2] };
             case K::dpcmSample: return { which, nullptr, nullptr, "dpcmSampleStart", "dpcmSampleLength", "chipDpcmLoop", "8-Bit/DPCM Sample" };
             case K::mdSample:   return { which, nullptr, "mdSampleRoot", "mdSampleStart", "mdSampleLength", "mdSampleLoop", "Mega Drive Sample" };
             case K::snesSample: return { which, nullptr, "snesSampleRoot", "snesSampleStart", "snesSampleLength", "snesSampleLoop", "SNES Sample" };
             case K::n64Sample:  return { which, nullptr, "n64SampleRoot", "n64SampleStart", "n64SampleLength", "n64SampleLoop", "N64 Sample" };
-            default:            return { which, "sampleLevel", "sampleRoot", "sampleStart", "sampleLength", "sampleLoop", "Sample" };
+            default:            return { which, "sampleLevel", "sampleRoot", "sampleStart", "sampleLength", "sampleLoop", "Sample", sampleEditIds[0] };
         }
     }
 };
@@ -58,24 +72,48 @@ public:
         const auto start = s.getRawParameterValue (ids.start)->load();
         const auto lengthMs = s.getRawParameterValue (ids.length)->load();
         const auto loop = s.getRawParameterValue (ids.loop)->load() > 0.5f;
+        // Con edición: Reverse dibuja el fichero en espejo (las posiciones se cuentan en el sentido en que suena), el bucle propio
+        // sombrea su tramo y las rampas se ven como líneas
+        const auto ev = [&] (int k) { return ids.edit != nullptr ? s.getRawParameterValue (ids.edit[k])->load() : -1.0f; };
+        const auto reversed = ev (2) > 0.5f;
+        const auto loopFrom = ev (6), loopTo = ev (7);
+        const auto custom = ids.edit != nullptr && loop && (loopFrom > 0.0f || loopTo < 1.0f);
         const auto startX = r.getX() + start * r.getWidth();
         auto endFrac = 1.0f;
         if (lengthMs >= 0.5f)
             endFrac = juce::jmin (1.0f, start + (float) (0.001 * lengthMs * rate / length));
+        if (custom)
+            endFrac = juce::jlimit (start, 1.0f, loopTo);
         const auto endX = r.getX() + endFrac * r.getWidth();
 
         g.setColour (Skin::c (0xff42a2c8).withAlpha (loop ? 0.22f : 0.12f));
         g.fillRect (juce::Rectangle<float>::leftTopRightBottom (startX, r.getY(), endX, r.getBottom()));
+        if (custom) // el tramo que se repite, más marcado
+        {
+            const auto fromX = r.getX() + juce::jmax (start, loopFrom) * r.getWidth();
+            g.setColour (Skin::c (0xff42a2c8).withAlpha (0.2f));
+            g.fillRect (juce::Rectangle<float>::leftTopRightBottom (fromX, r.getY(), endX, r.getBottom()));
+        }
 
         const auto mid = r.getCentreY();
         const auto half = r.getHeight() * 0.45f;
         g.setColour (Skin::c (0xffd8e6ee));
         for (size_t c = 0; c < overview.size(); ++c)
         {
-            const auto x = r.getX() + (float) c * r.getWidth() / (float) overview.size();
+            const auto col = reversed ? overview.size() - 1 - c : c;
+            const auto x = r.getX() + (float) col * r.getWidth() / (float) overview.size();
             g.drawVerticalLine (juce::roundToInt (x), mid - overview[c].second * half, mid - overview[c].first * half + 1.0f);
         }
 
+        if (ids.edit != nullptr && rate > 0.0 && length > 0) // rampas: Fade In desde Start; Fade Out hasta el final (sin bucle ni Length)
+        {
+            g.setColour (Skin::c (0xffffc040).withAlpha (0.8f));
+            const auto msToFrac = (float) (0.001 * rate / length);
+            if (const auto fi = ev (3); fi > 0.0f)
+                g.drawLine (startX, r.getBottom(), juce::jmin (r.getRight(), startX + fi * msToFrac * r.getWidth()), r.getY(), 1.5f);
+            if (const auto fo = ev (4); fo > 0.0f && ! loop && lengthMs < 0.5f)
+                g.drawLine (juce::jmax (r.getX(), r.getRight() - fo * msToFrac * r.getWidth()), r.getY(), r.getRight(), r.getBottom(), 1.5f);
+        }
         g.setColour (Skin::c (0xffff5050));
         g.fillRect (startX - 1.0f, r.getY(), 2.0f, r.getHeight());
         g.drawText ("Start", juce::Rectangle<float> (startX + 4.0f, r.getY() + 2.0f, 60.0f, 16.0f), juce::Justification::left);
@@ -156,7 +194,7 @@ public:
         }
     }
 
-    SamplePanel (KoniSynthProcessor& p, SampleIds i, std::function<void()> chooseFile) : koni (p), ids (i), wave (p, i), controls { i.title }
+    SamplePanel (KoniSynthProcessor& p, SampleIds i, std::function<void()> chooseFile) : koni (p), ids (i), wave (p, i), controls { i.title }, editRow { "Edit" }
     {
         auto& s = p.apvts;
         controls.withExtraToggle (s, ids.loop, "Loop")
@@ -165,6 +203,12 @@ public:
         if (ids.level != nullptr) controls.withKnob (s, ids.level, "Level");
         if (ids.root != nullptr)  controls.withKnob (s, ids.root, "Root");
         controls.withKnob (s, ids.start, "Start").withKnob (s, ids.length, "Length");
+        if (ids.edit != nullptr)
+        {
+            for (int k = 0; k < sampleEditCount; ++k)
+                editRow.withKnob (s, ids.edit[k], sampleEditLabels[k]);
+            addAndMakeVisible (editRow);
+        }
         addAndMakeVisible (wave);
         addAndMakeVisible (controls);
         timerCallback();
@@ -174,6 +218,11 @@ public:
     void resized() override
     {
         auto r = getLocalBounds();
+        if (ids.edit != nullptr)
+        {
+            editRow.setBounds (r.removeFromBottom (140));
+            r.removeFromBottom (8);
+        }
         controls.setBounds (r.removeFromBottom (140));
         r.removeFromBottom (8);
         wave.setBounds (r);
@@ -185,10 +234,27 @@ private:
         if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         const auto t = koni.getSampleInfo (ids.which);
         controls.setInfo (t.isEmpty() ? juce::String ("(no sample)") : t);
+        if (ids.edit != nullptr) // mandos sin efecto ahora, al 35 % (como updateInert)
+        {
+            auto& s = koni.apvts;
+            const auto loop = s.getRawParameterValue (ids.loop)->load() > 0.5f;
+            const auto pingPong = s.getRawParameterValue (ids.edit[9])->load() > 0.5f;
+            const auto lengthSet = s.getRawParameterValue (ids.length)->load() >= 0.5f;
+            const auto dim = [this] (int k, bool inert)
+            {
+                if (auto* c = editRow.knobFor (ids.edit[k]); c != nullptr && c->getAlpha() != (inert ? 0.35f : 1.0f))
+                    c->setAlpha (inert ? 0.35f : 1.0f);
+            };
+            dim (4, loop && ! lengthSet); // Fade Out: hasta el final sin bucle, o antes del corte de Length
+            dim (6, ! loop);
+            dim (7, ! loop);
+            dim (8, ! loop || pingPong);
+            dim (9, ! loop);
+        }
     }
 
     KoniSynthProcessor& koni;
     const SampleIds ids;
     SampleWaveView wave;
-    Section controls;
+    Section controls, editRow;
 };

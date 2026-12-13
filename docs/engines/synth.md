@@ -99,6 +99,31 @@ Loop, Level, Root, Start, Length and a **Load** button. The file chooser accepts
 | Length | Cuts the sample after this time with a short fade; short values give LA-style synthesis. | Full, up to 2000 ms / Full |
 | Loop | Loops from Start to the end while the note is held. | Off / On / Off |
 
+The **Edit** row of the sample editor (the Sample tab, Osc 2 Sample and Osc 3 Sample each have their own) shapes the file
+without changing it on disk. Everything is off or neutral by default, so a preset sounds as before:
+
+| Control | What it does | Range / default |
+|---|---|---|
+| Fine | Fine tuning on top of Root. | -100 to +100 ct / 0 ct |
+| Keytrack | Off: every key plays the sample at its Root pitch; vibrato, bend and drift still move it. | Off / On / On |
+| Reverse | Plays the file backwards; Start, Length and the loop points count in the direction it plays. | Off / On / Off |
+| Fade In | Linear fade from Start over this time of the file. | 0-2000 ms / 0 ms |
+| Fade Out | Linear fade before the Length cut, or before the end of the file when it does not loop. | 0-2000 ms / 0 ms |
+| Normalize | Raises the part that plays (Start to Length, the loop end or the end of the file) to full level, at most +36 dB. The whole file is already normalized when it loads. | Off / On / Off |
+| Loop Start / Loop End | The loop's own points as positions in the file (never before Start). At 0 % and 100 % the loop is the file's own (SoundFont, BRR) or Start to the end. | 0-100 % / 0 % and 100 % |
+| X-Fade | Crossfades the end of the loop into the part just before its start. It needs that much room before the loop start and at most half the loop. | 0-500 ms / 0 ms |
+| Ping-Pong | The loop plays forwards and backwards in turn. | Off / On / Off |
+| Keep Length | Changes the pitch without changing the length (below). | Off / On / Off |
+
+**Keep Length** uses real-time WSOLA, reading the sample in memory, so there is no added latency and no extra memory.
+A position in the file advances at the original speed, so every key lasts as long as the original. Two overlapping
+43 ms Hann grains read the file at the speed of the note. Each new grain starts within ±10.7 ms of that position, where
+its first half best matches what the other grain is about to play (a correlation every 4 samples on the 4x decimated
+copy). In the prototype it measured within 0.1 % of the target pitch, with the length kept and a spectrum as clean as
+precomputing every key. With Sync on, the master's period restarts the sample and Keep Length does not apply. Its CPU
+cost has not been measured in the plugin yet.
+
+
 **Math Models** computes a physical or stochastic model for every note (strings, modes, winds, bars, shakers and a
 mallet); the panel shows only the chosen model's controls, and Formula... shows its formula.
 
@@ -640,7 +665,7 @@ another white key. By category:
 
 | | |
 |---|---|
-| CPU | 0.51 % (1 note), 4.04 % (8-note chord) of one core |
+| CPU | 0.51 % (1 note), 3.30 % (8-note chord) of one core |
 | Latency | 0 samples reported to the DAW; internal 0 ms with the defaults |
 | Memory | +0 MiB when selected (already allocated) |
 | Voices | 8, 12 or 16 (Voice Count, default 8) |
@@ -655,9 +680,9 @@ overview](../specifications.md).
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, one held note | 0.51 % (0.50-0.71 %), 27 µs per block | Measured, Init sound |
-| CPU, 4-note chord | 1.83 % (1.74-2.17 %), 98 µs per block | Measured |
-| CPU, 8-note chord | 4.04 % (3.39-4.24 %), 216 µs per block | Measured |
+| CPU, one held note | 0.51 % (0.50-0.54 %), 27 µs per block | Measured, Init sound |
+| CPU, 4-note chord | 1.72 % (1.69-1.73 %), 92 µs per block | Measured |
+| CPU, 8-note chord | 3.30 % (3.29-3.48 %), 176 µs per block | Measured |
 | Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
 | Internal delay | 0 ms with the defaults | Calculated: minimum-phase minBLEP oscillators (no delay). Optional: Complex Oscillator 0.16 ms (31-tap half-band filter at 2x), Ladder quality Balanced 0.075-0.24 ms and High Quality 0.11-0.29 ms (measured group delay), per-voice saturation about 0.075 ms at 2x. Worst case with all of them: about 0.58 ms (calculated). None is reported to the DAW. |
 | Memory | +0 MiB when selected (already allocated) | Measured. Calculated: about 294 KiB of string, comb and band buffers per voice, 18 voices = about 5.2 MiB, allocated whether or not the Synth plays. Loaded only when used: a factory wavetable about 5.5 MiB per slot, a user wavetable up to about 22 MiB, a 60 s sample at 48 kHz about 22 MiB per slot. |

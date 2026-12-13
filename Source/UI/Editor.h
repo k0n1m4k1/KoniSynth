@@ -1581,7 +1581,7 @@ private:
     void openSamplePanel (int which)
     {
         const auto ids = SampleIds::of (which);
-        openPanel (ids.title, std::make_unique<SamplePanel> (koni, ids, [this, which] { chooseSample (which); }), 1100, 560);
+        openPanel (ids.title, std::make_unique<SamplePanel> (koni, ids, [this, which] { chooseSample (which); }), 1100, ids.edit != nullptr ? 710 : 560); // con la fila Edit, 150 px más
     }
     void openWavetablePanel (int which = KoniSynthProcessor::wtMain)
     {

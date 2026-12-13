@@ -254,6 +254,16 @@ struct Params
         n64SampleRoot = get ("n64SampleRoot"); n64SampleStart = get ("n64SampleStart"); n64SampleLoop = get ("n64SampleLoop"); n64SampleLength = get ("n64SampleLength");
         osc3Sync = get ("osc3Sync"); osc3WtPosition = get ("osc3WtPosition"); osc3WtTable = get ("osc3WtTable");
         osc3SampleRoot = get ("osc3SampleRoot"); osc3SampleStart = get ("osc3SampleStart"); osc3SampleLoop = get ("osc3SampleLoop"); osc3SampleLength = get ("osc3SampleLength");
+        // Edición del sample (Layout.h): 0 fuente Sample, 1 Osc 2, 2 Osc 3
+        for (int k = 0; k < 3; ++k)
+        {
+            const juce::String pre (k == 0 ? "sample" : k == 1 ? "osc2Sample" : "osc3Sample");
+            auto& e = sampleEdit[(size_t) k];
+            e.fine = get (pre + "Fine"); e.keytrack = get (pre + "Keytrack"); e.reverse = get (pre + "Reverse");
+            e.fadeIn = get (pre + "FadeIn"); e.fadeOut = get (pre + "FadeOut"); e.normalize = get (pre + "Normalize");
+            e.loopStart = get (pre + "LoopStart"); e.loopEnd = get (pre + "LoopEnd"); e.loopXfade = get (pre + "LoopXfade");
+            e.pingPong = get (pre + "PingPong"); e.keepLength = get (pre + "KeepLength");
+        }
     }
 
     // Interpretación (no son parámetros): los escribe processBlock desde el MIDI entrante (pitch bend en semitonos ya
@@ -453,4 +463,10 @@ struct Params
                        *snesSampleRoot {}, *snesSampleStart {}, *snesSampleLoop {}, *snesSampleLength {},
                        *n64SampleRoot {}, *n64SampleStart {}, *n64SampleLoop {}, *n64SampleLength {},
                        *osc3Sync {}, *osc3WtPosition {}, *osc3WtTable {}, *osc3SampleRoot {}, *osc3SampleStart {}, *osc3SampleLoop {}, *osc3SampleLength {};
+    struct SampleEdit
+    {
+        std::atomic<float> *fine {}, *keytrack {}, *reverse {}, *fadeIn {}, *fadeOut {}, *normalize {},
+                           *loopStart {}, *loopEnd {}, *loopXfade {}, *pingPong {}, *keepLength {};
+    };
+    std::array<SampleEdit, 3> sampleEdit {}; // fuente Sample, Osc 2 y Osc 3 en modo Sample
 };
