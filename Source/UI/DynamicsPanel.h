@@ -142,15 +142,24 @@ private:
 
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         const auto now = juce::Time::getMillisecondCounter();
         comp = koni.compressor.meterGr.load (std::memory_order_relaxed);
         lim = koni.limiter.meterGr.load (std::memory_order_relaxed);
         level = koni.compressor.meterLevel.load (std::memory_order_relaxed);
         if (comp >= compPeak || now - compAt > 1000) { compPeak = comp; compAt = now; }
         if (lim >= limPeak || now - limAt > 1000) { limPeak = lim; limAt = now; }
+        // Solo si cambia algo de lo que se dibuja: medidores, punto del detector y parámetros de la curva (antes, 30 repintados
+        // por segundo también en silencio, y cada uno obliga a presentar un fotograma de la ventana)
+        const std::array<float, 13> now2 { comp, lim, level, compPeak, limPeak, raw ("compThreshold"), raw ("compRatio"), raw ("compMakeup"),
+                                           raw ("compKnee"), raw ("compMode"), raw ("compOn"), raw ("limCeiling"), raw ("limOn") };
+        if (now2 == shown)
+            return;
+        shown = now2;
         place();
         repaint();
     }
+    std::array<float, 13> shown {};
 
     float metersW() const { return (showCompMeter ? 45.0f : 0.0f) + (showLimiter ? 45.0f : 0.0f); }
 

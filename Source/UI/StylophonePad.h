@@ -280,6 +280,7 @@ private:
 
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         auto& s = koni.apvts;
         const auto model = juce::jlimit (0, 2, (int) s.getRawParameterValue ("styloModel")->load()); // 0 1968, 1 S-1, 2 Gen X-2
         const auto g = model == 2;

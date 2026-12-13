@@ -344,6 +344,7 @@ public:
 private:
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         // Repinta si cambia el paso que suena o cualquier valor (preset, automatización, la vista de sliders)
         double h = koni.getSequencerStep() * 7.0 + stepsUsed() * 131.0 + stepsPerBeat() * 977.0 + root();
         for (int i = 0; i < seqMaxSteps; ++i) h = h * 1.0001 + note (i) * 3.0 + (on (i) ? 1.0 : 0.0) + (tie (i) ? 2.0 : 0.0);
@@ -484,6 +485,7 @@ private:
 
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         if (view != 1) return;
         const auto step = koni.getSequencerStep();
         const auto steps = (int) koni.apvts.getRawParameterValue ("seqLength")->load();

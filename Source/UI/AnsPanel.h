@@ -80,7 +80,8 @@ public:
         }
 
         // Cursor de lectura con halo
-        const auto x = r.getX() + (float) koni.getAnsColumn() / AnsScore::kColumns * r.getWidth();
+        const auto x = cursorX (r);
+        paintedCursorX = x;
         g.setColour (Skin::c (0xffe04040).withAlpha (0.3f));
         g.fillRect (x - 2.5f, r.getY(), 5.0f, r.getHeight());
         g.setColour (Skin::c (0xffe04040));
@@ -374,11 +375,22 @@ private:
 
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         // Partitura cambiada fuera (preset, deshacer, otra ventana) o skin nuevo: se redibuja la imagen
         if (edit == nullptr && (koni.getAnsVersion() != shownVersion || Skin::trace() != ink))
+        {
             rebuildImage();
-        repaint();
+            repaint();
+        }
+        // Solo se mueve el cursor: se repintan sus dos franjas (la pintada y la nueva), no la placa entera (antes, 30 veces
+        // por segundo aunque estuviera parado). rebuildImage, el ratón y el dibujo repintan la placa por su cuenta
+        const auto r = plot();
+        if (const auto x = cursorX (r); std::abs (x - paintedCursorX) >= 0.5f)
+            for (const auto cx : { paintedCursorX, x })
+                repaint (juce::Rectangle<float> (cx - 4.0f, r.getY(), 8.0f, r.getHeight()).getSmallestIntegerContainer());
     }
+    float cursorX (juce::Rectangle<float> r) const { return r.getX() + (float) koni.getAnsColumn() / AnsScore::kColumns * r.getWidth(); }
+    float paintedCursorX = -100.0f;
 
     KoniSynthProcessor& koni;
     juce::Image image, pooled; // la partitura (una celda por píxel) y reducida a la pantalla (displayImage)
@@ -494,7 +506,22 @@ private:
         params[(size_t) dragged]->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, (p.x - bar.getX()) / bar.getWidth()));
     }
 
-    void timerCallback() override { repaint(); } // niveles cambiados por MIDI, automatización o el menú
+    // Niveles cambiados por MIDI, automatización o el menú: se repinta solo si alguno cambió (antes, 15 veces por segundo siempre)
+    void timerCallback() override
+    {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
+        auto changed = false;
+        for (size_t k = 0; k < params.size(); ++k)
+            if (const auto v = params[k] != nullptr ? params[k]->getValue() : 0.0f; v != shownLevels[k])
+            {
+                shownLevels[k] = v;
+                changed = true;
+            }
+        if (changed)
+            repaint();
+    }
+    std::array<float, 20> shownLevels { -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f,
+                                        -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f };
 
     std::array<juce::RangedAudioParameter*, 20> params {};
     std::unique_ptr<ParamMenu> barMenu; // menú de la barra bajo el clic
@@ -626,7 +653,7 @@ private:
         for (int k = 0; k < 2; ++k)
             edges[(size_t) k].setToggleState (b.soft == (k == 0), juce::dontSendNotification);
     }
-    void timerCallback() override { sync(); }
+    void timerCallback() override { if (! isShowing()) return; sync(); }
 
     std::array<juce::TextButton, 4> tools;
     std::array<juce::TextButton, 2> edges;
@@ -705,6 +732,7 @@ private:
 
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         const auto v = koni.apvts.getRawParameterValue ("ansSpeed")->load();
         const auto secs = [v] (float mm) { return v > 0.0f ? juce::String (mm / v, 1) + " s" : juce::String ("-"); };
         const auto col = (float) koni.getAnsColumn();

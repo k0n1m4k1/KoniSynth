@@ -547,8 +547,8 @@ public:
         namespace R = PolivoksRange;
 
         // МОДУЛЯТОР
-        pot ("pvLfoRate", 150, 112, S::minMax, "SPEED", "\xd0\xa7\xd0\x90\xd0\xa1\xd0\xa2\xd0\x9e\xd0\xa2\xd0\x90")->travel =
-            originalTravel ("pvLfoRate", R::lfoRateMin, R::lfoRateMax);
+        auto* speed = pot ("pvLfoRate", 150, 112, S::minMax, "SPEED", "\xd0\xa7\xd0\x90\xd0\xa1\xd0\xa2\xd0\x9e\xd0\xa2\xd0\x90");
+        speed->travel = originalTravel ("pvLfoRate", R::lfoRateMin, R::lfoRateMax);
         rotary ("pvLfoWave", 272, 108, lfo, "MODE", "\xd0\xa0\xd0\x95\xd0\x96\xd0\x98\xd0\x9c");
         // Bloque maestro (sin título)
         pot ("", 160, 228, S::zeroToSix, "PHONES", "\xd0\xa2\xd0\x9b\xd0\xa4.",
@@ -635,6 +635,18 @@ public:
     void paint (juce::Graphics& g) override
     {
         const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
+        const auto panelArea = juce::Rectangle<float>::leftTopRightBottom (photo (105, 24).x, photo (105, 24).y, photo (stripRight, 512).x, photo (stripRight, 512).y);
+        const auto panelFill = juce::ColourGradient (PvLook::panel, 0.0f, panelArea.getY(), PvLook::panelDark, 0.0f, panelArea.getBottom(), false);
+        // Repintado solo del LED del modulador (30 veces por segundo mientras el LFO se mueve): bajo él solo hay el degradado
+        // del panel (ni títulos, ni líneas, ni logo; su potenciómetro es un hijo y se pinta solo). Antes se dibujaba el panel
+        // entero, recortado, en cada cambio del LED
+        if (lfoLedArea().contains (g.getClipBounds()))
+        {
+            g.setGradientFill (panelFill);
+            g.fillRect (panelArea);
+            paintLfoLed (g);
+            return;
+        }
         // Caja: mejillas de plástico estriado a los lados, panel con marco y divisores metálicos (PANEL.md sección 1)
         g.setColour (PvLook::cheek);
         g.fillRoundedRectangle (juce::Rectangle<float>::leftTopRightBottom (d (0, 0).x, d (0, 0).y, d (instrumentW, designH).x, d (instrumentW, designH).y),
@@ -646,8 +658,7 @@ public:
             g.drawLine (juce::Line<float> (d (2.0f, 0.0f).x, y, d (11.0f, 0.0f).x, y), 3.0f * s);
             g.drawLine (juce::Line<float> (d (instrumentW - 11.0f, 0.0f).x, y, d (instrumentW - 2.0f, 0.0f).x, y), 3.0f * s);
         }
-        const auto panelArea = juce::Rectangle<float>::leftTopRightBottom (photo (105, 24).x, photo (105, 24).y, photo (stripRight, 512).x, photo (stripRight, 512).y);
-        g.setGradientFill (juce::ColourGradient (PvLook::panel, 0.0f, panelArea.getY(), PvLook::panelDark, 0.0f, panelArea.getBottom(), false));
+        g.setGradientFill (panelFill);
         g.fillRect (panelArea);
         g.setColour (PvLook::divider);
         g.drawRect (panelArea, 3.0f * s);
@@ -701,17 +712,7 @@ public:
 
         paintResponse (g);
 
-        // LED del modulador sobre la cifra 3 de ЧАСТОТА (PANEL.md: en la foto de 2009 y en el dibujo de la traducción). A
-        // -27 px tocaba la cifra desde que potR pasó a 17: ahora va por encima de la escala. Es un monitor (sigue al LFO):
-        // verde (MonitorLed, Skin.h) por la norma de la interfaz, aunque en el aparato es rojo; el rojo queda para СЕТЬ
-        {
-            const auto c = lfoLedCentre();
-            const auto glow = juce::jlimit (0.0f, 1.0f, 0.5f + 0.5f * lfoShown);
-            g.setColour (MonitorLed::on.withAlpha (0.35f * glow));
-            g.fillEllipse (juce::Rectangle<float> (12.0f * s, 12.0f * s).withCentre (c));
-            g.setColour (MonitorLed::off.interpolatedWith (MonitorLed::on, glow));
-            g.fillEllipse (juce::Rectangle<float> (6.4f * s, 6.4f * s).withCentre (c));
-        }
+        paintLfoLed (g);
         paintPriceSticker (g);
 
         // СЕТЬ: piloto encendido (el motor está en marcha) y botón rojo, solo dibujado; abajo a la derecha de la columna
@@ -767,6 +768,20 @@ private:
         return d (14.0f + (x - 105.0f) * k, 3.0f + (y - 24.0f) * k);
     }
     juce::Point<float> lfoLedCentre() const { return photo (150, 112).translated (0.0f, -40.0f * s); }
+    juce::Rectangle<int> lfoLedArea() const { return juce::Rectangle<float> (16.0f * s, 16.0f * s).withCentre (lfoLedCentre()).toNearestInt(); }
+
+    // LED del modulador sobre la cifra 3 de ЧАСТОТА (PANEL.md: en la foto de 2009 y en el dibujo de la traducción). A
+    // -27 px tocaba la cifra desde que potR pasó a 17: ahora va por encima de la escala. Es un monitor (sigue al LFO):
+    // verde (MonitorLed, Skin.h) por la norma de la interfaz, aunque en el aparato es rojo; el rojo queda para СЕТЬ
+    void paintLfoLed (juce::Graphics& g) const
+    {
+        const auto c = lfoLedCentre();
+        const auto glow = juce::jlimit (0.0f, 1.0f, 0.5f + 0.5f * lfoShown);
+        g.setColour (MonitorLed::on.withAlpha (0.35f * glow));
+        g.fillEllipse (juce::Rectangle<float> (12.0f * s, 12.0f * s).withCentre (c));
+        g.setColour (MonitorLed::off.interpolatedWith (MonitorLed::on, glow));
+        g.fillEllipse (juce::Rectangle<float> (6.4f * s, 6.4f * s).withCentre (c));
+    }
 
     PvControl& add (std::unique_ptr<PvControl> c, float x, float y)
     {
@@ -861,14 +876,20 @@ private:
 
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         for (auto& c : controls)
             c.first->refresh();
         // LED del modulador (sigue al LFO) y diagrama (corte, resonancia y modo)
+        // Brillo en 8 niveles y como mucho 10 cambios por segundo: cada cambio del LED repinta la zona del mando SPEED y cuesta
+        // a Direct2D ~0,8 % de un núcleo por cambio y segundo (medido: 30 cambios/s = 20-25 %). Con el LFO a más de 5 Hz el LED
+        // ya no se seguía a 30 Hz; a 10 Hz se ve el pulso de los LFO lentos, que es para lo que sirve
         const auto lfo = koni.getPolivoksLfo();
-        if (std::abs (lfo - lfoShown) > 0.02f)
+        const auto level = std::round (juce::jlimit (0.0f, 1.0f, 0.5f + 0.5f * lfo) * 7.0f) / 7.0f;
+        if (++ledTicks >= 3 && std::abs (level - (0.5f + 0.5f * lfoShown)) > 0.01f)
         {
-            lfoShown = lfo;
-            repaint (juce::Rectangle<float> (16.0f * s, 16.0f * s).withCentre (lfoLedCentre()).toNearestInt());
+            ledTicks = 0;
+            lfoShown = 2.0f * level - 1.0f;
+            repaint (lfoLedArea());
         }
         const auto key = koni.apvts.getRawParameterValue ("pvCutoff")->load() * 7.0f + koni.apvts.getRawParameterValue ("pvReso")->load()
                        + koni.apvts.getRawParameterValue ("pvFilterMode")->load() * 3.0f;
@@ -882,6 +903,7 @@ private:
     KoniSynthProcessor& koni;
     std::vector<std::pair<std::unique_ptr<PvControl>, juce::Point<float>>> controls;
     float s = 1.0f, sx = 1.0f, sy = 1.0f, lfoShown = 0.0f, responseShown = -1.0f;
+    int ledTicks = 0;
     juce::Point<float> origin;
     juce::Rectangle<int> box;
     juce::Rectangle<float> responseArea;

@@ -547,6 +547,7 @@ private:
 
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         const auto m = juce::jlimit (0, 1, (int) apvts.getRawParameterValue ("omniModel")->load());
         const auto s = (int) apvts.getRawParameterValue ("omniSplit")->load();
         if (m != model || s != split)

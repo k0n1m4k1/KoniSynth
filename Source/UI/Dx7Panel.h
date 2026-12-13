@@ -990,6 +990,7 @@ private:
 
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         for (auto& c : functionMode ? functionCells : editCells) c->refresh();
         for (auto& t : tabs) t->repaint();
         // Tabla de algoritmos: el elegido en verde

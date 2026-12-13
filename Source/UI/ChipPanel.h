@@ -1200,6 +1200,7 @@ private:
 
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         for (auto& c : controls)
             c->refresh();
         const auto act = koni.takeChipActivity();

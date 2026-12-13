@@ -411,6 +411,7 @@ private:
 
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         for (auto& c : controls)
             c->refresh();
         if ((int) raw ("n64Source") != shownSource)

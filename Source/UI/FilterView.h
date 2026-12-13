@@ -257,6 +257,7 @@ private:
 
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         static const char* ids[] = { "filterOn", "filterMode", "cutoff", "resonance", "filterDrive", "filterCleanDrive", "filterSpread", "filterBassComp",
                                      "filterKey", "filterEnv", "filterSustain", "velToFilter" };
         std::uint64_t h = 0;

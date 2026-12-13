@@ -1496,6 +1496,7 @@ private:
 
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         if (live) // LIVE: un cuadro nuevo en cada tic (30 Hz)
             repaint (plot());
         // Repinta y recoloca las asas si cambia algún valor que se dibuja (automatización, perillas, presets)

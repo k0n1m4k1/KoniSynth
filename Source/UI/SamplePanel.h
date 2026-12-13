@@ -118,6 +118,7 @@ public:
 private:
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         if (const auto info = koni.getSampleInfo (ids.which); info != lastInfo)
         {
             lastInfo = info;
@@ -181,6 +182,7 @@ public:
 private:
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         const auto t = koni.getSampleInfo (ids.which);
         controls.setInfo (t.isEmpty() ? juce::String ("(no sample)") : t);
     }

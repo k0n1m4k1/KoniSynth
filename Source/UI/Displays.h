@@ -399,6 +399,7 @@ public:
 private:
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         auto t = processor.hasMt32Machine() ? processor.getMt32Lcd() : juce::String();
         if (transform && t.isNotEmpty())
             t = transform (t);
@@ -642,6 +643,7 @@ private:
 
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         const auto now = values();
         int changed = 0, last = -1;
         for (size_t i = 0; i < now.size(); ++i)
@@ -759,6 +761,7 @@ public:
 private:
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         const auto now = processor.getDrumLed();
         if (now != lit)
         {
@@ -1046,7 +1049,7 @@ private:
 
     int tempo() const { return juce::roundToInt (tempoParam->load()); }
 
-    void timerCallback() override { refresh(); }
+    void timerCallback() override { if (! isShowing()) return; refresh(); }
 
     void refresh()
     {
@@ -1138,7 +1141,7 @@ private:
             const auto inert = cal ? k == 4 : (k == 1 || k == 5 || k == 7 || k == 8 || (k == 4 && demo));
             const auto lit = (k == 9 && adsr) || (! cal && ((k == 6 && demo) || (k == 4 && armed)));
             const auto alpha = inert ? 0.35f : 1.0f;
-            if (b.cal != cal || b.lit != lit || b.getAlpha() != alpha)
+            if (b.cal != cal || b.lit != lit || std::abs (b.getAlpha() - alpha) > 0.01f) // alfa en 8 bits: comparar exacto repintaba siempre
             {
                 b.cal = cal;
                 b.lit = lit;

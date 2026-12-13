@@ -211,19 +211,39 @@ private:
         if (onError) onError (title, message);
     }
 
+    // Repinta solo lo que cambió: los botones con su estado o el marco de MIDI learn; la pantalla con su texto o el parpadeo.
+    // Antes, los tres botones y la pantalla 10 veces por segundo aunque no cambiara nada: cada repintado obliga a presentar
+    // un fotograma de la ventana entera (Direct2D), que es lo que más gasta
     void refresh()
     {
-        rec.active = transport.isRecording();
-        play.active = transport.isPlaying();
-        for (auto* b : { &rec, &stop, &play }) b->repaint(); // estado y marco de MIDI learn
-        repaint();
+        const auto recording = transport.isRecording(), playing = transport.isPlaying();
+        const auto learning = processor.midiLearn.learning.load();
+        if (recording != rec.active || playing != play.active || learning != shownLearning)
+        {
+            rec.active = recording;
+            play.active = playing;
+            shownLearning = learning;
+            for (auto* b : { &rec, &stop, &play }) b->repaint();
+        }
+        const auto text = (recording ? "REC " + clock (transport.recordedSeconds())
+                                     : clock (transport.positionSeconds()) + (transport.getSource() != SessionTransport::Source::none
+                                                                                  ? " / " + clock (transport.getLengthSeconds()) : juce::String()))
+                        + "|" + transport.getSourceName() + (blink ? "|b" : "");
+        if (text != shownText)
+        {
+            shownText = text;
+            repaint();
+        }
     }
 
     void timerCallback() override
     {
+        if (! isShowing()) return; // ventana minimizada: nada que mostrar
         blink = transport.isRecording() && (++ticks / 5) % 2 == 1; // parpadeo a 1 Hz grabando
         refresh();
     }
+    juce::String shownText;
+    int shownLearning = -2;
 
     KoniSynthProcessor& processor;
     SessionTransport& transport;

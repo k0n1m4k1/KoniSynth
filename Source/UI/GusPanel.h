@@ -518,6 +518,7 @@ private:
 
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         for (auto* c : controls())
             c->refresh();
         // Atenuados (35 %), como updateInert: con Multitimbral los canales eligen su programa (KEYS y PROGRAM sin efecto); en

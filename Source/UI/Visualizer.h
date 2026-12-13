@@ -500,6 +500,7 @@ private:
 
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         // Últimas historySize muestras de cada canal, de la más antigua a la más reciente
         const auto end = processor.scopeWritePos.load (std::memory_order_acquire);
         constexpr auto mask = KoniSynthProcessor::scopeSize - 1;
@@ -533,8 +534,18 @@ private:
             updateMeters();
         if (mode == spectrogram)
             addSpectrogramColumn();
+        // Silencio exacto durante 1,5 s (45 tics; las barras y los medidores ya han caído): osciloscopio, espectro, goniómetro y
+        // medidores no cambian, no se repinta (antes, 30-60 repintados por segundo de la pantalla entera). El grano del CRT queda
+        // quieto hasta que vuelve la señal. Espectrograma (sigue avanzando), arcade, demo y play along se animan solos
+        auto silent = true;
+        for (int i = 0; i < historySize && silent; ++i)
+            silent = left[(size_t) i] == 0.0f && right[(size_t) i] == 0.0f;
+        quietTicks = silent ? quietTicks + 1 : 0;
+        if (quietTicks > 45 && (mode == scope || mode == spectrum || mode == goniometer || mode == meters))
+            return;
         repaint();
     }
+    int quietTicks = 0;
 
     //--------------------------------------------------------------------------------------------------------------------------
     void paintScope (juce::Graphics& g, juce::Rectangle<float> r)
@@ -597,11 +608,14 @@ private:
     {
         const auto w = r.getWidth() / numBars;
         const auto toY = [&r] (float db) { return r.getBottom() - r.getHeight() * juce::jlimit (0.0f, 1.0f, (db + 72.0f) / 72.0f); }; // -72..0 dB
+        // Un solo degradado vertical para todas las barras: no depende de x. Antes, uno por barra con su x: 48 pinceles distintos
+        // por fotograma que la caché de Direct2D de JUCE no reutiliza (60 por segundo, el coste estaba en la GPU)
+        const juce::ColourGradient barFill (inkHot(), 0.0f, r.getY(), ink(), 0.0f, r.getBottom(), false);
         for (int b = 0; b < numBars; ++b)
         {
             const auto x = r.getX() + b * w;
             const auto y = toY (bars[(size_t) b]);
-            g.setGradientFill (juce::ColourGradient (inkHot(), x, r.getY(), ink(), x, r.getBottom(), false));
+            g.setGradientFill (barFill);
             g.fillRect (juce::Rectangle<float> (x + 1.0f, y, w - 2.0f, r.getBottom() - y));
             g.setColour (style == 0 ? juce::Colours::white.withAlpha (0.8f) : inkHot());
             g.fillRect (juce::Rectangle<float> (x + 1.0f, toY (peaks[(size_t) b]) - 1.0f, w - 2.0f, 2.0f));

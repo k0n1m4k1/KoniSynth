@@ -193,6 +193,7 @@ private:
 
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         std::uint64_t h = (std::uint64_t) std::hash<float>{} (s.getRawParameterValue ("envCurve")->load());
         for (int i = 0; i < 4; ++i) h = h * 1000003u ^ (std::uint64_t) std::hash<float>{} (v (i));
         if (h != lastHash) { lastHash = h; place(); repaint(); }
@@ -340,6 +341,7 @@ private:
 
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         const auto now = juce::Time::getMillisecondCounterHiRes();
         const auto dt = juce::jlimit (0.0, 0.2, (now - lastMs) / 1000.0);
         lastMs = now;
@@ -535,6 +537,7 @@ private:
 
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         std::uint64_t h = 0;
         for (const auto& id : spec.ids) h = h * 1000003u ^ (std::uint64_t) std::hash<float>{} (s.getRawParameterValue (id)->load());
         if (h != lastHash) { lastHash = h; place(); repaint(); }
@@ -926,6 +929,7 @@ private:
 
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         std::uint64_t h = 0;
         for (const auto& id : spec.ids) h = h * 1000003u ^ (std::uint64_t) std::hash<float>{} (s.getRawParameterValue (id)->load());
         if (h != lastHash) { lastHash = h; place(); repaint(); }

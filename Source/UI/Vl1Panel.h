@@ -785,6 +785,7 @@ private:
 
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         for (auto& c : controls)
             c->refresh();
         mode.refresh();
@@ -801,7 +802,8 @@ private:
             const auto inert = cal ? k == 4 : (k == 1 || k == 5 || k == 7 || k == 8 || (k == 4 && demo));
             const auto lit = (k == 9 && adsr) || (! cal && ((k == 6 && demo) || (k == 4 && armed)));
             const auto alpha = inert ? 0.35f : 1.0f;
-            if (b.lit != lit || b.getAlpha() != alpha)
+            // El alfa se guarda en 8 bits (0,35 -> 89/255 = 0,349): compararlo exacto repintaba las teclas inertes en cada tic
+            if (b.lit != lit || std::abs (b.getAlpha() - alpha) > 0.01f)
             {
                 b.lit = lit;
                 b.setAlpha (alpha);

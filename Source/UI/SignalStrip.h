@@ -983,7 +983,7 @@ private:
         return b;
     }
 
-    void timerCallback() override { refresh (false); }
+    void timerCallback() override { if (! isShowing()) return; refresh (false); }
 
     // Zona del LED: los 20 px de la izquierda de la ficha
     static juce::Rectangle<float> ledArea (const Item& it) { return it.chip.withWidth (juce::jmin (20.0f, it.chip.getWidth())); }

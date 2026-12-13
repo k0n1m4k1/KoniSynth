@@ -277,6 +277,7 @@ private:
 
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         if ((int) koni.apvts.getRawParameterValue ("stringExcite")->load() - 1 != mode)
             refresh();
         renderIfChanged();

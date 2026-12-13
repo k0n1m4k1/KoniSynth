@@ -1006,6 +1006,7 @@ private:
 
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         // oplModel: 0 OPL (YM3526), 1 OPL2, 2 OPL3, 3 OPLL, 4 VRC7
         const auto m = juce::jlimit (0, 4, model());
         const auto opl3 = m == 2, opll = m >= 3;

@@ -61,6 +61,7 @@ public:
 private:
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         const auto name = koni.getWavetableName (which);
         if (name != lastName || frames.empty())
         {

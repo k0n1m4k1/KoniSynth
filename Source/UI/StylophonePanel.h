@@ -282,6 +282,7 @@ private:
 
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         const auto m = juce::jlimit (0, 2, (int) apvts.getRawParameterValue ("styloModel")->load());
         if (m != model)
         {

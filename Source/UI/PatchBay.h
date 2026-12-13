@@ -584,6 +584,7 @@ private:
     // oscila; si no, 15 Hz
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         const auto now = juce::Time::getMillisecondCounterHiRes();
         auto next = model.cables();
         bool changed = next.size() != current.size();

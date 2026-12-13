@@ -363,6 +363,7 @@ private:
 
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         auto& prm = processor.getParams();
         const auto soloed = prm.soloSource.load();
         if (++describeTick >= 12) // 5 Hz: nombres de tabla y de fichero

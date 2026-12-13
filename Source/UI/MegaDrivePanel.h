@@ -513,6 +513,7 @@ private:
 
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         for (auto& c : controls)
             c->refresh();
         const auto state = (int) raw ("mdModel") | ((int) raw ("mdAlgorithm") << 2) | ((int) raw ("mdVoice") << 5);

@@ -109,6 +109,7 @@ private:
 
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         auto& s = koni.apvts;
         const auto four = (int) s.getRawParameterValue ("oplModel")->load() == 2 && s.getRawParameterValue ("oplFourOp")->load() > 0.5f;
         auto alg = juce::jlimit (0, 3, (int) s.getRawParameterValue ("oplAlgorithm")->load());

@@ -271,6 +271,7 @@ private:
 
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         double h = 0;
         for (const auto* id : { "eqOn", "eqLowCut", "eqHighCut", "eqLowFreq", "eqLowGain", "eqMid1Freq", "eqMid1Gain", "eqMid1Q",
                                 "eqMid2Freq", "eqMid2Gain", "eqMid2Q", "eqHighFreq", "eqHighGain", "eqOutput", "eqLowCutSlope", "eqHighCutSlope",

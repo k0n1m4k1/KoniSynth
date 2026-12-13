@@ -45,6 +45,7 @@ protected:
 private:
     void timerCallback() override
     {
+        if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         auto s = signature() + juce::String (Skin::current());
         if (s != shown) { shown = s; repaint(); }
     }
@@ -504,7 +505,8 @@ private:
         for (int c = 0; c < 2; ++c)
         {
             const auto db = Dyn::dbOf (pk[c]);
-            level[c] = db > level[c] ? db : level[c] - 1.5f; // caída de 45 dB/s
+            // caída de 45 dB/s hasta -61 dB (bajo la escala, -60): en silencio la firma deja de cambiar y no se repinta
+            level[c] = db > level[c] ? db : std::max (-61.0f, level[c] - 1.5f);
             if (db >= hold[c] || now - holdAt[c] > 1000) { hold[c] = db; holdAt[c] = now; }
         }
         const auto target = juce::jlimit (0.0f, 12.0f, koni.limiter.meterGr.load (std::memory_order_relaxed));
