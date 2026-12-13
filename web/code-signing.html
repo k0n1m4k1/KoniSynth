@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Code signing policy – KoniSynth</title>
+<meta name="description" content="How KoniSynth releases are built and signed: GitHub Actions from the public source, Windows signing through SignPath Foundation.">
+<link rel="canonical" href="https://konisynth.es/code-signing.html">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#f4efe4">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="img/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="KoniSynth">
+<meta property="og:url" content="https://konisynth.es/code-signing.html">
+<meta property="og:title" content="Code signing policy – KoniSynth">
+<meta property="og:description" content="Free, open-source synthesizer plugin (VST3, CLAP, AU, standalone) with 17 engines: faithful emulations of the theremin, Casio VL-1, Yamaha DX7, TR-808, TR-909, NES, Mega Drive, SNES, OPL, MT-32 and more, plus an original synth.">
+<meta property="og:image" content="https://konisynth.es/img/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The KoniSynth plugin window with the light Modern skin">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Code signing policy – KoniSynth">
+<meta name="twitter:description" content="Free, open-source synthesizer plugin (VST3, CLAP, AU, standalone) with 17 engines: faithful emulations of the theremin, Casio VL-1, Yamaha DX7, TR-808, TR-909, NES, Mega Drive, SNES, OPL, MT-32 and more, plus an original synth.">
+<meta name="twitter:image" content="https://konisynth.es/img/og-image.jpg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- Portada de konisynth.es. tools/build_docs_site.py --pages la publica con el manual en /manual -->
+<body>
+<header class="bar"><div class="wrap">
+  <a class="word" href="index.html">Koni<span>Synth</span></a>
+  <nav aria-label="Main">
+    <a href="index.html">Home</a>
+    <a href="manual/index.html">Manual</a>
+    <a href="https://github.com/k0n1m4k1/KoniSynth">GitHub</a>
+    <a class="btn gold small" href="index.html#download">Download</a>
+  </nav>
+</div></header>
+<main class="wrap doc">
+<p class="label">Releases</p>
+<h1>Code signing policy</h1>
+<p class="sub">Last updated: 13 December 2026.</p>
+
+<p>Free code signing for the Windows binaries is requested from <a href="https://signpath.io">SignPath.io</a>, with a
+  certificate by <a href="https://signpath.org">SignPath Foundation</a>. Until the project is accepted, releases are
+  published unsigned; this page will say when signing starts.</p>
+
+<h2>What is signed</h2>
+<ul>
+  <li><b>Windows:</b> the VST3, CLAP and standalone binaries of each release, built from this repository.</li>
+  <li><b>macOS:</b> not signed by a developer certificate. The first time you open KoniSynth, allow it in
+    System Settings &gt; Privacy &amp; Security (or right-click it and choose Open).</li>
+  <li><b>Linux:</b> no code signing; each release lists the SHA-256 of its files and a GitHub build attestation that ties
+    them to the commit they were built from.</li>
+</ul>
+
+<h2>How releases are built</h2>
+<p>Every release binary is built by GitHub Actions from the public source code of the
+  <a href="https://github.com/k0n1m4k1/KoniSynth">KoniSynth repository</a>, at a tagged commit. Nothing built on a
+  personal computer is signed. Third-party components (JUCE and the others listed in the
+  <a href="https://github.com/k0n1m4k1/KoniSynth/blob/main/THIRD-PARTY-NOTICES.txt">third-party notices</a>) are
+  built from source in the same workflow.</p>
+
+<h2>Team roles</h2>
+<table>
+  <thead><tr><th>Role</th><th>Members</th></tr></thead>
+  <tbody>
+    <tr><td>Committers and reviewers</td><td><a href="https://github.com/k0n1m4k1">@k0n1m4k1</a></td></tr>
+    <tr><td>Approvers (each signing request is approved by hand)</td><td><a href="https://github.com/k0n1m4k1">@k0n1m4k1</a></td></tr>
+  </tbody>
+</table>
+<p>Contributions from other people are reviewed before they are merged. Accounts with these roles use multi-factor
+  authentication.</p>
+
+<h2>Privacy</h2>
+<p>This program will not transfer any information to other networked systems unless specifically requested by the user
+  or the person installing or operating it. See the <a href="privacy.html">privacy policy</a>.</p>
+</main>
+<footer><div class="wrap">
+  <div class="cols">
+    <div><a class="word" href="index.html">Koni<span>Synth</span></a>
+      <p>A century of synthesizers in one plugin, from the 1920 theremin to today. Free software under the AGPL-3.0.</p></div>
+    <div><h4>Project</h4><ul>
+      <li><a href="https://github.com/k0n1m4k1/KoniSynth">Source code</a></li>
+      <li><a href="https://github.com/k0n1m4k1/KoniSynth/releases">Releases</a></li>
+      <li><a href="https://github.com/k0n1m4k1/KoniSynth/issues">Report an issue</a></li></ul></div>
+    <div><h4>Documents</h4><ul>
+      <li><a href="manual/index.html">Manual</a></li>
+      <li><a href="manual/specifications.html">Specifications</a></li>
+      <li><a href="privacy.html">Privacy policy</a></li>
+      <li><a href="code-signing.html">Code signing policy</a></li></ul></div>
+    <div><h4>Licences</h4><ul>
+      <li><a href="https://github.com/k0n1m4k1/KoniSynth/blob/main/LICENSE">AGPL-3.0</a></li>
+      <li><a href="https://github.com/k0n1m4k1/KoniSynth/blob/main/THIRD-PARTY-NOTICES.txt">Third-party notices</a></li></ul></div>
+  </div>
+  <p class="legal">Brand and model names only identify the machines emulated; they belong to their owners, who are not affiliated with
+    this project. KoniSynth includes no copyrighted ROMs, firmware, samples or songs.</p>
+</div></footer>
+</body>
+</html>

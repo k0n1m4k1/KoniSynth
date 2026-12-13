@@ -17,10 +17,13 @@
 #    -> engines/<motor>/<modelo>.html, también como motor en el índice y la barra lateral.
 # La versión sale de KONI_VERSION_LABEL en CMakeLists.txt.
 # Uso: python tools/build_docs_site.py [carpeta de salida]   (por defecto docs/site)
+#      python tools/build_docs_site.py --pages <carpeta>    web completa de konisynth.es (GitHub Pages): la portada de web/
+#      en la raíz (sin make_assets.py) y el manual en <carpeta>/manual
 import html, os, re, shutil, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCS = os.path.join(ROOT, 'docs')
+REPO_URL = 'https://github.com/k0n1m4k1/KoniSynth/blob/main/'
 
 # Orden del selector Engine. (fichero, título en el menú)
 ENGINES = [('synth', 'Synth'), ('theremin', 'Theremin'), ('casio-vl1', 'Casio VL-1'), ('stylophone', 'Stylophone'),
@@ -348,11 +351,14 @@ def build(out):
                 return url
             target, _, anchor = url.partition('#')
             target = os.path.normpath(os.path.join(src, target)).replace('\\', '/')  # relativo a docs/
-            if target.startswith('..'):  # fuera de docs/ (README...): enlace al fichero del repositorio, tal cual
-                return '../' * (depth + 1) + target + ('#' + anchor if anchor else '')
+            # Fuera de docs/ (README...) o documento no publicado (interno): el fichero en GitHub, que funciona igual en
+            # la web publicada (donde el repositorio no está) y abriendo la copia local
+            repo_file = REPO_URL + os.path.normpath(os.path.join('docs', target)).replace('\\', '/') + ('#' + anchor if anchor else '')
+            if target.startswith('..'):
+                return repo_file
             if target.endswith('.md'):
-                if target[:-3] + '.html' not in published:  # documento no publicado (interno): el fichero del repositorio
-                    return '../' * (depth + 1) + target + ('#' + anchor if anchor else '')
+                if target[:-3] + '.html' not in published:
+                    return repo_file
                 target = target[:-3] + '.html'
             elif not target.startswith('images/'):
                 return url
@@ -411,5 +417,17 @@ def build(out):
     print('%d páginas en %s (versión %s)' % (len(pages), out, ver))
 
 
+def build_pages(out):
+    if os.path.isdir(out):
+        shutil.rmtree(out)
+    web = os.path.join(ROOT, 'web')
+    shutil.copytree(web, out, ignore=shutil.ignore_patterns('make_assets.py', '__pycache__'))
+    build(os.path.join(out, 'manual'))
+    print('portada de web/ en %s' % out)
+
+
 if __name__ == '__main__':
-    build(os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(DOCS, 'site'))
+    if len(sys.argv) > 2 and sys.argv[1] == '--pages':
+        build_pages(os.path.abspath(sys.argv[2]))
+    else:
+        build(os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(DOCS, 'site'))

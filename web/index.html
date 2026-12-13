@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KoniSynth &ndash; free synth plugin: 17 vintage engines and drum machines</title>
+<meta name="description" content="Free, open-source synthesizer plugin (VST3, CLAP, AU, standalone) with 17 engines: faithful emulations of the theremin, Casio VL-1, Yamaha DX7, TR-808, TR-909, NES, Mega Drive, SNES, OPL, MT-32 and more, plus an original synth.">
+<link rel="canonical" href="https://konisynth.es/">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#f4efe4">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="img/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="preload" as="image" href="img/window.webp" fetchpriority="high">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="KoniSynth">
+<meta property="og:url" content="https://konisynth.es/">
+<meta property="og:title" content="KoniSynth: a century of synthesizers in one free plugin">
+<meta property="og:description" content="Free, open-source synthesizer plugin (VST3, CLAP, AU, standalone) with 17 engines: faithful emulations of the theremin, Casio VL-1, Yamaha DX7, TR-808, TR-909, NES, Mega Drive, SNES, OPL, MT-32 and more, plus an original synth.">
+<meta property="og:image" content="https://konisynth.es/img/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The KoniSynth plugin window with the light Modern skin">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="KoniSynth: a century of synthesizers in one free plugin">
+<meta name="twitter:description" content="Free, open-source synthesizer plugin (VST3, CLAP, AU, standalone) with 17 engines: faithful emulations of the theremin, Casio VL-1, Yamaha DX7, TR-808, TR-909, NES, Mega Drive, SNES, OPL, MT-32 and more, plus an original synth.">
+<meta name="twitter:image" content="https://konisynth.es/img/og-image.jpg">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "SoftwareApplication",
+ "name": "KoniSynth",
+ "url": "https://konisynth.es/",
+ "description": "Free, open-source synthesizer plugin (VST3, CLAP, AU, standalone) with 17 engines: faithful emulations of the theremin, Casio VL-1, Yamaha DX7, TR-808, TR-909, NES, Mega Drive, SNES, OPL, MT-32 and more, plus an original synth.",
+ "applicationCategory": "MultimediaApplication",
+ "applicationSubCategory": "Audio plugin, software synthesizer",
+ "operatingSystem": "Windows 10+, Linux x86-64, macOS 11+",
+ "softwareVersion": "1.1.0",
+ "license": "https://www.gnu.org/licenses/agpl-3.0.html",
+ "isAccessibleForFree": true,
+ "offers": {
+  "@type": "Offer",
+  "price": "0",
+  "priceCurrency": "EUR"
+ },
+ "downloadUrl": "https://github.com/k0n1m4k1/KoniSynth/releases",
+ "codeRepository": "https://github.com/k0n1m4k1/KoniSynth",
+ "screenshot": "https://konisynth.es/img/window.webp",
+ "image": "https://konisynth.es/img/og-image.jpg",
+ "featureList": [
+  "17 synthesizer engines",
+  "8 drum machines with their original front panels",
+  "489 factory presets",
+  "VST3, CLAP, AU and standalone",
+  "MIDI Learn and MPE",
+  "Scala and MTS-ESP microtuning"
+ ],
+ "author": {
+  "@type": "Person",
+  "name": "k0n1m4k1",
+  "url": "https://github.com/k0n1m4k1"
+ }
+}
+</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- Portada de konisynth.es. tools/build_docs_site.py --pages la publica con el manual en /manual -->
+<header class="bar"><div class="wrap">
+  <a class="word" href="#">Koni<span>Synth</span><small>1.1.0</small></a>
+  <nav aria-label="Main">
+    <a href="#principles">How it's made</a>
+    <a href="#engines">Engines</a>
+    <a href="#drums">Drums</a>
+    <a href="#effects">Effects</a>
+    <a href="#production">Production</a>
+    <a href="#education">Education</a>
+    <a href="#next">Workbench</a>
+    <a href="#about">About</a>
+    <a href="manual/index.html">Manual</a>
+    <a href="https://github.com/k0n1m4k1/KoniSynth">GitHub</a>
+    <a class="btn gold small" href="#download">Download</a>
+  </nav>
+</div></header>
+
+<main>
+<div class="wrap hero">
+  <p class="kicker">Free &middot; open source &middot; AGPL-3.0</p>
+  <h1>A century of synthesizers in <em>one plugin</em></h1>
+  <p class="lede">From the 1920 Theremin to the best-selling 2026 FM-1 synth: instruments, drum machines and sound chips emulated as they really were, quirks
+    included, next to an original synthesizer with a personality of its own. Every figure in the code comes from a source, and every
+    sound is measured.</p>
+  <div class="cta">
+    <a class="btn gold" href="#download">Download KoniSynth</a>
+    <a class="btn" href="manual/index.html">Read the manual</a>
+  </div>
+  <p class="platforms"><b>Windows</b> x64 &middot; <b>Linux</b> x86-64 &middot; <b>macOS</b> 11+ (build from source) &mdash; VST3, CLAP, AU and standalone</p>
+  <div class="shot"><img src="img/window.webp" fetchpriority="high" decoding="async" alt="The KoniSynth window with the Modern skin: oscillator scope, Osc 1 panel, complex oscillator and keyboard" width="1493" height="840"></div>
+
+  <div class="stats">
+    <div class="stat"><b>17</b><span>engines</span></div>
+    <div class="stat"><b>8</b><span>drum machines</span></div>
+    <div class="stat"><b>489</b><span>factory presets</span></div>
+    <div class="stat"><b>0&nbsp;ms</b><span>added latency by default</span></div>
+    <div class="stat"><b>&minus;18</b><span>LUFS, one level for every preset</span></div>
+  </div>
+</div>
+
+<section class="wrap" id="principles">
+  <p class="label">How it is made</p>
+  <h2>Faithful first, then yours</h2>
+  <p class="sub">Each emulation starts from schematics, datasheets, die shots and reference emulators, and is checked against recordings
+    of the real machine.</p>
+  <div class="pillars">
+    <div class="pillar"><i></i><h3>Faithful by default</h3><p>Emulated engines sound like the original, bugs and imperfections included. Anything
+      nicer than the hardware is an option, off by default.</p></div>
+    <div class="pillar"><i></i><h3>Measured, not guessed</h3><p>Hardware figures are verified in sources and cited in the code. Each change of sound
+      is measured: spectrum, level, pitch and timing.</p></div>
+    <div class="pillar"><i></i><h3>Reproducible</h3><p>Drift, noise and tolerances are seeded per project, so a bounce sounds exactly like what
+      you heard while playing.</p></div>
+    <div class="pillar"><i></i><h3>Nothing copyrighted</h3><p>No ROMs, commercial samples or songs are included. Bring your own DX7 voices, ROM
+      dumps, SoundFonts or impulse responses.</p></div>
+  </div>
+  <ol class="steps after">
+    <li><b>01</b><h3>Research</h3><p>Service manuals, schematics, datasheets, die shots and reference emulators are gathered first. Every
+      value that reaches the code cites its source and is tagged as verified, measured, calculated, simulated or estimated; estimates
+      are marked as refinable, never passed off as data.</p></li>
+    <li><b>02</b><h3>Model</h3><p>Circuits and chips are modelled from those sources, with the original's quirks kept by default.
+      Anything nicer than the hardware becomes an option that starts off. Randomness is seeded per project, so every bounce matches
+      what you heard.</p></li>
+    <li><b>03</b><h3>Measure</h3><p>Renders are compared with recordings of real units within fixed tolerances: decay times at
+      &minus;20 and &minus;40&nbsp;dB within 25&nbsp;%, spectral centroid within 25&nbsp;%, octave bands within 6&nbsp;dB, pitch within
+      25&nbsp;cents. Presets are levelled by loudness to &minus;18&nbsp;LUFS.</p></li>
+    <li><b>04</b><h3>Optimise and test</h3><p>CPU, memory and latency are measured per engine, with no added latency by default. An automated
+      suite of 15 test groups checks every build, including bit-exact renders of 12 engines, and the plugin is checked with pluginval at
+      its strictest level and with the CLAP validator.</p></li>
+  </ol>
+</section>
+
+<section class="wrap" id="engines">
+  <p class="label">Engines</p>
+  <h2>Seventeen machines, one window</h2>
+  <p class="sub">Choose an engine and its own panel opens, laid out like the original front panel. Every control is reachable,
+    with a tooltip, MIDI Learn and reset.</p>
+  <div class="grid">
+    <a class="card feature" href="manual/engines/synth.html">
+      <div class="img"><img src="img/synth.webp" width="800" height="280" alt="Synth panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body">
+        <h3>Synth <small>original</small></h3>
+        <p>KoniSynth's own polyphonic synthesizer: a Moog-style 4-pole ladder among 14 filters, analog drift with 1/f noise, minBLEP
+          oscillators, wavetables, samples, physical Math Models, a modulation matrix and MPE.</p>
+        <span class="tag gold">Not an emulation</span>
+      </div>
+    </a>
+    <a class="card" href="manual/engines/theremin.html">
+      <div class="img"><img src="img/theremin.webp" width="800" height="280" alt="Theremin panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Theremin <small>1920</small></h3><p>Played from an XY pad: pitch hand and volume hand, with beat oscillators and locking.</p></div>
+    </a>
+    <a class="card" href="manual/engines/ans.html">
+      <div class="img"><img src="img/ans.webp" width="800" height="280" alt="ANS panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>ANS <small>1958</small></h3><p>Murzin's photoelectronic synthesizer: 720 sine tones read from a plate you draw on.</p></div>
+    </a>
+    <a class="card" href="manual/engines/stylophone.html">
+      <div class="img"><img src="img/stylophone.webp" width="800" height="280" alt="Dubreq Stylophone panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Dubreq Stylophone <small>1968</small></h3><p>The stylus organ with its 20 keys, plus the S-1 and an experimental Gen X-2.</p></div>
+    </a>
+    <a class="card" href="manual/engines/casio-vl1.html">
+      <div class="img"><img src="img/casio-vl1.webp" width="800" height="280" alt="Casio VL-1 panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Casio VL-1 <small>1979</small></h3><p>The VL-Tone pocket keyboard, with its calculator display, rhythms and ADSR programming.</p></div>
+    </a>
+    <a class="card" href="manual/engines/omnichord.html">
+      <div class="img"><img src="img/omnichord.webp" width="800" height="280" alt="Suzuki Omnichord panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Suzuki Omnichord <small>1981</small></h3><p>OM-27 and OM-84: chord buttons, the strum plate and the rhythm section.</p></div>
+    </a>
+    <a class="card" href="manual/engines/polivoks.html">
+      <div class="img"><img src="img/polivoks.webp" width="800" height="280" alt="Formanta Polivoks panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Formanta Polivoks <small>1982</small></h3><p>The Soviet duophonic synthesizer and its untamed filter, at 4x oversampling.</p></div>
+    </a>
+    <a class="card" href="manual/engines/fm-6op.html">
+      <div class="img"><img src="img/fm-6op.webp" width="800" height="280" alt="Yamaha DX7 panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Yamaha DX7 <small>1983</small></h3><p>Six-operator FM with the 32 algorithms, and loads your own .syx voice banks.</p></div>
+    </a>
+    <a class="card" href="manual/engines/chip-8bit.html">
+      <div class="img"><img src="img/chip-8bit.webp" width="800" height="280" alt="NES, Famicom, Game Boy panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>NES, Famicom, Game Boy <small>1983</small></h3><p>The 8-bit sound chips, NTSC and PAL, VRC6 and DPCM samples, with frame macros.</p></div>
+    </a>
+    <a class="card" href="manual/engines/opl.html">
+      <div class="img"><img src="img/opl.webp" width="800" height="280" alt="Yamaha OPL panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Yamaha OPL <small>1984</small></h3><p>AdLib and Sound Blaster FM: OPL, OPL2, OPL3, OPLL and the Konami VRC7.</p></div>
+    </a>
+    <a class="card" href="manual/engines/mt32.html">
+      <div class="img"><img src="img/mt32.webp" width="800" height="280" alt="Roland MT-32 panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Roland MT-32 <small>1987</small></h3><p>LA synthesis through Munt, with the original MIDI cable timing. Bring your own ROMs.</p></div>
+    </a>
+    <a class="card" href="manual/engines/mega-drive.html">
+      <div class="img"><img src="img/mega-drive.webp" width="800" height="280" alt="Sega Mega Drive panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Sega Mega Drive <small>1988</small></h3><p>The YM2612 FM chip and the SN76489 square waves, ladder effect included.</p></div>
+    </a>
+    <a class="card" href="manual/engines/snes.html">
+      <div class="img"><img src="img/snes.webp" width="800" height="280" alt="Super Nintendo panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Super Nintendo <small>1990</small></h3><p>SPC700 and S-DSP at 32 kHz: Gaussian interpolation, BRR samples and the echo.</p></div>
+    </a>
+    <a class="card" href="manual/engines/gravis-ultrasound.html">
+      <div class="img"><img src="img/gravis-ultrasound.webp" width="800" height="280" alt="Gravis UltraSound panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Gravis UltraSound <small>1992</small></h3><p>The GF1 wavetable chip of the PC card, playing your own patch sets.</p></div>
+    </a>
+    <a class="card" href="manual/engines/n64.html">
+      <div class="img"><img src="img/n64.webp" width="800" height="280" alt="Nintendo 64 panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Nintendo 64 <small>1996</small></h3><p>No sound chip: the RSP microcode mixer and libultra, as the games used them.</p></div>
+    </a>
+    <div class="card">
+      <div class="img"></div>
+      <div class="body"><h3>M-VAVE FM-1 <small>2026</small></h3><p>Runs the unit's own firmware on an emulated CPU, with a JIT on x86-64. Bring your .fwsc file.</p>
+        <span class="tag gold">In progress</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="wrap" id="drums">
+  <p class="label">Drum Machine engine</p>
+  <h2>Eight rhythm machines, every original control working</h2>
+  <p class="sub">Each kit has its own faithful front panel, its factory rhythms and a side panel to edit patterns. Play it from the
+    panel, from MIDI notes, or in sync with your DAW's tempo.</p>
+  <div class="grid kits">
+    <a class="card" href="manual/engines/drum-machine/mini-pops-7.html"><div class="img"><img src="img/drum-machine-mini-pops-7.webp" width="800" height="280" alt="Korg Mini Pops 7 panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Korg Mini Pops 7 <small>1966</small></h3></div></a>
+    <a class="card" href="manual/engines/drum-machine/paia-3750.html"><div class="img"><img src="img/drum-machine-paia-3750.webp" width="800" height="280" alt="PAiA 3750 panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>PAiA 3750 <small>1977</small></h3></div></a>
+    <a class="card" href="manual/engines/drum-machine/cr-78.html"><div class="img"><img src="img/drum-machine-cr-78.webp" width="800" height="280" alt="Roland CR-78 panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Roland CR-78 <small>1978</small></h3></div></a>
+    <a class="card" href="manual/engines/drum-machine/tr-808.html"><div class="img"><img src="img/drum-machine-tr-808.webp" width="800" height="280" alt="Roland TR-808 panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Roland TR-808 <small>1980</small></h3></div></a>
+    <a class="card" href="manual/engines/drum-machine/tr-606.html"><div class="img"><img src="img/drum-machine-tr-606.webp" width="800" height="280" alt="Roland TR-606 panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Roland TR-606 <small>1981</small></h3></div></a>
+    <a class="card" href="manual/engines/drum-machine/tr-909.html"><div class="img"><img src="img/drum-machine-tr-909.webp" width="800" height="280" alt="Roland TR-909 panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Roland TR-909 <small>1983</small></h3></div></a>
+    <a class="card" href="manual/engines/drum-machine/tr-707.html"><div class="img"><img src="img/drum-machine-tr-707.webp" width="800" height="280" alt="Roland TR-707 panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Roland TR-707 <small>1985</small></h3></div></a>
+    <a class="card" href="manual/engines/drum-machine/tr-727.html"><div class="img"><img src="img/drum-machine-tr-727.webp" width="800" height="280" alt="Roland TR-727 panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Roland TR-727 <small>1985</small></h3></div></a>
+  </div>
+</section>
+
+<section class="wrap" id="next">
+  <p class="label">Coming next</p>
+  <h2>On the workbench</h2>
+  <p class="sub">Machines being researched for future engines. Each one goes through the <a href="#principles">same four
+    steps</a> as the seventeen already in KoniSynth, and only ships when it passes all of them.</p>
+  <div class="grid kits">
+    <div class="card next"><div class="body"><h3>Minimoog Model D <small>1970</small></h3><p>The monophonic classic and its ladder filter.</p><span class="tag gold">Researching</span></div></div>
+    <div class="card next"><div class="body"><h3>Moog Taurus <small>1975</small></h3><p>The bass pedal synthesizer, Taurus I first.</p><span class="tag gold">Researching</span></div></div>
+    <div class="card next"><div class="body"><h3>Aelita <small>1980</small></h3><p>A Soviet synthesizer built at the Murom radio plant.</p><span class="tag gold">Researching</span></div></div>
+    <div class="card next"><div class="body"><h3>Roland TB-303 <small>1981</small></h3><p>The Bass Line, with its sequencer, accent and slide.</p><span class="tag gold">Researching</span></div></div>
+    <div class="card next"><div class="body"><h3>Alisa 1387 <small>1988</small></h3><p>A Soviet melodic synthesizer from the Lyubertsy factory; the Alisa 1377 is documented too.</p><span class="tag gold">Researching</span></div></div>
+    <div class="card next"><div class="body"><h3>Novation Bass Station Rack <small>1994</small></h3><p>The analog-modelled bass module of the nineties.</p><span class="tag gold">Researching</span></div></div>
+    <div class="card next more"><div class="body"><h3>And more!</h3><p>Drum machines, sound chips and synthesizers are waiting in the research queue. Ideas and requests are welcome on GitHub.</p><a class="tag gold" href="https://github.com/k0n1m4k1/KoniSynth/issues">Suggest a machine</a></div></div>
+  </div>
+</section>
+
+<section class="wrap" id="effects">
+  <p class="label">Effects</p>
+  <h2>A full effects chain after every engine</h2>
+  <p class="sub">Seven groups you can fold, reorder or float in their own window.</p>
+  <div class="chain">
+    <div class="fx">COLOR<small>bit crusher, formant, tube, EQ</small></div><span class="arrow">&rarr;</span>
+    <div class="fx">AMPLIFIER<small>amp and cabinet, or your IR</small></div><span class="arrow">&rarr;</span>
+    <div class="fx">DYNAMICS<small>transient shaper, compressor</small></div><span class="arrow">&rarr;</span>
+    <div class="fx">MOD FX<small>phaser, flanger, frequency shifter</small></div><span class="arrow">&rarr;</span>
+    <div class="fx">ENSEMBLE<small>chorus, Leslie</small></div><span class="arrow">&rarr;</span>
+    <div class="fx">SPACE<small>tape echo, plate and spring reverb</small></div><span class="arrow">&rarr;</span>
+    <div class="fx">MEDIA FX<small>cassette, vinyl, reel tape, underwater</small></div>
+  </div>
+</section>
+
+<section class="wrap" id="production">
+  <p class="label">MIDI and DAW</p>
+  <h2>Built for music production</h2>
+  <p class="sub">KoniSynth runs inside your DAW as VST3, CLAP or AU, or on its own as a standalone instrument, and follows your
+    tempo, your controllers and your tuning.</p>
+  <div class="feature-row">
+    <figure class="figshot"><img src="img/guide-play-blocks.webp" width="1400" height="348" alt="Arpeggiator, chord memory and 32-step sequencer in KoniSynth" loading="lazy" decoding="async"></figure>
+    <ul class="ticks">
+      <li><b>Every parameter automatable.</b> All 700 parameters reach the host, each one with undo and redo, MIDI Learn and reset.</li>
+      <li><b>MIDI Learn on three levels.</b> Map a control for this preset, this engine or all engines; the most specific wins. Save the maps as MIDI presets.</li>
+      <li><b>Ready for your controller.</b> Profiles for Arturia KeyLab 88 mk3, M-Audio Oxygen Pro Mini, Casio CT-S400, Yamaha PSR-EW425 and reface YC, with a setup wizard that learns your knobs.</li>
+      <li><b>Expressive playing.</b> MPE and polyphonic aftertouch on the Synth, plus an arpeggiator, a 32-step sequencer, one-finger chord memory and 8 macros.</li>
+      <li><b>In time with the DAW.</b> Drum machines, arpeggiator, sequencer and LFOs follow the host tempo.</li>
+      <li><b>Microtuning.</b> Scala .scl and .kbm files, and MTS-ESP when a master is present.</li>
+      <li><b>MinimalDAW for the stage.</b> Shrink the window to one bar with the engine, the presets and PANIC, and play from your controller: the open window then costs almost nothing.</li>
+      <li><b>MIDI files and stems.</b> A built-in MIDI player with A-B loop, MIDI import and export (SysEx too), session recording to WAV, and Render Stems: one WAV per track, each with its own preset, faster than real time.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="wrap" id="education">
+  <p class="label">Music education</p>
+  <h2>Learn how music and machines work</h2>
+  <p class="sub">A century of electronic instruments to play and compare, each one explained: what it was, how it made its sound and
+    how to play it.</p>
+  <div class="feature-row reverse">
+    <figure class="figshot"><img src="img/guide-preset-browser.webp" width="1400" height="812" alt="The KoniSynth preset browser with filters by source and engine" loading="lazy" decoding="async"></figure>
+    <ul class="ticks">
+      <li><b>Play along.</b> Pick a track of any MIDI file as your part and follow it on a scrolling staff: Play, Wait for each note, or Follow your pace.</li>
+      <li><b>Scales on the keyboard.</b> Keys of the chosen scale are marked, and a quantizer with 14 scales keeps every note in key.</li>
+      <li><b>Chords with one finger.</b> Chord memory plays major, minor and more from a single key, or learns the chord you play.</li>
+      <li><b>Every preset says how to play it.</b> A hint with the right notes, and the keyboard greys out the keys outside its range.</li>
+      <li><b>See the sound.</b> A live scope and spectrum show the waveform and the effect of every knob.</li>
+      <li><b>Tooltips that teach.</b> Each control explains in plain words what it does, then the technical detail and its default.</li>
+      <li><b>The physics behind the sound.</b> Math Models show the formula of each physical model, where it was published and what changes.</li>
+      <li><b>A manual for every machine.</b> Its history, how the original worked and how faithful the emulation is, with measured figures.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="wrap" id="measured">
+  <p class="label">Measured</p>
+  <h2>Light on your CPU</h2>
+  <div class="measure">
+    <table>
+      <thead><tr><th>Engine, one note</th><th style="text-align:right">CPU, one core</th></tr></thead>
+      <tbody>
+        <tr><td>Casio VL-1</td><td class="n">0.13 %</td></tr>
+        <tr><td>Synth (Init)</td><td class="n">0.67 %</td></tr>
+        <tr><td>Yamaha DX7</td><td class="n">0.80 %</td></tr>
+        <tr><td>Roland TR-808, pattern</td><td class="n">1.05 %</td></tr>
+        <tr><td>Sega Mega Drive</td><td class="n">1.98 %</td></tr>
+        <tr><td>NES (2A03)</td><td class="n">3.23 %</td></tr>
+      </tbody>
+    </table>
+    <div>
+      <p class="sub" style="margin-bottom:12px">Rendered at 48 kHz in blocks of 256 samples on an Intel Core Ultra 9 288V. A plugin instance
+        needs about 30 MiB while it plays. Every engine page lists its CPU, latency, memory and the limits of the emulation.</p>
+      <p class="sub" style="margin-bottom:12px">With the window open, <a href="manual/guides/14-minimaldaw.html">MinimalDAW</a> keeps it light
+        too: one Synth note takes 4 % of a core and about 85 MiB in the standalone, against 24 % and 280 MiB with the full window.</p>
+      <a class="btn" href="manual/specifications.html">All the specifications</a>
+    </div>
+  </div>
+</section>
+
+<section class="wrap" id="download">
+  <p class="label">Download</p>
+  <h2>Free, for every platform</h2>
+  <p class="sub">Releases are published on GitHub with the manuals, licences and the MCP bridge for AI agents. See the
+    <a href="code-signing.html">code signing policy</a> and the <a href="privacy.html">privacy policy</a>.</p>
+  <div class="dl">
+    <div class="os"><h3>Windows</h3><p>Windows 10 or later, 64-bit (tested on 11).</p><div class="fmt">VST3 &middot; CLAP &middot; Standalone</div>
+      <a class="btn gold" href="https://github.com/k0n1m4k1/KoniSynth/releases">Get it on GitHub</a></div>
+    <div class="os"><h3>Linux</h3><p>x86-64, tested on Ubuntu.</p><div class="fmt">VST3 &middot; CLAP &middot; Standalone</div>
+      <a class="btn gold" href="https://github.com/k0n1m4k1/KoniSynth/releases">Get it on GitHub</a></div>
+    <div class="os"><h3>macOS</h3><p>macOS 11+. Tested on Apple silicon in Logic Pro; no binaries yet.</p><div class="fmt">AU &middot; VST3 &middot; CLAP &middot; Standalone</div>
+      <a class="btn" href="https://github.com/k0n1m4k1/KoniSynth/blob/main/docs/BUILDING-macos.md">Build from source</a></div>
+  </div>
+</section>
+<section class="wrap" id="about">
+  <p class="label">About</p>
+  <div class="about">
+    <div>
+      <h2>An independent project</h2>
+      <p>KoniSynth is designed, researched and developed in Spain by
+        <a href="https://www.linkedin.com/in/luisandresgonzalezpicazo/" rel="author">@k0n1m4k1</a>, and released as free software
+        so that anyone can play, study and improve these machines.</p>
+      <p class="thanks"><b>Thanks</b> to everyone who tests KoniSynth on their own instruments and computers and reports what they
+        find: every bug report and every idea shapes the next version.</p>
+    </div>
+    <div class="builton">
+      <h3>Built on open source</h3>
+      <p>JUCE, Munt (mt32emu), Nuked-OPLL, msfa, fm1-emu and the MTS-ESP client library, each under its own licence.</p>
+      <a class="btn small" href="https://github.com/k0n1m4k1/KoniSynth/blob/main/THIRD-PARTY-NOTICES.txt">Third-party notices</a>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer><div class="wrap">
+  <div class="cols">
+    <div><a class="word" href="#">Koni<span>Synth</span></a>
+      <p>A century of synthesizers in one plugin, from the 1920 theremin to today. Free software under the AGPL-3.0.</p></div>
+    <div><h4>Project</h4><ul>
+      <li><a href="https://github.com/k0n1m4k1/KoniSynth">Source code</a></li>
+      <li><a href="https://github.com/k0n1m4k1/KoniSynth/releases">Releases</a></li>
+      <li><a href="https://github.com/k0n1m4k1/KoniSynth/issues">Report an issue</a></li></ul></div>
+    <div><h4>Documents</h4><ul>
+      <li><a href="manual/index.html">Manual</a></li>
+      <li><a href="manual/specifications.html">Specifications</a></li>
+      <li><a href="privacy.html">Privacy policy</a></li>
+      <li><a href="code-signing.html">Code signing policy</a></li></ul></div>
+    <div><h4>Licences</h4><ul>
+      <li><a href="https://github.com/k0n1m4k1/KoniSynth/blob/main/LICENSE">AGPL-3.0</a></li>
+      <li><a href="https://github.com/k0n1m4k1/KoniSynth/blob/main/THIRD-PARTY-NOTICES.txt">Third-party notices</a></li></ul></div>
+  </div>
+  <p class="legal">Brand and model names only identify the machines emulated; they belong to their owners, who are not affiliated with
+    this project. KoniSynth includes no copyrighted ROMs, firmware, samples or songs.</p>
+</div></footer>
+<script>
+(function () {
+  var links = {}, current = null;
+  document.querySelectorAll('.bar nav a[href^="#"]').forEach(function (a) { links[a.getAttribute('href').slice(1)] = a; });
+  if (!('IntersectionObserver' in window)) return;
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) {
+      if (!e.isIntersecting || !links[e.target.id]) return;
+      if (current) current.classList.remove('on');
+      current = links[e.target.id]; current.classList.add('on');
+    });
+  }, { rootMargin: '-45% 0px -50% 0px' });
+  Object.keys(links).forEach(function (id) { var s = document.getElementById(id); if (s) io.observe(s); });
+})();
+</script>
+</body>
+</html>
