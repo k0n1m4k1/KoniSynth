@@ -10,7 +10,9 @@ static juce::String paramTooltip (APVTS& s, const juce::String& id)
     auto* p = s.getParameter (id);
     const auto help = paramHelp (id);
     jassert (help.isNotEmpty()); // añadir la entrada en paramHelp()
-    if (p == nullptr)
+    // Sin parámetro, o con el valor por defecto ya escrito a mano en la ayuda (con matices: "(top)", "(the reference unit)"):
+    // tal cual. Antes se añadía siempre y esas 304 ayudas lo mostraban dos veces
+    if (p == nullptr || help.contains ("Default:"))
         return help;
     auto def = p->getText (p->getDefaultValue(), 32);
     if (const auto label = p->getLabel(); label.isNotEmpty())
@@ -1678,6 +1680,76 @@ struct KoniLookAndFeel : juce::LookAndFeel_V4
         setColour (juce::TooltipWindow::backgroundColourId, Skin::c (0xff1b1f24));
         setColour (juce::TooltipWindow::textColourId, Skin::white());
         setColour (juce::TooltipWindow::outlineColourId, Skin::c (0xff42a2c8));
+    }
+
+    // Tooltips legibles: JUCE los centra en un bloque de 400 px. Aquí, alineados a la izquierda en 380 px como máximo; el
+    // nombre del control ("Nombre: ayuda", DkControl y otros) en negrita y en su línea; los párrafos (\n) separados y la
+    // línea "Default:" atenuada. getTooltipBounds y drawTooltip usan la misma maquetación
+    static juce::TextLayout tooltipLayout (const juce::String& text, juce::Colour colour)
+    {
+        constexpr float maxWidth = 380.0f, size = 13.5f;
+        const juce::Font normal { juce::FontOptions { size } }, bold { juce::FontOptions { size, juce::Font::bold } }, gap { juce::FontOptions { 5.0f } };
+        juce::AttributedString s;
+        s.setJustification (juce::Justification::topLeft);
+        s.setWordWrap (juce::AttributedString::byWord);
+        s.setLineSpacing (1.5f);
+        auto paragraphs = juce::StringArray::fromLines (text);
+        paragraphs.trim();
+        paragraphs.removeEmptyStrings();
+        for (int i = 0; i < paragraphs.size(); ++i)
+        {
+            const auto& p = paragraphs[i];
+            if (i > 0)
+            {
+                s.append ("\n", normal, colour);
+                s.append ("\n", gap, colour); // media línea entre párrafos
+            }
+            if (p.startsWith ("Default:"))
+            {
+                s.append (p, normal, colour.withMultipliedAlpha (0.65f));
+                continue;
+            }
+            const auto colon = p.indexOf (": ");
+            const auto head = p.substring (0, juce::jmax (0, colon));
+            if (i == 0 && colon > 0 && colon <= 40 && ! head.containsAnyOf (".,;()"))
+            {
+                s.append (head, bold, colour);
+                s.append ("\n", normal, colour);
+                s.append (p.substring (colon + 2), normal, colour);
+            }
+            else
+                s.append (p, normal, colour);
+        }
+        juce::TextLayout layout;
+        layout.createLayout (s, maxWidth);
+        return layout;
+    }
+
+    static float tooltipTextWidth (const juce::TextLayout& layout)
+    {
+        auto w = 0.0f;
+        for (int i = 0; i < layout.getNumLines(); ++i)
+            w = juce::jmax (w, layout.getLine (i).getLineBoundsX().getEnd());
+        return w;
+    }
+
+    juce::Rectangle<int> getTooltipBounds (const juce::String& tipText, juce::Point<int> screenPos, juce::Rectangle<int> parentArea) override
+    {
+        const auto layout = tooltipLayout (tipText, juce::Colours::white);
+        const auto w = (int) std::ceil (tooltipTextWidth (layout)) + 20, h = (int) std::ceil (layout.getHeight()) + 14;
+        return juce::Rectangle<int> (screenPos.x > parentArea.getCentreX() ? screenPos.x - (w + 12) : screenPos.x + 24,
+                                     screenPos.y > parentArea.getCentreY() ? screenPos.y - (h + 6) : screenPos.y + 6, w, h)
+            .constrainedWithin (parentArea);
+    }
+
+    void drawTooltip (juce::Graphics& g, const juce::String& text, int width, int height) override
+    {
+        const auto area = juce::Rectangle<int> (width, height).toFloat();
+        g.setColour (findColour (juce::TooltipWindow::backgroundColourId));
+        g.fillRoundedRectangle (area, 4.0f);
+        g.setColour (findColour (juce::TooltipWindow::outlineColourId));
+        g.drawRoundedRectangle (area.reduced (0.5f), 4.0f, 1.0f);
+        tooltipLayout (text, findColour (juce::TooltipWindow::textColourId)).draw (g, area.reduced (10.0f, 7.0f));
     }
 
     // LookAndFeel_V4 reduce 10 px por lado el área de la perilla (juce_LookAndFeel_V4.cpp:1079): con ~40 px de alto solo quedaba
