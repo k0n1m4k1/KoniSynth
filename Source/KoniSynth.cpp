@@ -459,7 +459,7 @@ public:
         const juce::ScopedLock sl (sampleInfoLock);
         tr727RomStatus = report;
     }
-    void setTr727Folder (const juce::File& folder) { setTr727RomFolder (folder); rebuildTr727Roms(); }
+    void setTr727Folder (const juce::File& folder) { setTr727RomFolder (folder); rebuildTr727Roms(); rhythmSeedTried[(size_t) UserRhythms::Target::tr727] = false; }
     juce::String getTr727RomStatus() const { const juce::ScopedLock sl (sampleInfoLock); return tr727RomStatus; }
     // ROM del TR-727 cargadas (0-4; la UI avisa si faltan)
     int tr727RomCount() const
@@ -480,7 +480,7 @@ public:
         const juce::ScopedLock sl (sampleInfoLock);
         tr707RomStatus = report;
     }
-    void setTr707Folder (const juce::File& folder) { setTr707RomFolder (folder); rebuildTr707Roms(); }
+    void setTr707Folder (const juce::File& folder) { setTr707RomFolder (folder); rebuildTr707Roms(); rhythmSeedTried[(size_t) UserRhythms::Target::tr707] = false; }
     juce::String getTr707RomStatus() const { const juce::ScopedLock sl (sampleInfoLock); return tr707RomStatus; }
     int tr707RomCount() const
     {
@@ -3692,10 +3692,17 @@ private:
         drumMachine.rom707.collect();
         updateDx7Bank();
         for (auto& b : rhythmBanks) b.slot.collect();
-        if (++rhythmPollTicks >= 10) // ficheros de ritmos de usuario: una vez por segundo
+        // Ficheros de ritmos de usuario: una vez por segundo, y solo los bancos que puede sonar el motor elegido (antes, los 8
+        // bancos, unos 300 ficheros por segundo con cualquier motor y sin editor). Al cambiar de motor o de kit, en ese tic
+        if (const auto key = activeRhythmKey(); ++rhythmPollTicks >= 10 || key != rhythmPollKey)
         {
+            if (key != rhythmPollKey)
+                rhythmSeedTried = {}; // al volver al motor, una nueva oportunidad de sembrar su memoria de fábrica
+            rhythmPollKey = key;
             rhythmPollTicks = 0;
-            updateUserRhythms();
+            for (int t = 0; t < (int) UserRhythms::Target::count; ++t)
+                if (rhythmTargetActive ((UserRhythms::Target) t))
+                    updateUserRhythms ((UserRhythms::Target) t, false);
         }
         if ((int) params.engine->load() == 14 && ((int) params.mt32Model->load() != mt32BuiltModel || (int) params.mt32Queue->load() != mt32BuiltQueue
                                                   || (int) params.mt32Rom->load() != mt32BuiltRom
@@ -3762,9 +3769,14 @@ public:
         if (t == UserRhythms::Target::tr909 && ! UserRhythms::folder (t).isDirectory())
             UserRhythms::Tr909Factory::seedIfMissing (tr909RomFolder());
         // El 727 y el 707, desde su ROM de programa (sin carpeta o con la carpeta vacía; la carpeta de ROM solo se lee entonces)
-        if (t == UserRhythms::Target::tr727 || t == UserRhythms::Target::tr707)
+        // Una vez por activación del motor o por carpeta de ROM elegida (sin ROM de programa la carpeta sigue vacía: antes se
+        // releía config.settings en cada sondeo)
+        if ((t == UserRhythms::Target::tr727 || t == UserRhythms::Target::tr707) && ! rhythmSeedTried[(size_t) t])
+        {
+            rhythmSeedTried[(size_t) t] = true;
             if (const auto dir = UserRhythms::folder (t); ! dir.isDirectory() || dir.getNumberOfChildFiles (juce::File::findFiles) == 0)
                 UserRhythms::Tr727Factory::seedIfMissing (t == UserRhythms::Target::tr707 ? tr707RomFolder() : tr727RomFolder(), t);
+        }
         if (t == UserRhythms::Target::tr808 && ! UserRhythms::folder (t).isDirectory()) // y la 808, sus ritmos de fábrica
             UserRhythms::Tr808Factory::seedIfMissing();
         const auto sig = UserRhythms::signature (t);
@@ -3833,6 +3845,28 @@ private:
     struct RhythmBank { DataSlot<UserRhythms::Bank> slot; juce::String signature; };
     std::array<RhythmBank, (size_t) UserRhythms::Target::count> rhythmBanks;
     int rhythmPollTicks = 0;
+    int rhythmPollKey = -1;
+    std::array<bool, (size_t) UserRhythms::Target::count> rhythmSeedTried {};
+    // Motor y kit elegidos (cambia -> sondeo inmediato) y bancos que pueden sonar con ellos: el VL-1 y el Omnichord, el suyo;
+    // la caja de ritmos, el común (Rhythm Library) y la memoria de su kit (DrumMachine::render: memory808... solo suenan con
+    // su kit). Los demás se releen al volver a su motor
+    int activeRhythmKey() const { return (int) params.engine->load() * 16 + getDrumKit(); }
+    bool rhythmTargetActive (UserRhythms::Target t) const
+    {
+        using T = UserRhythms::Target;
+        switch ((int) params.engine->load())
+        {
+            case 2: return t == T::vl1;
+            case 4: return t == T::omnichord;
+            case 5:
+            {
+                const auto kit = getDrumKit();
+                return t == T::drums || (t == T::tr808 && kit == kit808) || (t == T::tr606 && kit == kit606)
+                    || (t == T::tr909 && kit == kit909) || (t == T::tr727 && kit == kit727) || (t == T::tr707 && kit == kit707);
+            }
+            default: return false;
+        }
+    }
     const UserRhythms::Bank* rhythmBank (UserRhythms::Target t) const // hilo de audio
     {
         return rhythmBanks[(size_t) t].slot.current.load (std::memory_order_acquire);
