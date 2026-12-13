@@ -34,9 +34,32 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  # Un despliegue puede dejar ficheros vacíos en el servidor sin que deploy-pages falle (2026-12-13: ETag "...-0");
+  # se pide cada fichero del sitio a la web publicada y debe llegar con su tamaño exacto. Si no, el run falla: volver a
+  # lanzar el workflow (Run workflow) suele dejarlo bien
+  verify:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: github-pages
+          path: artifact
+      - uses: actions/checkout@v7
+        with:
+          path: repo
+          sparse-checkout: tools/check_pages_site.py
+          sparse-checkout-cone-mode: false
+      - name: Check every published file
+        run: |
+          mkdir site && tar -xf artifact/artifact.tar -C site
+          python3 repo/tools/check_pages_site.py site "${{ needs.deploy.outputs.page_url }}" --tries=5 --wait=30
