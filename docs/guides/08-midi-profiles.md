@@ -73,9 +73,26 @@ assignments at a time.
 
 ## Controller profiles and Controller Setup
 
-A profile knows the layout of a controller and proposes what each of its knobs, faders and wheels should move, plus the
-settings to make on the instrument itself (Local Off, MIDI channel...). The real CC numbers depend on how your
+A profile knows the layout of a controller and proposes what each of its knobs, faders and buttons should move, plus
+the settings to make on the instrument itself (Local Off, MIDI channel...). The real CC numbers depend on how your
 controller is set up, so the assistant learns them by asking you to move each control.
+
+The proposed controls work the same on every engine:
+
+| Target | What it moves |
+|---|---|
+| **Macros 1-8** | The 8 [macros](11-macros.md). Give each one its targets in the Macros dialog. |
+| **Tempo** | The clock of the current engine, the one the BPM display shows: the internal tempo, or the VL-1, Omnichord or Drum Machine tempo. |
+| **Gain** | The output level of the preset (dB). |
+| **Record**, **Stop**, **Play**, **PANIC** | The transport buttons and PANIC. Any button of the controller that sends a CC; press **Skip** for the ones that don't. |
+
+| Controller | Proposal |
+|---|---|
+| Arturia KeyLab 88 mk3 | Encoders 1-8: Macros 1-8. Encoder 9: Tempo. Fader 9: Gain. Four buttons: Record, Stop, Play, PANIC. Faders 1-8 stay free. |
+| M-Audio Oxygen Pro Mini | Knobs 1-4: Macros 1-4. Faders 1-4: Macros 5-8. Four buttons: Record, Stop, Play, PANIC. |
+| Yamaha PSR-EW425 | Live Control knobs A and B: Macros 1 and 2. |
+| Yamaha reface YC | Drawbars 16' to 1 1/3': Macros 1-8. Rotary lever, Dist, Reverb and Vibrato/Chorus: the Leslie speed, tube drive, reverb mix and chorus of the effects chain. |
+| Casio CT-S400 | No knobs: recommended settings only. |
 
 The **Controller Setup** panel shows the controller's name, notes with its recommended settings, and one row per
 control: the control's name on the controller, the KoniSynth parameter it will move, and the source learned so far
@@ -87,7 +104,7 @@ control: the control's name on the controller, the KoniSynth parameter it will m
    controller...".
 4. Move it. Its source appears in the row and the next control is asked for.
    - **Skip** leaves the control as it is (it keeps any assignment it had) and goes to the next.
-   - **Clear** stops and removes the global assignments of all the parameters in the list.
+   - **Clear** stops and removes the global assignments of all the parameters and actions in the list.
 5. At the end the panel says "Done. Assignments are saved with the plugin state."
 
 The assignments are global (all engines), so a preset or an engine can still have its own on top. They appear in

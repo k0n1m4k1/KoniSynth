@@ -1,6 +1,9 @@
 // Asistente Controller Setup: recorre los controles asignables de un perfil (Midi/Controllers) y pide moverlos uno a uno;
 // cada movimiento se asigna con el MIDI Learn de siempre (mismo almacenamiento, mismo aviso de CC 120-127 del editor), en
 // el nivel global: el mapa del aparato vale para todos los motores (un preset o un motor pueden tener el suyo encima).
+// Destinos: un parámetro, una acción ("action:record", stop, play, panic) o "tempo": el reloj interno (arpBpm) y, en los
+// motores con reloj propio (VL-1, Omnichord, Drum Machine), el suyo, con la misma fuente a nivel de motor (manda sobre la
+// global); es lo que muestra el visor BPM con cada motor.
 // Se incluye desde KoniSynth.cpp (mismo TU), tras los demás paneles.
 #pragma once
 
@@ -18,25 +21,40 @@ public:
         addAndMakeVisible (notes);
         for (const auto* c : profile.learnable())
         {
-            auto* param = koni.apvts.getParameter (c->paramId);
-            jassert (param != nullptr);
+            const juce::String id (c->paramId);
             auto& r = rows.emplace_back (std::make_unique<Row>());
-            r->paramIndex = param->getParameterIndex();
+            r->tempo = id == "tempo";
+            juce::String name;
+            if (id.startsWith ("action:"))
+            {
+                for (int k = 0; k < MidiLearn::numActions; ++k)
+                    if (id.fromFirstOccurrenceOf (":", false, false) == MidiLearn::actionId (k))
+                        r->paramIndex = MidiLearn::actionBase + k, name = MidiLearn::actionName (k);
+            }
+            else if (auto* param = koni.apvts.getParameter (r->tempo ? juce::String ("arpBpm") : id))
+                r->paramIndex = param->getParameterIndex(), name = r->tempo ? juce::String ("Tempo (each engine's clock)") : param->getName (40);
+            jassert (r->paramIndex >= 0);
             r->control.setText (c->name, juce::dontSendNotification);
-            r->target.setText (param->getName (40), juce::dontSendNotification);
+            r->target.setText (name, juce::dontSendNotification);
             for (auto* l : { &r->control, &r->target, &r->cc })
                 addAndMakeVisible (*l);
         }
-        start.setTooltip ("Start: move each control when it is highlighted. Its MIDI CC is learned and assigned to the parameter shown.");
+        start.setTooltip ("Start: move each control when it is highlighted. Its MIDI CC is learned and assigned to the parameter or action shown.");
         skip.setTooltip ("Skip this control (keeps its current assignment).");
-        clear.setTooltip ("Remove the global MIDI assignments of the parameters in this list.");
+        clear.setTooltip ("Remove the global MIDI assignments of the parameters and actions in this list.");
         start.onClick = [this] { step = 0; arm(); };
         skip.onClick = [this] { if (step >= 0) { ++step; arm(); } };
         clear.onClick = [this]
         {
             stopLearning();
             step = -1;
-            for (auto& r : rows) koni.midiLearn.removeTarget (MidiLearn::scopeGlobal, r->paramIndex);
+            for (auto& r : rows)
+            {
+                koni.midiLearn.removeTarget (MidiLearn::scopeGlobal, r->paramIndex);
+                if (r->tempo)
+                    for (const auto& [engine, index] : engineClocks())
+                        koni.midiLearn.removeTarget (MidiLearn::engineScope (engine), index);
+            }
         };
         for (auto* b : { &start, &skip, &clear })
             addAndMakeVisible (*b);
@@ -83,9 +101,35 @@ public:
 private:
     struct Row
     {
-        int paramIndex = -1;
+        int paramIndex = -1; // índice del parámetro o destino de acción (MidiLearn::actionBase + k)
+        bool tempo = false;  // la fuente aprendida se copia a los relojes propios de cada motor (engineClocks)
         juce::Label control, target, cc;
     };
+
+    // Motores con reloj propio y el índice de su parámetro de tempo (el resto usa arpBpm; Displays.h, visor BPM)
+    std::vector<std::pair<int, int>> engineClocks() const
+    {
+        std::vector<std::pair<int, int>> list;
+        for (const auto& [engine, id] : { std::pair<int, const char*> { 2, "vl1Tempo" }, { 4, "omniTempo" }, { 5, "drumTempo" } })
+            if (auto* param = koni.apvts.getParameter (id))
+                list.push_back ({ engine, param->getParameterIndex() });
+        return list;
+    }
+
+    // Tempo aprendido: la misma fuente, a nivel de cada motor con reloj propio
+    void copyTempo (const Row& r)
+    {
+        const auto e = koni.midiLearn.find (MidiLearn::scopeGlobal, r.paramIndex);
+        if (e.scope < 0)
+            return;
+        for (const auto& [engine, index] : engineClocks())
+        {
+            auto copy = e;
+            copy.scope = MidiLearn::engineScope (engine);
+            copy.target = index;
+            koni.midiLearn.assign (copy);
+        }
+    }
 
     void arm()
     {
@@ -111,6 +155,8 @@ private:
         // El hilo de audio pone learning a -1 al asignar: entonces pasa al siguiente control
         if (juce::isPositiveAndBelow (step, (int) rows.size()) && koni.midiLearn.learning.load() != rows[(size_t) step]->paramIndex)
         {
+            if (rows[(size_t) step]->tempo)
+                copyTempo (*rows[(size_t) step]);
             ++step;
             arm();
         }

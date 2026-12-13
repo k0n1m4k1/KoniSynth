@@ -5,8 +5,9 @@
 // encender: E2 + Standby/On; de fábrica off): drawbars CC 102-110 en 7 pasos (0/21/42/64/85/106/127, arriba = 0), Wave CC 80,
 // Vibrato/Chorus CC 79 (0/127) y profundidad CC 77 (5 pasos), Percussion CC 111/112/113, Rotary CC 19 (Off 0, Stop 42, Slow 85,
 // Fast 127), Dist CC 18 y Reverb CC 91 (continuos). Pedal FC7: CC 11 siempre. VOLUME y OCTAVE no envían nada.
-// Mapa por defecto: drawbars 16', 8' y 4' -> Sub, Osc 1 y Osc 2 (Osc 2 a +1 octava); los otros 6 -> Macros 1-6 (se asignan en el
-// diálogo Macros); rotary -> velocidad del Leslie; Dist -> Tube; Reverb -> mezcla de la reverb; FC7 -> Gain.
+// Mapa por defecto (2026-12-13): solo controles comunes a todos los motores. Drawbars 16' a 1 1/3' -> Macros 1-8 (se asignan en
+// el diálogo Macros), la de 1' libre; los efectos de la cadena (comunes): rotary -> velocidad del Leslie, Dist -> Tube,
+// Reverb -> mezcla de la reverb, Vibrato/Chorus -> chorus. FC7 sin propuesta (Gain en 7 pasos de ~9 dB no sirve).
 #pragma once
 
 static const ControllerProfile& yamahaRefaceYc()
@@ -15,11 +16,11 @@ static const ControllerProfile& yamahaRefaceYc()
     static const ControllerProfile profile {
         "Yamaha reface YC",
         {
-            { "Footage 16' (CC 102)", K::fader, "subLevel" },     { "Footage 8' (CC 104)", K::fader, "osc1Level" },
-            { "Footage 4' (CC 105)", K::fader, "osc2Level" },     { "Footage 5 1/3' (CC 103)", K::fader, "macro1" },
-            { "Footage 2 2/3' (CC 106)", K::fader, "macro2" },    { "Footage 2' (CC 107)", K::fader, "macro3" },
-            { "Footage 1 3/5' (CC 108)", K::fader, "macro4" },    { "Footage 1 1/3' (CC 109)", K::fader, "macro5" },
-            { "Footage 1' (CC 110)", K::fader, "macro6" },        { "Vibrato/Chorus switch (CC 79)", K::pad, "chorusOn" },
+            { "Footage 16' (CC 102)", K::fader, "macro1" },       { "Footage 5 1/3' (CC 103)", K::fader, "macro2" },
+            { "Footage 8' (CC 104)", K::fader, "macro3" },        { "Footage 4' (CC 105)", K::fader, "macro4" },
+            { "Footage 2 2/3' (CC 106)", K::fader, "macro5" },    { "Footage 2' (CC 107)", K::fader, "macro6" },
+            { "Footage 1 3/5' (CC 108)", K::fader, "macro7" },    { "Footage 1 1/3' (CC 109)", K::fader, "macro8" },
+            { "Footage 1' (CC 110)", K::fader, nullptr },         { "Vibrato/Chorus switch (CC 79)", K::pad, "chorusOn" },
             { "Vibrato/Chorus depth (CC 77)", K::fader, "chorusMix" },
             { "Rotary speed lever (CC 19)", K::pedal, "leslieSpeed" },
             { "Effect: Dist (CC 18)", K::fader, "tubeDrive" },    { "Effect: Reverb (CC 91)", K::fader, "ambientMix" },
@@ -30,8 +31,8 @@ static const ControllerProfile& yamahaRefaceYc()
         "On the YC: power it off, then hold E2 and press Standby/On to turn MIDI Control ON (its sliders, switches and lever send "
         "CC only then; ROTARY SPEED lamps lit = ON), and hold F2 at power-on to turn Local Control off. It always transmits on "
         "channel 1. Drawbars send 7 steps (up = 0), so levels move in steps. No pitch bend, mod wheel or sustain; VOLUME and "
-        "OCTAVE send nothing. In KoniSynth turn Leslie, Tube and Reverb on (the YC moves their amounts, not their switches) and "
-        "set Osc 2 Octave to +1 so the 4' drawbar is an octave up; give Macros 1-6 their targets in the Macros dialog. Rotary "
+        "OCTAVE send nothing. In KoniSynth turn Leslie, Tube and Reverb on (the YC moves their amounts, not their switches); "
+        "drawbars 16' to 1 1/3' move Macros 1-8: give them their targets in the Macros dialog. Rotary "
         "lever: Off = Stop, Stop and Slow = Chorale, Fast = Tremolo. Wave and Percussion are not mapped (learn them if you like)."
     };
     return profile;
