@@ -4262,8 +4262,9 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/SignalStrip.h" // tras AlgorithmDiagram (portadoras de FM 6-Op y Mega Drive)
 #include "UI/PlayDock.h"    // zona PLAY del teclado (arpegiador, secuenciador, Chord Memory): tras SequencerPanel, antes del editor
 #include "UI/Editor.h"
+#include "UI/MinimalEditor.h" // editor raíz: el completo o MinimalDAW (ventana ligera)
 
-juce::AudioProcessorEditor* KoniSynthProcessor::createEditor() { return new KoniSynthEditor (*this); }
+juce::AudioProcessorEditor* KoniSynthProcessor::createEditor() { return new KoniEditorHost (*this); }
 
 // Punto de entrada que JUCE usa tanto para el VST3 como para el Standalone.
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new KoniSynthProcessor(); }

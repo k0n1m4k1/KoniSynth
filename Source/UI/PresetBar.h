@@ -7,7 +7,8 @@
 class PresetBar : public juce::Component, private juce::Timer
 {
 public:
-    explicit PresetBar (PresetManager& pm) : presets (pm)
+    // canSave = false: sin Save, Save As, Rename ni Delete (MinimalDAW, UI/MinimalEditor.h, solo elige presets)
+    explicit PresetBar (PresetManager& pm, bool canSave = true) : presets (pm), saving (canSave)
     {
         combo.setTextWhenNothingSelected ("(no preset)");
         for (auto* c : { &combo, &filterCombo }) c->getProperties().set ("classic", true); // barra superior: aspecto V4
@@ -47,9 +48,11 @@ public:
         renameButton.onClick = [this] { rename(); };
         deleteButton.onClick = [this] { remove(); };
 
-        for (auto* c : std::initializer_list<juce::Component*> { &filterCombo, &combo, &saveButton, &saveAsButton, &renameButton, &deleteButton,
-                                                                 &prevButton, &nextButton, &browseButton })
+        for (auto* c : std::initializer_list<juce::Component*> { &filterCombo, &combo, &prevButton, &nextButton, &browseButton })
             addAndMakeVisible (*c);
+        if (saving)
+            for (auto* c : std::initializer_list<juce::Component*> { &saveButton, &saveAsButton, &renameButton, &deleteButton })
+                addAndMakeVisible (*c);
 
         lastAnnounced = presets.currentIndex(); // el preset que ya estaba al abrir el editor no se anuncia
         rebuild();
@@ -63,6 +66,7 @@ public:
     void resized() override
     {
         auto r = getLocalBounds();
+        if (saving)
         for (auto* b : { &deleteButton, &renameButton, &saveAsButton, &saveButton })
         {
             b->setBounds (r.removeFromRight (34));
@@ -267,6 +271,7 @@ private:
     }
 
     PresetManager& presets;
+    const bool saving;
     juce::ComboBox filterCombo, combo;
 public:
     // Botones de icono (dibujados con Path): disquete, disquete con +, lápiz, papelera; flechas curvas de deshacer y

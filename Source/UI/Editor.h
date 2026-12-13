@@ -40,7 +40,7 @@ public:
         title.setJustificationType (juce::Justification::centredLeft);
         title.setFont (juce::FontOptions (22.0f));
         title.setMouseCursor (juce::MouseCursor::PointingHandCursor);
-        title.setTooltip ("About KoniSynth (right-click: MIDI, tuning, randomness, skin and agent)");
+        title.setTooltip ("About KoniSynth (right-click: MIDI, tuning, randomness, skin, agent and MinimalDAW mode)");
         title.onRightClick = [this]
         {
             juce::PopupMenu m;
@@ -57,20 +57,7 @@ public:
         content.addAndMakeVisible (version);
         // Motores agrupados (los ids son el índice del parámetro + 1: los presets y estados no cambian). El texto visible,
         // engineDisplayName (Widgets.h), el mismo que en el navegador de presets
-        if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (s.getParameter ("engine")))
-        {
-            const std::pair<const char*, std::vector<int>> groups[] = { { "Synthesizers", { 0, 2, 8, 6, 16 } },
-                                                                        { "Instruments", { 1, 9, 3, 4, 5 } },
-                                                                        { "Consoles", { 7, 10, 11, 12 } },
-                                                                        { "Computers", { 13, 14, 15 } } }; // por año: OPL 1984, MT-32 1987, GUS 1992
-            for (const auto& [heading, items] : groups)
-            {
-                engineCombo.addSectionHeading (heading);
-                for (const auto k : items)
-                    if (k < choice->choices.size())
-                        engineCombo.addItem (engineDisplayName (k, choice->choices), k + 1);
-            }
-        }
+        fillEngineCombo (engineCombo, s);
         engineCombo.setTooltip (paramTooltip (s, "engine"));
         // Elegir un motor en el desplegable carga su preset más representativo (Synth: Init)
         engineComboAttachment = std::make_unique<PickComboAttachment> (*s.getParameter ("engine"), engineCombo,
@@ -950,6 +937,39 @@ public:
             setKeyboardMode (2);
     }
 
+    // Motores agrupados (los ids son el índice del parámetro + 1: los presets y estados no cambian). El texto visible,
+    // engineDisplayName (Widgets.h), el mismo que en el navegador de presets. También lo usa MinimalDAW (UI/MinimalEditor.h)
+    static void fillEngineCombo (juce::ComboBox& combo, APVTS& s)
+    {
+        if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (s.getParameter ("engine")))
+        {
+            const std::pair<const char*, std::vector<int>> groups[] = { { "Synthesizers", { 0, 2, 8, 6, 16 } },
+                                                                        { "Instruments", { 1, 9, 3, 4, 5 } },
+                                                                        { "Consoles", { 7, 10, 11, 12 } },
+                                                                        { "Computers", { 13, 14, 15 } } }; // por año: OPL 1984, MT-32 1987, GUS 1992
+            for (const auto& [heading, items] : groups)
+            {
+                combo.addSectionHeading (heading);
+                for (const auto k : items)
+                    if (k < choice->choices.size())
+                        combo.addItem (engineDisplayName (k, choice->choices), k + 1);
+            }
+        }
+    }
+
+    // Carga el preset representativo de un motor (también desde MinimalDAW); chipModel < 0: el modelo de Chip que ya tenía
+    static void loadRepresentativeOf (KoniSynthProcessor& k, int engineIndex, int chipModel)
+    {
+        if (engineIndex == 7 && chipModel < 0)
+            chipModel = 2; // elegido el motor desde el selector: Famicom con VRC6 en Poly (Famicom VRC6 Poly)
+        const auto index = k.presetManager.factoryIndex (representativePreset (engineIndex, chipModel));
+        if (index >= 0)
+            k.presetManager.load (index);
+    }
+
+    // Lo instala el editor raíz (UI/MinimalEditor.h): pasar a MinimalDAW (menú principal). Sin él, la entrada no aparece
+    std::function<void()> onMinimalMode;
+
     ~KoniSynthEditor() override
     {
         WheelGate::release();
@@ -1034,14 +1054,7 @@ private:
     }
 
     // chipModel < 0: elegido el motor Chip desde el selector de motor -> el modelo que ya tenía
-    void loadRepresentative (int engineIndex, int chipModel)
-    {
-        if (engineIndex == 7 && chipModel < 0)
-            chipModel = 2; // elegido el motor desde el selector: Famicom con VRC6 en Poly (Famicom VRC6 Poly)
-        const auto index = koni.presetManager.factoryIndex (representativePreset (engineIndex, chipModel));
-        if (index >= 0)
-            koni.presetManager.load (index);
-    }
+    void loadRepresentative (int engineIndex, int chipModel) { loadRepresentativeOf (koni, engineIndex, chipModel); }
 
     // Control por agente (Agent/AgentServer.h): opción global, desactivada por defecto. En el standalone, en Options; en
     // cualquier formato, clic derecho en el título
@@ -1290,6 +1303,11 @@ private:
         addSkinItems (m);
         m.addSeparator();
         addAgentItem (m);
+        if (onMinimalMode) // ventana ligera: solo motor y presets (UI/MinimalEditor.h); se recuerda en config.settings
+            m.addItem ("MinimalDAW mode (light window: engine and presets)", [safe = SafePointer<KoniSynthEditor> (this)]
+            {
+                if (auto* ed = safe.getComponent(); ed != nullptr && ed->onMinimalMode) ed->onMinimalMode();
+            });
         m.addSeparator();
         m.addItem ("About KoniSynth...", [safe = SafePointer<KoniSynthEditor> (this)]
         {
