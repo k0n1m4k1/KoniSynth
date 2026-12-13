@@ -2884,11 +2884,20 @@ private:
         juce::Component* overlay = nullptr; // diálogo abierto encima (ocupa todo)
         std::function<void()> afterLayout;   // ajuste tras repartir las filas (ENGINE del Synth: alignComplex)
         void paint (juce::Graphics& g) override { Skin::paintBackground (g, getLocalBounds(), juce::Colour (0xff22272e)); }
+        juce::Point<int> design; // tamaño con el que nació la ventana: el contenido conserva esa proporción
         void resized() override
         {
             if (overlay != nullptr)
-                overlay->setBounds (getLocalBounds());
+                overlay->setBounds (getLocalBounds()); // los diálogos ocupan la ventana entera, a su tamaño
             auto area = getLocalBounds().reduced (6);
+            // Proporción fija: el contenido se escala hasta tocar el ancho o el alto y se centra; el resto queda de fondo
+            // (estirar un panel en una sola dirección lo deforma)
+            if (design.x > 12 && design.y > 12 && ! area.isEmpty())
+            {
+                const auto dw = (float) (design.x - 12), dh = (float) (design.y - 12);
+                const auto s = juce::jmin ((float) area.getWidth() / dw, (float) area.getHeight() / dh);
+                area = area.withSizeKeepingCentre (juce::roundToInt (dw * s), juce::roundToInt (dh * s));
+            }
             const auto weighted = rowWeights.size() == rows.size();
             float totalWeight = 0.0f;
             for (size_t i = 0; i < rows.size(); ++i) totalWeight += weighted ? rowWeights[i] : 1.0f;
@@ -2925,6 +2934,7 @@ private:
             for (auto& row : holder->rows)
                 for (auto& it : row)
                     holder->addAndMakeVisible (it.first);
+            holder->design = { w, h };
             holder->setSize (w, h);
             setContentOwned (holder, true);
             setResizable (true, true);
@@ -3001,9 +3011,25 @@ private:
             {
                 std::vector<std::pair<juce::Component*, float>> items;
                 float units = 0.0f;
-                for (auto* sec : blocks[b].sections) { items.push_back ({ sec, sec->layoutWeight() }); units += sec->layoutWeight(); sec->setVisible (true); }
+                int dockedW = 0, dockedH = 0; // tamaño del bloque en la ventana principal (si estaba a la vista)
+                for (auto* sec : blocks[b].sections)
+                {
+                    items.push_back ({ sec, sec->layoutWeight() });
+                    units += sec->layoutWeight();
+                    dockedW += sec->getWidth() + (blocks[b].sections.size() > 1 ? 8 : 0);
+                    dockedH = juce::jmax (dockedH, sec->getHeight() + 4);
+                    sec->setVisible (true);
+                }
+                // Nace con la proporción que tenía acoplado (tope 1600 x 900); sin medida, la de siempre (72 px por unidad x 150)
+                auto w = juce::roundToInt (units * 72.0f) + 12, h = 150;
+                if (dockedW > 40 && dockedH > 40)
+                {
+                    const auto s = juce::jmin (1.0, 1588.0 / dockedW, 888.0 / dockedH);
+                    w = juce::roundToInt (dockedW * s) + 12;
+                    h = juce::roundToInt (dockedH * s) + 12;
+                }
                 blockWindows[b] = std::make_unique<FloatWindow> ("KoniSynth " + juce::String (blocks[b].name), std::move (items),
-                                                                 juce::roundToInt (units * 72.0f) + 12, 150, lookAndFeel,
+                                                                 w, h, lookAndFeel,
                                                                  [this, id = blocks[b].foldId] { closeFloat (id); });
             }
             else if (! want && blockWindows[b] != nullptr)
