@@ -5,7 +5,7 @@
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/k0n1m4k1-konisynth-knlbk4?v=1c9d31871080c40a85dd776478b0d476)](https://m8ven.ai/mcp/k0n1m4k1-konisynth-knlbk4?s=readme)
 
-**Open-source synth lab with firmware-accurate emulations of the Yamaha DX7, Gravis UltraSound, Roland MT-32 & others.** Seventeen engines for the sounds of the 60s to the 90s in one free plugin: **VST3**, **CLAP** and **standalone**, on
+**Open-source synth lab with firmware-accurate emulations of the Yamaha DX7, Gravis UltraSound, Roland MT-32 & others.** Seventeen engines spanning a century of electronic instruments, from the 1920 theremin to a 2026 FM synth, in one free plugin: **VST3**, **CLAP** and **standalone**, on
 **Windows** and **Linux**. macOS (Apple Silicon) with **Audio Unit** for Logic Pro builds and works from source: see
 [macOS](#macos).
 
@@ -77,7 +77,7 @@ https://github.com/user-attachments/assets/bc25f214-fb35-41e4-b6d6-8f8946c0178c
 - Transport: record the session to WAV, play audio files, import and export MIDI (SysEx too).
 
 **Presets**
-- 473 factory presets, including recreations of well-known instruments from the 60s to the 90s.
+- 489 factory presets, including recreations of well-known instruments from the 1920s to today.
 - A searchable browser with filters by category and engine, favorites on keys 1-9, export and import of user presets.
 - Every preset says how to play it, and the keyboard greys out the keys outside its range.
 
