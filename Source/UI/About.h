@@ -350,12 +350,12 @@ public:
         };
         heading ("Thanks");
         paragraph ("To everyone who tests KoniSynth on their own instruments and computers and reports what they find: "
-                   "every bug report and every idea shapes the next version.", 2);
+                   "every bug report and every idea shapes the next version:", 2);
         low.removeFromTop (4.0f);
         // Los nombres, discretos: una línea en el tono atenuado del párrafo, separados por comas
         g.setColour (Skin::white().withAlpha (0.6f));
         g.setFont (juce::FontOptions (12.5f, juce::Font::italic));
-        g.drawFittedText (credits().joinIntoString (", "), creditsArea().toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
+        g.drawFittedText (credits().joinIntoString (", ") + "...", creditsArea().toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
         low.removeFromTop (creditsHeight);
         low.removeFromTop (10.0f);
         heading ("Trademarks");
