@@ -2,6 +2,9 @@
 
 **Version 1.1.0** · by **@k0n1m4k1** 🇪🇸 · GNU AGPLv3
 
+**[Website](https://konisynth.es)** · **[Manual](https://konisynth.es/manual/)** ·
+**[Download](https://github.com/k0n1m4k1/KoniSynth/releases)** · [Specifications](docs/specifications.md)
+
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/k0n1m4k1-konisynth-knlbk4?v=1c9d31871080c40a85dd776478b0d476)](https://m8ven.ai/mcp/k0n1m4k1-konisynth-knlbk4?s=readme)
 
@@ -10,6 +13,8 @@
 [macOS](#macos).
 
 https://github.com/user-attachments/assets/bc25f214-fb35-41e4-b6d6-8f8946c0178c
+
+![The KoniSynth window: the Synth engine with its oscilloscope, the signal chain and the on-screen keyboard](docs/images/guides/window.png)
 
 ## Why KoniSynth
 
@@ -23,9 +28,20 @@ https://github.com/user-attachments/assets/bc25f214-fb35-41e4-b6d6-8f8946c0178c
   track, each with its own preset, faster than real time.
 - **Measured, not guessed.** Hardware figures come from datasheets, decaps and reference emulators, cited in the code;
   sounds are checked against recordings and by ear.
-- **473 factory presets**, an AI agent interface (MCP), and no added latency.
+- **489 factory presets**, an AI agent interface (MCP), and no added latency.
+- **Light on the stage.** MinimalDAW shrinks the window to one bar (engine, presets, PANIC) for playing from a MIDI
+  controller: one Synth note goes from 24 % of a core with the full window to 4 % ([measured](docs/specifications.md#minimaldaw)).
 
 ## Engines
+
+Each engine opens its own panel, laid out like the original front panel:
+
+| | |
+|---|---|
+| ![Polivoks](docs/images/engines/polivoks.png) | ![Yamaha DX7](docs/images/engines/fm-6op.png) |
+| **Polivoks**, the Soviet synthesizer | **Yamaha DX7**, six-operator FM |
+| ![Roland TR-808](docs/images/engines/drum-machine-tr-808.png) | ![Roland MT-32](docs/images/engines/mt32.png) |
+| **Roland TR-808**, one of eight rhythm machines | **Roland MT-32**, through Munt with your ROMs |
 
 | Engine | What it is | Manual |
 |---|---|---|
@@ -45,7 +61,7 @@ https://github.com/user-attachments/assets/bc25f214-fb35-41e4-b6d6-8f8946c0178c
 | OPL | YM3526 (OPL), YM3812 (OPL2), YMF262 (OPL3, with the AdLib Gold surround and tone stage), YM2413 (OPLL) and Konami VRC7; rhythm mode and General MIDI | [opl.md](docs/engines/opl.md) |
 | Roland MT-32 | MT-32 / CM-32L through Munt, with **your own ROMs**; its LCD and named patch list | [mt32.md](docs/engines/mt32.md) |
 | Gravis UltraSound | GF1 wavetable chip (Classic, MAX, Extreme) with **your own patches**: output rate set by the active voices, logarithmic volume ramps, card memory | [gravis-ultrasound.md](docs/engines/gravis-ultrasound.md) |
-| M-VAVE FM-1 | Runs the FM-1's own `.fwsc` firmware on an emulated CPU, with its 240 x 240 screen; **bring your own firmware** (stock or community), none is included; it starts with *None* until you choose one in *Firmware* | (manual pending) |
+| M-VAVE FM-1 | Runs the FM-1's own `.fwsc` firmware on an emulated CPU, with its 240 x 240 screen; **bring your own firmware** (stock or community), none is included; it starts with *None* until you choose one in *Firmware* | (manual pending; figures in [specifications.md](docs/specifications.md)) |
 
 ## Features
 
@@ -86,22 +102,30 @@ https://github.com/user-attachments/assets/bc25f214-fb35-41e4-b6d6-8f8946c0178c
   in modern, green or amber phosphor style.
 - Collapsible blocks, floating windows, tooltips on every control, and Reset / Set value / MIDI Learn on right-click.
 - Skins: Vintage 60s (default), Modern, Phosphor Green, Phosphor Amber and Brushed Metal.
+- **MinimalDAW:** a light window with only the engine, the presets and PANIC, for a DAW or the stage
+  ([guide](docs/guides/14-minimaldaw.md)).
 
 **Your own content**
 - Samples (WAV, AIFF, FLAC), SoundFont zones, SNES BRR/SPC, DX7 SysEx banks, impulse responses, MT-32 ROMs, GUS patches.
   KoniSynth includes none: you supply them.
 - 8 user rhythms for the Drum Machine, the Omnichord and the VL-1, as MIDI files ([user-rhythms.md](docs/user-rhythms.md)).
 - Controller profiles (Arturia KeyLab 88 mk3, Oxygen Pro Mini, Casio CT-S400, Yamaha PSR-EW425, Yamaha reface YC) and a
-  setup assistant.
+  setup assistant that maps their knobs to controls that work on every engine: the 8 macros, tempo, gain, the transport
+  and PANIC ([guide](docs/guides/08-midi-profiles.md#controller-profiles-and-controller-setup)).
 
-## Philosophy
+## Philosophy: faithful first, then yours
 
-- **Faithful by default.** Emulated engines sound like the original hardware, imperfections included; smoother
-  behaviour is an option, off by default.
-- **Measure, then listen.** Changes are measured (spectrum, level, pitch, timing) and, when unclear, compared with a
-  recording; recreated presets were chosen in A/B/C listening tests.
-- **Reproducible.** Randomness (drift, noise, tolerances) is seeded per project: a bounce sounds like what you heard.
-- **Low latency.** No added latency by default: the limiter's look-ahead is optional and off.
+1. **Research.** Service manuals, schematics, datasheets, die shots and reference emulators come first. Every value that
+   reaches the code cites its source and is tagged as verified, measured, calculated, simulated or estimated.
+2. **Model.** Circuits and chips are modelled from those sources, with the original's quirks kept by default; anything
+   nicer than the hardware is an option that starts off. Randomness (drift, noise, tolerances) is seeded per project, so
+   a bounce sounds like what you heard.
+3. **Measure.** Renders are compared with recordings of real units within fixed tolerances (decay times at -20 and
+   -40 dB within 25 %, spectral centroid within 25 %, octave bands within 6 dB, pitch within 25 cents), and recreated
+   presets were chosen in A/B/C listening tests. Presets are levelled by loudness to -18 LUFS.
+4. **Optimise and test.** CPU, memory and latency are measured per engine ([specifications](docs/specifications.md)),
+   with no added latency by default. 15 test suites check every build, and the plugin is checked with pluginval and the
+   CLAP validator.
 
 ## Installation
 
@@ -118,7 +142,8 @@ Download the zip for your system from the releases.
 No Visual C++ Redistributable is needed. If your DAW does not find the plugin:
 1. Check the folder and rescan.
 2. If the zip came from a browser or e-mail, right-click the zip **before extracting** → *Properties* → **Unblock**.
-3. Windows 11 **Smart App Control** blocks unsigned DLLs (a `.vst3` is a DLL). The binaries are not code-signed.
+3. Windows 11 **Smart App Control** blocks unsigned DLLs (a `.vst3` is a DLL). The binaries are not code-signed yet:
+   free signing through SignPath Foundation has been requested (see the [code signing policy](https://konisynth.es/code-signing.html)).
 
 ### Linux (x86-64)
 
@@ -153,7 +178,10 @@ issues.
 3. **Presets:** ◀ ▶ to step, the list to choose, the magnifier for the browser, the disk icons to save.
 4. **Tweak:** hover any control for its help; right-click it for MIDI Learn, Set value and Reset.
 5. **Menu** (*Options* in the standalone, right-click the *KoniSynth* title in the plugin): MIDI, Tuning, Randomness,
-   Skin, Agent (MCP) and About.
+   Skin, Agent (MCP), MinimalDAW mode and About.
+
+The full manual, with a guide to each part of the window and a page per engine, is at
+[konisynth.es/manual](https://konisynth.es/manual/) (the same pages as [docs/](docs)).
 
 The preset browser: search by the start of words (`bass sega`), filter by source, category and engine, click to listen.
 `(s)` marks a preset that plays your own sample, `(π)` one that uses Math Models. Each engine manual in
@@ -251,6 +279,9 @@ any of the three.
 | `test_gus.py` | Gravis UltraSound with synthetic patches: patch reader, GF1 pitch, output rate by active voices, vibrato |
 | `test_ui_reach.py` | Every parameter and every engine is reachable from the interface |
 | `test_rhythms.py` | A user rhythm with the same pattern as a factory one sounds the same |
+| `test_paia.py` | PAiA 3750 voices against an original unit: pitch and decay of each voice, the BASS accent, kit level, trimmers |
+| `test_tr707.py` | TR-707 with synthetic ROMs: sound regions, choke pairs, key maps, sliders, pattern memory; silent without ROMs |
+| `test_tr727.py` | TR-727 silent without ROMs; with `KONI_TR727_ROMS_REAL` each pad plays its region |
 | `test_panic.py` | PANIC silences every engine and effect tail |
 | `test_extremes.py` | Synth phases at extreme pitch and modulation, and no stuck notes after All Notes Off |
 
