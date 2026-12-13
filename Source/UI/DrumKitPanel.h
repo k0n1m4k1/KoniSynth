@@ -2573,8 +2573,9 @@ public:
     // TR-727 (User/Drum Machine/TR-727/HARDWARE.md §9.1; OM p. 11-29 [L]). Memoria target727(): 64 patrones
     // (grupos A-D x 16) y 4 pistas (Tr727Tracks, 998 compases en total). Suena con d727Pattern o d727Track. Modos: 0 PATTERN
     // PLAY, 1 STEP WRITE, 2 TAP WRITE (SHIFT + PATTERN, otra vez), 3 TRACK PLAY, 4 TRACK WRITE (SHIFT + TRACK). Lo demás es
-    // estado de la interfaz, no del preset
-    int mode727 = 0;
+    // estado de la interfaz, no del preset. Arranca en TRACK PLAY, con la pista I elegida (TR-707 RESEARCH.md §6: "pista I por
+    // defecto", OM, introducción): así las teclas tocan sus sonidos desde el principio
+    int mode727 = 3;
     int group727 = 0;              // grupo A-D elegido (0-3)
     int sel727 = 1;                // patrón elegido (1-64)
     int chainEnd727 = 0;           // último patrón de la cadena elegida con Ctrl + clic (0: ninguno; las dos teclas a la vez, p. 29)
@@ -3350,7 +3351,7 @@ public:
             kit727Seen = k;
             tracksLoaded727 = memory727 = false;
             lastPattern727 = lastTrack727 = -1;
-            if (mode727 != 0) setMode727 (0);
+            if (mode727 != 3) setMode727 (3);
         }
         // Pattern / + Pattern elegidos en el lateral con la memoria sonando: se para la memoria y suena lo elegido
         if (const std::array<int, 2> list { patternParam (0), patternParam (1) }; list != lastList727)
