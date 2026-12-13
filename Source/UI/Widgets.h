@@ -609,7 +609,70 @@ inline bool onDarkSurface (const juce::Component& c)
     return false;
 }
 
-struct Knob : juce::Component, public juce::DragAndDropTarget, private juce::Timer
+// Un solo temporizador (10 Hz) para todos los mandos: punto de "valor distinto del preset" y etiqueta de MIDI Learn. Antes
+// cada mando tenía el suyo (5-10 Hz) y en cada tic buscaba su valor en el preset y rehacía la etiqueta, también con el
+// panel oculto o la ventana minimizada: con cientos de mandos vivos, miles de llamadas por segundo en el hilo de mensajes.
+// Ahora el cambio de valor ya avisa al mando (onValueChange); el tic solo compara números: el sello de la referencia del
+// preset (PresetManager::referenceStamp, una comprobación por tic y gestor) y la clave de MIDI Learn (versión de las
+// asignaciones, destino en espera y motor, del que depende qué asignación se ve). Solo si cambian se rehace el trabajo.
+// Lo comparten los mandos de todas las instancias mientras viva alguno (SharedResourcePointer)
+struct ParamMarkHub : private juce::Timer
+{
+    struct Client
+    {
+        virtual ~Client() = default;
+        virtual void markTick (juce::uint64 tick) = 0;
+    };
+
+    // Miembro de cada cliente, declarado el último: se da de alta al construirse y de baja antes que el resto del cliente
+    struct Registration
+    {
+        explicit Registration (Client& c) : client (c) { hub->add (&client); }
+        ~Registration() { hub->remove (&client); }
+        juce::SharedResourcePointer<ParamMarkHub> hub;
+        Client& client;
+    };
+
+    static juce::int64 learnKey (const MidiLearn& l)
+    {
+        return ((juce::int64) l.version.load() << 32) ^ ((juce::int64) (l.learning.load() + 2) << 8) ^ (juce::int64) l.currentEngine();
+    }
+
+    ~ParamMarkHub() override { stopTimer(); }
+
+private:
+    void add (Client* c)
+    {
+        clients.push_back (c);
+        if (! isTimerRunning())
+            startTimerHz (10);
+    }
+    void remove (Client* c)
+    {
+        if (const auto it = std::find (clients.begin(), clients.end(), c); it != clients.end())
+        {
+            // Baja durante el recorrido (un mando que destruye a otro): el cursor sigue en el siguiente
+            if ((int) (it - clients.begin()) <= cursor)
+                --cursor;
+            clients.erase (it);
+        }
+        if (clients.empty())
+            stopTimer();
+    }
+    void timerCallback() override
+    {
+        ++tick;
+        for (cursor = 0; cursor < (int) clients.size(); ++cursor)
+            clients[(size_t) cursor]->markTick (tick);
+        cursor = -1;
+    }
+
+    std::vector<Client*> clients;
+    juce::uint64 tick = 0;
+    int cursor = -1;
+};
+
+struct Knob : juce::Component, public juce::DragAndDropTarget, private ParamMarkHub::Client
 {
     enum class Style { rotary, vertical };
 
@@ -676,8 +739,7 @@ struct Knob : juce::Component, public juce::DragAndDropTarget, private juce::Tim
                 asLever();
                 key.pilotLamp = false;
             }
-            startTimerHz (5); // MIDI learn en la etiqueta y marca de valor distinto del preset
-            return;
+            return; // etiqueta de MIDI Learn y punto de preset: ParamMarkHub (markTick)
         }
         if (style == Style::rotary && steps >= 3 && steps <= 16)
         {
@@ -690,26 +752,35 @@ struct Knob : juce::Component, public juce::DragAndDropTarget, private juce::Tim
         lampHit.setMouseCursor (juce::MouseCursor::PointingHandCursor);
         lampHit.onClick = [this] { openAttenuators(); };
         addChildComponent (lampHit);
-        startTimerHz (5); // refleja asignaciones hechas desde el hilo de audio
     }
 
-    void timerCallback() override
+    // Tic común (ParamMarkHub, 10 Hz). El cambio de valor ya llega por onValueChange / onStateChange; aquí solo lo que cambia
+    // sin que cambie el valor: la asignación de MIDI Learn (también desde el hilo de audio), el preset de referencia y el
+    // parpadeo del punto. Sin cambios, dos comparaciones de enteros
+    void markTick (juce::uint64 tick) override
     {
-        juce::String text = name;
-        if (learn.learning.load() == paramIndex)
-            text = "Learn...";
-        else if (const auto src = learn.describeShort (paramIndex); src.isNotEmpty())
-            text << " [" << src << "]";
-
-        if (label.getText() != text)
-            label.setText (text, juce::dontSendNotification);
-        updatePresetMark(); // también cuando cambia el preset cargado sin que cambie este valor
+        if (const auto lk = ParamMarkHub::learnKey (learn); lk != shownLearnKey)
+        {
+            shownLearnKey = lk;
+            juce::String text = name;
+            if (learn.learning.load() == paramIndex)
+                text = "Learn...";
+            else if (const auto src = learn.describeShort (paramIndex); src.isNotEmpty())
+                text << " [" << src << "]";
+            if (label.getText() != text)
+                label.setText (text, juce::dontSendNotification);
+        }
+        if (const auto stamp = presets.referenceStamp (tick); stamp != shownStamp)
+        {
+            shownStamp = stamp;
+            updatePresetMark(); // otro preset cargado sin que cambie este valor
+        }
         if (presetModified && blinkOn() != dotShown) // parpadeo del punto
             repaint (presetDotArea().getSmallestIntegerContainer().expanded (2));
     }
 
     // Parpadeo del punto de valor modificado: 0,4 s encendido y 0,4 s apagado, con el reloj del sistema (todos los puntos a la
-    // vez). El temporizador del mando pasa a 10 Hz mientras hay punto: el cambio llega con 0-100 ms de retraso
+    // vez). El tic común es de 10 Hz: el cambio llega con 0-100 ms de retraso
     static bool blinkOn() { return (juce::Time::getMillisecondCounter() / 400u) % 2u == 0u; }
 
     juce::Rectangle<float> presetDotArea() const
@@ -731,8 +802,6 @@ struct Knob : juce::Component, public juce::DragAndDropTarget, private juce::Tim
                        ? (float) slider.valueToProportionOfLength (paramPtr->convertFrom0to1 (*ref)) : -1.0f;
         if (modified == presetModified && std::abs (pos - presetPos) < 1.0e-4f)
             return;
-        if (modified != presetModified)
-            startTimerHz (modified ? 10 : 5); // parpadeo del punto
         presetModified = modified;
         presetPos = pos;
         const auto detents = (int) slider.getProperties().getWithDefault ("detents", 0);
@@ -1113,6 +1182,8 @@ struct Knob : juce::Component, public juce::DragAndDropTarget, private juce::Tim
     bool ringOn = false, dropHover = false;
     bool presetModified = false;  // updatePresetMark
     bool dotShown = false;        // fase del parpadeo pintada
+    juce::int64 shownLearnKey = -1; // markTick: clave de MIDI Learn y sello del preset ya reflejados
+    int shownStamp = -1;
     float presetPos = -1.0f;
     float ringLo = 0.0f, ringHi = 0.0f, ringLive = -1.0f;
     std::vector<float> voiceDots;
@@ -1124,6 +1195,7 @@ struct Knob : juce::Component, public juce::DragAndDropTarget, private juce::Tim
     juce::Label keyValue; // la opción elegida, bajo la tecla
     std::unique_ptr<APVTS::ButtonAttachment> keyAttachment; // tras key: muere antes
     std::unique_ptr<ParamMenu> keyMenu;
+    ParamMarkHub::Registration markRegistration { *this }; // el último: baja antes que el resto
 };
 
 // Tira de atenuadores de un mando destino: un fader vertical bipolar por cada ranura de la matriz que lo mueve (su cantidad,
@@ -1220,7 +1292,7 @@ inline void Knob::openAttenuators()
 // Lista de valores con nombre para un parámetro entero, en la fila de controles (Program del MT-32: "1 - Acou Piano 1"):
 // etiqueta arriba como en las perillas y un desplegable de una línea. Un elemento por paso del parámetro; los textos se
 // cambian con setItemTexts sin tocar la selección. Mismo menú contextual (Reset, valor, MIDI Learn) y ayuda que una perilla
-struct ListControl : juce::Component, private juce::Timer
+struct ListControl : juce::Component, private ParamMarkHub::Client
 {
     ListControl (APVTS& s, const juce::String& id, const juce::String& text, float weight)
         : name (text),
@@ -1243,8 +1315,7 @@ struct ListControl : juce::Component, private juce::Timer
         label.setMinimumHorizontalScale (0.7f);
         combo.setSize (200, 26); // la fuente del ComboBox sale de su alto: con 0, preferredWidth daba solo la flecha
         addAndMakeVisible (combo);
-        addAndMakeVisible (label);
-        startTimerHz (5); // refleja asignaciones de MIDI Learn hechas desde el hilo de audio
+        addAndMakeVisible (label); // etiqueta de MIDI Learn: ParamMarkHub (markTick)
     }
 
     void setItemTexts (const juce::StringArray& texts)
@@ -1262,8 +1333,12 @@ struct ListControl : juce::Component, private juce::Timer
         if (auto* parent = getParentComponent()) parent->resized();
     }
 
-    void timerCallback() override
+    void markTick (juce::uint64) override
     {
+        const auto key = ParamMarkHub::learnKey (learn);
+        if (key == shownLearnKey)
+            return;
+        shownLearnKey = key;
         juce::String text = name;
         if (learn.learning.load() == paramIndex)
             text = "Learn...";
@@ -1316,6 +1391,8 @@ struct ListControl : juce::Component, private juce::Timer
     juce::String paramId;
     float width;
     int comboHeight = 26; // alto del desplegable (setPhosphor lo agranda)
+    juce::int64 shownLearnKey = -1;
+    ParamMarkHub::Registration markRegistration { *this }; // el último: baja antes que el resto
 };
 
 // Interruptor LED de un parámetro on/off fuera de la cabecera fija de la sección (p. ej. como selector de cabecera con

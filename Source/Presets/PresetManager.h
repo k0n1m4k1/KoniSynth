@@ -621,15 +621,7 @@ public:
     // cargado o la lista. Hilo de mensajes
     std::optional<float> presetValue (const juce::String& id)
     {
-        const auto name = apvts.state.getProperty (nameProp).toString();
-        const bool factory = apvts.state.getProperty (factoryProp);
-        if (name != refName || factory != refFactory || presets.size() != refCount)
-        {
-            refName = name;
-            refFactory = factory;
-            refCount = presets.size();
-            refIndex = currentIndex();
-        }
+        refreshReference();
         if (refIndex < 0 || refIndex >= (int) presets.size() || ! ensureSnapshot (refIndex))
             return std::nullopt;
         const auto it = snapshot.find (id);
@@ -638,7 +630,40 @@ public:
         return it->second;
     }
 
+    // Sello de la referencia de presetValue: cambia al cambiar el preset cargado o la lista, al rehacerse la instantánea
+    // (guardar, restaurar el host) y al invalidarse. Los mandos (ParamMarkHub, UI/Widgets.h) solo vuelven a comparar su
+    // valor con el preset cuando cambia; si no, les basta su propio cambio de valor. tick: el del temporizador común, para
+    // comprobar el estado una sola vez por tic aunque lo pidan cientos de mandos. Hilo de mensajes
+    int referenceStamp (juce::uint64 tick)
+    {
+        if (tick != stampTick)
+        {
+            stampTick = tick;
+            refreshReference();
+            if (const bool valid = snapshotValid.load(); valid != stampValid)
+            {
+                stampValid = valid;
+                ++refStamp;
+            }
+        }
+        return refStamp;
+    }
+
 private:
+    void refreshReference()
+    {
+        const auto name = apvts.state.getProperty (nameProp).toString();
+        const bool factory = apvts.state.getProperty (factoryProp);
+        if (name != refName || factory != refFactory || presets.size() != refCount)
+        {
+            refName = name;
+            refFactory = factory;
+            refCount = presets.size();
+            refIndex = currentIndex();
+            ++refStamp;
+        }
+    }
+
     using Values = std::map<juce::String, float>; // id -> valor normalizado 0..1
 
     static inline const juce::Identifier nameProp { "presetName" }, factoryProp { "presetFactory" };
@@ -710,6 +735,7 @@ private:
         textSnapshot.clear();
         snapshotFiles(); // sin referencia del preset para los ficheros: los del estado restaurado
         snapshotValid = true;
+        ++refStamp;
         return true;
     }
 
@@ -726,6 +752,7 @@ private:
             textSnapshot[prop.toString()] = apvts.state.getProperty (prop).toString();
         snapshotFiles(); // Save / Save As: los ficheros guardados. En una carga, loadInternal la repite tras restaurarlos
         snapshotValid = true;
+        ++refStamp;
     }
 
     // Migración de un formato anterior (valores en unidades reales, por ID). Un paso por versión; cada uno deja el formato
@@ -1064,6 +1091,9 @@ private:
     bool refFactory = false;
     size_t refCount = 0;
     int refIndex = -1;
+    int refStamp = 0;              // referenceStamp
+    juce::uint64 stampTick = 0;
+    bool stampValid = false;
     std::atomic<bool> snapshotValid { false };
     std::map<juce::String, juce::String> textSnapshot;
     std::map<juce::String, juce::String> fileSnapshot; // rutas de los ficheros del preset (filePathProperties)
