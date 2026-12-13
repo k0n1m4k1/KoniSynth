@@ -38,6 +38,7 @@ KoniSynth title in the top bar for the same menu without the first three items (
 | **Randomness** > | Reproducible or free randomness, and a new seed (below). |
 | **Skin** > | The five skins. |
 | **Agent (MCP)...** | Connects an AI assistant to KoniSynth through the MCP bridge. Off by default; no port is open while it is off. While it is on, the item shows its port, for example "Agent (MCP): on, port ...". |
+| **MinimalDAW mode** | Switches to a light window with only the engine, the presets and PANIC, for a DAW or the stage. See [MinimalDAW](14-minimaldaw.md). |
 | **About KoniSynth...** | Version, license (GNU AGPLv3) and acknowledgements. |
 
 ### Tuning

@@ -61,6 +61,24 @@ others are built when you pick their engine and freed when you leave it (1-5 MiB
 On computers with integrated graphics the graphics memory is ordinary RAM and is counted in the process. The Direct2D
 part grows with the window size.
 
+### MinimalDAW
+
+[MinimalDAW](guides/14-minimaldaw.md) replaces the window with a single bar (engine, presets, PANIC) that has nothing to
+animate. Measured on the standalone in one session against the full window (two runs each; CPU of the whole process in
+% of one core, private memory):
+
+| Case | Full window, normal size | Full window, maximised | MinimalDAW |
+|---|---|---|---|
+| Synth Init, nothing playing | 3.9 % · 265 MiB | 7.3 % · 292 MiB | 1.0-2.3 % · 83 MiB |
+| One note, Synth Init | 24.4 % · 279 MiB | 18.9 % · 297 MiB | 3.6-4.7 % · 83-116 MiB |
+| One note, Casio VL-1 | 31.9 % · 283 MiB | 24.3 % · 304 MiB | 0.8-1.6 % · 83-88 MiB |
+| One note, Polivoks | 35.5 % · 339 MiB | 31.4 % · 357 MiB | 3.6-5.7 % · 83-89 MiB |
+| One note, ANS | 22.3 % · 339 MiB | 39.3 % · 358 MiB | 2.3-4.2 % · 83-89 MiB |
+
+With MinimalDAW almost all of what remains is the sound itself. These whole-process figures include the standalone's
+audio and MIDI devices, so they are higher than the plugin figures above; the memory here also counts the panels the
+full window built during the session.
+
 ## Engines side by side
 
 | Engine | CPU, 1 note | CPU, 8 notes | Internal delay (ms, 48 kHz) | Extra memory when used |

@@ -79,3 +79,6 @@ control gives Reset, Set value and MIDI Learn (see [MIDI Learn](07-midi-learn.md
 At the bottom: the ARP, SEQ and CHORD tiles, the PITCH and MOD wheels, the keyboard, the MACROS tile and, under them,
 the scale bar (TRANSPOSE, KEY, SCALE, MODE). They are described in [KEYS](02-keys.md), [ARP](03-arp.md),
 [SEQ](04-seq.md), [CHORD](05-chord.md) and [MACROS](11-macros.md).
+
+To play with a MIDI controller and keep the computer free, the window can shrink to a single bar: see
+[MinimalDAW](14-minimaldaw.md).
