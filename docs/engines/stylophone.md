@@ -158,7 +158,7 @@ Optional "nicer" settings (all off by default): **Tuning = Equal**, **Range = Fu
 
 | | |
 |---|---|
-| CPU | 0.25 % (1 note), 0.27 % (8-note chord) of one core |
+| CPU | 0.21 % (1 note), 0.23 % (8-note chord) of one core |
 | Latency | 0 samples reported to the DAW; internal 0 ms |
 | Memory | no measurable increase (<= 0.1 MiB) |
 | Voices | 1 |
@@ -173,9 +173,9 @@ overview](../specifications.md).
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, one held note | 0.25 % (0.23-0.30 %), 13 µs per block | Measured, Init sound (monophonic: the highest note sounds) |
-| CPU, 4-note chord | 0.25 % (0.22-0.32 %), 13 µs per block | Measured |
-| CPU, 8-note chord | 0.27 % (0.14-0.30 %), 15 µs per block | Measured |
+| CPU, one held note | 0.21 % (0.20-0.23 %), 11 µs per block | Measured, Init sound (monophonic: the highest note sounds) |
+| CPU, 4-note chord | 0.22 % (0.21-0.23 %), 12 µs per block | Measured |
+| CPU, 8-note chord | 0.23 % (0.21-0.25 %), 12 µs per block | Measured |
 | Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
 | Internal delay | 0 ms | Calculated. The attack is a soft rise, not a delay: 1968 model about 5 ms (Standard), S-1 and Gen X-2 2 ms (estimated). |
 | Memory | no measurable increase (<= 0.1 MiB) | Measured. Calculated: the Gen X-2 delay line, 0.5 s of floats (about 94 KiB at 48 kHz), reserved for every model. |
@@ -210,7 +210,7 @@ Chosen inside the [Stylophone](stylophone.md) engine, in its **Model** menu.
 
 | | |
 |---|---|
-| CPU | 0.23 % (1 note) of one core |
+| CPU | 0.22 % (1 note) of one core |
 | Latency | 0 samples reported to the DAW |
 | Memory | no measurable increase (<= 0.1 MiB) |
 | Voices | 1 |
@@ -222,7 +222,7 @@ output low-pass.
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, one held note | 0.23 % (0.23-0.28 %), 12 µs per block | Measured |
+| CPU, one held note | 0.22 % (0.21-0.23 %), 12 µs per block | Measured |
 | Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
 | Memory | no measurable increase (<= 0.1 MiB) | Measured |
 | Voices | 1 |  |
@@ -237,7 +237,7 @@ Chosen inside the [Stylophone](stylophone.md) engine, in its **Model** menu.
 
 | | |
 |---|---|
-| CPU | 0.20 % (1 note) of one core |
+| CPU | 0.18 % (1 note) of one core |
 | Latency | 0 samples reported to the DAW |
 | Memory | no measurable increase (<= 0.1 MiB) |
 | Voices | 1 |
@@ -248,7 +248,7 @@ The 2007 reissue: a 40 % pulse oscillator, its own vibrato, and keys numbered 1-
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, one held note | 0.20 % (0.18-0.22 %), 11 µs per block | Measured |
+| CPU, one held note | 0.18 % (0.18-0.19 %), 9 µs per block | Measured |
 | Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
 | Memory | no measurable increase (<= 0.1 MiB) | Measured |
 | Voices | 1 |  |
@@ -275,7 +275,7 @@ section.
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, one held note | 0.34 % (0.33-0.42 %), 18 µs per block | Measured |
+| CPU, one held note | 0.34 % (0.32-0.35 %), 18 µs per block | Measured |
 | Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
 | Memory | no measurable increase (<= 0.1 MiB) | Measured |
 | Voices | 1 |  |

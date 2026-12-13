@@ -153,11 +153,11 @@ Choosing Mega Drive from the engine menu loads MD Electric Slap Bass.
 
 | | |
 |---|---|
-| CPU | 1.79 % (1 note), 1.63 % (8-note chord) of one core |
+| CPU | 0.55 % (1 note), 1.57 % (8-note chord) of one core |
 | Latency | 0 samples reported to the DAW; internal 0.15 ms (8 chip samples, about 7 samples at 48 kHz) |
 | Memory | no measurable increase (<= 0.1 MiB) |
 | Voices | FM 6; FM+PSG 6 + 3; PSG Tone 3 |
-| Fidelity | YM2612 from Nuked-OPN2 (silicon analysis); output filter and PSG level from emulator fits |
+| Fidelity | YM2612 modelled after Nuked-OPN2 (silicon analysis); output filter and PSG level from emulator fits |
 | Key limits | Not compared with recordings; no PAL clock, timers or CSM |
 
 What the figures mean: **CPU** is the share of one processor core the engine uses while it plays (100 % would be a whole
@@ -168,9 +168,9 @@ overview](../specifications.md).
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, one held note | 1.79 % (1.55-1.87 %), 96 µs per block | Measured, Init sound (the chip runs whole, so the cost barely depends on the notes) |
-| CPU, 4-note chord | 1.96 % (1.60-2.07 %), 105 µs per block | Measured |
-| CPU, 8-note chord | 1.63 % (1.57-1.93 %), 87 µs per block | Measured |
+| CPU, one held note | 0.55 % (0.55-0.56 %), 30 µs per block | Measured, Init sound (channels at rest are skipped with the same result, so the cost grows with the notes) |
+| CPU, 4-note chord | 1.17 % (1.16-1.19 %), 63 µs per block | Measured |
+| CPU, 8-note chord | 1.57 % (1.53-1.60 %), 84 µs per block | Measured |
 | Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
 | Internal delay | 0.15 ms (8 chip samples, about 7 samples at 48 kHz) | Calculated: the 16-tap resampler from the chip rate; not reported to the DAW. Key-on lands on the next chip sample (18.8 µs). |
 | Memory | no measurable increase (<= 0.1 MiB) | Measured. Calculated: 32 KiB resampler table, under 2 KiB of channels. Only when used: a DAC sample, up to 60 s at 22,050 Hz, 8-bit (about 1.3 MB). |

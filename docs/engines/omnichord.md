@@ -171,7 +171,7 @@ Optional "nicer" settings: none.
 
 | | |
 |---|---|
-| CPU | 0.35 % (1 note), 0.48 % (8-note chord) of one core |
+| CPU | 0.25 % (1 note), 0.37 % (8-note chord) of one core |
 | Latency | 0 samples reported to the DAW; internal 0 ms |
 | Memory | no measurable increase (<= 0.1 MiB) |
 | Voices | Strum plate 13 channels (OM-27: 12), chord 3 notes, bass 1 (OM-27: 2), drums 5 |
@@ -186,9 +186,9 @@ overview](../specifications.md).
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, one held note | 0.35 % (0.25-0.37 %), 19 µs per block | Measured, Init sound (MIDI notes choose the chord) |
-| CPU, 4-note chord | 0.28 % (0.26-0.32 %), 15 µs per block | Measured |
-| CPU, 8-note chord | 0.48 % (0.38-0.52 %), 26 µs per block | Measured |
+| CPU, one held note | 0.25 % (0.23-0.28 %), 13 µs per block | Measured, Init sound (MIDI notes choose the chord) |
+| CPU, 4-note chord | 0.25 % (0.25-0.27 %), 13 µs per block | Measured |
+| CPU, 8-note chord | 0.37 % (0.36-0.39 %), 20 µs per block | Measured |
 | Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
 | Internal delay, strum plate and notes | 0 ms | Calculated: notes start at their exact sample |
 | Internal delay, mod-wheel strum and SYNCHRO START | Up to one host block (10.7 ms with 512 samples) | Calculated: decided once per block |
@@ -224,7 +224,7 @@ Chosen inside the [Omnichord](omnichord.md) engine, in its **Model** menu.
 
 | | |
 |---|---|
-| CPU | 0.32 % (1 note), 0.44 % (8-note chord) of one core |
+| CPU | 0.29 % (1 note), 0.41 % (8-note chord) of one core |
 | Latency | 0 samples reported to the DAW |
 | Memory | no measurable increase (<= 0.1 MiB) |
 | Voices | Plate 12 channels, chord 3, bass 2, drums 5 |
@@ -236,8 +236,8 @@ HARP VOLUME / CHORD VOLUME, MEMORY, SYNCHRO START and AUTO-BASS CHORD.
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, one held note | 0.32 % (0.29-0.38 %), 17 µs per block | Measured |
-| CPU, 8-note chord | 0.44 % (0.43-0.45 %), 24 µs per block | Measured |
+| CPU, one held note | 0.29 % (0.28-0.30 %), 15 µs per block | Measured |
+| CPU, 8-note chord | 0.41 % (0.41-0.41 %), 22 µs per block | Measured |
 | Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
 | Memory | no measurable increase (<= 0.1 MiB) | Measured |
 | Voices | Plate 12 channels, chord 3, bass 2, drums 5 |  |
@@ -252,7 +252,7 @@ Chosen inside the [Omnichord](omnichord.md) engine, in its **Model** menu.
 
 | | |
 |---|---|
-| CPU | 0.26 % (1 note), 0.38 % (8-note chord) of one core |
+| CPU | 0.25 % (1 note), 0.36 % (8-note chord) of one core |
 | Latency | 0 samples reported to the DAW |
 | Memory | no measurable increase (<= 0.1 MiB) |
 | Voices | Plate 13 channels, chord 3, bass 1, drums 5 |
@@ -264,8 +264,8 @@ BASS. Its Chord Memory keys are shown dimmed (not emulated).
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, one held note | 0.26 % (0.25-0.33 %), 14 µs per block | Measured |
-| CPU, 8-note chord | 0.38 % (0.37-0.43 %), 20 µs per block | Measured |
+| CPU, one held note | 0.25 % (0.23-0.27 %), 13 µs per block | Measured |
+| CPU, 8-note chord | 0.36 % (0.35-0.37 %), 19 µs per block | Measured |
 | Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
 | Memory | no measurable increase (<= 0.1 MiB) | Measured |
 | Voices | Plate 13 channels, chord 3, bass 1, drums 5 |  |

@@ -323,7 +323,7 @@ after a 1990 bleep sound, not a copy of it.
 
 | | |
 |---|---|
-| CPU | 0.70 % (1 note), 2.41 % (8-note chord) of one core |
+| CPU | 0.63 % (1 note), 2.17 % (8-note chord) of one core |
 | Latency | 0 samples reported to the DAW; internal 0.32 ms (15.5 samples at 48 kHz) (DX7 mode) |
 | Memory | +0.3 MiB |
 | Voices | 16 (oldest is stolen) |
@@ -338,9 +338,9 @@ overview](../specifications.md).
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, one held note | 0.70 % (0.63-0.86 %), 38 µs per block | Measured, Init sound |
-| CPU, 4-note chord | 1.48 % (1.39-1.65 %), 79 µs per block | Measured |
-| CPU, 8-note chord | 2.41 % (2.23-2.56 %), 128 µs per block | Measured |
+| CPU, one held note | 0.63 % (0.62-0.65 %), 34 µs per block | Measured, Init sound |
+| CPU, 4-note chord | 1.35 % (1.32-1.45 %), 72 µs per block | Measured |
+| CPU, 8-note chord | 2.17 % (2.15-2.22 %), 116 µs per block | Measured |
 | Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
 | Internal delay | 0.32 ms (15.5 samples at 48 kHz) (DX7 mode) | Calculated: the 49,096 Hz output steps are rebuilt with band-limited steps; not reported to the DAW. Clean mode: 0 ms. Notes start at once, without waiting for the firmware tick. |
 | Memory | +0.3 MiB | Measured (includes the 256 KiB band-limited step table shared with other engines). Calculated: about 12 KiB of engine state; a loaded .syx bank is a few KiB. |

@@ -124,7 +124,7 @@ The factory scores are KoniSynth's own compositions, inspired by known uses of t
 
 | | |
 |---|---|
-| CPU | 0.79 % (Noise Bands score playing (Hold)), 0.37 % (Init score, one key) of one core |
+| CPU | 0.75 % (Noise Bands score playing (Hold)), 0.32 % (Init score, one key) of one core |
 | Latency | 0 samples reported to the DAW; internal 0 ms |
 | Memory | no measurable increase (<= 0.1 MiB) |
 | Voices | 720 sine tones |
@@ -139,8 +139,8 @@ overview](../specifications.md).
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, Noise Bands score playing (Hold) | 0.79 % (0.76-0.81 %), 42 µs per block | Measured. Up to 720 sine tones; the cost follows the score, not the keys |
-| CPU, Init score, one key | 0.37 % (0.32-0.51 %), 19 µs per block | Measured (the Init plate is nearly silent) |
+| CPU, Noise Bands score playing (Hold) | 0.75 % (0.74-0.77 %), 40 µs per block | Measured. Up to 720 sine tones; the cost follows the score, not the keys |
+| CPU, Init score, one key | 0.32 % (0.32-0.33 %), 17 µs per block | Measured (the Init plate is nearly silent) |
 | Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
 | Internal delay | 0 ms | Calculated. Each tone follows the plate with a 1 ms time constant, the fastest attack of the original (brochure). |
 | Memory | no measurable increase (<= 0.1 MiB) | Measured. Calculated: about 35 KiB of tone state and a 360 KiB score (720 x 512), both allocated in every instance. |

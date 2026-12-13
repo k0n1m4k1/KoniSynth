@@ -218,7 +218,7 @@ Choosing OPL from the engine menu loads OPL2 E.Piano.
 
 | | |
 |---|---|
-| CPU | 1.39 % (1 note), 1.41 % (8-note chord) of one core |
+| CPU | 1.08 % (1 note), 1.18 % (8-note chord) of one core |
 | Latency | 0 samples reported to the DAW; internal 0.16 ms (8 chip samples) |
 | Memory | no measurable increase (<= 0.1 MiB) |
 | Voices | OPL / OPL2 9 (6 + drums); OPL3 18 or 6 four-operator; OPLL 9, VRC7 6 |
@@ -233,9 +233,9 @@ overview](../specifications.md).
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, one held note | 1.39 % (1.09-1.66 %), 74 µs per block | Measured, Init sound (the chip runs whole, so the cost barely depends on the notes) |
-| CPU, 4-note chord | 1.47 % (1.19-1.68 %), 78 µs per block | Measured |
-| CPU, 8-note chord | 1.41 % (1.17-1.68 %), 75 µs per block | Measured |
+| CPU, one held note | 1.08 % (1.07-1.11 %), 58 µs per block | Measured, Init sound (the chip runs whole, so the cost barely depends on the notes) |
+| CPU, 4-note chord | 1.19 % (1.17-1.22 %), 64 µs per block | Measured |
+| CPU, 8-note chord | 1.18 % (1.14-1.21 %), 63 µs per block | Measured |
 | Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
 | Internal delay | 0.16 ms (8 chip samples) | Calculated: 16-tap resampler from 49,716 Hz; not reported to the DAW. OPL3 channels 6-8 / 15-17 one chip sample later (20 µs), as the chip. OPLL / VRC7: key-on after 4 chip samples (80 µs) through the register queue. AdLib Gold: the wet signal 0.64 ms later. |
 | Memory | no measurable increase (<= 0.1 MiB) | Measured. Calculated: about 133 KiB of resamplers; nothing is loaded. |
@@ -270,7 +270,7 @@ Chosen inside the [OPL](opl.md) engine, in its **MODEL** menu.
 
 | | |
 |---|---|
-| CPU | 1.10 % (1 note), 1.20 % (8-note chord) of one core |
+| CPU | 1.07 % (1 note), 1.17 % (8-note chord) of one core |
 | Latency | 0 samples reported to the DAW |
 | Memory | no measurable increase (<= 0.1 MiB) |
 | Voices | 9 (6 + 5 drums in rhythm mode) |
@@ -281,8 +281,8 @@ The first chip of the family: 9 two-operator FM voices, sine wave only, mono (Y8
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, one held note | 1.10 % (1.08-1.48 %), 59 µs per block | Measured |
-| CPU, 8-note chord | 1.20 % (1.19-1.55 %), 64 µs per block | Measured |
+| CPU, one held note | 1.07 % (1.07-1.10 %), 57 µs per block | Measured |
+| CPU, 8-note chord | 1.17 % (1.16-1.19 %), 62 µs per block | Measured |
 | Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
 | Memory | no measurable increase (<= 0.1 MiB) | Measured |
 | Voices | 9 (6 + 5 drums in rhythm mode) |  |
@@ -297,7 +297,7 @@ Chosen inside the [OPL](opl.md) engine, in its **MODEL** menu.
 
 | | |
 |---|---|
-| CPU | 1.09 % (1 note), 1.20 % (8-note chord) of one core |
+| CPU | 1.07 % (1 note), 1.16 % (8-note chord) of one core |
 | Latency | 0 samples reported to the DAW |
 | Memory | no measurable increase (<= 0.1 MiB) |
 | Voices | 9 (6 + 5 drums in rhythm mode) |
@@ -308,8 +308,8 @@ The AdLib and Sound Blaster chip: OPL plus four waveforms (WAVE), mono.
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, one held note | 1.09 % (1.07-1.52 %), 58 µs per block | Measured |
-| CPU, 8-note chord | 1.20 % (1.16-1.39 %), 64 µs per block | Measured |
+| CPU, one held note | 1.07 % (1.05-1.11 %), 57 µs per block | Measured |
+| CPU, 8-note chord | 1.16 % (1.15-1.17 %), 62 µs per block | Measured |
 | Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
 | Memory | no measurable increase (<= 0.1 MiB) | Measured |
 | Voices | 9 (6 + 5 drums in rhythm mode) |  |
@@ -324,7 +324,7 @@ Chosen inside the [OPL](opl.md) engine, in its **MODEL** menu.
 
 | | |
 |---|---|
-| CPU | 1.73 % (1 note), 1.91 % (8-note chord) of one core |
+| CPU | 1.68 % (1 note), 1.87 % (8-note chord) of one core |
 | Latency | 0 samples reported to the DAW |
 | Memory | no measurable increase (<= 0.1 MiB) |
 | Voices | 18, or 6 four-operator + 6 |
@@ -335,8 +335,8 @@ Sound Blaster Pro 2 and 16: 18 two-operator voices or 6 four-operator voices (4-
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, one held note | 1.73 % (1.71-2.18 %), 92 µs per block | Measured |
-| CPU, 8-note chord | 1.91 % (1.91-2.37 %), 102 µs per block | Measured |
+| CPU, one held note | 1.68 % (1.67-1.69 %), 89 µs per block | Measured |
+| CPU, 8-note chord | 1.87 % (1.87-1.89 %), 100 µs per block | Measured |
 | Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
 | Memory | no measurable increase (<= 0.1 MiB) | Measured |
 | Voices | 18, or 6 four-operator + 6 |  |
@@ -351,7 +351,7 @@ Chosen inside the [OPL](opl.md) engine, in its **MODEL** menu.
 
 | | |
 |---|---|
-| CPU | 2.84 % (1 note), 2.81 % (8-note chord) of one core |
+| CPU | 2.60 % (1 note), 2.62 % (8-note chord) of one core |
 | Latency | 0 samples reported to the DAW |
 | Memory | no measurable increase (<= 0.1 MiB) |
 | Voices | 9 (6 + 5 drums in rhythm mode) |
@@ -363,8 +363,8 @@ columns work only for the user instrument (number 0).
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, one held note | 2.84 % (2.67-3.26 %), 152 µs per block | Measured |
-| CPU, 8-note chord | 2.81 % (2.69-3.14 %), 150 µs per block | Measured |
+| CPU, one held note | 2.60 % (2.59-2.62 %), 139 µs per block | Measured |
+| CPU, 8-note chord | 2.62 % (2.62-2.63 %), 140 µs per block | Measured |
 | Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
 | Memory | no measurable increase (<= 0.1 MiB) | Measured |
 | Voices | 9 (6 + 5 drums in rhythm mode) |  |
@@ -379,7 +379,7 @@ Chosen inside the [OPL](opl.md) engine, in its **MODEL** menu.
 
 | | |
 |---|---|
-| CPU | 2.60 % (1 note), 2.69 % (8-note chord) of one core |
+| CPU | 2.49 % (1 note), 2.56 % (8-note chord) of one core |
 | Latency | 0 samples reported to the DAW |
 | Memory | no measurable increase (<= 0.1 MiB) |
 | Voices | 6 |
@@ -390,8 +390,8 @@ The Famicom cartridge chip of Lagrange Point: an OPLL with 15 different instrume
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, one held note | 2.60 % (2.57-3.10 %), 139 µs per block | Measured |
-| CPU, 8-note chord | 2.69 % (2.63-3.11 %), 143 µs per block | Measured |
+| CPU, one held note | 2.49 % (2.46-2.51 %), 133 µs per block | Measured |
+| CPU, 8-note chord | 2.56 % (2.54-2.61 %), 136 µs per block | Measured |
 | Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
 | Memory | no measurable increase (<= 0.1 MiB) | Measured |
 | Voices | 6 |  |

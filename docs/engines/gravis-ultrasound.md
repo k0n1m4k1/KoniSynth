@@ -129,9 +129,9 @@ engines. Microtuning is not applied.
 
 | | |
 |---|---|
-| CPU | 0.26 % (1 note), 0.32 % (8-note chord) of one core |
+| CPU | 0.25 % (1 note), 0.31 % (8-note chord) of one core |
 | Latency | 0 samples reported to the DAW; internal 0.34-0.99 ms |
-| Memory | +5.7 MiB |
+| Memory | +5.6 MiB |
 | Voices | 14-32 active (default 24) |
 | Fidelity | GF1 from the Gravis SDK v2.01; driver tables match its library 127/127 |
 | Key limits | Pan law and output filter estimated; no ES1688 FM chip |
@@ -144,12 +144,12 @@ overview](../specifications.md).
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, one held note | 0.26 % (0.23-0.28 %), 14 µs per block | Measured, Init sound, 24 voices, with the user's patch set |
-| CPU, 4-note chord | 0.28 % (0.25-0.30 %), 15 µs per block | Measured |
-| CPU, 8-note chord | 0.32 % (0.31-0.34 %), 17 µs per block | Measured |
+| CPU, one held note | 0.25 % (0.24-0.25 %), 13 µs per block | Measured, Init sound, 24 voices, with the user's patch set |
+| CPU, 4-note chord | 0.27 % (0.26-0.27 %), 14 µs per block | Measured |
+| CPU, 8-note chord | 0.31 % (0.30-0.34 %), 16 µs per block | Measured |
 | Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
 | Internal delay | 0.34-0.99 ms | Calculated: band-limited steps 0.32 ms + chunks of 32 host samples (0-0.65 ms) + 8 kHz output low-pass (about 0.02 ms). Not reported to the DAW. |
-| Memory | +5.7 MiB | Measured with an ULTRAMID patch set (197 files): the patches are loaded into memory as 16-bit samples. The card RAM (256 KB-1 MB) is a budget, not an array. |
+| Memory | +5.6 MiB | Measured with an ULTRAMID patch set (197 files): the patches are loaded into memory as 16-bit samples. The card RAM (256 KB-1 MB) is a budget, not an array. |
 | Voices | 14-32 active (default 24) |  |
 | Output | Stereo, 16 pan positions |  |
 | Internal rate | 617,400 / voices Hz: 44,100 (14), 25,725 (24), 19,294 (32) | To the host rate by sample-and-hold with band-limited steps |

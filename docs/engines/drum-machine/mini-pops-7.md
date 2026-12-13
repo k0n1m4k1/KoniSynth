@@ -74,7 +74,7 @@ Rhythm"; also "Oxygene VI Rhythm").
 
 | | |
 |---|---|
-| CPU | 0.74 % (pattern playing), 0.87 % (8 voices struck together every 0.5 s) of one core |
+| CPU | 0.58 % (pattern playing), 0.83 % (8 voices struck together every 0.5 s) of one core |
 | Latency | 0 samples reported to the DAW; internal 0 ms |
 | Memory | no measurable increase (<= 0.1 MiB) |
 | Voices | 15 |
@@ -91,8 +91,8 @@ Common to every machine (timing, oversampling, tempo): see the [Drum Machine](..
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, pattern playing | 0.74 % (0.59-0.88 %), 40 µs per block | Measured, Rhythm Library "Rock 1", 120 BPM |
-| CPU, 8 voices struck together every 0.5 s | 0.87 % (0.86-1.15 %), 47 µs per block | Measured |
+| CPU, pattern playing | 0.58 % (0.57-0.60 %), 31 µs per block | Measured, Rhythm Library "Rock 1", 120 BPM |
+| CPU, 8 voices struck together every 0.5 s | 0.83 % (0.82-0.88 %), 44 µs per block | Measured |
 | Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
 | Internal delay | 0 ms | Calculated |
 | Memory | no measurable increase (<= 0.1 MiB) | Measured. No loaded data. |
