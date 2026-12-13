@@ -13,7 +13,9 @@
 # Uso: python tools/measure_cpu.py <KoniBench.exe> <KoniSynth.vst3> <salida.json> [--reps=5] [--long=60] [--short=1]
 #      [--only=<texto>]  (solo escenarios cuyo nombre lo contenga)  [--set=engines|maths|extra|variants]
 #      maths: modelos de Math Models; extra: Theremin, ANS y GUS con sonido real; variants: modelos con panel propio
-#      (8-Bit, OPL, Stylophone, Omnichord) y la PAiA 3750
+#      (8-Bit, OPL, Stylophone, Omnichord) y la PAiA 3750; fm1: M-VAVE FM-1 con el firmware de --fw=<.fwsc> (el usuario
+#      lo aporta; sin él el motor no arranca). En un export el FM-1 avanza la máquina en el hilo de audio, así que el tiempo
+#      de pared incluye la emulación; en tiempo real va en un hilo propio (Fm1.h, Worker)
 # Copiar antes los binarios a una carpeta propia si otra sesión puede recompilar build/.
 import ctypes, ctypes.wintypes as wt, json, os, statistics, subprocess, sys, tempfile, time
 
@@ -78,7 +80,7 @@ VARIANTS = [
 MATH_MODELS = ['Noise Burst', 'Pick', 'Bow', 'Hammer', 'E-Bow', 'Modal', 'Reed', 'Flute', 'Brass', 'Banded', 'Shaker', 'Mallet']
 
 
-def scenarios(which='engines'):
+def scenarios(which='engines', fw=None):
     """(nombre, argumentos fijos, función secs -> notas). which='maths': los modelos de Math Models del Synth (Level 100 %)
     frente al Synth Init, con acorde de 8 notas."""
     s = []
@@ -95,6 +97,11 @@ def scenarios(which='engines'):
         s.append(('ANS | Noise Bands score, Hold', ['Engine=ANS', 'ANS Score=Noise Bands', 'ANS Hold=On'], lambda d: chord([60], d)))
         for n, notes in (('1 note', [60]), ('4-note chord', [60, 64, 67, 71]), ('8-note chord', [48, 52, 55, 59, 60, 64, 67, 71])):
             s.append(('Gravis UltraSound | ' + n, ['Engine=Gravis UltraSound'], lambda d, x=notes: chord(x, d)))
+        return s
+    if which == 'fm1':
+        base = ['Engine=M-VAVE FM-1', '--prop=fm1Firmware=' + os.path.abspath(fw)]
+        for n, notes in (('1 note', [60]), ('8-note chord', [48, 52, 55, 59, 60, 64, 67, 71])):
+            s.append(('M-VAVE FM-1 (' + os.path.basename(fw) + ') | ' + n, base, lambda d, x=notes: chord(x, d)))
         return s
     if which == 'variants':
         # Modelos con panel propio dentro de un motor (cada uno con su página en la documentación): 1 y 8 notas (el
@@ -141,7 +148,7 @@ def main():
         res['reference'][name] = {'peak_ws': [x[1] for x in r], 'peak_private': [x[2] for x in r]}
         print(name, 'pico WS %.1f MB, pico privado %.1f MB' % (statistics.median(x[1] for x in r) / 2**20,
                                                                statistics.median(x[2] for x in r) / 2**20), flush=True)
-    sc = [x for x in scenarios(opts.get('set', 'engines')) if only is None or only in x[0]]
+    sc = [x for x in scenarios(opts.get('set', 'engines'), opts.get('fw')) if only is None or only in x[0]]
     data = {n: {'long': [], 'short': [], 'peak_ws': [], 'peak_private': []} for n, _, _ in sc}
     for rep in range(reps):  # intercalado: la deriva del estado de energía se reparte entre escenarios
         for name, base, notes in sc:

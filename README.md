@@ -155,7 +155,7 @@ issues.
 5. **Menu** (*Options* in the standalone, right-click the *KoniSynth* title in the plugin): MIDI, Tuning, Randomness,
    Skin, Agent (MCP) and About.
 
-The preset browser: search by the start of words (`bass nes`), filter by source, category and engine, click to listen.
+The preset browser: search by the start of words (`bass sega`), filter by source, category and engine, click to listen.
 `(s)` marks a preset that plays your own sample, `(π)` one that uses Math Models. Each engine manual in
 [docs/engines](docs/engines) explains its controls.
 
