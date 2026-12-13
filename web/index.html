@@ -73,10 +73,11 @@
     <a href="#principles">How it's made</a>
     <a href="#engines">Engines</a>
     <a href="#drums">Drums</a>
+    <a href="#next">Workbench</a>
     <a href="#effects">Effects</a>
     <a href="#production">Production</a>
     <a href="#education">Education</a>
-    <a href="#next">Workbench</a>
+    <a href="#measured">Measured</a>
     <a href="#about">About</a>
     <a href="manual/index.html">Manual</a>
     <a href="https://github.com/k0n1m4k1/KoniSynth">GitHub</a>
@@ -95,7 +96,7 @@
     <a class="btn gold" href="#download">Download KoniSynth</a>
     <a class="btn" href="manual/index.html">Read the manual</a>
   </div>
-  <p class="platforms"><b>Windows</b> x64 &middot; <b>Linux</b> x86-64 &middot; <b>macOS</b> 11+ (build from source) &mdash; VST3, CLAP, AU and standalone</p>
+  <p class="platforms"><b>Windows</b> x64 &middot; <b>Linux</b> x86-64 &middot; <b>macOS</b> 11+ &mdash; VST3, CLAP, AU and standalone</p>
   <div class="shot"><img src="img/window.webp" fetchpriority="high" decoding="async" alt="The KoniSynth window with the Modern skin: oscillator scope, Osc 1 panel, complex oscillator and keyboard" width="1493" height="840"></div>
 
   <div class="stats">
@@ -318,21 +319,22 @@
   <h2>Light on your CPU</h2>
   <div class="measure">
     <table>
-      <thead><tr><th>Engine, one note</th><th style="text-align:right">CPU, one core</th></tr></thead>
+      <thead><tr><th>Engine, one note</th><th style="text-align:right">Audio engine</th><th style="text-align:right">MinimalDAW, whole app</th></tr></thead>
       <tbody>
-        <tr><td>Casio VL-1</td><td class="n">0.13 %</td></tr>
-        <tr><td>Synth (Init)</td><td class="n">0.67 %</td></tr>
-        <tr><td>Yamaha DX7</td><td class="n">0.80 %</td></tr>
-        <tr><td>Roland TR-808, pattern</td><td class="n">1.05 %</td></tr>
-        <tr><td>Sega Mega Drive</td><td class="n">1.98 %</td></tr>
-        <tr><td>NES (2A03)</td><td class="n">3.23 %</td></tr>
+        <tr><td>Casio VL-1</td><td class="n">0.13 %</td><td class="n">1.8 %</td></tr>
+        <tr><td>Synth (Init)</td><td class="n">0.51 %</td><td class="n">4.2 %</td></tr>
+        <tr><td>Yamaha DX7</td><td class="n">0.70 %</td><td class="n">4.4 %</td></tr>
+        <tr><td>Roland TR-808, pattern</td><td class="n">0.93 %</td><td class="n">2.9 %</td></tr>
+        <tr><td>Sega Mega Drive</td><td class="n">1.79 %</td><td class="n">2.3 %</td></tr>
+        <tr><td>NES (2A03)</td><td class="n">2.86 %</td><td class="n">4.9 %</td></tr>
       </tbody>
     </table>
     <div>
-      <p class="sub" style="margin-bottom:12px">Rendered at 48 kHz in blocks of 256 samples on an Intel Core Ultra 9 288V. A plugin instance
-        needs about 30 MiB while it plays. Every engine page lists its CPU, latency, memory and the limits of the emulation.</p>
-      <p class="sub" style="margin-bottom:12px">With the window open, <a href="manual/guides/14-minimaldaw.html">MinimalDAW</a> keeps it light
-        too: one Synth note takes 4 % of a core and about 85 MiB in the standalone, against 24 % and 280 MiB with the full window.</p>
+      <p class="sub" style="margin-bottom:12px">Percent of one CPU core, release build, 48 kHz, on an Intel Core Ultra 9 288V. The audio
+        engine column is what the sound costs (rendered in blocks of 256 samples); a plugin instance needs about 30 MiB while it plays.</p>
+      <p class="sub" style="margin-bottom:12px">The second column is the whole standalone app playing live with the window in
+        <a href="manual/guides/14-minimaldaw.html">MinimalDAW</a>, audio and MIDI devices included: under 100 MiB, against
+        24 % of a core and 280 MiB for a Synth note with the full window. Every engine page lists its CPU, latency, memory and limits.</p>
       <a class="btn" href="manual/specifications.html">All the specifications</a>
     </div>
   </div>
@@ -345,11 +347,13 @@
     <a href="code-signing.html">code signing policy</a> and the <a href="privacy.html">privacy policy</a>.</p>
   <div class="dl">
     <div class="os"><h3>Windows</h3><p>Windows 10 or later, 64-bit (tested on 11).</p><div class="fmt">VST3 &middot; CLAP &middot; Standalone</div>
+      <p class="note">Not code-signed yet (free signing through SignPath Foundation is planned): if SmartScreen warns, choose <i>More info</i> &gt; <i>Run anyway</i>.</p>
       <a class="btn gold" href="https://github.com/k0n1m4k1/KoniSynth/releases">Get it on GitHub</a></div>
     <div class="os"><h3>Linux</h3><p>x86-64, tested on Ubuntu.</p><div class="fmt">VST3 &middot; CLAP &middot; Standalone</div>
       <a class="btn gold" href="https://github.com/k0n1m4k1/KoniSynth/releases">Get it on GitHub</a></div>
-    <div class="os"><h3>macOS</h3><p>macOS 11+. Tested on Apple silicon in Logic Pro; no binaries yet.</p><div class="fmt">AU &middot; VST3 &middot; CLAP &middot; Standalone</div>
-      <a class="btn" href="https://github.com/k0n1m4k1/KoniSynth/blob/main/docs/BUILDING-macos.md">Build from source</a></div>
+    <div class="os"><h3>macOS</h3><p>macOS 11+, universal binary (Apple silicon and Intel). Tested on Apple silicon in Logic Pro.</p><div class="fmt">AU &middot; VST3 &middot; CLAP &middot; Standalone</div>
+      <p class="note">Not signed with a developer certificate or notarized: after unzipping, run <code>xattr -dr com.apple.quarantine</code> on each plugin and on the app (<a href="https://github.com/k0n1m4k1/KoniSynth/blob/main/docs/BUILDING-macos.md">details</a>).</p>
+      <a class="btn gold" href="https://github.com/k0n1m4k1/KoniSynth/releases">Get it on GitHub</a></div>
   </div>
 </section>
 <section class="wrap" id="about">

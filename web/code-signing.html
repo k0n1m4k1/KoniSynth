@@ -51,10 +51,12 @@
 <h2>What is signed</h2>
 <ul>
   <li><b>Windows:</b> the VST3, CLAP and standalone binaries of each release, built from this repository.</li>
-  <li><b>macOS:</b> not signed by a developer certificate. The first time you open KoniSynth, allow it in
-    System Settings &gt; Privacy &amp; Security (or right-click it and choose Open).</li>
-  <li><b>Linux:</b> no code signing; each release lists the SHA-256 of its files and a GitHub build attestation that ties
-    them to the commit they were built from.</li>
+  <li><b>macOS:</b> not signed by a developer certificate or notarized; the binaries carry an ad hoc
+    signature. After unzipping, remove the download quarantine with
+    <code>xattr -dr com.apple.quarantine</code> on each plugin and on the app, or allow the app in System Settings &gt;
+    Privacy &amp; Security.</li>
+  <li><b>Linux:</b> no code signing. For every platform, each release lists the SHA-256 of its files and a GitHub build
+    attestation that ties them to the commit they were built from.</li>
 </ul>
 
 <h2>How releases are built</h2>

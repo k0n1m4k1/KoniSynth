@@ -8,11 +8,11 @@
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/k0n1m4k1-konisynth-knlbk4?v=1c9d31871080c40a85dd776478b0d476)](https://m8ven.ai/mcp/k0n1m4k1-konisynth-knlbk4?s=readme)
 
-**Open-source synth lab with firmware-accurate emulations of the Yamaha DX7, Gravis UltraSound, Roland MT-32 & others.** Seventeen engines spanning a century of electronic instruments, from the 1920 theremin to a 2026 FM synth, in one free plugin: **VST3**, **CLAP** and **standalone**, on
-**Windows** and **Linux**. macOS (Apple Silicon) with **Audio Unit** for Logic Pro builds and works from source: see
-[macOS](#macos).
-
-https://github.com/user-attachments/assets/bc25f214-fb35-41e4-b6d6-8f8946c0178c
+**Open-source synth lab with circuit- and firmware-accurate emulations of the Stylophone, Yamaha DX7, Casio VL-1,
+Polivoks, Nintendo NES and Game Boy chips, Suzuki Omnichord, Sega Mega Drive (YM2612 and YM3438 FM), Roland
+TR-606/TR-707/TR-808/TR-909, M-VAVE FM-1 and others.** Seventeen engines spanning a century of electronic instruments,
+from the 1920 theremin to a 2026 FM synth, in one free plugin: **VST3**, **CLAP** and **standalone**, on **Windows**
+and **Linux**, and on **macOS** with an **Audio Unit** for Logic Pro: see [macOS](#macos).
 
 ![The KoniSynth window: the Synth engine with its oscilloscope, the signal chain and the on-screen keyboard](docs/images/guides/window.png)
 
@@ -39,9 +39,15 @@ Each engine opens its own panel, laid out like the original front panel:
 | | |
 |---|---|
 | ![Polivoks](docs/images/engines/polivoks.png) | ![Yamaha DX7](docs/images/engines/fm-6op.png) |
-| **Polivoks**, the Soviet synthesizer | **Yamaha DX7**, six-operator FM |
-| ![Roland TR-808](docs/images/engines/drum-machine-tr-808.png) | ![Roland MT-32](docs/images/engines/mt32.png) |
-| **Roland TR-808**, one of eight rhythm machines | **Roland MT-32**, through Munt with your ROMs |
+| **Polivoks** (1982), the Soviet synthesizer | **Yamaha DX7** (1983), six-operator FM |
+| ![Casio VL-1](docs/images/engines/casio-vl1.png) | ![Suzuki Omnichord](docs/images/engines/omnichord.png) |
+| **Casio VL-1** (1979), sounds, ADSR digits and rhythms | **Suzuki Omnichord**, chord buttons and strum plate |
+| ![Roland TR-606](docs/images/engines/drum-machine-tr-606.png) | ![Roland TR-808](docs/images/engines/drum-machine-tr-808.png) |
+| **Roland TR-606** (1981) | **Roland TR-808** (1980) |
+| ![Roland TR-909](docs/images/engines/drum-machine-tr-909.png) | ![SNES](docs/images/engines/snes.png) |
+| **Roland TR-909** (1983) | **SNES** S-DSP: BRR samples and echo |
+| ![Yamaha OPL3](docs/images/engines/opl-opl3.png) | ![Roland MT-32](docs/images/engines/mt32.png) |
+| **Yamaha OPL3** (1990), here in 4-operator mode | **Roland MT-32** (1987), through Munt with your ROMs |
 
 | Engine | What it is | Manual |
 |---|---|---|
@@ -143,7 +149,7 @@ No Visual C++ Redistributable is needed. If your DAW does not find the plugin:
 1. Check the folder and rescan.
 2. If the zip came from a browser or e-mail, right-click the zip **before extracting** → *Properties* → **Unblock**.
 3. Windows 11 **Smart App Control** blocks unsigned DLLs (a `.vst3` is a DLL). The binaries are not code-signed yet:
-   free signing through SignPath Foundation has been requested (see the [code signing policy](https://konisynth.es/code-signing.html)).
+   free signing through SignPath Foundation is planned (see the [code signing policy](https://konisynth.es/code-signing.html)).
 
 ### Linux (x86-64)
 
@@ -158,9 +164,25 @@ Built on Ubuntu 24.04; needs glibc 2.38 or newer. Runtime libraries: `libasound2
 
 ### macOS
 
-Built from source and working on an Apple Silicon Mac (M5) as an **Audio Unit** in Logic Pro 13, tested by an external
-tester (December 2026). No macOS binaries are published yet: build them yourself. The source builds **AU** (Logic Pro,
-GarageBand), **VST3**, **CLAP** and the standalone app on Apple Silicon or Intel, macOS 11 or newer:
+Each release includes a universal macOS build (Apple Silicon and Intel, macOS 11 or newer): **AU** (Logic Pro,
+GarageBand), **VST3**, **CLAP** and the standalone app. It works on an Apple Silicon Mac (M5) as an Audio Unit in Logic
+Pro 13, tested by an external tester (December 2026); Intel Macs have not been reported yet.
+
+The macOS build is not signed with a developer certificate or notarized. After unzipping, remove the download quarantine from each
+plugin and the app, then copy them to their folders and restart your DAW:
+
+```
+xattr -dr com.apple.quarantine KoniSynth.component KoniSynth.vst3 KoniSynth.clap KoniSynth.app
+```
+
+| File | Folder |
+|---|---|
+| `KoniSynth.component` | `~/Library/Audio/Plug-Ins/Components` |
+| `KoniSynth.vst3` | `~/Library/Audio/Plug-Ins/VST3` |
+| `KoniSynth.clap` | `~/Library/Audio/Plug-Ins/CLAP` |
+| `KoniSynth.app` | `/Applications` |
+
+To build it yourself instead:
 
 - **Without AI:** run `tools/build-macos.sh --check` to see what is missing, then `tools/build-macos.sh`. It asks before
   installing or copying anything, signs the plugins for local use, runs `auval` and writes a report you can attach to an
