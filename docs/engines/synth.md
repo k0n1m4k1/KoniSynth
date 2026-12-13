@@ -119,9 +119,20 @@ without changing it on disk. Everything is off or neutral by default, so a prese
 A position in the file advances at the original speed, so every key lasts as long as the original. Two overlapping
 43 ms Hann grains read the file at the speed of the note. Each new grain starts within ±10.7 ms of that position, where
 its first half best matches what the other grain is about to play (a correlation every 4 samples on the 4x decimated
-copy). In the prototype it measured within 0.1 % of the target pitch, with the length kept and a spectrum as clean as
-precomputing every key. With Sync on, the master's period restarts the sample and Keep Length does not apply. Its CPU
-cost has not been measured in the plugin yet.
+copy). With Sync on, the master's period restarts the sample and Keep Length does not apply.
+
+Measured in the plugin (13 December 2026, release build, 48 kHz) with a 110 Hz sawtooth decaying 20 dB per second and a
+steady 220 Hz sawtooth, from -12 to +19 semitones:
+
+| | Keep Length off | Keep Length on |
+|---|---|---|
+| Pitch error | <= 0.04 % | <= 0.12 % (2 ct) |
+| Time to -20 dB (1.05 s at the root, 50 ms steps) | 2.10 s at -12 st to 0.35 s at +19 st | 1.05-1.10 s at every pitch |
+| Energy away from the harmonics | -24.5 to -30.7 dB | -24.4 to -32.3 dB |
+| CPU, 1 looped note / 8 notes | 0.46 % / 3.23 % of one core | 0.76 % / 5.95 % of one core |
+
+So Keep Length costs about 0.3 % of one core per note. CPU figures come from the 30 s render time minus the 1 s render
+time, median of 5.
 
 
 **Math Models** computes a physical or stochastic model for every note (strings, modes, winds, bars, shakers and a
