@@ -192,6 +192,9 @@ private:
         else if (m == famicom)           { hpA = onePole (37.0); hpB = 1.0; useLp = false; }
         else                             { hpA = std::pow (0.999958, 4194304.0 / sampleRate); hpB = 1.0; useLp = false; }
         for (auto& c : ch) { c.lfsr = nes ? 1u : 0x7fffu; c.countdown = 0.0; }
+        // NES: al encender, $400E = 0 selecciona el índice 0 de la tabla de periodos del ruido (4 ciclos, nesdev "APU Noise" y
+        // "CPU power up state"); un periodo 0 no existe en el chip (antes el ruido sin tocar avanzaba cada ciclo)
+        if (nes) ch[noise].period = noisePeriod (0);
         // Lista de periodos de ruido de la Game Boy (divisor << shift), de mayor a menor periodo
         gbNoisePeriods.clear();
         for (int s = 0; s < 14; ++s)
@@ -802,6 +805,20 @@ private:
         updateLevel (c);
     }
 
+    // NES: pulso o ruido cuya salida es 0 durante toda la muestra, pasen los pasos que pasen (volumen 0, o pulso silenciado
+    // por periodo < 8 o destino del sweep > $7FF). Solo cambia en los pasos de frame y del driver, que van antes de los
+    // eventos de la muestra. Sus pasos no mueven la mezcla: se avanzan sin emitir (stepSample)
+    bool nesSilent (int c) const
+    {
+        const auto& k = ch[(size_t) c];
+        if (k.level != 0) return false;
+        if (envelopeLevel (k) == 0) return true;
+        if (c == noise) return false;
+        const auto target = k.period + (k.sweepNegate ? -(k.period >> k.sweepShift) - (c == pulse1 ? 1 : 0)
+                                                      : (k.period >> k.sweepShift));
+        return k.period < 8 || target > 0x7ff;
+    }
+
     int envelopeLevel (const ChipChannel& k) const
     {
         if (nes) return k.constantVolume ? k.volume : k.envDecay;
@@ -920,12 +937,18 @@ private:
         // numChannels + 1..3) en orden de tiempo
         const auto dmcRuns = nes && dmc.active;
         const auto vrcRuns = vrc6Active();
+        // Canales del NES en silencio en esta muestra: fuera del bucle de eventos (su paso no cambia la salida). Un pulso o
+        // ruido sin tocar a periodo corto daba hasta 2,7 millones de eventos/s sin sonido (93 % del coste medido)
+        int silentMask = 0;
+        if (nes)
+            for (int c : { pulse1, pulse2, noise })
+                if (nesSilent (c)) silentMask |= 1 << c;
         for (;;)
         {
             int next = -1;
             double t = cps;
             for (int c = 0; c < numChannels; ++c)
-                if (clocks (c) && ch[(size_t) c].countdown < t)
+                if (clocks (c) && ((silentMask >> c) & 1) == 0 && ch[(size_t) c].countdown < t)
                 {
                     t = ch[(size_t) c].countdown;
                     next = c;
@@ -958,6 +981,27 @@ private:
             ch[(size_t) next].countdown += std::max (1.0, stepCycles (next));
             emitMix (i + juce::jlimit (0.0, 0.999999, t / cps));
         }
+        // Los mismos pasos de los canales en silencio, con las mismas sumas sobre countdown (resultado bit a bit igual): la
+        // secuencia del pulso y el LFSR del ruido siguen su curso; su salida sigue en 0
+        for (int c : { pulse1, pulse2, noise })
+            if ((silentMask >> c) & 1)
+            {
+                auto& k = ch[(size_t) c];
+                const auto cycles = std::max (1.0, stepCycles (c));
+                while (k.countdown < cps)
+                {
+                    if (c == noise)
+                    {
+                        const auto fb = (k.lfsr ^ (k.lfsr >> (k.shortNoise ? 6 : 1))) & 1u;
+                        k.lfsr = (k.lfsr >> 1) | (fb << 14);
+                    }
+                    else
+                    {
+                        k.step = (k.step + 7) & 7;
+                    }
+                    k.countdown += cycles;
+                }
+            }
         for (int c = 0; c < numChannels; ++c)
             if (clocks (c))
                 ch[(size_t) c].countdown -= cps;

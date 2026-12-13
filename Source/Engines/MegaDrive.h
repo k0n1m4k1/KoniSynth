@@ -876,6 +876,15 @@ private:
         return (phase & 0x200) ? -out : out;
     }
 
+    static bool channelIdle (const Channel& c)
+    {
+        if (c.op1Prev0 != 0 || c.op1Prev1 != 0 || c.op2Prev != 0) return false;
+        for (const auto& o : c.op)
+            if (o.kon || o.konLatch || o.level != 0x3ff || o.state != release || o.ssgDir != 0 || o.ssgInv)
+                return false;
+        return true;
+    }
+
     std::array<float, 2> chipSample()
     {
         // LFO: contador de 7 bits; un paso cuando el cociente alcanza el divisor (lfo_cycles de Nuked)
@@ -961,6 +970,21 @@ private:
         std::array<double, 2> mix { psgMix * (model == model1 ? 1.0 : 0.0), psgMix * (model == model1 ? 1.0 : 0.0) };
         for (auto& c : ch)
         {
+            // Canal en reposo (los 4 operadores sin key on, en release a 0x3ff, sin estado SSG ni realimentación): egStep lo
+            // deja igual (punto fijo), opOutput da 0 exacto con egOut = 0x3ff y la fase no importa (el key on la pone a 0
+            // antes de usarla). Se suma lo mismo que sumaría el chip con el acumulador a 0, en el mismo orden: salida bit a
+            // bit igual sin calcular sus 4 operadores (con 1 nota, 5 de los 6 canales; ~75 % del coste medido)
+            if (channelIdle (c) && ! (voice == voiceDac && &c == &ch[5]))
+            {
+                for (auto& o : c.op) o.egOut = 0x3ff;
+                if (model == model1)
+                {
+                    // acc = 0: outv = 1, sign = 1 -> 3·(1 + 3)/4 = 3 con la salida activa y 3·1 = 3 con el lado apagado
+                    mix[0] += 3.0;
+                    mix[1] += 3.0;
+                }
+                continue; // Model 2 / Clean: 0,75 · 0 = 0
+            }
             // Envolventes y fase
             std::array<uint32_t, 4> inc {};
             for (int k = 0; k < 4; ++k)
