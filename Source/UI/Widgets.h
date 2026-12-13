@@ -2795,6 +2795,40 @@ struct SegmentedChoice : juce::Component, juce::SettableTooltipClient
     ParamMenu menu;
 };
 
+// Panel de aparato que solo existe mientras su motor está elegido: el editor lo crea al elegir el motor (setActive (true)) y
+// lo destruye al cambiar a otro (setActive (false)), con sus mandos, timers, imágenes y la memoria que Direct2D guarda para
+// dibujarlo. El estado vive en los parámetros: al volver, el panel se rehace igual. 'make' construye el panel y 'setup' le
+// pone las acciones que dependen del editor (se llama tras cada creación). Hace de cuerpo de la sección en su lugar
+template <typename PanelType>
+struct LazyPanel : juce::Component
+{
+    std::function<std::unique_ptr<PanelType>()> make;
+    std::function<void (PanelType&)> setup;
+
+    PanelType* get() const noexcept { return panel.get(); }
+
+    void setActive (bool on)
+    {
+        if (on && panel == nullptr && make)
+        {
+            panel = make();
+            if (setup) setup (*panel);
+            addAndMakeVisible (*panel);
+            panel->setBounds (getLocalBounds());
+        }
+        else if (! on && panel != nullptr)
+            panel.reset();
+    }
+
+    void resized() override
+    {
+        if (panel != nullptr) panel->setBounds (getLocalBounds());
+    }
+
+private:
+    std::unique_ptr<PanelType> panel;
+};
+
 struct Section : juce::Component
 {
     explicit Section (const juce::String& title)

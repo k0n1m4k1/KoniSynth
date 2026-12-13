@@ -496,7 +496,8 @@ public:
         // serigrafía PLAY / CAL, teclas de ritmo y el bloque ADSR; lo añadido, en recuadros discontinuos). Sin cabecera, como
         // el Polivoks; diseño de 1600 x 470 px, que se estira a lo ancho
         vl1Section.withBody (vl1Panel, 0, 1450);
-        vl1Panel.onEditRhythms = [this] { openPanel ("VL-1 Rhythm Editor", std::make_unique<RhythmEditor> (koni, UserRhythms::Target::vl1), 1300, 400); };
+        vl1Panel.make = [this] { return std::make_unique<Vl1Panel> (koni); };
+        vl1Panel.setup = [this] (Vl1Panel& v) { v.onEditRhythms = [this] { openPanel ("VL-1 Rhythm Editor", std::make_unique<RhythmEditor> (koni, UserRhythms::Target::vl1), 1300, 400); }; };
         // Mandos en el panel de cada aparato (UI/StylophonePanel.h: 1968 / S-1, y el Gen X-2 con la disposición de su panel),
         // con las placas dentro, abajo y a todo el ancho: una sola pieza; FLOAT, a su derecha, como en el Theremin
         styloPanel.setPlates (styloPad);
@@ -509,6 +510,7 @@ public:
                                       "you can also edit elsewhere (drums on channel 10, bass on channel 2).",
                                       [this] { openPanel ("Omnichord Rhythm Editor", std::make_unique<RhythmEditor> (koni, UserRhythms::Target::omnichord), 1300, 560); })
                    .withCombo (s, "omniModel").withExtraToggle (s, "rhythmSync", "Sync").withBody (omniPanel, 0, OmnichordPanel::minWidth);
+        omniPanel.make = [this] { return std::make_unique<OmnichordPanel> (koni); };
         // Selector de kit: drumModel (7 kits). drumKit, el de antes, no tiene control: su función la cubre este (Layout.h)
         drumSection.withCombo (s, "drumModel").withExtraToggle (s, "drumVelocity", "Velocity <-> Accent")
                    .withKnob (s, "drumTune", "Tune").withKnob (s, "drumDecay", "Decay").withKnob (s, "drumTone", "Tone")
@@ -553,10 +555,14 @@ public:
                  .withBody (dx7Panel, 0, 1400); // panel del DX7 (UI/Dx7Panel.h): 32 celdas, banda serigrafiada, LED + LCD
         // Teclas del panel que usan el editor: STORE = Save As; MEMORY SELECT INTERNAL = navegador de presets; CARTRIDGE = voces
         // del .syx cargado (o cargar uno); CARTRIDGE LOAD (FUNCTION 16) = cargar .syx
-        dx7Panel.onStore = [this] { presetBar.askSaveAs(); };
-        dx7Panel.onInternal = [this] { if (presetBar.onBrowse) presetBar.onBrowse(); };
-        dx7Panel.onCartridge = [this] { if (dx7VoiceBox.isEnabled()) dx7VoiceBox.showPopup(); else chooseDx7Syx(); };
-        dx7Panel.onLoad = [this] { chooseDx7Syx(); };
+        dx7Panel.make = [this] { return std::make_unique<Dx7Panel> (koni); };
+        dx7Panel.setup = [this] (Dx7Panel& d)
+        {
+            d.onStore = [this] { presetBar.askSaveAs(); };
+            d.onInternal = [this] { if (presetBar.onBrowse) presetBar.onBrowse(); };
+            d.onCartridge = [this] { if (dx7VoiceBox.isEnabled()) dx7VoiceBox.showPopup(); else chooseDx7Syx(); };
+            d.onLoad = [this] { chooseDx7Syx(); };
+        };
         dx7VoiceBox.onChange = [this] { if (const auto id = dx7VoiceBox.getSelectedId(); id > 0) koni.selectDx7Voice (id - 1); };
         fm1FirmwareBox.onChange = [this]
         {
@@ -572,30 +578,43 @@ public:
         // VL-1; diseño de 1600 x 470 px, que se estira a lo ancho. Sample... (DPCM de usuario) y Frame Macros..., en el panel
         chipSection.withBody (chipPanel, 0, 1450)
                    .withResetSource (panelParams ([this] { return std::make_unique<SamplePanel> (koni, SampleIds::of (KoniSynthProcessor::dpcmSample), [] {}); }));
-        chipPanel.onModelPicked = [this] (int model) { loadRepresentative (7, model); };
-        chipPanel.onSample = [this] { openSamplePanel (KoniSynthProcessor::dpcmSample); };
-        chipPanel.onMacros = [this] { openChipMacros(); };
+        chipPanel.make = [this] { return std::make_unique<ChipPanel> (koni); };
+        chipPanel.setup = [this] (ChipPanel& c)
+        {
+            c.onModelPicked = [this] (int model) { loadRepresentative (7, model); };
+            c.onSample = [this] { openSamplePanel (KoniSynthProcessor::dpcmSample); };
+            c.onMacros = [this] { openChipMacros(); };
+        };
         // Mega Drive: un solo módulo de 2U con el panel de la consola (UI/MegaDrivePanel.h, maqueta aprobada: User/Mega Drive/Panel); el diálogo Operators... (MdPanel) se conserva: mismo editor en una ventana aparte
         mdSection.withBody (megaDrivePanel, 0, 1450)
                  .withResetSource (panelParams ([this] { return std::make_unique<SamplePanel> (koni, SampleIds::of (KoniSynthProcessor::mdSample), [] {}); }));
-        megaDrivePanel.onSample = [this] { openSamplePanel (KoniSynthProcessor::mdSample); };
-        megaDrivePanel.onMacros = [this] { openMdMacros(); };
-        megaDrivePanel.onOperators = [this] { openMdPanel(); };
+        megaDrivePanel.make = [this] { return std::make_unique<MegaDrivePanel> (koni); };
+        megaDrivePanel.setup = [this] (MegaDrivePanel& m)
+        {
+            m.onSample = [this] { openSamplePanel (KoniSynthProcessor::mdSample); };
+            m.onMacros = [this] { openMdMacros(); };
+            m.onOperators = [this] { openMdPanel(); };
+        };
         // SNES: un solo módulo de 2U con el panel de la Super Famicom (UI/SnesPanel.h, maqueta aprobada: User/SNES/Panel); EJECT = Sample...
         snesSection.withBody (snesPanel, 0, 1450)
                    .withResetSource (panelParams ([this] { return std::make_unique<SamplePanel> (koni, SampleIds::of (KoniSynthProcessor::snesSample), [] {}); }));
-        snesPanel.onSample = [this] { openSamplePanel (KoniSynthProcessor::snesSample); };
-        snesPanel.onMacros = [this] { openSnesMacros(); };
+        snesPanel.make = [this] { return std::make_unique<SnesPanel> (koni); };
+        snesPanel.setup = [this] (SnesPanel& sn)
+        {
+            sn.onSample = [this] { openSamplePanel (KoniSynthProcessor::snesSample); };
+            sn.onMacros = [this] { openSnesMacros(); };
+        };
         // N64: un solo módulo de 2U con el panel de la consola (UI/N64Panel.h, maqueta aprobada: User/N64/Panel); Sample... en la
         // bahía de expansión
         n64Section.withBody (n64Panel, 0, 1450)
                   .withResetSource (panelParams ([this] { return std::make_unique<SamplePanel> (koni, SampleIds::of (KoniSynthProcessor::n64Sample), [] {}); }));
-        n64Panel.onSample = [this] { openSamplePanel (KoniSynthProcessor::n64Sample); };
+        n64Panel.make = [this] { return std::make_unique<N64Panel> (koni); };
+        n64Panel.setup = [this] (N64Panel& n) { n.onSample = [this] { openSamplePanel (KoniSynthProcessor::n64Sample); }; };
         // OPL: un solo módulo de 2U con la placa del modelo (UI/OplBoardPanel.h, maqueta aprobada: User/OPL/Panel); el modelo y
         // OPERATORS... en la placa. El diálogo Operators... (OplPanel) se conserva: mismo editor en una ventana aparte
         oplSection.withBody (oplBoardPanel, 0, 1450)
                   .withResetSource (panelParams ([this] { return std::make_unique<OplPanel> (koni); }));
-        oplBoardPanel.onOperators = [this] { openOplPanel(); };
+        oplBoardPanel.make = [this] { return std::make_unique<OplBoardPanel> (koni); };
         // GOLD... (OPL3): la etapa de salida TDA8425 y el módulo de surround SP2 (YM7128B) de la AdLib Gold 1000; el
         // interruptor GOLD va en la placa
         auto goldDialog = paramDialog ("AdLib Gold", [] (ParamPanel& p, APVTS& st)
@@ -605,7 +624,11 @@ public:
                                         .withKnob (st, "oplGoldStereo", "Stereo"); // 4 posiciones: conmutador por pasos
                 p.add ("SP2 Surround").withCombo (st, "oplGoldSurround").withKnob (st, "oplGoldLevel", "Level");
             });
-        oplBoardPanel.onGold = std::move (goldDialog.open);
+        oplBoardPanel.setup = [this, gold = goldDialog.open] (OplBoardPanel& o) // copia: se usa en cada creación del panel
+        {
+            o.onOperators = [this] { openOplPanel(); };
+            o.onGold = gold;
+        };
         oplSection.withResetSource (std::move (goldDialog.ids)); // Reset del bloque: también los del diálogo
         // Polivoks: un solo módulo con el panel del aparato (UI/PolivoksPanel.h: cada mando en su sitio medido, rótulo en inglés
         // y el original ruso debajo; Drift y la tecla RANGE (Original por defecto / Extended), que no están en el aparato, en
@@ -613,26 +636,33 @@ public:
         // (cuerpo de ~497 px de alto en el rack: 1300 x 525 / 497 = 1373 -> 1375). La columna de СЕТЬ, ensanchada para RANGE,
         // DRIFT y el pedal ПЕДАЛЬ, lleva el diseño a 1577,2 px (1375 x 1577,2 / 1428 = 1518,6 -> 1520)
         pvSection.withBody (polivoksPanel, 0, 1520);
+        polivoksPanel.make = [this] { return std::make_unique<PolivoksPanel> (koni); };
         // Drum Machine con un kit con panel (todos salvo el TR-727): un solo módulo con el panel del kit (UI/DrumKitPanel.h; cambia con
         // drumModel). Con el TR-727, las secciones Drum Kit y Pattern de siempre (drumKitPanelShown)
         // Selector de kit, Velocity <-> Accent, GM channel 10 y Edit Rhythms... van en el lateral auxiliar del panel
         // (DkSoftware), no en la cabecera. A ras del marco y estirada hasta el borde visible (placeRack): la cara crece
         drumKitSection.bodyFlush = true;
         drumKitSection.withBody (drumKitPanel, 0, (int) DrumKitPanel::designW);
-        drumKitPanel.onEditRhythms() = [this] { openPanel ("Rhythm Editor", std::make_unique<RhythmEditor> (koni, UserRhythms::Target::drums), 1300, 560); };
-        drumKitPanel.onRomMenu() = [this] (juce::Component& button) // Locate... del lateral (909, 707 o 727) y la ranura del cartucho
+        drumKitPanel.make = [this] { return std::make_unique<DrumKitPanel> (koni); };
+        drumKitPanel.setup = [this] (DrumKitPanel& d)
         {
-            if (isTr7x7 (kitFromModel (koni.apvts.getRawParameterValue ("drumModel")->load()))) tr727RomMenu (&button);
-            else tr909RomMenu (&button);
+            d.onEditRhythms() = [this] { openPanel ("Rhythm Editor", std::make_unique<RhythmEditor> (koni, UserRhythms::Target::drums), 1300, 560); };
+            d.onRomMenu() = [this] (juce::Component& button) // Locate... del lateral (909, 707 o 727) y la ranura del cartucho
+            {
+                if (isTr7x7 (kitFromModel (koni.apvts.getRawParameterValue ("drumModel")->load()))) tr727RomMenu (&button);
+                else tr909RomMenu (&button);
+            };
         };
         // MT-32: un solo módulo de 2U con el frontal del aparato (UI/Mt32Panel.h, maqueta aprobada: User/MT-32/Panel); ROMs... en
         // el juego de ROM del panel
         mt32Section.withBody (mt32Panel, 0, 1450);
-        mt32Panel.onRoms = [this] { mt32RomMenu(); };
+        mt32Panel.make = [this] { return std::make_unique<Mt32Panel> (koni); };
+        mt32Panel.setup = [this] (Mt32Panel& m) { m.onRoms = [this] { mt32RomMenu(); }; };
         // Gravis UltraSound: un solo módulo de 2U con la tarjeta (UI/GusPanel.h, maqueta aprobada: User/GUS/Panel); RAM, modelo,
         // voces, programa, PATCHES..., puentes del driver y el mapa de voces, dibujados sobre ella
         gusSection.withBody (gusPanel, 0, 1450);
-        gusPanel.onPatches = [this] { gusPatchMenu(); };
+        gusPanel.make = [this] { return std::make_unique<GusPanel> (koni); };
+        gusPanel.setup = [this] (GusPanel& g) { g.onPatches = [this] { gusPatchMenu(); }; };
         fm1Section.withHeaderButton ("Load .fwsc...", "Load an M-VAVE FM-1 firmware package (.fwsc): M-VAVE's own or a community one. "
                                      "KoniSynth does not include any. The preset saves which firmware it uses, as with samples.",
                                      [this] { chooseFm1Fwsc(); })
@@ -645,6 +675,7 @@ public:
         ansSection.withCombo (s, "ansScore").withExtraToggle (s, "ansHold", "Hold")
                   .withResetSource ([] { juce::StringArray ids; for (int b = 1; b <= 20; ++b) ids.add ("ansReg" + juce::String (b)); return ids; })
                   .withBody (ansRack, 0, AnsRack::minWidth);
+        ansRack.make = [this] { return std::make_unique<AnsRack> (koni); };
         ansSection.stretchToFill = true;
         // MOD FX: Phaser y Flanger en 2 × 2 (1U + 1U); Freq Shifter 2U, Shift solo en la primera fila
         flangerSection.withToggle (s, "flangerOn").withExtraToggle (s, "flangerMatrix", "Matrix")
@@ -1118,7 +1149,7 @@ private:
         m.addItem ("Open ROM folder", [] { const auto f = tr909RomFolder(); f.createDirectory(); f.startAsProcess(); });
         m.addItem ("Rescan", [this] { koni.rebuildTr909Roms(); });
         m.addSeparator();
-        m.addItem ("Reload factory patterns (v1.0 ROM)...", koni.has909FactoryRom(), false, [this] { drumKitPanel.reload909Factory(); });
+        m.addItem ("Reload factory patterns (v1.0 ROM)...", koni.has909FactoryRom(), false, [this] { if (auto* d = drumKitPanel.get()) d->reload909Factory(); });
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target != nullptr ? target : &drumSection));
     }
 
@@ -1145,9 +1176,9 @@ private:
         m.addItem ("Rescan", [this, is707] { koni.rebuildTr7Roms (is707); });
         m.addSeparator();
         if (is707)
-            m.addItem ("Reload factory patterns (program ROM)...", koni.has707FactoryRom(), false, [this] { drumKitPanel.reload707Factory(); });
+            m.addItem ("Reload factory patterns (program ROM)...", koni.has707FactoryRom(), false, [this] { if (auto* d = drumKitPanel.get()) d->reload707Factory(); });
         else
-            m.addItem ("Reload factory patterns (OS v1.0 ROM)...", koni.has727FactoryRom(), false, [this] { drumKitPanel.reload727Factory(); });
+            m.addItem ("Reload factory patterns (OS v1.0 ROM)...", koni.has727FactoryRom(), false, [this] { if (auto* d = drumKitPanel.get()) d->reload727Factory(); });
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target != nullptr ? target : &drumSection));
     }
     // FM-1: el firmware es un fichero, como el .syx del DX7 (el preset guarda su ruta). Load .fwsc... abre el selector en la
@@ -1380,6 +1411,24 @@ private:
         // Drum Machine con panel de kit (TR-808, CR-78, Mini Pops 7): su módulo sustituye a Drum Kit y Pattern
         shownDrumPanel = drumKitPanelShown();
         drumKitSection.setVisible (shownDrumPanel);
+        // Paneles de aparato: solo el del motor elegido existe; los demás se destruyen (mandos, timers, imágenes, memoria de
+        // dibujo). Primero se liberan y luego se crea el nuevo: el pico de memoria no suma dos paneles
+        const std::pair<std::function<void (bool)>, bool> lazy[] = {
+            { [this] (bool on) { vl1Panel.setActive (on); }, engine == 2 },
+            { [this] (bool on) { omniPanel.setActive (on); }, engine == 4 },
+            { [this] (bool on) { drumKitPanel.setActive (on); }, shownDrumPanel },
+            { [this] (bool on) { dx7Panel.setActive (on); }, engine == 6 },
+            { [this] (bool on) { chipPanel.setActive (on); }, engine == 7 },
+            { [this] (bool on) { polivoksPanel.setActive (on); }, engine == 8 },
+            { [this] (bool on) { ansRack.setActive (on); }, engine == 9 },
+            { [this] (bool on) { megaDrivePanel.setActive (on); }, engine == 10 },
+            { [this] (bool on) { snesPanel.setActive (on); }, engine == 11 },
+            { [this] (bool on) { n64Panel.setActive (on); }, engine == 12 },
+            { [this] (bool on) { oplBoardPanel.setActive (on); }, engine == 13 },
+            { [this] (bool on) { mt32Panel.setActive (on); }, engine == 14 },
+            { [this] (bool on) { gusPanel.setActive (on); }, engine == 15 } };
+        for (const auto& [set, on] : lazy) if (! on) set (false);
+        for (const auto& [set, on] : lazy) if (on) set (true);
         if (shownDrumPanel)
             for (auto* c : { &drumSection, &drumPatternSection })
                 c->setVisible (false);
@@ -4441,7 +4490,8 @@ private:
     SlideSwitch noisePathSwitch { koni.apvts, "noisePath", "Pre", "Post" };         // Path de Noise: 0 = Pre, a la izquierda
     SlideSwitch satPosSwitch { koni.apvts, "voiceSatPos", "Pre-filter", "Post-filter", true };     // Position de Saturation: 1 = Pre-filter, a la izquierda
     ParamToggle drumCh10Toggle { koni.apvts, "drumCh10", "GM channel 10" };     // antes que drumSection
-    AnsRack ansRack { koni }; // el ANS en su bloque: mandos, placa, registros y herramientas (UI/AnsPanel.h)
+    // Paneles de aparato: solo existen mientras su motor está elegido (LazyPanel, Widgets.h; los crea y destruye updateMode)
+    LazyPanel<AnsRack> ansRack; // el ANS en su bloque: mandos, placa, registros y herramientas (UI/AnsPanel.h)
     // Paneles de conexiones (UI/PatchBay.h): el del complejo (dentro de su sección) y el de los destinos de los LFO
     PatchBay complexBay { koni.apvts, complexPatch (koni.apvts) };
     PatchBay lfoBay { koni.apvts, lfoPatch (koni.apvts, [this] { return engine == 0; }) };
@@ -4450,7 +4500,7 @@ private:
     std::array<unsigned, Params::liveVoices> lastVoiceTick {}; // updateRings: contador de cada voz en el fotograma anterior
     std::array<int, Params::liveVoices> voiceQuiet {};         // fotogramas seguidos sin avanzar
     LfoView lfoView { koni.apvts, false }, lfo2View { koni.apvts, true }; // ídem, LFO 1 y LFO 2
-    GusPanel gusPanel { koni }; // antes que gusSection (componente de la sección): se destruye después
+    LazyPanel<GusPanel> gusPanel; // antes que gusSection (componente de la sección): se destruye después
     Fm1Device fm1Device { koni }; // antes que fm1Section (cuerpo de la sección): se destruye después
     juce::ComboBox dx7VoiceBox; // igual, antes que fmSection
     juce::ComboBox fm1FirmwareBox; // ídem, antes que fm1Section
@@ -4458,16 +4508,16 @@ private:
     juce::Array<juce::File> fm1BoxFiles;
     int fm1BoxTicks = 0;
     int shownDx7Bank = -1;
-    Dx7Panel dx7Panel { koni }; // ídem con fmSection (cuerpo de la sección)
-    PolivoksPanel polivoksPanel { koni }; // ídem con pvSection
-    DrumKitPanel drumKitPanel { koni };   // ídem con drumKitSection
-    Vl1Panel vl1Panel { koni }; // ídem con vl1Section
-    ChipPanel chipPanel { koni }; // ídem con chipSection
-    MegaDrivePanel megaDrivePanel { koni }; // ídem con mdSection
-    SnesPanel snesPanel { koni };           // ídem con snesSection
-    N64Panel n64Panel { koni };             // ídem con n64Section
-    OplBoardPanel oplBoardPanel { koni };   // ídem con oplSection
-    Mt32Panel mt32Panel { koni };           // ídem con mt32Section
+    LazyPanel<Dx7Panel> dx7Panel; // ídem con fmSection (cuerpo de la sección)
+    LazyPanel<PolivoksPanel> polivoksPanel; // ídem con pvSection
+    LazyPanel<DrumKitPanel> drumKitPanel;   // ídem con drumKitSection
+    LazyPanel<Vl1Panel> vl1Panel; // ídem con vl1Section
+    LazyPanel<ChipPanel> chipPanel; // ídem con chipSection
+    LazyPanel<MegaDrivePanel> megaDrivePanel; // ídem con mdSection
+    LazyPanel<SnesPanel> snesPanel;           // ídem con snesSection
+    LazyPanel<N64Panel> n64Panel;             // ídem con n64Section
+    LazyPanel<OplBoardPanel> oplBoardPanel;   // ídem con oplSection
+    LazyPanel<Mt32Panel> mt32Panel;           // ídem con mt32Section
     DrumStepLeds drumLeds { koni }; // ídem con drumPatternSection
     std::vector<std::unique_ptr<FloatWindow>> blockWindows; // tras las secciones y el LED: se destruyen antes que ellos
     std::vector<std::unique_ptr<PanelWindow>> panelWindows; // diálogos desacoplados (floatPanel); se cierran con el editor
@@ -4517,7 +4567,7 @@ private:
     StylophonePad styloPad;
     ThereminPanel thereminPanel { koni.apvts };   // mandos del Theremin con la estética del aparato
     StylophonePanel styloPanel { koni.apvts };    // 1968 / S-1 / Gen X-2
-    OmnichordPanel omniPanel { koni };            // OM-27 / OM-84
+    LazyPanel<OmnichordPanel> omniPanel;          // OM-27 / OM-84 (solo con el Omnichord elegido)
     int shownStyloModel = -1;
     bool shownDrumPanel = false; // updateMode: la Drum Machine mostraba el panel de kit
     int engine = 0; // 0 Synth, 1 Theremin, 2 Casio VL-1, 3 Stylophone, 4 Omnichord, 5 Drum Machine, 6 FM 6-Op, 7 8-Bit/DPCM, 8 Polivoks, 9 ANS
