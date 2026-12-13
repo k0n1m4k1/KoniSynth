@@ -159,18 +159,13 @@ private:
 // La bandera se dibuja con Graphics: Segoe UI Emoji no trae glifos de bandera (U+1F1EA U+1F1F8 sale como "ES").
 // Huevo de pascua: clic en el retrato (cursor de mano) -> loop de Effects/EasterEgg.h y el retrato baila a 128 BPM (pulso
 // en cada negra, giro alterno, salto en las semicorcheas y destello de color). Al cerrar el About (o al ocultarse) se para.
-// Debajo, a todo el ancho: agradecimientos con la lista de créditos (credits(), en un Viewport que se desplaza solo cuando
-// no cabe, como los créditos de muchos programas; con el ratón encima se para y se mueve con la rueda) y el aviso de marcas
+// Debajo, a todo el ancho: agradecimientos (un párrafo y los nombres, separados por comas) y el aviso de marcas
 class AboutBody : public juce::Component, private juce::Timer
 {
 public:
     explicit AboutBody (EasterEgg& e) : egg (e)
     {
         avatar = juce::ImageCache::getFromMemory (BinaryData::KoniSynth512_png, BinaryData::KoniSynth512_pngSize); // el icono de la app
-        creditsView.setViewedComponent (&creditsList, false);
-        creditsView.setScrollBarsShown (true, false);
-        creditsView.setScrollBarThickness (8);
-        addAndMakeVisible (creditsView);
         trademarksView.setViewedComponent (&trademarksText, false);
         trademarksView.setScrollBarsShown (true, false);
         trademarksView.setScrollBarThickness (8);
@@ -179,8 +174,6 @@ public:
 
     void resized() override
     {
-        creditsView.setBounds (creditsArea().toNearestInt());
-        creditsList.setSize (creditsView.getMaximumVisibleWidth(), creditsList.contentHeight());
         trademarksView.setBounds (trademarksArea().toNearestInt());
         const auto w = trademarksView.getMaximumVisibleWidth();
         trademarksText.setSize (w, trademarksText.heightFor (w));
@@ -359,11 +352,10 @@ public:
         paragraph ("To everyone who tests KoniSynth on their own instruments and computers and reports what they find: "
                    "every bug report and every idea shapes the next version.", 2);
         low.removeFromTop (4.0f);
-        // Fondo de la lista de créditos (el Viewport va encima, en creditsArea)
-        g.setColour (Skin::white().withAlpha (0.05f));
-        g.fillRect (creditsArea());
-        g.setColour (Skin::white().withAlpha (0.12f));
-        g.drawRect (creditsArea(), 1.0f);
+        // Los nombres, discretos: una línea en el tono atenuado del párrafo, separados por comas
+        g.setColour (Skin::white().withAlpha (0.6f));
+        g.setFont (juce::FontOptions (12.5f, juce::Font::italic));
+        g.drawFittedText (credits().joinIntoString (", "), creditsArea().toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
         low.removeFromTop (creditsHeight);
         low.removeFromTop (10.0f);
         heading ("Trademarks");
@@ -381,58 +373,20 @@ private:
     juce::Rectangle<float> repoBounds; // de la línea del repositorio, calculado al pintar
     bool overRepo = false;
     static constexpr float topHeight = 300.0f; // logo, nombre, versión, autor y licencia; debajo, Thanks y Trademarks
-    static constexpr float creditsHeight = 96.0f;
-    // Lista de créditos: bajo el título "Thanks" (20 px) y su párrafo (2 líneas de 18 px), con 12 + 4 px de separación
+    static constexpr float creditsHeight = 18.0f;
+    // Línea de nombres: bajo el título "Thanks" (20 px) y su párrafo (2 líneas de 18 px), con 12 + 4 px de separación
     juce::Rectangle<float> creditsArea() const
     {
         return { 24.0f, topHeight + 12.0f + 20.0f + 36.0f + 4.0f, (float) getWidth() - 48.0f, creditsHeight };
     }
 
-    // Quienes han ayudado a KoniSynth, en el orden en que se sumaron: nombre, cargo y centro (una línea cada uno) y en qué
-    // ayudó. Solo con su permiso: el repositorio es público
-    struct Credit { juce::String name; juce::StringArray details; juce::String forWhat; };
-    static const std::vector<Credit>& credits()
+    // Quienes han ayudado a KoniSynth, en el orden en que se sumaron (solo el nombre). Solo con su permiso: el repositorio
+    // es público
+    static const juce::StringArray& credits()
     {
-        static const std::vector<Credit> list {
-            { "Dr Boris Despot", { "Professor, Department of Sound Recording and Design",
-                                   "Faculty of Dramatic Arts, University of Arts in Belgrade" },
-              "macOS beta testing and workflow feedback" } };
-        return list;
+        static const juce::StringArray names { "Dr Boris Despot" };
+        return names;
     }
-
-    // Contenido de la lista: cada crédito con su nombre en negrita, sus líneas y la ayuda en el acento del skin
-    struct CreditsList : juce::Component
-    {
-        static constexpr int lineH = 17, gap = 10, pad = 8;
-        int contentHeight() const
-        {
-            auto h = pad;
-            for (const auto& c : credits()) h += lineH * (2 + c.details.size()) + gap;
-            return h;
-        }
-        void paint (juce::Graphics& g) override
-        {
-            auto y = (float) pad;
-            const auto w = (float) getWidth() - 2.0f * (float) pad;
-            for (const auto& c : credits())
-            {
-                const auto line = [&] (const juce::String& text, juce::Colour colour, const juce::FontOptions& font)
-                {
-                    g.setColour (colour);
-                    g.setFont (font);
-                    g.drawFittedText (text, juce::Rectangle<float> ((float) pad, y, w, (float) lineH).toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
-                    y += (float) lineH;
-                };
-                line (c.name, Skin::white(), juce::FontOptions (14.0f, juce::Font::bold));
-                for (const auto& d : c.details)
-                    line (d, Skin::white().withAlpha (0.7f), juce::FontOptions (12.5f));
-                line (c.forWhat, Skin::accent(), juce::FontOptions (12.5f, juce::Font::italic));
-                y += (float) gap;
-            }
-        }
-    };
-    CreditsList creditsList;
-    juce::Viewport creditsView;
 
     // Aviso de marcas: bajo los créditos, su título (10 + 20 px) y hasta el borde inferior menos 6 px
     juce::Rectangle<float> trademarksArea() const
@@ -492,29 +446,6 @@ private:
     };
     TrademarksText trademarksText;
     juce::Viewport trademarksView;
-    float creditsScroll = 0.0f; // px desplazados por el avance automático
-    int creditsHold = 0;        // cuadros de pausa arriba y al final (a 60 Hz)
-
-    // Avance automático de los créditos si no caben: 30 px/s, pausa de 2 s arriba y al final; con el ratón encima, quieto
-    void scrollCredits()
-    {
-        const auto overflow = creditsList.getHeight() - creditsView.getMaximumVisibleHeight();
-        if (overflow <= 0 || creditsView.isMouseOver (true))
-        {
-            creditsScroll = (float) creditsView.getViewPositionY();
-            return;
-        }
-        if (creditsHold > 0) { --creditsHold; return; }
-        creditsScroll += 0.5f;
-        if (creditsScroll > (float) overflow)
-        {
-            creditsScroll = 0.0f;
-            creditsHold = 120;
-        }
-        else if (creditsScroll >= (float) overflow)
-            creditsHold = 120;
-        creditsView.setViewPosition (0, juce::roundToInt (creditsScroll));
-    }
     juce::Rectangle<float> linkBounds; // del nombre del autor, calculado al pintar
     bool overLink = false;
 
@@ -574,7 +505,6 @@ private:
         tiltY += (ty - tiltY) * 0.15f;
         lift  += ((hovering ? 1.0f : 0.0f) - lift) * 0.12f;
         beat = egg.position();
-        scrollCredits();
         repaint();
     }
 
