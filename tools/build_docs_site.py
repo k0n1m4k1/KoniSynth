@@ -377,8 +377,8 @@ def build(out):
                     sub = '<span class="sub">%s</span>' % html.escape(q['parent'].split(' (')[0]) if q['kind'] == 'sub' else ''
                     cards.append('<a href="%s">%s%s%s</a>' % (q['path'], shot, html.escape(q.get('nav', q['title'])), sub))
             first_guide = next((q for q in pages if q['kind'] == 'guide'), None)
-            body = ('<h1>KoniSynth %s manual</h1><p>KoniSynth plays synthesizers, drum machines and sound chips from the 1960s '
-                    'to the 1990s. New here? Start with <a href="%s">%s</a>. Each engine page opens with its panel and a '
+            body = ('<h1>KoniSynth %s manual</h1><p>KoniSynth plays a century of synthesizers, drum machines and sound chips, '
+                    'from the 1920 theremin to today. New here? Start with <a href="%s">%s</a>. Each engine page opens with its panel and a '
                     'short sheet of measured figures; the method is in <a href="specifications.html">Specifications and '
                     'method</a>.</p><h2>Guides</h2><div class="cards">%s</div><h2>Engines</h2><div class="cards">%s</div>') % (
                 html.escape(ver), first_guide['path'] if first_guide else '#', html.escape(first_guide['title']) if first_guide else '',
