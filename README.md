@@ -192,6 +192,20 @@ To build it yourself instead:
 Full guide, and what to test in Logic Pro: [docs/BUILDING-macos.md](docs/BUILDING-macos.md). Reports are welcome in the
 issues.
 
+### Uninstalling
+
+KoniSynth has no installer and writes nothing to the registry or to system folders: delete the files you copied and,
+to remove your settings and data as well, its two folders. Close your DAW and the standalone first.
+
+| | Program files | Settings, user presets, user rhythms | Recordings, stems, your ROMs |
+|---|---|---|---|
+| **Windows** | `C:\Program Files\Common Files\VST3\KoniSynth.vst3` (folder), `C:\Program Files\Common Files\CLAP\KoniSynth.clap`, `KoniSynth.exe` wherever you put it | `%APPDATA%\KoniSynth\` | `Documents\KoniSynth\` |
+| **Linux** | `~/.vst3/KoniSynth.vst3` (folder), `~/.clap/KoniSynth.clap`, the `KoniSynth` binary wherever you put it | `~/.config/KoniSynth/` | `~/Documents/KoniSynth/` |
+| **macOS** | `KoniSynth.component`, `KoniSynth.vst3` and `KoniSynth.clap` in `~/Library/Audio/Plug-Ins/` (Components, VST3, CLAP), `/Applications/KoniSynth.app` | `~/Library/Application Support/KoniSynth/`, `~/Library/KoniSynth/` | `~/Documents/KoniSynth/` |
+
+`Documents/KoniSynth/` holds your own recordings and the ROMs or firmware you loaded: keep it if you want them. After
+deleting the plugins, rescan in your DAW so it forgets them.
+
 ## Getting started
 
 1. **Engine** (top bar): pick one; it loads its most representative preset.

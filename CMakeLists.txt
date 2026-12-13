@@ -106,6 +106,12 @@ if(KONISYNTH_CLAP)
     clap_juce_extensions_plugin(TARGET KoniSynth
         CLAP_ID "com.konisynth.konisynth"
         CLAP_FEATURES instrument synthesizer stereo)
+    # Windows: los datos de versión (ProductName, ProductVersion, FileVersion) del .rc que JUCE genera y enlaza al VST3 y
+    # al Standalone (KoniSynth_rc_lib, JUCEUtils.cmake _juce_add_resources_rc); clap-juce-extensions no lo enlaza y el
+    # .clap salía sin ellos (SignPath comprueba que coincidan en todos los binarios)
+    if(WIN32 AND TARGET KoniSynth_rc_lib)
+        target_link_libraries(KoniSynth_CLAP PRIVATE KoniSynth_rc_lib)
+    endif()
 endif()
 
 # Solo desarrollo (MSVC): LTCG incremental. JUCE enlaza con /LTCG completo y cada formato repite toda la generación de

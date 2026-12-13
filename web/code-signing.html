@@ -77,6 +77,24 @@
 <p>Contributions from other people are reviewed before they are merged. Accounts with these roles use multi-factor
   authentication.</p>
 
+<h2>Uninstalling</h2>
+<p>KoniSynth has no installer and writes nothing to the registry or to system folders. To remove it, close your DAW and
+  the standalone, delete the files you copied and, to remove your settings and data too, its folders:</p>
+<ul>
+  <li><b>Windows:</b> <code>C:\Program Files\Common Files\VST3\KoniSynth.vst3</code> (folder),
+    <code>C:\Program Files\Common Files\CLAP\KoniSynth.clap</code>, <code>KoniSynth.exe</code>; settings, user presets and
+    rhythms in <code>%APPDATA%\KoniSynth\</code>; recordings and your ROMs in <code>Documents\KoniSynth\</code>.</li>
+  <li><b>Linux:</b> <code>~/.vst3/KoniSynth.vst3</code> (folder), <code>~/.clap/KoniSynth.clap</code>, the <code>KoniSynth</code>
+    binary; settings, user presets and rhythms in <code>~/.config/KoniSynth/</code>; recordings and your ROMs in
+    <code>~/Documents/KoniSynth/</code>.</li>
+  <li><b>macOS:</b> <code>KoniSynth.component</code>, <code>KoniSynth.vst3</code> and <code>KoniSynth.clap</code> in
+    <code>~/Library/Audio/Plug-Ins/</code>, <code>/Applications/KoniSynth.app</code>; settings and data in
+    <code>~/Library/Application Support/KoniSynth/</code> and <code>~/Library/KoniSynth/</code>; recordings and your ROMs in
+    <code>~/Documents/KoniSynth/</code>.</li>
+</ul>
+<p>Then rescan plugins in your DAW. The same instructions are in the
+  <a href="https://github.com/k0n1m4k1/KoniSynth#uninstalling">README</a>.</p>
+
 <h2>Privacy</h2>
 <p>This program will not transfer any information to other networked systems unless specifically requested by the user
   or the person installing or operating it. See the <a href="privacy.html">privacy policy</a>.</p>
