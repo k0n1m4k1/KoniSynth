@@ -66,7 +66,8 @@ the sound (`VL-1 Piano`), the ones programmed with an ADSR code start with `VL-1
 | Edit Rhythms... (rhythm box) | Opens the rhythm editor for your own rhythms, User 1-8, with the three VL-1 sounds (see [User rhythms](../user-rhythms.md)). | - |
 | Rhythm keys | VL-1 rhythm box (Rock 1 is the one from "Da Da Da"), one key per rhythm with its name printed under it, as under the keys 0-9 of the VL-1 keyboard. Click the lit key again, or OFF, to stop it. USER opens a menu with User 1-8. User 1-8 are your own rhythms (an empty slot plays nothing). | Off, March, Waltz, 4 Beat, Swing, Rock 1, Rock 2, Bossanova, Samba, Rhumba, Beguine, User 1-8 / Off |
 | Play / Stop (rhythm box) | Stops the rhythm, or resumes the last one that played (March if none). A KoniSynth addition: on the VL-1 only RESET stops the rhythm. With Sync on and the host stopped, the rhythm waits for the host. Right-click: MIDI Learn. | - |
-| Tempo (rhythm box) | VL-1 tempo; 0 = about 131 BPM. | -9 to +9 / 0 |
+| SYNC (rhythm box) | The rhythm follows the host transport and tempo (see Playing it). Not on the VL-1. | Off, On / On |
+| Tempo (rhythm box) | VL-1 tempo; 0 = about 130 BPM. | -9 to +9 / 0 |
 | BALANCE | Balance between melody and rhythm (top row, as on the VL-1). | 0-100 % / 50 % |
 
 ### Display
@@ -134,11 +135,18 @@ Draw them with **Edit Rhythms...** or in any sequencer; KoniSynth reloads a chan
 - **Monophonic, last note wins.** Releasing the last key returns to the previous key still held, without resetting the
   waveform phase; the envelope restarts from its attack.
 - **Rhythm.** It starts as soon as a rhythm is selected (no key needed) and restarts from the first step when you change
-  it. It runs on the VL-1's own clock: one tick = 5.5 ms + (9 - Tempo) x 0.98 ms, and one beat = 32 ticks. Calculated
-  from that formula: Tempo -9 = 81 BPM, 0 = 131 BPM, +9 = 341 BPM. The engine does not read the host tempo.
+  it. On the VL-1's own clock, one tick = 0.96 ms x (15 - Tempo) (192 cycles of the 200 kHz clock per unit; measured
+  at Tempo 0, +3 and +4 within 0.3 %) and one beat = 32 ticks: Tempo -9 = 81 BPM, 0 = 130 BPM, +9 = 326 BPM
+  (calculated). As on the VL-1, a rhythm step waits for the next pass of the firmware loop (12.76 ms + 0.165 ms x V), so
+  steps last 14 or 15 passes instead of a fixed time. With **Sync** on and the host playing, the rhythm follows the host
+  tempo and position instead (32 ticks per quarter note, no wait for the loop); with the host stopped it is silent.
 - **Electro 1-3** are Piano, Fantasy and Violin with the pitch dropping one octave and coming back every 8 ticks
-  (about 115 ms at Tempo 0, calculated), so the effect speeds up and slows down with Tempo.
-- **Vibrato** runs at 15/V Hz and **tremolo** at 35/T Hz (full depth). Both restart with each note.
+  (about 115 ms at Tempo 0, calculated), so the effect speeds up and slows down with Tempo. It runs freely: it does not
+  restart with each note.
+- **Vibrato** is a stepped triangle of +/-V units on the key's divider, one step per loop pass (2 of every 16 passes
+  rest): a period of 4V passes, about 5.5 Hz with V = 3 (calculated). **Tremolo** moves the sustain level one step per
+  pass, down T steps and up again (2T passes: 204 ms with T = 7, measured); it acts only in the sustain. The vibrato
+  restarts with each note.
 - **Pitch bend** works (smoothed with a 5 ms pole).
 
 Recipe, "Da Da Da":
@@ -152,21 +160,32 @@ Recipe, writing your own code:
 
 ## Faithful details
 
-- **Waveforms** as on the VL-1: Piano is an 11/16 pulse, Fantasy a square one octave up, Horn a 1/7 pulse, Guitar 1 and
-  2 play one octave down (`VL1.h`, data from the emulator's `Wave.cpp`).
-- **Stepped digital envelope.** 15 levels and a time unit of 12 ms (`VL1Defs.h`); the level only changes every 12 ms
-  (`LineInTime.cpp`).
-- **The attack always finishes**, even if you release the key during it (`ADSR.cpp`).
+- **Pitch.** An integer divider per key (a table of 29 keys measured on recordings, residue at most 0.094 ticks) on
+  an RC clock of about 200 kHz (198.2-202.3 kHz depending on the unit), with a 1/2/4 prescaler for the three octaves.
+  Each of the 16 steps of a wave lasts a whole number of ticks, so the steps are unequal, which explains harmonics that
+  a wave of equal steps would cancel.
+- **Waveforms** as on the VL-1: Piano is an 11/16 pulse, Fantasy a square one octave up, English Horn a 2/16 pulse
+  (12.04 % with the unequal steps, measured), Guitar 1 and 2 and English Horn play one octave down (`VL1.h`, patterns
+  from the emulator's `Wave.cpp`, corrected with measurements).
+- **Stepped digital envelope.** 11 steps with output levels measured on a DI recording; time per step proportional to
+  the digit: decay 7.72 ms x D, sustain time 61.9 ms x ST, release 20.55 ms x R, attack 20.4 ms x A in total (10
+  points measured within 3 %).
+- **The attack always finishes**, even if you release the key during it (an assumption, as in the emulator's
+  `ADSR.cpp`).
 - **Phase resets only when the voice was silent** (`Voice.cpp`).
 - **Output stage.** RC with 600 ohm charge / 33 kohm discharge and 3.3 uF, plus the measured quadratic curve
-  (`EnvelopeShaper.cpp`); output response: 800 Hz low-pass and 65 Hz high-pass (`PluginVL1.cpp`).
-- **Rhythm sounds** (`Rhythm.cpp`, `Noise.cpp`): Pock, a 780 Hz square of 30 periods falling one level every 2 periods;
-  Peek, the same at 1560 Hz; Noise, a 16-bit LFSR at 50 kHz with 8 steps of 5 ms and 6 of 20 ms.
+  (`EnvelopeShaper.cpp`); output response: a 796 Hz low-pass (R7 1 kohm and C12 0.2 uF of the schematic, confirmed on
+  DI and line-out recordings) and a 65 Hz high-pass (from the emulator; no matching part found in the schematic).
+- **Rhythm sounds:** Pock, a square at clock / 256 (781.25 Hz) of 30 periods with 15 linear levels; Peek, the same at
+  clock / 128 (1562.5 Hz) (measured 780.1 and 1559.0 Hz on one unit). Noise: 15 linear levels, 8 steps of 5 ms and 7 of
+  20 ms (180 ms), a 16-bit LFSR clocked at clock / 2 = 100 kHz (deduced from the measured density, -3.3 dB against
+  50 kHz) that restarts on every hit, as the recordings show (the same sequence on every hit).
 - **Levels.** Piano A4 sustained = 0.6 Vpp; Pock = 55/63 of the melody (ratio 55 mVpp / 63 mVpp cited in the emulator).
 
 Differences from the emulator, stated in the code: waves 0/1 use PolyBLEP per edge (the emulator oversamples 16x with a
-box average); the 65 Hz high-pass is applied to melody + rhythm (output coupling); the noise LFSR runs freely between
-hits (the emulator repeats a fixed table; the hardware is not documented).
+box average); the 65 Hz high-pass is applied to melody + rhythm (output coupling); the vibrato is the stepped triangle of
+the firmware (the emulator uses a 15/V Hz sine); the noise runs at 100 kHz and restarts on every hit. The real noise
+sequence is not identified; the emulator's LFSR is used.
 
 Optional "nicer" settings: none.
 
@@ -189,5 +208,58 @@ Optional "nicer" settings: none.
 ## Limitations
 
 - Monophonic.
-- The rhythm tempo is the VL-1's own -9..+9 control; it does not follow the host.
-- The noise generator's behaviour between hits is not documented for the hardware (see above).
+- The rhythm tempo is the VL-1's own -9..+9 control; it follows the host only with Sync on and the host playing.
+- The exact noise sequence of the hardware is not identified (see above).
+
+## Specifications
+
+![Casio VL-1 panel](../images/engines/casio-vl1.png)
+
+**At a glance**
+
+| | |
+|---|---|
+| CPU | 0.13 % (1 note), 0.13 % (8-note chord) of one core |
+| Latency | 0 samples reported to the DAW; internal 0 ms |
+| Memory | no measurable increase (< 0.1 MiB) |
+| Voices | 1 (original); 2-16 with the Poly option |
+| Fidelity | Pitch table, envelopes, rhythm sounds and demo measured on real units (29 keys within 0.094 ticks) |
+| Key limits | Monophonic; exact noise sequence and some timings assumed |
+
+What the figures mean: **CPU** is the share of one processor core the engine uses while it plays (100 % would be a whole
+core; lower is lighter), with the time it takes to compute one block of 256 samples (a block lasts 5,333 µs at 48 kHz).
+**Latency** is how late the sound comes after the note. **Memory** is what using the engine adds to a plugin instance.
+Each figure says whether it was measured or calculated; the method and the test computer are in the [Specifications
+overview](../specifications.md).
+
+| Item | Value | Notes |
+|---|---|---|
+| CPU, one held note | 0.13 % (0.12-0.15 %), 7 µs per block | Measured, Init sound (monophonic like the original: extra notes cost nothing) |
+| CPU, 4-note chord | 0.13 % (0.10-0.14 %), 7 µs per block | Measured |
+| CPU, 8-note chord | 0.13 % (0.13-0.15 %), 7 µs per block | Measured |
+| Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
+| Internal delay, notes | 0 ms | Calculated: 2-point PolyBLEP, no oversampling |
+| Internal delay, rhythm (own clock) | 12.8-14.3 ms (612-684 samples) | Calculated: as on the original, a rhythm step waits for the next pass of the firmware loop (12.76 ms + 0.165 ms per volume step). With Sync to the DAW there is no wait. |
+| Memory | no measurable increase (< 0.1 MiB) | Measured. Calculated: about 4 KiB of voices and 2 KB of demo song; no ROM or samples. |
+| Voices | 1 (original); 2-16 with the Poly option | Rhythm: 3 sound generators |
+| Output | Mono |  |
+| Internal rate | Host rate | Counts ticks of the emulated 200 kHz clock; noise LFSR at 100 kHz |
+
+**Fidelity: what was checked, and against what**
+
+| Aspect | Checked against | Result |
+|---|---|---|
+| Pitch table | Recordings of real units (DI and line out) | 29 keys within 0.094 clock ticks |
+| Clock | Several real units | 198.2-202.3 kHz depending on the unit |
+| Envelope times and levels | Recordings | 10 points within 3 %, levels within ±0.02 |
+| Rhythm sounds | Recordings | Pock 780.1 Hz, Peek 1559.0 Hz; noise spectrum white from 0.76 to 14.4 kHz within ±2.5 dB |
+| Demo song | Recording of the built-in demo | All 216 notes match |
+| Output low-pass 796 Hz | Schematic (R7 1 kOhm, C12 0.2 µF) | Calculated |
+| Base emulation | PolyValens VL-1 emulator (open source) | Starting point, then measured |
+
+**Not emulated, known limits**
+
+- Assumed, not measured: the steps of the attack, which 2 loop passes rest, the vibrato start phase, the 65 Hz high-pass
+  (no part in the schematic), the exact noise sequence.
+- The calculator mode was not compared with a real unit.
+- See [Limitations](#limitations) above.

@@ -93,8 +93,8 @@ one); KoniSynth plays it at the tom-tom's 65.0 Hz.
 | Control | What it does | Range / default |
 |---|---|---|
 | Instrument (menu or keys 0-F) | Instrument from the chip's ROM. 0 = User: built from OP1 (modulator) and OP2 (carrier) of the OPL editor (Waveform 1 = half sine). The names are Yamaha's for the YM2413; the VRC7 has its own, different set (no official names). | 0 User, 1 Violin ... 15 Electric Guitar; 3 Piano |
-| Rhythm | YM2413 rhythm mode: channels 7-9 become bass drum, snare, tom, cymbal and hi-hat on MIDI channel 10; 6 melodic voices remain. The VRC7 has no rhythm output. | off |
-| Volume | Channel volume register: attenuation in 3 dB steps (0 = loudest). Velocity adds to it. | 0-15; 0 |
+| RHY (DIP, Rhythm block) | YM2413 rhythm mode: channels 7-9 become bass drum, snare, tom, cymbal and hi-hat on MIDI channel 10; 6 melodic voices remain. The VRC7 has no rhythm output. | off |
+| VOL | Channel volume register: attenuation in 3 dB steps (0 = loudest). Velocity adds to it. | 0-15; 0 |
 | SUS | SUS bit: after release the note fades with a slow fixed release instead of the instrument's own. | off |
 
 ### LFO and output
@@ -150,7 +150,7 @@ The rules come from Chocolate Doom, which reconstructed the DMX driver from the 
   otherwise the oldest free voice, else the oldest one.
 - **OPLL user instrument:** set Instrument = 0 User and shape it in Operators... with OP1 (modulator) and OP2 (carrier): AM,
   VIB, EGT, KSR, MULT, AR, DR, SL, RR of both; KSL of both; TL of OP1; WAVE 0 or 1 of both; Feedback.
-- **OPLL drums (channel 10):** set Model = OPLL (YM2413), turn Rhythm on, and send notes on MIDI channel 10 (General MIDI
+- **OPLL drums (channel 10):** set Model = OPLL (YM2413), turn RHY on, and send notes on MIDI channel 10 (General MIDI
   drum notes). Other channels keep playing the 6 melodic voices. Note map in the code:
 
 | Drum | MIDI notes |
@@ -209,3 +209,189 @@ Choosing OPL from the engine menu loads OPL2 E.Piano.
 - The VRC7 has no rhythm output; its ROM instruments have no official names.
 - Velocity is KoniSynth's driver behaviour, not a chip feature.
 - Nuked-OPLL is GPL-2.0+; the code notes that integrating it makes the KoniSynth binary GPL-2.0-or-later.
+
+## Specifications
+
+![OPL panel](../images/engines/opl.png)
+
+**At a glance**
+
+| | |
+|---|---|
+| CPU | 1.30 % (1 note), 1.40 % (8-note chord) of one core |
+| Latency | 0 samples reported to the DAW; internal 0.16 ms (8 chip samples) |
+| Memory | no measurable increase (< 0.1 MiB) |
+| Voices | OPL / OPL2 9 (6 + drums); OPL3 18 or 6 four-operator; OPLL 9, VRC7 6 |
+| Fidelity | Nuked-OPL3 and Nuked-OPLL (silicon analysis, cycle accurate); DMX driver checked to 0.01 Hz |
+| Key limits | YM3812 mixing scale not verified; no CSM |
+
+What the figures mean: **CPU** is the share of one processor core the engine uses while it plays (100 % would be a whole
+core; lower is lighter), with the time it takes to compute one block of 256 samples (a block lasts 5,333 µs at 48 kHz).
+**Latency** is how late the sound comes after the note. **Memory** is what using the engine adds to a plugin instance.
+Each figure says whether it was measured or calculated; the method and the test computer are in the [Specifications
+overview](../specifications.md).
+
+| Item | Value | Notes |
+|---|---|---|
+| CPU, one held note | 1.30 % (1.23-1.35 %), 69 µs per block | Measured, Init sound (the chip runs whole, so the cost barely depends on the notes) |
+| CPU, 4-note chord | 1.40 % (1.35-1.53 %), 75 µs per block | Measured |
+| CPU, 8-note chord | 1.40 % (1.32-1.52 %), 75 µs per block | Measured |
+| Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
+| Internal delay | 0.16 ms (8 chip samples) | Calculated: 16-tap resampler from 49,716 Hz; not reported to the DAW. OPL3 channels 6-8 / 15-17 one chip sample later (20 µs), as the chip. OPLL / VRC7: key-on after 4 chip samples (80 µs) through the register queue. AdLib Gold: the wet signal 0.64 ms later. |
+| Memory | no measurable increase (< 0.1 MiB) | Measured. Calculated: about 133 KiB of resamplers; nothing is loaded. |
+| Voices | OPL / OPL2 9 (6 + drums); OPL3 18 or 6 four-operator; OPLL 9, VRC7 6 |  |
+| Output | Mono (OPL, OPL2, OPLL, VRC7); stereo (OPL3) |  |
+| Internal rate | 49,716 Hz (14,318,180 / 288) | YM7128B of the AdLib Gold at 23,549.6 Hz x 2 |
+
+**Fidelity: what was checked, and against what**
+
+| Aspect | Checked against | Result |
+|---|---|---|
+| OPL2 / OPL3 | Nuked-OPL3 1.8 (analysis of the silicon); ymfm for the YM3014 DAC and YM3526 | Own implementation after it |
+| OPLL / VRC7 | Nuked-OPLL 1.0.2, cycle accurate, with the dumped ROM of each chip | Used as is |
+| General MIDI mode (DMX driver) | Chocolate Doom i_oplmusic.c | KoniBench: 440.00 Hz vs 439.99 Hz in the driver table; velocity -13.5 / -26.3 dB vs -13.5 / -26.25 dB |
+| AdLib Gold wet level x1.8 | DOSBox Staging calibration against the real card | Used |
+
+**Not emulated, known limits**
+
+- Not verified: the mixing scale of the YM3812. Assumed: the bass drum pitch of the rhythm mode, AdLib Gold capacitors.
+- Not emulated: CSM, NTS bit, the MMA YMZ263 of the AdLib Gold.
+- See [Limitations](#limitations) above.
+
+Models with their own panel (each has its own page on the website):
+
+### OPL (YM3526, 1984)
+
+Chosen inside the [OPL](opl.md) engine, in its **MODEL** menu.
+
+![OPL (YM3526, 1984) panel](../images/engines/opl-opl.png)
+
+**At a glance**
+
+| | |
+|---|---|
+| CPU | 1.30 % (1 note), 1.42 % (8-note chord) of one core |
+| Latency | 0 samples reported to the DAW |
+| Memory | no measurable increase (< 0.1 MiB) |
+| Voices | 9 (6 + 5 drums in rhythm mode) |
+| Fidelity | ymfm for the YM3526 and the YM3014 DAC |
+| Key limits | Not compared with recordings |
+
+The first chip of the family: 9 two-operator FM voices, sine wave only, mono (Y8950 and early boards).
+
+| Item | Value | Notes |
+|---|---|---|
+| CPU, one held note | 1.30 % (1.11-1.65 %), 69 µs per block | Measured in a second run (20 s renders, 3 repetitions; same method and computer) |
+| CPU, 8-note chord | 1.42 % (1.32-1.63 %), 76 µs per block | Measured in a second run (20 s renders, 3 repetitions; same method and computer) |
+| Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
+| Memory | no measurable increase (< 0.1 MiB) | Measured |
+| Voices | 9 (6 + 5 drums in rhythm mode) |  |
+
+### OPL2 (YM3812, 1985)
+
+Chosen inside the [OPL](opl.md) engine, in its **MODEL** menu.
+
+![OPL2 (YM3812, 1985) panel](../images/engines/opl-opl2.png)
+
+**At a glance**
+
+| | |
+|---|---|
+| CPU | 1.26 % (1 note), 1.37 % (8-note chord) of one core |
+| Latency | 0 samples reported to the DAW |
+| Memory | no measurable increase (< 0.1 MiB) |
+| Voices | 9 (6 + 5 drums in rhythm mode) |
+| Fidelity | Nuked-OPL3 1.8 (silicon analysis) |
+| Key limits | Mixing scale of the YM3812 not verified |
+
+The AdLib and Sound Blaster chip: OPL plus four waveforms (WAVE), mono.
+
+| Item | Value | Notes |
+|---|---|---|
+| CPU, one held note | 1.26 % (1.22-1.33 %), 67 µs per block | Measured in a second run (20 s renders, 3 repetitions; same method and computer) |
+| CPU, 8-note chord | 1.37 % (1.32-1.82 %), 73 µs per block | Measured in a second run (20 s renders, 3 repetitions; same method and computer) |
+| Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
+| Memory | no measurable increase (< 0.1 MiB) | Measured |
+| Voices | 9 (6 + 5 drums in rhythm mode) |  |
+
+### OPL3 (YMF262, 1990)
+
+Chosen inside the [OPL](opl.md) engine, in its **MODEL** menu.
+
+![OPL3 (YMF262, 1990) panel](../images/engines/opl-opl3.png)
+
+**At a glance**
+
+| | |
+|---|---|
+| CPU | 2.09 % (1 note), 2.25 % (8-note chord) of one core |
+| Latency | 0 samples reported to the DAW |
+| Memory | no measurable increase (< 0.1 MiB) |
+| Voices | 18, or 6 four-operator + 6 |
+| Fidelity | Nuked-OPL3 1.8 (silicon analysis) |
+| Key limits | No CSM or NTS bit |
+
+Sound Blaster Pro 2 and 16: 18 two-operator voices or 6 four-operator voices (4-OP), eight waveforms and stereo (PAN).
+
+| Item | Value | Notes |
+|---|---|---|
+| CPU, one held note | 2.09 % (1.94-2.61 %), 112 µs per block | Measured in a second run (20 s renders, 3 repetitions; same method and computer) |
+| CPU, 8-note chord | 2.25 % (2.19-2.71 %), 120 µs per block | Measured in a second run (20 s renders, 3 repetitions; same method and computer) |
+| Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
+| Memory | no measurable increase (< 0.1 MiB) | Measured |
+| Voices | 18, or 6 four-operator + 6 |  |
+
+### OPLL (YM2413, 1986)
+
+Chosen inside the [OPL](opl.md) engine, in its **MODEL** menu.
+
+![OPLL (YM2413, 1986) panel](../images/engines/opl-opll.png)
+
+**At a glance**
+
+| | |
+|---|---|
+| CPU | 2.74 % (1 note), 2.89 % (8-note chord) of one core |
+| Latency | 0 samples reported to the DAW |
+| Memory | no measurable increase (< 0.1 MiB) |
+| Voices | 9 (6 + 5 drums in rhythm mode) |
+| Fidelity | Nuked-OPLL 1.0.2, cycle accurate, with the dumped instrument ROM |
+| Key limits | One user instrument at a time, as the chip |
+
+The cheap OPL of the MSX and the Sega Master System: 15 instruments in ROM plus one user instrument, so the operator
+columns work only for the user instrument (number 0).
+
+| Item | Value | Notes |
+|---|---|---|
+| CPU, one held note | 2.74 % (2.67-3.25 %), 146 µs per block | Measured in a second run (20 s renders, 3 repetitions; same method and computer) |
+| CPU, 8-note chord | 2.89 % (2.72-3.38 %), 154 µs per block | Measured in a second run (20 s renders, 3 repetitions; same method and computer) |
+| Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
+| Memory | no measurable increase (< 0.1 MiB) | Measured |
+| Voices | 9 (6 + 5 drums in rhythm mode) |  |
+
+### VRC7 (Konami, 1991)
+
+Chosen inside the [OPL](opl.md) engine, in its **MODEL** menu.
+
+![VRC7 (Konami, 1991) panel](../images/engines/opl-vrc7.png)
+
+**At a glance**
+
+| | |
+|---|---|
+| CPU | 3.36 % (1 note), 3.09 % (8-note chord) of one core |
+| Latency | 0 samples reported to the DAW |
+| Memory | no measurable increase (< 0.1 MiB) |
+| Voices | 6 |
+| Fidelity | Nuked-OPLL 1.0.2 with the dumped VRC7 instrument ROM |
+| Key limits | No rhythm mode (as the chip) |
+
+The Famicom cartridge chip of Lagrange Point: an OPLL with 15 different instruments in ROM, 6 voices and no rhythm mode.
+
+| Item | Value | Notes |
+|---|---|---|
+| CPU, one held note | 3.36 % (2.51-3.72 %), 179 µs per block | Measured in a second run (20 s renders, 3 repetitions; same method and computer) |
+| CPU, 8-note chord | 3.09 % (2.60-3.19 %), 165 µs per block | Measured in a second run (20 s renders, 3 repetitions; same method and computer) |
+| Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
+| Memory | no measurable increase (< 0.1 MiB) | Measured |
+| Voices | 6 |  |

@@ -14,29 +14,44 @@ no samples.
 
 ## Controls
 
-The engine shows four sections: **Mega Drive** and **MD LFO** on the first row, **MD Voice** and **MD PSG (SN76489)** on
-the second.
+One module, **Sega Mega Drive**, styled after the console, in three columns: the console seen from above, the FM chip
+board (YM2612 / YM3438) and the SN76489 PSG board with the sound driver. Dashed boxes mark what the console does not have.
 
-### Mega Drive
+### Console
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Model (header menu) | Model 1: discrete YM2612 with the "ladder effect" and the ~3.4 kHz output low-pass. Model 2: YM3438, no ladder, same low-pass. Clean: YM3438 without the analog filter, brighter than any real console. | Model 1 (YM2612) / Model 2 (YM3438) / Clean (YM3438); default Model 1 |
-| Operators... (header button) | Opens the Mega Drive editor (see below). | |
-| Algorithm | How the 4 operators connect, as on the YM2612. 0: 1->2->3->4 (one carrier) ... 7: all four heard. | 0-7; 0 |
+| POWER, ACTIVITY | POWER is decoration; the ACTIVITY LED (green) is lit while the engine sounds. | |
+| RESET | PANIC: silences everything at once (right-click: MIDI Learn). | |
+| SAMPLE... (cartridge) | Loads the sample of channel 6's DAC (see "Playing it"). | |
+| DAC Rate (DAC ch 6 · driver box) | Rate at which the driver writes the sample into channel 6's DAC (register 2Ah). The Root note of its own sample plays at this rate; the DAC holds each 8-bit value until the next write. | 6.5 / 8 / 11 / 16 / 22 kHz; 8 kHz |
+| Root, Start, Length, Loop | The sample region (active only with Voice = DAC Sample). | |
+| Model | Model 1: discrete YM2612 with the "ladder effect" and the ~3.4 kHz output low-pass. Model 2: YM3438, no ladder, same low-pass. Clean: YM3438 without the analog filter, brighter than any real console. | Model 1 / Model 2 / Clean; Model 1 |
+| Output | Stereo: Model 1 headphone jack or Model 2 AV. Mono: Model 1 AV and RF outputs, as most people heard it on a TV. The labels follow the model (Phones · Stereo / A/V · Mono on Model 1; A/V · Stereo / RF · Mono otherwise). | Stereo / Mono; Stereo |
+
+### FM chip
+
+| Control | What it does | Range / default |
+|---|---|---|
+| Algorithm (8 diagrams) | How the 4 operators connect, as on the YM2612. 0: 1->2->3->4 (one carrier) ... 7: all four heard. | 0-7; 0 |
 | Feedback | OP1 feedback: from pure sine to buzzy and, at 7, noisy. | 0-7; 0 |
-| OP1 TL ... OP4 TL | Total level of each operator, 0.75 dB steps (0 = loudest, 127 = -95 dB). On a carrier it is volume; on a modulator, brightness. | 0-127; OP1-OP3 127, OP4 0 |
+| LFO: Rate | Chip LFO speed (the 8 YM2612 rates) or Off. | Off, 3.85, 5.40, 5.86, 6.21, 6.71, 9.46, 52.0, 83.2 Hz; Off |
+| LFO: PMS | Vibrato depth from the LFO (0 to 80 cents). | 0-7; 0 |
+| LFO: AMS | Tremolo depth on operators with AM on (0, 1.4, 5.9, 11.8 dB). | 0-3; 0 |
+| Pan (B4h) | Stereo of the 6 FM channels (register B4h: hard left, right or both). Alt L/R: left, right, left... Spread: left, center, right... | Center / Left / Right / Alt L/R / Spread; Center |
+| Operator grid | One row per operator (OP1-OP4, carriers in red): TL, MUL, DT, AR, DR, SR, SL, RR, KS, AM, SSG-EG (table below), and CH3 Special for OP1-OP3. | |
+| OPERATORS... | Opens the same operator parameters in a window of their own (see below). | |
 
 The default patch is the equivalent of an INIT VOICE: algorithm 0 with OP1-OP3 silent (TL 127) and OP4 a sine with AR 31,
 RR 15.
 
-**Mega Drive editor (Operators...).** One column per operator (OP1-OP4), carriers highlighted, and the current algorithm
-drawn as a diagram (operator boxes, modulation lines, output line and the feedback loop on OP1) and written out (for
-example `(1 -> 2) + (3 -> 4)`). Per operator:
+**Mega Drive editor (OPERATORS...).** Algorithm and Feedback at the top, one column per operator (OP1-OP4), carriers
+highlighted, and the current algorithm drawn as a diagram (operator boxes, modulation lines, output line and the feedback
+loop on OP1) and written out (for example `(1 -> 2) + (3 -> 4)`). Per operator (the same in the grid of the panel):
 
 | Control | What it does | Range / default |
 |---|---|---|
-| TL | Total level (as above). | 0-127 |
+| TL | Total level, 0.75 dB steps (0 = loudest, 127 = -95 dB). On a carrier it is volume; on a modulator, brightness. | 0-127; OP1-OP3 127, OP4 0 |
 | MUL | Frequency multiple: 0 = x0.5, 1 = x1 ... 15 = x15. | 0-15; 1 |
 | DT | Detune: small pitch offsets that grow with the note, as on the chip. | -3..+3; 0 |
 | AR | Attack rate (0 = never, 31 = instant). Exponential attack, like the chip. | 0-31; 31 |
@@ -48,34 +63,20 @@ example `(1 -> 2) + (3 -> 4)`). Per operator:
 | SSG-EG | The envelope repeats, alternates or holds (uses the decay rates). | Off, 0 Repeat ... 7 Once Inv; Off |
 | AM | Amplitude modulation by the LFO (depth set by AMS). With the LFO off, AM still attenuates, as on the real chip. | off |
 
-### MD LFO
+CH3 Special (grid column, OP1-OP3): Channel 3 Special mode, frequency of OP1-OP3 in semitones from the played note; OP4
+always plays the note. Range -24..+24, default 0; active only with Voice = FM Ch3 Special.
 
-| Control | What it does | Range / default |
-|---|---|---|
-| LFO (header menu) | Chip LFO speed (the 8 YM2612 rates) or Off. | Off, 3.85, 5.40, 5.86, 6.21, 6.71, 9.46, 52.0, 83.2 Hz; Off |
-| Velocity | Key velocity lowers the carriers' level (KoniSynth's driver; the chip has no velocity). | on |
-| PMS | Vibrato depth from the LFO (0 to 80 cents). | 0-7; 0 |
-| AMS | Tremolo depth on operators with AM on (0, 1.4, 5.9, 11.8 dB). | 0-3; 0 |
-| Pan | Stereo of the 6 FM channels (register B4h: hard left, right or both). Alternate: left, right, left... Spread: left, center, right... | Center / Left / Right / Alternate L/R / Spread L/C/R; Center |
-| Output | Stereo: Model 1 headphone jack or Model 2 AV. Mono: Model 1 AV and RF outputs, as most people heard it on a TV. | Stereo / Mono; Stereo |
-
-### MD Voice
-
-| Control | What it does | Range / default |
-|---|---|---|
-| Voice (header menu) | What the keys play: FM (6 ch); FM + PSG (each note also on a PSG square channel); PSG Tone (3 ch, lowest note ~109 Hz); PSG Noise (mono); DAC Sample (ch 6) (mono); FM Ch3 Special (mono). | default FM (6 ch) |
-| Frame Macros... (header button) | Per-frame macros of the sound driver (59.92 Hz). See "Playing it". | |
-| DAC Rate | Rate at which the driver writes the sample into channel 6's DAC (register 2Ah). The Root note of its own sample (Sample... button) plays at this rate; the DAC holds each 8-bit value until the next write. | 6.5 / 8 / 11 / 16 / 22 kHz; 8 kHz |
-| Ch3 OP1, Ch3 OP2, Ch3 OP3 | Channel 3 Special mode: frequency of OP1-OP3 in semitones from the played note. OP4 always plays the note. | -24..+24; 0 |
-
-### MD PSG (SN76489)
+### SN76489 PSG and sound driver
 
 The display shows the driver envelope (2 dB steps, one every A/D/R video frames), drawn with the engine's own formulas; drag its points to set the times and levels (right-click a point: MIDI Learn, Set value, Reset; double-click: default).
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Noise type (header menu) | White: 16-bit shift register, taps on bits 0 and 3 (Sega's PSG). Periodic: 16-step buzz at noise rate / 16. | White / Periodic; White |
-| N.Rate | Noise clock. Key: follows the note through tone channel 3's divider. Fixed: 3,579,545 Hz / 512, 1024 or 2048. | Key (tone 3) / 6991 / 3496 / 1748 Hz; Key |
+| Voice (sound driver box) | What the keys play: FM (6 ch); FM + PSG (each note also on a PSG square channel); PSG Tone (3 ch, lowest note ~109 Hz); PSG Noise (mono); DAC Sample (ch 6) (mono); FM Ch3 Special (mono). | default FM (6 ch) |
+| Velocity | Key velocity lowers the carriers' level (KoniSynth's driver; the chip has no velocity). | on |
+| FRAME MACROS... | Per-frame macros of the sound driver (59.92 Hz). See "Playing it". | |
+| Noise | White: 16-bit shift register, taps on bits 0 and 3 (Sega's PSG). Periodic: 16-step buzz at noise rate / 16. | White / Periodic; White |
+| Rate | Noise clock. Key: follows the note through tone channel 3's divider. Fixed: 3,579,545 Hz / 512, 1024 or 2048. | Key (tone 3) / 6991 / 3496 / 1748 Hz; Key |
 | A | Driver attack: frames per 2 dB step from silence to full volume, at 59.92 frames/s. 0 = instant. | 0-15; 0 |
 | D | Frames per 2 dB step from full volume down to S. 0 = instant. | 0-15; 0 |
 | S | Attenuation held while the key is down, 2 dB steps (15 = silent). | 0-15; 0 |
@@ -89,10 +90,10 @@ The PSG has no envelope of its own; A/D/S/R are a sound-driver envelope.
   Retrigger works like a driver: key off one sample before key on.
 - **FM + PSG:** the FM channels plus 3 PSG square channels, allocated separately.
 - **PSG Noise, DAC Sample, FM Ch3 Special:** monophonic, last-note priority with a stack of held notes.
-- **DAC Sample:** plays this engine's own sample (**Sample...** button of the MD Voice section, separate from the Synth's)
+- **DAC Sample:** plays this engine's own sample (**SAMPLE...** on the cartridge of the Mega Drive panel, separate from the Synth's)
   through channel 6, quantized to 8 bits. An 8-bit WAV at the DAC Rate is the chip's own format and is not altered. With Loop off the
   sample plays to the end, like drum samples in games.
-  1. Press **Sample...** in the MD Voice section and Load a file (Start, Length, Loop, Root apply).
+  1. Press **SAMPLE...** on the cartridge and Load a file (Start, Length, Loop, Root apply; also on the panel).
   2. Set Voice = DAC Sample (ch 6).
   3. Set DAC Rate; the Root note plays at that rate.
 - **Frame Macros...:** one line of text per macro, Furnace syntax: values separated by spaces, one per frame; `|` = loop
@@ -143,3 +144,51 @@ Choosing Mega Drive from the engine menu loads MD Electric Slap Bass.
 - The DAC Sample voice and the PSG Noise voice are mono.
 - Velocity is KoniSynth's driver behaviour, not a chip feature.
 - The chip is clocked at the NTSC rate (53,267 Hz); no PAL clock option appears in the code.
+
+## Specifications
+
+![Mega Drive panel](../images/engines/mega-drive.png)
+
+**At a glance**
+
+| | |
+|---|---|
+| CPU | 1.73 % (1 note), 1.69 % (8-note chord) of one core |
+| Latency | 0 samples reported to the DAW; internal 0.15 ms (8 chip samples, about 7 samples at 48 kHz) |
+| Memory | no measurable increase (< 0.1 MiB) |
+| Voices | FM 6; FM+PSG 6 + 3; PSG Tone 3 |
+| Fidelity | YM2612 from Nuked-OPN2 (silicon analysis); output filter and PSG level from emulator fits |
+| Key limits | Not compared with recordings; no PAL clock, timers or CSM |
+
+What the figures mean: **CPU** is the share of one processor core the engine uses while it plays (100 % would be a whole
+core; lower is lighter), with the time it takes to compute one block of 256 samples (a block lasts 5,333 µs at 48 kHz).
+**Latency** is how late the sound comes after the note. **Memory** is what using the engine adds to a plugin instance.
+Each figure says whether it was measured or calculated; the method and the test computer are in the [Specifications
+overview](../specifications.md).
+
+| Item | Value | Notes |
+|---|---|---|
+| CPU, one held note | 1.73 % (1.69-1.89 %), 92 µs per block | Measured, Init sound (the chip runs whole, so the cost barely depends on the notes) |
+| CPU, 4-note chord | 1.73 % (1.70-1.86 %), 92 µs per block | Measured |
+| CPU, 8-note chord | 1.69 % (1.66-1.79 %), 90 µs per block | Measured |
+| Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
+| Internal delay | 0.15 ms (8 chip samples, about 7 samples at 48 kHz) | Calculated: the 16-tap resampler from the chip rate; not reported to the DAW. Key-on lands on the next chip sample (18.8 µs). |
+| Memory | no measurable increase (< 0.1 MiB) | Measured. Calculated: 32 KiB resampler table, under 2 KiB of channels. Only when used: a DAC sample, up to 60 s at 22,050 Hz, 8-bit (about 1.3 MB). |
+| Voices | FM 6; FM+PSG 6 + 3; PSG Tone 3 | PSG Noise, DAC and Ch3 special: 1 |
+| Output | Stereo (hard pan per channel), Mono option |  |
+| Internal rate | 53,267 Hz (NTSC: 53,693,175 / 1008); PSG at 3,579,545 Hz | 3.39 kHz output low-pass at the chip rate |
+
+**Fidelity: what was checked, and against what**
+
+| Aspect | Checked against | Result |
+|---|---|---|
+| YM2612 | Nuked-OPN2 (analysis of the silicon); plutiedev register notes | Generated log-sine and exp tables match the 256 ROM entries |
+| Clock ratio, output filter, PSG level | Genesis Plus GX; Mega Sg M1/M2 fit | 3.39 kHz low-pass, PSG at 0.513 of FM (MD1 VA4) |
+| SN76489 PSG | smspower documentation | As documented |
+
+**Not emulated, known limits**
+
+- No measurement against recordings.
+- From KoniSynth's own driver, not the chip: A4 = F-number 1083 (plutiedev gives 1081) and the velocity law.
+- Not emulated: PAL clock, timers A/B, CSM mode, busy flag.
+- See [Limitations](#limitations) above.

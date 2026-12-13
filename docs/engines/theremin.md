@@ -109,3 +109,48 @@ Optional "nicer" setting: **Model = Ideal** (linear tuning, no locking, no field
 - The field constants are estimated, not measured; the volume response is phenomenological, not a circuit model.
 - The LFO Filter target does not apply, and the LFO is always a sine (Shape and Sync are not read by this engine).
 - Pitch bend works only in the Ideal model.
+
+## Specifications
+
+![Theremin panel](../images/engines/theremin.png)
+
+**At a glance**
+
+| | |
+|---|---|
+| CPU | 0.35 % (sounding (pad, Volume 80 %)), 0.28 % (idle (notes, pad volume 0)) of one core |
+| Latency | 0 samples reported to the DAW; internal 0 ms |
+| Memory | no measurable increase (< 0.1 MiB) |
+| Voices | 1 (last note wins) |
+| Fidelity | Physical model of the two oscillators and their locking; constants of the order of a Moog Etherwave |
+| Key limits | Not compared with a real theremin; constants estimated |
+
+What the figures mean: **CPU** is the share of one processor core the engine uses while it plays (100 % would be a whole
+core; lower is lighter), with the time it takes to compute one block of 256 samples (a block lasts 5,333 µs at 48 kHz).
+**Latency** is how late the sound comes after the note. **Memory** is what using the engine adds to a plugin instance.
+Each figure says whether it was measured or calculated; the method and the test computer are in the [Specifications
+overview](../specifications.md).
+
+| Item | Value | Notes |
+|---|---|---|
+| CPU, sounding (pad, Volume 80 %) | 0.35 % (0.29-0.51 %), 19 µs per block | Measured. Monophonic: chords cost the same as one note |
+| CPU, idle (notes, pad volume 0) | 0.28 % (0.27-0.41 %), 15 µs per block | Measured |
+| Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
+| Internal delay | 0 ms | Calculated. The sound is shaped, not delayed: volume follows with 20 ms (Physical) or 15 ms (Ideal) of inertia, pitch with Glide (60 ms by default). |
+| Memory | no measurable increase (< 0.1 MiB) | Measured. Calculated: under 300 bytes of state; no tables or loaded data. |
+| Voices | 1 (last note wins) |  |
+| Output | Mono (same signal on both channels) |  |
+| Internal rate | Host rate, no oversampling | Physical model computed in double precision |
+
+**Fidelity: what was checked, and against what**
+
+| Aspect | Checked against | Result |
+|---|---|---|
+| Field and oscillator constants (f0 260 kHz, C0 20 pF) | Order of magnitude of a Moog Etherwave | Estimated, not measured |
+| Locking near zero beat | Adler equation (physics of coupled oscillators) | Modelled; not compared with a recording |
+| Volume response | - | Phenomenological, not a circuit model |
+
+**Not emulated, known limits**
+
+- No measurement against a real theremin.
+- See [Limitations](#limitations) above.

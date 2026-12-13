@@ -23,7 +23,7 @@ https://github.com/user-attachments/assets/bc25f214-fb35-41e4-b6d6-8f8946c0178c
   track, each with its own preset, faster than real time.
 - **Measured, not guessed.** Hardware figures come from datasheets, decaps and reference emulators, cited in the code;
   sounds are checked against recordings and by ear.
-- **464 factory presets**, an AI agent interface (MCP), and no added latency.
+- **473 factory presets**, an AI agent interface (MCP), and no added latency.
 
 ## Engines
 
@@ -34,7 +34,7 @@ https://github.com/user-attachments/assets/bc25f214-fb35-41e4-b6d6-8f8946c0178c
 | Casio VL-1 | The 1979 VL-Tone: its sounds, ADSR digits, rhythms and LCD | [casio-vl1.md](docs/engines/casio-vl1.md) |
 | Stylophone | The 1968 stylus organ (20 keys), the S-1 reissue and the experimental Gen X-2, with a gold-plate pad | [stylophone.md](docs/engines/stylophone.md) |
 | Omnichord | Suzuki Omnichord OM-27 and OM-84, modelled from their schematics: chord buttons, strum plate and rhythms | [omnichord.md](docs/engines/omnichord.md) |
-| Drum Machine | Mini Pops 7, CR-78, TR-808, TR-606, TR-909, TR-707 and TR-727 with their panels and pattern memories; the TR-707 and TR-727 sounds (and the 909 hi-hats and cymbals) from your own ROM dumps | [drum-machine.md](docs/engines/drum-machine.md) |
+| Drum Machine | Eight rhythm machines, each with its own panel: Mini Pops 7, PAiA 3750, CR-78, TR-808, TR-606, TR-909, TR-707 and TR-727, with their pattern memories. The TR-707 and TR-727 sounds (and the 909 hi-hats and cymbals) play from your own ROM dumps | [drum-machine.md](docs/engines/drum-machine.md) |
 | Yamaha DX7 (FM 6-Op) | Six-operator FM with the OPS chip arithmetic: 32 algorithms, pitch envelope, firmware pitch bend, display; loads DX7 SysEx banks | [fm-6op.md](docs/engines/fm-6op.md) |
 | 8-Bit/DPCM | 2A03 (NTSC/PAL), Famicom with VRC6, Game Boy / Color, with frame macros | [chip-8bit.md](docs/engines/chip-8bit.md) |
 | Polivoks | The Soviet Polivoks synthesizer | [polivoks.md](docs/engines/polivoks.md) |
@@ -77,7 +77,7 @@ https://github.com/user-attachments/assets/bc25f214-fb35-41e4-b6d6-8f8946c0178c
 - Transport: record the session to WAV, play audio files, import and export MIDI (SysEx too).
 
 **Presets**
-- 464 factory presets, including recreations of well-known instruments from the 60s to the 90s.
+- 473 factory presets, including recreations of well-known instruments from the 60s to the 90s.
 - A searchable browser with filters by category and engine, favorites on keys 1-9, export and import of user presets.
 - Every preset says how to play it, and the keyboard greys out the keys outside its range.
 

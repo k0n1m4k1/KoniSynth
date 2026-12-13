@@ -15,7 +15,7 @@ Nothing extra.
 
 ## Controls
 
-Select **Omnichord** in the Engine menu. Choosing it from that menu loads the preset **Omnichord Strum**. The engine
+Select **Omnichord** in the Engine menu. Choosing it from that menu loads the preset **Omnichord 1981 Strum**. The engine
 shows one section, **Omnichord**, laid out like the panel of the model you choose: controls on the left, the chord
 buttons in the middle, the strum plate and the speaker on the right. What the hardware does not have (a menu with every
 rhythm, Bass, Oct, Split) sits under the chord buttons, marked "Not on the original".
@@ -147,12 +147,12 @@ Optional "nicer" settings: none.
 | Preset | Category | Notes from the preset values |
 |---|---|---|
 | Omnichord Rock 1 | Sequence | Rock 1, 84 BPM, Sustain 60 % |
-| Omnichord Strum | Pluck | No rhythm, Sustain 90 %, Chord 20 %, plate reverb (loaded by the Engine menu) |
+| Omnichord Strum | Pluck | No rhythm, Sustain 90 %, Chord 20 %, plate reverb |
 | Omnichord Latin | Sequence | Latin, 112 BPM |
 | Omnichord Disco | Sequence | Disco |
 | Omnichord Country | Sequence | Country |
 | Omnichord Deep Jukebox | Pluck | Oct -1, Sustain 100 %, large plate reverb |
-| Omnichord 1981 Strum | Pluck | OM-27, no rhythm, Sustain 80 %, Chord 30 % |
+| Omnichord 1981 Strum | Pluck | OM-27, no rhythm, Sustain 80 %, Chord 30 % (loaded by the Engine menu) |
 | Omnichord 1981 Rock | Sequence | OM-27, Rock, 100 BPM |
 | Omnichord 1981 Slow Rock | Sequence | OM-27, Slow Rock, 76 BPM |
 
@@ -162,3 +162,110 @@ Optional "nicer" settings: none.
 - Drum decays, the OM-84 bass for F# to B roots and a few unreadable component values are estimates.
 - Not emulated: the OM-84 Chord Memory and melody keyboard, the instant-off pad, and the OM-300.
 - The strum plate keys wrap around after 13 zones.
+
+## Specifications
+
+![Omnichord panel](../images/engines/omnichord.png)
+
+**At a glance**
+
+| | |
+|---|---|
+| CPU | 0.27 % (1 note), 0.37 % (8-note chord) of one core |
+| Latency | 0 samples reported to the DAW; internal 0 ms |
+| Memory | no measurable increase (< 0.1 MiB) |
+| Voices | Strum plate 13 channels (OM-27: 12), chord 3 notes, bass 1 (OM-27: 2), drums 5 |
+| Fidelity | Circuits from the OM-27 / OM-84 service schematics; drums and plate checked against recordings |
+| Key limits | Rhythm patterns are KoniSynth's own (ROMs not published) |
+
+What the figures mean: **CPU** is the share of one processor core the engine uses while it plays (100 % would be a whole
+core; lower is lighter), with the time it takes to compute one block of 256 samples (a block lasts 5,333 µs at 48 kHz).
+**Latency** is how late the sound comes after the note. **Memory** is what using the engine adds to a plugin instance.
+Each figure says whether it was measured or calculated; the method and the test computer are in the [Specifications
+overview](../specifications.md).
+
+| Item | Value | Notes |
+|---|---|---|
+| CPU, one held note | 0.27 % (0.24-0.30 %), 15 µs per block | Measured, Init sound (MIDI notes choose the chord) |
+| CPU, 4-note chord | 0.26 % (0.24-0.27 %), 14 µs per block | Measured |
+| CPU, 8-note chord | 0.37 % (0.36-0.39 %), 20 µs per block | Measured |
+| Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
+| Internal delay, strum plate and notes | 0 ms | Calculated: notes start at their exact sample |
+| Internal delay, mod-wheel strum and SYNCHRO START | Up to one host block (10.7 ms with 512 samples) | Calculated: decided once per block |
+| Memory | no measurable increase (< 0.1 MiB) | Measured. Calculated: about 2 KiB; no samples or ROM. |
+| Voices | Strum plate 13 channels (OM-27: 12), chord 3 notes, bass 1 (OM-27: 2), drums 5 | As the original boards |
+| Output | Mono |  |
+| Internal rate | Host rate, PolyBLEP, no oversampling |  |
+
+**Fidelity: what was checked, and against what**
+
+| Aspect | Checked against | Result |
+|---|---|---|
+| Circuits | OM-27 and OM-84 service schematics; datasheets (SGS M083 / M747, GI AY-5-1317A, AY-5-1315, Mitsubishi M50740, M5L8253P-5) | Values read from the schematics, tuning of the M083 within ±1.2 cents (calculated) |
+| Drums and plate | Recordings of an OM-84 and an OM-27 | Hi-hat and cymbal tank 12.79 kHz measured vs 12.78 kHz calculated; bass drum about 90 Hz; hi-hat decay 7 ms |
+| Levels | Recordings | OM-27 bass +11.1 dB over the chord (measured +11.3 / +11.7 / +12.6 dB) |
+
+**Not emulated, known limits**
+
+- Rhythm patterns are KoniSynth's own: the rhythm ROMs (AY-5-1315-001, M50740) are not published.
+- Estimated: drum decays, OM-27 drum level, some capacitor values, absolute level between blocks.
+- Not emulated: OM-84 Chord Memory and melody keyboard, the instant cut pad, the OM-300.
+- See [Limitations](#limitations) above.
+
+Models with their own panel (each has its own page on the website):
+
+### OM-27 (1981)
+
+Chosen inside the [Omnichord](omnichord.md) engine, in its **Model** menu.
+
+![OM-27 (1981) panel](../images/engines/omnichord-om-27.png)
+
+**At a glance**
+
+| | |
+|---|---|
+| CPU | 0.33 % (1 note), 0.57 % (8-note chord) of one core |
+| Latency | 0 samples reported to the DAW |
+| Memory | no measurable increase (< 0.1 MiB) |
+| Voices | Plate 12 channels, chord 3, bass 2, drums 5 |
+| Fidelity | OM-27 service schematic; recordings of an OM-27 |
+| Key limits | Rhythm patterns own; OM-27 drum level estimated |
+
+The first Omnichord: 27 chord buttons (9 keys x major, minor, 7th), a 12-channel strum plate, 6 rhythms, HARP SUSTAIN /
+HARP VOLUME / CHORD VOLUME, MEMORY, SYNCHRO START and AUTO-BASS CHORD.
+
+| Item | Value | Notes |
+|---|---|---|
+| CPU, one held note | 0.33 % (0.30-0.62 %), 18 µs per block | Measured in a second run (20 s renders, 3 repetitions; same method and computer) |
+| CPU, 8-note chord | 0.57 % (0.45-0.63 %), 30 µs per block | Measured in a second run (20 s renders, 3 repetitions; same method and computer) |
+| Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
+| Memory | no measurable increase (< 0.1 MiB) | Measured |
+| Voices | Plate 12 channels, chord 3, bass 2, drums 5 |  |
+
+### OM-84 (1984)
+
+Chosen inside the [Omnichord](omnichord.md) engine, in its **Model** menu.
+
+![OM-84 (1984) panel](../images/engines/omnichord-om-84.png)
+
+**At a glance**
+
+| | |
+|---|---|
+| CPU | 0.42 % (1 note), 0.47 % (8-note chord) of one core |
+| Latency | 0 samples reported to the DAW |
+| Memory | no measurable increase (< 0.1 MiB) |
+| Voices | Plate 13 channels, chord 3, bass 1, drums 5 |
+| Fidelity | OM-84 service schematic; recordings of an OM-84 |
+| Key limits | No Chord Memory or melody keyboard |
+
+The System Two: 36 chord buttons (12 keys), a 13-channel plate, voices and level / mode controls, 6 rhythms with AUTO
+BASS. Its Chord Memory keys are shown dimmed (not emulated).
+
+| Item | Value | Notes |
+|---|---|---|
+| CPU, one held note | 0.42 % (0.20-0.66 %), 22 µs per block | Measured in a second run (20 s renders, 3 repetitions; same method and computer) |
+| CPU, 8-note chord | 0.47 % (0.31-0.51 %), 25 µs per block | Measured in a second run (20 s renders, 3 repetitions; same method and computer) |
+| Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
+| Memory | no measurable increase (< 0.1 MiB) | Measured |
+| Voices | Plate 13 channels, chord 3, bass 1, drums 5 |  |

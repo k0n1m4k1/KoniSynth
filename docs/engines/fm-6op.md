@@ -314,3 +314,51 @@ after a 1990 bleep sound, not a copy of it.
   is not measured.
 - The timer rate (369.7 Hz) is measured, not read: the firmware counts 3140 CPU cycles per tick, and the CPU clock is
   not documented. msfa's LFO table is the same formula at 372.3 Hz.
+
+## Specifications
+
+![Yamaha DX7 (FM 6-Op) panel](../images/engines/fm-6op.png)
+
+**At a glance**
+
+| | |
+|---|---|
+| CPU | 0.69 % (1 note), 2.30 % (8-note chord) of one core |
+| Latency | 0 samples reported to the DAW; internal 0.32 ms (15.5 samples at 48 kHz) (DX7 mode) |
+| Memory | +0.2 MiB |
+| Voices | 16 (oldest is stolen) |
+| Fidelity | Firmware routines from the annotated DX7 v1.8 disassembly; OPS tables from the die analysis |
+| Key limits | Output filter and EGS chip internals estimated |
+
+What the figures mean: **CPU** is the share of one processor core the engine uses while it plays (100 % would be a whole
+core; lower is lighter), with the time it takes to compute one block of 256 samples (a block lasts 5,333 µs at 48 kHz).
+**Latency** is how late the sound comes after the note. **Memory** is what using the engine adds to a plugin instance.
+Each figure says whether it was measured or calculated; the method and the test computer are in the [Specifications
+overview](../specifications.md).
+
+| Item | Value | Notes |
+|---|---|---|
+| CPU, one held note | 0.69 % (0.65-0.71 %), 37 µs per block | Measured, Init sound |
+| CPU, 4-note chord | 1.46 % (1.37-1.47 %), 78 µs per block | Measured |
+| CPU, 8-note chord | 2.30 % (2.20-2.43 %), 122 µs per block | Measured |
+| Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
+| Internal delay | 0.32 ms (15.5 samples at 48 kHz) (DX7 mode) | Calculated: the 49,096 Hz output steps are rebuilt with band-limited steps; not reported to the DAW. Clean mode: 0 ms. Notes start at once, without waiting for the firmware tick. |
+| Memory | +0.2 MiB | Measured (includes the 256 KiB band-limited step table shared with other engines). Calculated: about 12 KiB of engine state; a loaded .syx bank is a few KiB. |
+| Voices | 16 (oldest is stolen) | Mono mode available |
+| Output | Mono |  |
+| Internal rate | 49,096 Hz (DX7 mode), host rate (Clean) | Firmware tick 369.7 Hz |
+
+**Fidelity: what was checked, and against what**
+
+| Aspect | Checked against | Result |
+|---|---|---|
+| Firmware behaviour (LFO, controllers, pitch EG, portamento, velocity, level scaling, pitch bend) | Annotated disassembly of the DX7 v1.8 firmware (ajxs), checked byte for byte against a dump of the original YA2138 mask ROM | Routines and tables followed as written |
+| Operator chip (OPS) | Ken Shirriff's die analysis; msfa notes (R. Levien) | Log-sine and exponential ROMs from the analysis |
+| Firmware tick | LFO speed at 10 settings in demos of 3 real DX7 units | 369.7 Hz (units: 368.8-371.2 Hz) |
+| Amplitude modulation | Recordings of 3 DX7 units (ROM 1A voice TRAIN, AMD 99, AMS 3) | Error 1.00 / 1.24 dB RMS |
+
+**Not emulated, known limits**
+
+- Estimated: the 15 kHz 2nd-order output filter (sources give 14 or 16 kHz), the COM level law, AMS 1-2, detune.
+- Not verifiable: the inside of the EGS chip (YM21290); AM scale for other AMD/AMS values is not measured.
+- See [Limitations](#limitations) above.

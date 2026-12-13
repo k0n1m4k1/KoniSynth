@@ -196,3 +196,223 @@ NES Coin Pickup, NES Jump, NES Explosion, NES Echo Lead, Game Boy Laser.
 - The Game Boy output capacitor uses the same value (0.999958 per cycle, about 28 Hz) on DMG and CGB, as SameBoy does.
   The stronger CGB value shown in the Model tooltip (0.998943) has no measurements and is not used.
 - VRC6 relative level: published measurements vary from -1.1 to +0.2 dB by cartridge and console; 0 dB is used.
+
+## Specifications
+
+![8-Bit/DPCM panel](../images/engines/chip-8bit.png)
+
+**At a glance**
+
+| | |
+|---|---|
+| CPU | 2.84 % (1 note), 2.92 % (8-note chord) of one core |
+| Latency | 0 samples reported to the DAW; internal 0.32 ms (15.5 samples at 48 kHz) |
+| Memory | +0.2 MiB |
+| Voices | One note per channel; Poly 3, Poly+VRC6 6, MIDI Channels up to 8 |
+| Fidelity | APU, DMC, VRC6 and Game Boy APU as documented (nesdev, Pan Docs, SameBoy, Mesen2) |
+| Key limits | Not compared with recordings; no VRC7, N163 or FDS |
+
+What the figures mean: **CPU** is the share of one processor core the engine uses while it plays (100 % would be a whole
+core; lower is lighter), with the time it takes to compute one block of 256 samples (a block lasts 5,333 µs at 48 kHz).
+**Latency** is how late the sound comes after the note. **Memory** is what using the engine adds to a plugin instance.
+Each figure says whether it was measured or calculated; the method and the test computer are in the [Specifications
+overview](../specifications.md).
+
+| Item | Value | Notes |
+|---|---|---|
+| CPU, one held note | 2.84 % (2.83-2.93 %), 152 µs per block | Measured, Init sound (the chip is emulated cycle by cycle, so the cost barely depends on the notes) |
+| CPU, 4-note chord | 2.91 % (2.84-2.97 %), 155 µs per block | Measured |
+| CPU, 8-note chord | 2.92 % (2.84-2.97 %), 156 µs per block | Measured |
+| Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
+| Internal delay | 0.32 ms (15.5 samples at 48 kHz) | Calculated: every level change of the chip is placed at its exact time with band-limited steps; not reported to the DAW. |
+| Hardware delay kept | Up to 4.17 ms (NTSC) / 5.0 ms (PAL) | Calculated: with ENVELOPE Decay/Loop the NES envelope starts at the next quarter frame, as on the console. Constant: none. |
+| Memory | +0.2 MiB | Measured (includes the shared 256 KiB band-limited step table). Calculated: about 10 KiB of engine state plus 20 KiB of factory DPCM samples. |
+| Voices | One note per channel; Poly 3, Poly+VRC6 6, MIDI Channels up to 8 |  |
+| Output | Mono (NES, Famicom); stereo (Game Boy NR51) |  |
+| Internal rate | CPU clock 1,789,773 Hz (NTSC) / 1,662,607 Hz (PAL); Game Boy 4,194,304 Hz | Event based; frame rate 60.0988 / 50.0070 / 59.7275 Hz |
+
+**Fidelity: what was checked, and against what**
+
+| Aspect | Checked against | Result |
+|---|---|---|
+| APU, DMC, VRC6 | nesdev wiki; Mesen2 (VRC6) | Registers and timing as documented |
+| Output filters (NES) | blargg's measurements | Used; NSFPlay uses 58.5 Hz / 10.8 kHz, Mesen2 does not filter (documented disagreement) |
+| Game Boy | Pan Docs, gbdev, SameBoy apu.c, Gambatte (wave RAM corruption) | As documented |
+
+**Not emulated, known limits**
+
+- No measurement against recordings.
+- Assumed: VRC6 at 0 dB (published -1.1 to +0.2 dB). Factory DPCM samples are synthesized by KoniSynth.
+- Not emulated: VRC7, N163, FDS, the Game Boy speaker response.
+- See [Limitations](#limitations) above.
+
+Models with their own panel (each has its own page on the website):
+
+### NES NTSC (2A03, 1985)
+
+Chosen inside the [8-Bit/DPCM](chip-8bit.md) engine, in its **MODEL** menu.
+
+![NES NTSC (2A03, 1985) panel](../images/engines/chip-8bit-nes-ntsc.png)
+
+**At a glance**
+
+| | |
+|---|---|
+| CPU | 2.81 % (1 note), 2.82 % (8-note chord) of one core |
+| Latency | 0 samples reported to the DAW |
+| Memory | +0.3 MiB |
+| Voices | 5 channels (Poly: 3 notes) |
+| Fidelity | APU as documented on the nesdev wiki; output filters from blargg's measurements |
+| Key limits | Not compared with recordings |
+
+The American and Japanese NES: Ricoh RP2A03 at 1,789,773 Hz, driver at 60.10 Hz, mono, output high-pass 90 + 440 Hz and
+low-pass 14 kHz. Two pulse channels, triangle, noise and DMC.
+
+| Item | Value | Notes |
+|---|---|---|
+| CPU, one held note | 2.81 % (2.72-3.48 %), 150 µs per block | Measured in a second run (20 s renders, 3 repetitions; same method and computer) |
+| CPU, 8-note chord | 2.82 % (2.69-3.28 %), 150 µs per block | Measured in a second run (20 s renders, 3 repetitions; same method and computer) |
+| Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
+| Memory | +0.3 MiB | Measured |
+| Voices | 5 channels (Poly: 3 notes) |  |
+
+### NES PAL (2A07, 1986)
+
+Chosen inside the [8-Bit/DPCM](chip-8bit.md) engine, in its **MODEL** menu.
+
+![NES PAL (2A07, 1986) panel](../images/engines/chip-8bit-nes-pal.png)
+
+**At a glance**
+
+| | |
+|---|---|
+| CPU | 2.85 % (1 note), 2.62 % (8-note chord) of one core |
+| Latency | 0 samples reported to the DAW |
+| Memory | +0.2 MiB |
+| Voices | 5 channels (Poly: 3 notes) |
+| Fidelity | PAL clock and frame rate as documented (nesdev) |
+| Key limits | Not compared with recordings |
+
+The European NES: RP2A07 at 1,662,607 Hz, driver at 50.01 Hz, same output filters. The note tables are computed for the
+PAL clock, as in a game adapted for Europe, so it plays in tune (see PAL Unadapted for the other case).
+
+| Item | Value | Notes |
+|---|---|---|
+| CPU, one held note | 2.85 % (2.68-3.37 %), 152 µs per block | Measured in a second run (20 s renders, 3 repetitions; same method and computer) |
+| CPU, 8-note chord | 2.62 % (2.59-3.09 %), 140 µs per block | Measured in a second run (20 s renders, 3 repetitions; same method and computer) |
+| Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
+| Memory | +0.2 MiB | Measured |
+| Voices | 5 channels (Poly: 3 notes) |  |
+
+### Famicom (2A03, 1983)
+
+Chosen inside the [8-Bit/DPCM](chip-8bit.md) engine, in its **MODEL** menu.
+
+![Famicom (2A03, 1983) panel](../images/engines/chip-8bit-famicom.png)
+
+**At a glance**
+
+| | |
+|---|---|
+| CPU | 2.96 % (1 note), 2.88 % (8-note chord) of one core |
+| Latency | 0 samples reported to the DAW |
+| Memory | +0.3 MiB |
+| Voices | 5 channels, 8 with VRC6 (Poly+VRC6: 6 notes) |
+| Fidelity | APU (nesdev) and VRC6 (nesdev, Mesen2) |
+| Key limits | VRC6 level assumed 0 dB (published -1.1 to +0.2 dB); no VRC7, N163 or FDS |
+
+The Japanese Famicom: the NES chip with a 37 Hz output high-pass, plus the cartridge expansion audio. With the Konami
+VRC6 cartridge it adds two pulse channels and a sawtooth (the picture shows the preset Famicom VRC6 Poly).
+
+| Item | Value | Notes |
+|---|---|---|
+| CPU, one held note | 2.96 % (2.75-3.37 %), 158 µs per block | Measured in a second run (20 s renders, 3 repetitions; same method and computer) |
+| CPU, 8-note chord | 2.88 % (2.67-3.41 %), 154 µs per block | Measured in a second run (20 s renders, 3 repetitions; same method and computer) |
+| Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
+| Memory | +0.3 MiB | Measured |
+| Voices | 5 channels, 8 with VRC6 (Poly+VRC6: 6 notes) |  |
+
+### Game Boy (DMG, 1989)
+
+Chosen inside the [8-Bit/DPCM](chip-8bit.md) engine, in its **MODEL** menu.
+
+![Game Boy (DMG, 1989) panel](../images/engines/chip-8bit-game-boy.png)
+
+**At a glance**
+
+| | |
+|---|---|
+| CPU | 0.21 % (1 note), 0.23 % (8-note chord) of one core |
+| Latency | 0 samples reported to the DAW |
+| Memory | +0.3 MiB |
+| Voices | 4 channels |
+| Fidelity | Pan Docs, gbdev, SameBoy apu.c; wave RAM behaviour after Gambatte |
+| Key limits | Speaker response not emulated; not compared with recordings |
+
+The original Game Boy: SM83 CPU at 4,194,304 Hz, driver at 59.73 Hz, stereo through NR51, output capacitor about 28 Hz.
+Two pulses (sweep on CH1 only), a 32 x 4-bit wave channel and a 15/7-bit LFSR noise; headphone or speaker output.
+
+| Item | Value | Notes |
+|---|---|---|
+| CPU, one held note | 0.21 % (0.17-0.43 %), 11 µs per block | Measured in a second run (20 s renders, 3 repetitions; same method and computer) |
+| CPU, 8-note chord | 0.23 % (0.18-0.25 %), 12 µs per block | Measured in a second run (20 s renders, 3 repetitions; same method and computer) |
+| Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
+| Memory | +0.3 MiB | Measured |
+| Voices | 4 channels |  |
+
+### GB Color (CGB, 1998)
+
+Chosen inside the [8-Bit/DPCM](chip-8bit.md) engine, in its **MODEL** menu.
+
+![GB Color (CGB, 1998) panel](../images/engines/chip-8bit-gb-color.png)
+
+**At a glance**
+
+| | |
+|---|---|
+| CPU | 0.23 % (1 note), 0.21 % (8-note chord) of one core |
+| Latency | 0 samples reported to the DAW |
+| Memory | +0.2 MiB |
+| Voices | 4 channels |
+| Fidelity | Pan Docs and SameBoy (CGB revision) |
+| Key limits | Speaker response not emulated; not compared with recordings |
+
+The Game Boy Color: the same four channels with the CGB revision of the APU (the differences documented between DMG and
+CGB, such as the wave RAM access).
+
+| Item | Value | Notes |
+|---|---|---|
+| CPU, one held note | 0.23 % (0.18-0.26 %), 12 µs per block | Measured in a second run (20 s renders, 3 repetitions; same method and computer) |
+| CPU, 8-note chord | 0.21 % (0.15-0.22 %), 11 µs per block | Measured in a second run (20 s renders, 3 repetitions; same method and computer) |
+| Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
+| Memory | +0.2 MiB | Measured |
+| Voices | 4 channels |  |
+
+### PAL Unadapted (1986)
+
+Chosen inside the [8-Bit/DPCM](chip-8bit.md) engine, in its **MODEL** menu.
+
+![PAL Unadapted (1986) panel](../images/engines/chip-8bit-pal-unadapted.png)
+
+**At a glance**
+
+| | |
+|---|---|
+| CPU | 2.69 % (1 note), 2.82 % (8-note chord) of one core |
+| Latency | 0 samples reported to the DAW |
+| Memory | +0.2 MiB |
+| Voices | 5 channels (Poly: 3 notes) |
+| Fidelity | PAL clock (nesdev); NTSC driver tables |
+| Key limits | As NES PAL |
+
+A PAL console playing a game written for NTSC that was not adapted: the game writes periods computed for the NTSC clock,
+so everything sounds 127.6 cents flat (x 1,662,607 / 1,789,773, calculated), and its driver runs at 50.01 Hz instead of
+60 Hz.
+
+| Item | Value | Notes |
+|---|---|---|
+| CPU, one held note | 2.69 % (2.55-2.92 %), 144 µs per block | Measured in a second run (20 s renders, 3 repetitions; same method and computer) |
+| CPU, 8-note chord | 2.82 % (2.59-3.02 %), 151 µs per block | Measured in a second run (20 s renders, 3 repetitions; same method and computer) |
+| Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
+| Memory | +0.2 MiB | Measured |
+| Voices | 5 channels (Poly: 3 notes) |  |

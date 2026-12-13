@@ -10,7 +10,7 @@ early-90s PC music played through the UltraSound's General MIDI driver, and for 
 **A patch set, which you must supply.** The original Gravis patches are copyrighted and are not included.
 
 1. Put the `.PAT` files and their map file in `Documents/KoniSynth/ROMs/GUS` (the default folder), or press
-   **Patches... > Choose patch folder...** and pick another folder. The choice is global for all KoniSynth instances.
+   **PATCHES... > Choose patch folder...** (the PATCHES... button on the card) and pick another folder. The choice is global for all KoniSynth instances.
 2. The map file can be, in this order of preference:
    - Gravis' `ULTRAMID.INI` (in `ULTRASND\MIDI` of an original installation): the map the ULTRAMID driver used, with the
      patch each program plays for every card memory size. With it, the RAM control works as on the card.
@@ -18,12 +18,12 @@ early-90s PC music played through the UltraSound's General MIDI driver, and for 
    - Gravis' `DEFAULT.CFG` (programs 1-128; the drums in its `begin_multipatch` block).
 
    Patches are searched in the folder and its subfolders.
-3. Without patches, the section header says `no patches: see Patches...`.
+3. Without patches, the card shows `no patches: see Patches...` under the program list.
 
 Sources of patches: the `ULTRASND\MIDI` folder of an original installation, or the free FreePats set (GPL-3.0 or later
 with an exception; it sounds different from the Gravis set).
 
-**Patches... menu:**
+**PATCHES... menu:**
 
 | Item | What it does |
 |---|---|
@@ -34,15 +34,20 @@ with an exception; it sounds different from the Gravis set).
 
 ## Controls
 
+One module drawn as the card. Left column: the DRAM banks (RAM) and MODEL; centre: the GF1 chip and VOICES; then the
+PROGRAM list with PATCHES... and the DRIVER JUMPERS (KEYS, MULTI, BITS, LIBRARY: shunt up = default, click to move); on the
+right, the voice map. Dashed boxes mark what is not on the original card.
+
 | Control | What it does | Default |
 |---|---|---|
-| Model | Classic (1992), MAX (1994) or Extreme (1996). All use the same GF1 chip; the model sets the memory: Classic 256 KB to 1 MB, MAX 512 KB to 1 MB, Extreme 1 MB soldered (RAM is dimmed). | Classic |
-| Multitimbral (switch) | On: the 16 MIDI channels play as a General MIDI module (drums on channel 10), for .mid files and DAW tracks. Off: your keyboard plays the Keys setting. | off |
-| Keys | Program: your keyboard plays the program in the list. Rhythm: the drum kit (one sound per key). | Program |
+| Model (MODEL) | Classic (1992), MAX (1994) or Extreme (1996). All use the same GF1 chip; the model sets the memory: Classic 256 KB to 1 MB, MAX 512 KB to 1 MB, Extreme 1 MB soldered (RAM is dimmed). | Classic |
+| Multitimbral (MULTI jumper: OFF / ON) | On: the 16 MIDI channels play as a General MIDI module (drums on channel 10), for .mid files and DAW tracks. Off: your keyboard plays the Keys setting. | off |
+| Keys (KEYS jumper: PROG / RHY) | Program: your keyboard plays the program in the list. Rhythm: the drum kit (one sound per key). | Program |
 | Program | General MIDI program for Keys = Program (the sound comes from your patch set). | 1 - Acoustic Grand Piano |
-| RAM | Memory on the card: 256 KB, 512 KB, 768 KB or 1 MB. With `ULTRAMID.INI`, each program plays the patch that file gives for this size (for example, with 256 KB the organs play the patch of program 3, Electric Grand Piano). Without it, patches load as they are used and one that does not fit is replaced by a loaded patch of the same family. | 1 MB |
+| RAM (DRAM banks) | Memory on the card: 256 KB, 512 KB, 768 KB or 1 MB; click a bank. With `ULTRAMID.INI`, each program plays the patch that file gives for this size (for example, with 256 KB the organs play the patch of program 3, Electric Grand Piano). Without it, patches load as they are used and one that does not fit is replaced by a loaded patch of the same family. | 1 MB |
 | Voices | Active voices of the GF1, 14 to 32. More voices lower the output rate: 44.1 kHz with 14, 30.9 kHz with 20, 19.3 kHz with 32. | 24 |
-| Bits | Sample depth of the loaded patches. 8-bit: ULTRAMID's default, which keeps the high byte of each 16-bit sample (more noise, half the memory). 16-bit: its `-16` option. | 8-bit |
+| Bits (BITS jumper: 8 / 16) | Sample depth of the loaded patches. 8-bit: ULTRAMID's default, which keeps the high byte of each 16-bit sample (more noise, half the memory). 16-bit: its `-16` option. | 8-bit |
+| Library (LIBRARY jumper: INI / ALL) | Which patch each General MIDI program plays. ULTRAMID: the `ULTRAMID.INI` table for the chosen memory, as the card did (some programs share a patch; some effects, 120-122, 124-126 and 128, are silent even with 1 MB). All patches: every program plays its own patch, with no memory limit (the real card could not). | ULTRAMID |
 
 ## Display
 
@@ -115,3 +120,49 @@ engines. Microtuning is not applied.
 - UltraSound FAQ v1.56 (the voices / playback rate table).
 - Wikipedia, "Gravis Ultrasound" (models, memory).
 - DOSBox Staging, `gus.cpp` (pan law and output filter used as estimates).
+
+## Specifications
+
+![Gravis UltraSound panel](../images/engines/gravis-ultrasound.png)
+
+**At a glance**
+
+| | |
+|---|---|
+| CPU | 0.28 % (1 note), 0.33 % (8-note chord) of one core |
+| Latency | 0 samples reported to the DAW; internal 0.34-0.99 ms |
+| Memory | +5.6 MiB |
+| Voices | 14-32 active (default 24) |
+| Fidelity | GF1 from the Gravis SDK v2.01; driver tables match its library 127/127 |
+| Key limits | Pan law and output filter estimated; no ES1688 FM chip |
+
+What the figures mean: **CPU** is the share of one processor core the engine uses while it plays (100 % would be a whole
+core; lower is lighter), with the time it takes to compute one block of 256 samples (a block lasts 5,333 µs at 48 kHz).
+**Latency** is how late the sound comes after the note. **Memory** is what using the engine adds to a plugin instance.
+Each figure says whether it was measured or calculated; the method and the test computer are in the [Specifications
+overview](../specifications.md).
+
+| Item | Value | Notes |
+|---|---|---|
+| CPU, one held note | 0.28 % (0.23-0.32 %), 15 µs per block | Measured, Init sound, 24 voices, with the user's patch set |
+| CPU, 4-note chord | 0.31 % (0.27-0.44 %), 17 µs per block | Measured |
+| CPU, 8-note chord | 0.33 % (0.31-0.46 %), 18 µs per block | Measured |
+| Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
+| Internal delay | 0.34-0.99 ms | Calculated: band-limited steps 0.32 ms + chunks of 32 host samples (0-0.65 ms) + 8 kHz output low-pass (about 0.02 ms). Not reported to the DAW. |
+| Memory | +5.6 MiB | Measured with an ULTRAMID patch set (197 files): the patches are loaded into memory as 16-bit samples. The card RAM (256 KB-1 MB) is a budget, not an array. |
+| Voices | 14-32 active (default 24) |  |
+| Output | Stereo, 16 pan positions |  |
+| Internal rate | 617,400 / voices Hz: 44,100 (14), 25,725 (24), 19,294 (32) | To the host rate by sample-and-hold with band-limited steps |
+
+**Fidelity: what was checked, and against what**
+
+| Aspect | Checked against | Result |
+|---|---|---|
+| GF1 chip | Gravis UltraSound SDK v2.01, Low Level Toolkit (1993) | Verified; see How it works |
+| Driver rules | Machine code of the SDK library linked in PATCH.EXE | Calculated tables match the library: 127/127 and 12/12 |
+| Pan law, 8 kHz output low-pass | DOSBox Staging (fit to recordings of the Classic) | Estimate |
+
+**Not emulated, known limits**
+
+- Not verified: that ULTRAMID uses the same library.
+- Not emulated: the FM chip of the Extreme (ES1688); microtuning.

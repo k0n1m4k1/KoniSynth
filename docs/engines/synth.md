@@ -1,6 +1,6 @@
 # Synth
 
-The Synth is KoniSynth's own eight-voice polyphonic synthesizer (also Mono and Legato), with Moog traits: the 4-pole
+The Synth is KoniSynth's own polyphonic synthesizer (8-16 voices, also Mono and Legato), with Moog traits: the 4-pole
 ladder low-pass (LP 24) with three qualities against aliasing, the Minimoog Tri-Saw and an analog triangle measured on two
 Model D units. It does not emulate a specific instrument: it is a subtractive design with its own personality, combining
 four summed sources (a minBLEP oscillator with unison, a wavetable, a
@@ -386,7 +386,7 @@ selector in the header, the transfer curve (drag its point for the drive) and Dr
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Mode menu (header) | Poly: chords (8 voices). Mono: one note, last key wins. Legato: like Mono, overlapping notes slide without restarting the envelopes. | Poly, Mono, Legato / Poly |
+| Mode menu (header) | Poly: chords (8 voices; 12 or 16 with Voices, the Voice Count knob). Mono: one note, last key wins. Legato: like Mono, overlapping notes slide without restarting the envelopes. | Poly, Mono, Legato / Poly |
 | Glide | Portamento from the last note played (any voice); 0 = off. | 0-2000 ms / 0 ms |
 | Mod Wheel | Mod wheel (CC 1) depth: vibrato up to +/-1 semitone at the LFO 1 rate; works even with LFO 1 off. | 0-100 % / 50 % |
 
@@ -459,8 +459,8 @@ and settle (Restless Pluck). It applies to every slot that uses Random.
 
 ## Playing it
 
-- **Poly** plays up to 8 voices; **Mono** and **Legato** use a single voice. Unison (Voices) multiplies oscillators
-  inside each voice.
+- **Poly** plays up to 8 voices, or 12 or 16 with Voice Count; **Mono** and **Legato** use a single voice. Unison
+  (Voices) multiplies oscillators inside each voice.
 - In **Mono** and **Legato**, a note that arrives while the previous one is still in its release (notes that do not
   overlap, such as a glissando dragged across the keys) retriggers the envelopes from their current level, with filter
   and oscillators still running, as on an analog monosynth; the velocity level moves to the new note in 5 ms. There is
@@ -568,7 +568,7 @@ These are the Synth's own design choices, not an emulation of a particular unit.
 
 ## Factory presets
 
-324 of the 464 factory presets use the Synth; none of them uses a sample. In the preset list and
+324 of the 473 factory presets use the Synth; none of them uses a sample. In the preset list and
 the browser, `(s)` after a name means a user preset plays a sample of its own, and `(π)` that the preset uses the Math
 Models source (any of its models, Modal included). The 77 added in 1.0.0 and the new categories are described in [Synth preset bank](../preset-bank-2026-10-28.md).
 
@@ -624,9 +624,59 @@ another white key. By category:
 
 ## Limitations
 
-- 8 voices in Poly; Mono and Legato are single-voice. Unison is limited to 7 oscillators per voice.
+- 16 voices at most in Poly (Voice Count 8, 12 or 16; 8 by default); Mono and Legato are single-voice. Unison is
+  limited to 7 oscillators per voice.
 - The complex oscillator's 2x decimation filter adds 15 samples at the doubled rate (0.16 ms at 48 kHz).
 - Voice Saturation with the Fold curve is not level-compensated.
 - String Damping: with long Decay times the damping is limited to what can be compensated.
 - VCA Leak keeps released voices running and uses CPU.
 - The Sample source needs your own file; KoniSynth includes no samples.
+
+## Specifications
+
+![Synth panel](../images/engines/synth.png)
+
+**At a glance**
+
+| | |
+|---|---|
+| CPU | 0.52 % (1 note), 3.44 % (8-note chord) of one core |
+| Latency | 0 samples reported to the DAW; internal 0 ms with the defaults |
+| Memory | +0 MiB when selected (already allocated) |
+| Voices | 8, 12 or 16 (Voice Count, default 8) |
+| Fidelity | Own design, not an emulation; Tri-Saw and analog triangle fitted to recorded Model D units (1-3 dB RMS) |
+| Key limits | Up to 16 voices; some thermal and envelope details estimated |
+
+What the figures mean: **CPU** is the share of one processor core the engine uses while it plays (100 % would be a whole
+core; lower is lighter), with the time it takes to compute one block of 256 samples (a block lasts 5,333 µs at 48 kHz).
+**Latency** is how late the sound comes after the note. **Memory** is what using the engine adds to a plugin instance.
+Each figure says whether it was measured or calculated; the method and the test computer are in the [Specifications
+overview](../specifications.md).
+
+| Item | Value | Notes |
+|---|---|---|
+| CPU, one held note | 0.52 % (0.51-0.54 %), 28 µs per block | Measured, Init sound |
+| CPU, 4-note chord | 1.88 % (1.81-1.99 %), 100 µs per block | Measured |
+| CPU, 8-note chord | 3.44 % (3.41-3.71 %), 184 µs per block | Measured |
+| Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
+| Internal delay | 0 ms with the defaults | Calculated: minimum-phase minBLEP oscillators (no delay). Optional: Complex Oscillator 0.16 ms (31-tap half-band filter at 2x), Ladder quality Balanced 0.075-0.24 ms and High Quality 0.11-0.29 ms (measured group delay), per-voice saturation about 0.075 ms at 2x. Worst case with all of them: about 0.58 ms (calculated). None is reported to the DAW. |
+| Memory | +0 MiB when selected (already allocated) | Measured. Calculated: about 294 KiB of string, comb and band buffers per voice, 18 voices = about 5.2 MiB, allocated whether or not the Synth plays. Loaded only when used: a factory wavetable about 5.5 MiB per slot, a user wavetable up to about 22 MiB, a 60 s sample at 48 kHz about 22 MiB per slot. |
+| Voices | 8, 12 or 16 (Voice Count, default 8) | Poly, Mono, Legato, Unison, Paraphonic, Duophonic; up to 7 unison oscillators per voice |
+| Output | Stereo | Voice pan, stereo unison, two filters |
+| Internal rate | Host rate | Complex Oscillator at 2x; optional Ladder at 2x or 4x; saturation at 2x, 4x or 8x |
+
+**Fidelity: what was checked, and against what**
+
+| Aspect | Checked against | Result |
+|---|---|---|
+| Tri-Saw wave | Minimoog resistor values (47 k / 10 k) and a recorded Model D | Harmonics 2-10 within 1.05 dB RMS |
+| Analog triangle | Two recorded Model D units | Fit within 1.4-3.0 dB RMS |
+| Prophet-5 mixes | Voice schematic, Prophet-5 service manual rev 1/2 | Taken from the schematic |
+| Diode Clipper | Yeh, Abel and Smith (DAFx-07), Nexperia 1N4148 SPICE model | Error against a precise solver -49 to -100 dB |
+| Aliasing | Replica measurement | minBLEP oscillators: -106.6 dB |
+
+**Not emulated, known limits**
+
+- The Synth is KoniSynth's own design; it does not emulate a specific instrument.
+- Estimated: the thermal scale error after the AS3310 envelope model.
+- See [Limitations](#limitations) above.

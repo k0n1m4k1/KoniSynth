@@ -29,7 +29,7 @@ How the controls work:
 - **Latching keys** (ivory caps): click to press or release. The legend of the active position lights up.
 - Right-click any control for MIDI Learn, Set value and Reset.
 
-**DRIFT**, in the column of the power switch (next to RANGE), is the only control that is not on the instrument's panel: the
+**DRIFT**, in the column of the power switch (next to RANGE), is not on the instrument's panel (nor is RANGE): the
 slow oscillator drift, up to the factory spec of +/-0.5 % in 4 h (about 9 cents); 0-100 % / 30 %.
 
 A blinking dot next to a control's name means its value differs from the loaded preset.
@@ -188,3 +188,50 @@ Known differences from the original:
 - ATTACK stops at 3 s; the original reaches 5 s.
 - ENV AMOUNT and PEDAL move the cutoff in Hz. On the original, the envelope also moves it in octaves (up to about
   10 octaves at the top).
+
+## Specifications
+
+![Polivoks panel](../images/engines/polivoks.png)
+
+**At a glance**
+
+| | |
+|---|---|
+| CPU | 0.88 % (1 note), 1.01 % (8-note chord) of one core |
+| Latency | 4 samples (0.083 ms at 48 kHz) reported to the DAW; internal The same 4 samples |
+| Memory | no measurable increase (< 0.1 MiB) |
+| Voices | 2 (Duo: high note on VCO 1, low on VCO 2) |
+| Fidelity | LFO, envelopes and filter from the Soviet service schematic, checked against recordings |
+| Key limits | ATTACK reaches 3 s (original 5 s); some depths estimated |
+
+What the figures mean: **CPU** is the share of one processor core the engine uses while it plays (100 % would be a whole
+core; lower is lighter), with the time it takes to compute one block of 256 samples (a block lasts 5,333 µs at 48 kHz).
+**Latency** is how late the sound comes after the note. **Memory** is what using the engine adds to a plugin instance.
+Each figure says whether it was measured or calculated; the method and the test computer are in the [Specifications
+overview](../specifications.md).
+
+| Item | Value | Notes |
+|---|---|---|
+| CPU, one held note | 0.88 % (0.85-0.94 %), 47 µs per block | Measured, Init sound (duophonic: two oscillators) |
+| CPU, 4-note chord | 0.99 % (0.95-1.05 %), 53 µs per block | Measured |
+| CPU, 8-note chord | 1.01 % (0.98-1.05 %), 54 µs per block | Measured |
+| Latency reported to the DAW | 4 samples (0.083 ms at 48 kHz) | Measured. The DAW compensates it. It comes from the 4x oversampling of the filter. |
+| Internal delay | The same 4 samples | Measured: the half-band IIR filters of the 4x oversampling |
+| Memory | no measurable increase (< 0.1 MiB) | Measured. Calculated: about 10 KiB; nothing is loaded. |
+| Voices | 2 (Duo: high note on VCO 1, low on VCO 2) | One filter, one amplifier |
+| Output | Mono |  |
+| Internal rate | Host rate; the filter at 4x (192 kHz at 48 kHz) |  |
+
+**Fidelity: what was checked, and against what**
+
+| Aspect | Checked against | Result |
+|---|---|---|
+| LFO, envelopes, glide, filter control | Soviet service schematic "EMS Polivoks" (sheets 3, 6, 13-16) and the owner's manual | Calculated from the schematic: LFO 1.784-28.03 Hz, envelope time constants 1 ms-5.0 s, filter 5.976 µA/oct |
+| LFO and filter sweep | Recordings of real units | LFO 4.45 / 4.89 / 6.63 Hz (inside the range); LFO to filter 517-8613 Hz = 4.06 oct peak to peak |
+| Envelopes | Recordings | Fastest attack 2.1 ms (10-90 %), fastest decay 27 ms to -20 dB |
+
+**Not emulated, known limits**
+
+- Estimated: pulse widths 25 % and 10 %, FM and LFO depths, pedal amount, crossover distortion, retrigger on every key.
+- ATTACK reaches 3 s (original 5 s); ENV AMOUNT and the pedal add Hz instead of octaves; octave stretch not modelled.
+- See [Limitations](#limitations) above.

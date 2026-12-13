@@ -115,3 +115,49 @@ The factory scores are KoniSynth's own compositions, inspired by known uses of t
   irregularity (estimated), and detuning between discs (not added).
 - Tones above the Nyquist limit are silenced (in the code, above 0.45 x the sample rate), so the top tones of the
   10 octaves may not sound at low sample rates.
+
+## Specifications
+
+![ANS panel](../images/engines/ans.png)
+
+**At a glance**
+
+| | |
+|---|---|
+| CPU | 0.93 % (Noise Bands score playing (Hold)), 0.33 % (Init score, one key) of one core |
+| Latency | 0 samples reported to the DAW; internal 0 ms |
+| Memory | no measurable increase (< 0.1 MiB) |
+| Voices | 720 sine tones |
+| Fidelity | Disc frequencies and scan speed from the published specifications (single source) |
+| Key limits | Not compared with recordings; emulsion law estimated |
+
+What the figures mean: **CPU** is the share of one processor core the engine uses while it plays (100 % would be a whole
+core; lower is lighter), with the time it takes to compute one block of 256 samples (a block lasts 5,333 µs at 48 kHz).
+**Latency** is how late the sound comes after the note. **Memory** is what using the engine adds to a plugin instance.
+Each figure says whether it was measured or calculated; the method and the test computer are in the [Specifications
+overview](../specifications.md).
+
+| Item | Value | Notes |
+|---|---|---|
+| CPU, Noise Bands score playing (Hold) | 0.93 % (0.78-1.31 %), 50 µs per block | Measured. Up to 720 sine tones; the cost follows the score, not the keys |
+| CPU, Init score, one key | 0.33 % (0.30-0.35 %), 18 µs per block | Measured (the Init plate is nearly silent) |
+| Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
+| Internal delay | 0 ms | Calculated. Each tone follows the plate with a 1 ms time constant, the fastest attack of the original (brochure). |
+| Memory | no measurable increase (< 0.1 MiB) | Measured. Calculated: about 35 KiB of tone state and a 360 KiB score (720 x 512), both allocated in every instance. |
+| Voices | 720 sine tones | Keys transpose the whole plate |
+| Output | Mono |  |
+| Internal rate | Host rate | Tones above 0.45 x sample rate are muted: at 48 kHz all 720 sound |
+
+**Fidelity: what was checked, and against what**
+
+| Aspect | Checked against | Result |
+|---|---|---|
+| Base frequency 21.09375 Hz and disc speeds | Published disc speeds (single source) | Calculated |
+| Scan speed 0-24 mm/s, attack 1 ms | 1964 VDNKh brochure and interviews | Single source |
+
+**Not emulated, known limits**
+
+- No measurement against recordings of the ANS.
+- Estimated: the width-to-amplitude law and the emulsion.
+- Not modelled: detuning between discs.
+- See [Limitations](#limitations) above.
