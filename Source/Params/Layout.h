@@ -174,8 +174,10 @@ static APVTS::ParameterLayout createLayout()
     // Tri-Saw (Minimoog), mezclas del Prophet 5, Saw+Pulse 1:1 (Juno-106). Saw Down = la sierra invertida (waveSign,
     // Dsp/OscillatorCore.h). Desde el formato 12, los índices desde Square suben uno (PresetManager::sawDownFromFormat12).
     // Saw+Pulse (Juno) añadidas al final de wave, osc2Wave, osc3Wave y modWave en la 1.0.0-alpha: los presets guardan el
-    // índice y no cambian; las automatizaciones grabadas sí (JUCE normaliza como índice / (n - 1))
-    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "wave", 1 }, "Wave", StringArray { "Sine", "Triangle", "Saw Up", "Saw Down", "Square", "Tri-Saw (Minimoog)", "Saw+Pulse (Prophet 5)", "Saw+Tri (Prophet 5)", "Tri+Pulse (Prophet 5)", "Saw+Tri+Pulse (Prophet 5)", "Saw+Pulse 1:1 (Juno-106)" }, 0));
+    // índice y no cambian; las automatizaciones grabadas sí (JUCE normaliza como índice / (n - 1)). Super Saw (JP-8000, 1996)
+    // al final de wave, osc2Wave y osc3Wave en la 1.1.x: es también su sitio cronológico (Minimoog, Prophet 5, Juno-106,
+    // JP-8000); modWave no la lleva (siete sierras no sirven de modulador). Mismo efecto en las automatizaciones (10 -> 11 pasos)
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "wave", 1 }, "Wave", StringArray { "Sine", "Triangle", "Saw Up", "Saw Down", "Square", "Tri-Saw (Minimoog)", "Saw+Pulse (Prophet 5)", "Saw+Tri (Prophet 5)", "Tri+Pulse (Prophet 5)", "Saw+Tri+Pulse (Prophet 5)", "Saw+Pulse 1:1 (Juno-106)", "Super Saw (JP-8000)" }, 0));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "attack", 1 },  "Attack",  skewed (0.0002f, 5.0f, 0.2f), 0.01f, seconds));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "decay", 1 },   "Decay",   skewed (0.0002f, 20.0f, 0.2f), 0.1f,  seconds));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "sustain", 1 }, "Sustain", NormalisableRange<float> (0.0f, 1.0f), 0.8f, percent));
@@ -191,7 +193,7 @@ static APVTS::ParameterLayout createLayout()
     // Las formas en el orden de wave. Hasta el formato de preset 7, Wavetable y Sample eran las dos últimas opciones (10, 11);
     // desde el 8 (1.0.1) son fuentes propias con su nivel (osc2WtLevel, osc2SampleLevel): PresetManager::splitOscFamilies migra
     // presets y proyectos. Quitarlas del final no mueve las demás; las automatizaciones grabadas sí (11 -> 9 pasos)
-    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "osc2Wave", 1 },    "Osc2 Wave",   StringArray { "Sine", "Triangle", "Saw Up", "Saw Down", "Square", "Tri-Saw (Minimoog)", "Saw+Pulse (Prophet 5)", "Saw+Tri (Prophet 5)", "Tri+Pulse (Prophet 5)", "Saw+Tri+Pulse (Prophet 5)", "Saw+Pulse 1:1 (Juno-106)" }, 2));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "osc2Wave", 1 },    "Osc2 Wave",   StringArray { "Sine", "Triangle", "Saw Up", "Saw Down", "Square", "Tri-Saw (Minimoog)", "Saw+Pulse (Prophet 5)", "Saw+Tri (Prophet 5)", "Tri+Pulse (Prophet 5)", "Saw+Tri+Pulse (Prophet 5)", "Saw+Pulse 1:1 (Juno-106)", "Super Saw (JP-8000)" }, 2));
     l.add (std::make_unique<AudioParameterInt>    (ParameterID { "osc2Octave", 1 },  "Osc2 Octave", -2, 2, 0));
     l.add (std::make_unique<AudioParameterInt>    (ParameterID { "osc2Semi", 1 },    "Osc2 Semi",   -12, 12, 0));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "osc2Fine", 1 },    "Osc2 Fine",   NormalisableRange<float> (-50.0f, 50.0f), 0.0f,
@@ -303,6 +305,15 @@ static APVTS::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterInt>   (ParameterID { "unisonVoices", 1 }, "Unison Voices", 1, 7, 1));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "unisonDetune", 1 }, "Unison Detune", NormalisableRange<float> (0.0f, 50.0f), 12.0f, cents));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "unisonSpread", 1 }, "Unison Spread", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    // Super Saw (forma "Super Saw (JP-8000)" de Osc 1, Osc 2 y Osc 3): Detune y Mix del JP-8000, 0..1 como sus 128 pasos /
+    // 127 (Szabo 2010, tabla 2). Valores por defecto: el centro del recorrido (elección propia: no hay patch Init publicado)
+    for (const auto* o : { "", "osc2", "osc3" })
+    {
+        const auto id = String (o).isEmpty() ? String ("superSaw") : String (o) + "SuperSaw";
+        const auto n = String (o).isEmpty() ? String ("Super Saw") : String (o).replace ("osc", "Osc") + " Super Saw";
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { id + "Detune", 1 }, n + " Detune", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { id + "Mix", 1 }, n + " Mix", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    }
     // Paneo por voz (Synth): cada nota recibe una posición en ±Voice Pan al empezar: alterna L/R, sigue al teclado
     // (C2 izquierda .. C6 derecha) o al azar. Ley equal-power con ganancia 1 en el centro; 0 = todas al centro (como antes)
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "voicePan", 1 }, "Voice Pan", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
@@ -1418,7 +1429,7 @@ static APVTS::ParameterLayout createLayout()
     // como Osc 2 (en la 1.0.0-beta, Semi ±24 sobre una base de -1 o -2 octavas: de -4 a +1).
     // Sus Wavetable (tabla propia, osc3WtTable, fichero osc3WtPath) y Sample (fichero propio, osc3SamplePath) son fuentes con su
     // nivel (osc3WtLevel, osc3SampleLevel) desde el formato 8, como en Osc 2
-    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "osc3Wave", 1 }, "Osc3 Wave", StringArray { "Sine", "Triangle", "Saw Up", "Saw Down", "Square", "Tri-Saw (Minimoog)", "Saw+Pulse (Prophet 5)", "Saw+Tri (Prophet 5)", "Tri+Pulse (Prophet 5)", "Saw+Tri+Pulse (Prophet 5)", "Saw+Pulse 1:1 (Juno-106)" }, 4));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "osc3Wave", 1 }, "Osc3 Wave", StringArray { "Sine", "Triangle", "Saw Up", "Saw Down", "Square", "Tri-Saw (Minimoog)", "Saw+Pulse (Prophet 5)", "Saw+Tri (Prophet 5)", "Tri+Pulse (Prophet 5)", "Saw+Tri+Pulse (Prophet 5)", "Saw+Pulse 1:1 (Juno-106)", "Super Saw (JP-8000)" }, 4));
     l.add (std::make_unique<AudioParameterInt>    (ParameterID { "osc3Semi", 1 }, "Osc3 Semi", -12, 12, 0));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "osc3Fine", 1 }, "Osc3 Fine", NormalisableRange<float> (-50.0f, 50.0f), 0.0f,
                                                    parsing (AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (v, 1) + " ct"; }))));

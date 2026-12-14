@@ -179,13 +179,14 @@ public:
         // (grupo modulable, Section::layoutModFrame)
         osc.withCombo (s, "wave")
            .withKnob (s, "osc1Level", "Level").withKnob (s, "pulseWidth", "PW")
+           .withKnob (s, "superSawDetune", "SS Detune").withKnob (s, "superSawMix", "SS Mix") // Super Saw, fuera del recuadro UNISON
            .withKnob (s, "unisonVoices", "Voices").withKnob (s, "unisonDetune", "Detune").withKnob (s, "unisonSpread", "Spread")
            .withUnisonFrame ({ "unisonVoices", "unisonDetune", "unisonSpread" })
            .withKnob (s, "pwmDepth", "PWM").withKnob (s, "drift", "Drift")
            .withKnob (s, "pitchEnvAmount", "P.Env").withKnob (s, "pitchEnvDecay", "P.Decay")
            .withKnob (s, "osc1TriSym", "Tri Sym").withKnob (s, "osc1TriRound", "Tri Round")
            .withSideBody (pitchEnvView, 120, true)
-           .withControlRows (2); // 6 + 5 perillas: la fila del display es alta y así el display gana ancho
+           .withControlRows (2); // 7 + 6 perillas: la fila del display es alta y así el display gana ancho
         // Mod Src y Sync no son perillas: son conexiones del panel PATCH (PatchBay, a la derecha de la sección)
         complexSection.withToggle (s, "complexOn").withCombo (s, "modWave")
                       .withKnob (s, "fmIndex", "FM").withKnob (s, "timbre", "Timbre")
@@ -206,14 +207,16 @@ public:
                    .withKnob (s, "osc2Level", "Level").withKnob (s, "osc2Semi", "Semi").withKnob (s, "osc2UnisonVoices", "Voices")
                    .withKnob (s, "osc2Octave", "Oct").withKnob (s, "osc2Fine", "Fine").withKnob (s, "osc2UnisonDetune", "Detune")
                    .withKnob (s, "osc2TriSym", "Tri Sym").withKnob (s, "osc2TriRound", "Tri Round").withKnob (s, "osc2UnisonSpread", "Spread")
+                   .withKnob (s, "osc2SuperSawDetune", "SS Detune").withKnob (s, "osc2SuperSawMix", "SS Mix") // cuarta fila: Super Saw
                    .withUnisonFrame ({ "osc2UnisonVoices", "osc2UnisonDetune", "osc2UnisonSpread" })
-                   .withControlRows (3);
+                   .withControlRows (4);
         osc3Section.withCombo (s, "osc3Wave") // mismo orden que Osc 2 (las perillas con el mismo nombre, en el mismo sitio)
                    .withKnob (s, "subLevel", "Level").withKnob (s, "osc3Semi", "Semi").withKnob (s, "osc3UnisonVoices", "Voices")
                    .withKnob (s, "osc3Octave", "Oct").withKnob (s, "osc3Fine", "Fine").withKnob (s, "osc3UnisonDetune", "Detune")
                    .withKnob (s, "osc3TriSym", "Tri Sym").withKnob (s, "osc3TriRound", "Tri Round").withKnob (s, "osc3UnisonSpread", "Spread")
+                   .withKnob (s, "osc3SuperSawDetune", "SS Detune").withKnob (s, "osc3SuperSawMix", "SS Mix")
                    .withUnisonFrame ({ "osc3UnisonVoices", "osc3UnisonDetune", "osc3UnisonSpread" })
-                   .withControlRows (3);
+                   .withControlRows (4);
         osc2WtSection.withCombo (s, "osc2WtTable")
                      .withHeaderButton ("Edit Table...", "Open the wavetable editor of Osc 2: its own table, independent of the Wavetable "
                                         "tab of Osc 1; see the frames, load your own file.",
@@ -2122,9 +2125,18 @@ private:
                          || (waveUsesPw (osc2Wave) && osc2Sounds);
         dim (osc.knobFor ("pulseWidth"), ! pwUsed);
         dim (osc.knobFor ("pwmDepth"), ! pwUsed);
-        const auto unison = v ("unisonVoices") > 1.5f;
+        // Super Saw: sus siete sierras sustituyen al unísono (Voices y Detune descansan; Spread la abre en estéreo)
+        const auto ss1 = isSuperSaw ((int) v ("wave")), ss2 = isSuperSaw ((int) v ("osc2Wave")), ss3 = isSuperSaw ((int) v ("osc3Wave"));
+        const auto unison = v ("unisonVoices") > 1.5f && ! ss1;
+        dim (osc.knobFor ("unisonVoices"), ss1);
         dim (osc.knobFor ("unisonDetune"), ! unison);
-        dim (osc.knobFor ("unisonSpread"), ! unison);
+        dim (osc.knobFor ("unisonSpread"), ! unison && ! ss1);
+        dim (osc.knobFor ("superSawDetune"), ! ss1 || ! osc1Sounds);
+        dim (osc.knobFor ("superSawMix"), ! ss1 || ! osc1Sounds);
+        for (auto* id : { "osc2SuperSawDetune", "osc2SuperSawMix" })
+            dim (osc2Section.knobFor (id), ! ss2 || ! osc2Sounds);
+        for (auto* id : { "osc3SuperSawDetune", "osc3SuperSawMix" })
+            dim (osc3Section.knobFor (id), ! ss3 || ! osc3Sounds);
         dim (osc.knobFor ("pitchEnvDecay"), std::abs (v ("pitchEnvAmount")) < 1.0e-4f);
         for (const auto* id : { "voiceSatBias", "voiceSatTone", "voiceSatMix", "voiceSatOutput" }) // sin Drive, la saturación no está
             dim (satSection.knobFor (id), v ("voiceSatDrive") < 0.05f);
@@ -2133,12 +2145,12 @@ private:
         for (auto* id : { "osc2Octave", "osc2Semi", "osc2Fine" })
             dim (osc2Section.knobFor (id), ! family2);
         // Unísono de Osc 2 / Osc 3: solo su forma (no su WT ni su Sample); Detune y Spread, con 2+ copias
-        dim (osc2Section.knobFor ("osc2UnisonVoices"), ! osc2Sounds);
-        dim (osc3Section.knobFor ("osc3UnisonVoices"), ! osc3Sounds);
-        for (auto* id : { "osc2UnisonDetune", "osc2UnisonSpread" })
-            dim (osc2Section.knobFor (id), ! osc2Sounds || v ("osc2UnisonVoices") < 1.5f);
-        for (auto* id : { "osc3UnisonDetune", "osc3UnisonSpread" })
-            dim (osc3Section.knobFor (id), ! osc3Sounds || v ("osc3UnisonVoices") < 1.5f);
+        dim (osc2Section.knobFor ("osc2UnisonVoices"), ! osc2Sounds || ss2);
+        dim (osc3Section.knobFor ("osc3UnisonVoices"), ! osc3Sounds || ss3);
+        dim (osc2Section.knobFor ("osc2UnisonDetune"), ! osc2Sounds || ss2 || v ("osc2UnisonVoices") < 1.5f);
+        dim (osc2Section.knobFor ("osc2UnisonSpread"), ! osc2Sounds || (! ss2 && v ("osc2UnisonVoices") < 1.5f));
+        dim (osc3Section.knobFor ("osc3UnisonDetune"), ! osc3Sounds || ss3 || v ("osc3UnisonVoices") < 1.5f);
+        dim (osc3Section.knobFor ("osc3UnisonSpread"), ! osc3Sounds || (! ss3 && v ("osc3UnisonVoices") < 1.5f));
         dim (&osc2Section.comboComponent(), ! osc2Sounds);
         for (const auto* id : { "osc3Octave", "osc3Semi", "osc3Fine" })
             dim (osc3Section.knobFor (id), ! family3);

@@ -67,6 +67,9 @@ struct Params
         osc3TriSym = get ("osc3TriSym"); osc3TriRound = get ("osc3TriRound");
         osc2UnisonVoices = get ("osc2UnisonVoices"); osc2UnisonDetune = get ("osc2UnisonDetune"); osc2UnisonSpread = get ("osc2UnisonSpread");
         osc3UnisonVoices = get ("osc3UnisonVoices"); osc3UnisonDetune = get ("osc3UnisonDetune"); osc3UnisonSpread = get ("osc3UnisonSpread");
+        superSawDetune = get ("superSawDetune"); superSawMix = get ("superSawMix");
+        osc2SuperSawDetune = get ("osc2SuperSawDetune"); osc2SuperSawMix = get ("osc2SuperSawMix");
+        osc3SuperSawDetune = get ("osc3SuperSawDetune"); osc3SuperSawMix = get ("osc3SuperSawMix");
         noiseLevel = get ("noiseLevel"); noiseColor = get ("noiseColor");
         noiseTone = get ("noiseTone"); noiseBand = get ("noiseBand"); noiseWidth = get ("noiseWidth");
         noiseAttack = get ("noiseAttack"); noiseDecay = get ("noiseDecay"); noisePath = get ("noisePath");
@@ -417,6 +420,7 @@ struct Params
                        *osc3WtLevel {}, *osc3SampleLevel {}, *osc3WtMute {}, *osc3SampleMute {}, *osc2WtPosition {}, *osc2WtTable {}, *osc3Wave {}, *osc3Semi {}, *osc3Fine {},
                        *osc1TriSym {}, *osc1TriRound {}, *osc2TriSym {}, *osc2TriRound {}, *osc3TriSym {}, *osc3TriRound {},
                        *osc2UnisonVoices {}, *osc2UnisonDetune {}, *osc2UnisonSpread {}, *osc3UnisonVoices {}, *osc3UnisonDetune {}, *osc3UnisonSpread {},
+                       *superSawDetune {}, *superSawMix {}, *osc2SuperSawDetune {}, *osc2SuperSawMix {}, *osc3SuperSawDetune {}, *osc3SuperSawMix {},
                        *wtLevel {}, *wtTable {}, *wtPosition {},
                        *stringLevel {}, *stringDecay {}, *stringBright {}, *stringPick {},
                        *sampleLevel {}, *sampleLength {}, *sampleRoot {}, *sampleStart {}, *sampleLoop {}, *inputGain {}, *inputMonitor {},

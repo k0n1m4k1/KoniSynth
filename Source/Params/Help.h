@@ -815,7 +815,10 @@ static juce::String paramHelp (const juce::String& id)
                   "than saw, with a bit more edge than triangle.\n"
                   "Saw+Pulse, Saw+Tri, Tri+Pulse, Saw+Tri+Pulse: waveforms switched on together in one Prophet-5 "
                   "oscillator, mixed in its proportions (the pulse follows Pulse Width).\n"
-                  "Saw+Pulse (Juno): the Juno-106 saw and pulse together, at equal level." },
+                  "Saw+Pulse (Juno): the Juno-106 saw and pulse together, at equal level.\n"
+                  "Super Saw (JP-8000): seven saws detuned as on the Roland JP-8000, with a high-pass at the note: "
+                  "the trance lead and pad. SS Detune and SS Mix shape it; it uses its own seven copies, so the "
+                  "unison Voices and Detune knobs rest (Spread still opens it in stereo)." },
         { "attack", "How long the sound takes to reach full volume when you press a key." },
         { "decay", "How long the volume takes to fall from its peak to the Sustain level." },
         { "sustain", "Volume while you hold the key." },
@@ -833,6 +836,7 @@ static juce::String paramHelp (const juce::String& id)
                       "Tri-Saw: the Minimoog triangle-sawtooth.\n"
                       "Saw+Pulse, Saw+Tri, Tri+Pulse, Saw+Tri+Pulse (Prophet 5): Prophet-5 waveform mixes.\n"
                       "Saw+Pulse 1:1 (Juno-106): the Juno-106 mix (see Wave).\n"
+                      "Super Saw (JP-8000): seven detuned saws (see Wave), with SS Detune and SS Mix.\n"
                       "Its own wavetable and sample play alongside, at their own levels (WT Lvl, Smp Lvl)." },
         { "osc2WtPosition", "Where in the wavetable of Osc 2 the sound is taken from (its Wavetable tab). Heard with "
                             "its Level." },
@@ -859,6 +863,7 @@ static juce::String paramHelp (const juce::String& id)
                       "Tri-Saw: the Minimoog triangle-sawtooth.\n"
                       "The Saw/Tri/Pulse mixes are the Prophet-5 and Juno-106 ones (see Wave), with the pulse at 50 "
                       "%.\n"
+                      "Super Saw (JP-8000): seven detuned saws (see Wave), with SS Detune and SS Mix.\n"
                       "Its own wavetable and sample play alongside, at their own levels (WT Lvl, Smp Lvl). Sync works "
                       "with all of them." },
         { "osc3Sync", "Hard-syncs oscillator 3 to oscillator 1. Raise its tuning for the metallic sync sound.\n"
@@ -923,6 +928,21 @@ static juce::String paramHelp (const juce::String& id)
         { "osc3UnisonDetune", "How far apart the Oscillator 3 unison copies are tuned, in cents.\n"
                               "Spread evenly from -Detune to +Detune." },
         { "osc3UnisonSpread", "How wide the Oscillator 3 unison copies spread in stereo." },
+        { "superSawDetune", "Super Saw waveform: how far apart its seven saws are tuned, with the JP-8000 curve: gentle "
+                            "up to the middle, then steeper, and very wide at the top (about -2 / +1.8 semitones for the "
+                            "outer saws at 100 %).\n"
+                            "Default: 50 %." },
+        { "superSawMix", "Super Saw waveform: level of the six detuned saws against the centre one, with the JP-8000 "
+                         "curves (the centre saw gets quieter as the others come up, and the whole gets louder).\n"
+                         "Default: 50 %." },
+        { "osc2SuperSawDetune", "Super Saw waveform of Oscillator 2: how far apart its seven saws are tuned (see Osc 1 SS "
+                                "Detune).\nDefault: 50 %." },
+        { "osc2SuperSawMix", "Super Saw waveform of Oscillator 2: level of the six detuned saws against the centre one "
+                             "(see Osc 1 SS Mix).\nDefault: 50 %." },
+        { "osc3SuperSawDetune", "Super Saw waveform of Oscillator 3: how far apart its seven saws are tuned (see Osc 1 SS "
+                                "Detune).\nDefault: 50 %." },
+        { "osc3SuperSawMix", "Super Saw waveform of Oscillator 3: level of the six detuned saws against the centre one "
+                             "(see Osc 1 SS Mix).\nDefault: 50 %." },
         { "noiseLevel", "Volume of the noise in the mixer: wind, percussion, breath." },
         { "noiseColor", "The character of the noise. All except velvet play at the same level as white.\n"
                         "White: bright hiss. Pink: darker, like rain.\n"

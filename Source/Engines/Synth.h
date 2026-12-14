@@ -133,7 +133,8 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         std::copy (std::begin (lanes.phase), std::end (lanes.phase), prevPhases.begin());
         std::copy (std::begin (lanes.ratio), std::end (lanes.ratio), prevRatios.begin());
         const auto prevOsc2 = osc2Phase, prevSub = subPhase, prevSync = syncPhase;
-        numUnison = juce::jlimit (1, maxUnison, (int) params.unisonVoices->load());
+        // Super Saw: sus siete sierras son siete carriles (el unísono de Osc 1 no se multiplica con ella)
+        numUnison = isSuperSaw ((int) params.wave->load()) ? 7 : juce::jlimit (1, maxUnison, (int) params.unisonVoices->load());
         for (int u = 0; u < konisimd::kLanes; ++u) // carriles inactivos: ganancia 0, relación 1 (la ruta AVX2 los calcula igual)
         {
             lanes.ratio[u] = 1.0;
@@ -253,8 +254,13 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         // del generador para sus fases no desplazan las del resto de la nota; con 1 copia no hay ninguna (la ruta de siempre)
         const auto phaseMode = (int) params.oscPhase->load();
         const auto elapsed = (double) std::max<juce::int64> (0, clock.timeline + clock.eventOffset - lastRenderEnd);
-        startUnisonLanes (osc2Lanes, numUnison2, (int) params.osc2UnisonVoices->load(), phaseMode, elapsed * lastDt2);
-        startUnisonLanes (osc3Lanes, numUnison3, (int) params.osc3UnisonVoices->load(), phaseMode, elapsed * lastDt * lastSubRatio);
+        startUnisonLanes (osc2Lanes, numUnison2, isSuperSaw ((int) params.osc2Wave->load()) ? 7 : (int) params.osc2UnisonVoices->load(),
+                          phaseMode, elapsed * lastDt2);
+        startUnisonLanes (osc3Lanes, numUnison3, isSuperSaw ((int) params.osc3Wave->load()) ? 7 : (int) params.osc3UnisonVoices->load(),
+                          phaseMode, elapsed * lastDt * lastSubRatio);
+        ssHpf1.reset(); // pasa-altos de la Super Saw: sin la cola de la nota anterior
+        ssHpf2.reset();
+        ssHpf3.reset();
     }
 
     // Fases de los carriles del unísono de Osc 2 / Osc 3 al empezar la nota. Como en Osc 1: libres (aleatorias) aunque no haya
@@ -299,6 +305,23 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
             const auto angle = (spread * pos + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
             l.gainL[(size_t) u] = juce::MathConstants<float>::sqrt2 * std::cos (angle) * unisonNorm;
             l.gainR[(size_t) u] = juce::MathConstants<float>::sqrt2 * std::sin (angle) * unisonNorm;
+        }
+    }
+
+    // Super Saw (OscillatorCore.h, SuperSaw): relaciones 1 + offset·d(Detune) y niveles de Mix del JP-8000; panorama
+    // equal-power ±Spread como el unísono (el JP-8000 es mono por voz: Spread 0 lo deja así), por posición de la sierra
+    static void setSuperSawLanes (konisimd::UnisonLanes& l, float detune, float mix, float spread)
+    {
+        const auto d = SuperSaw::detuneCurve ((double) detune);
+        const auto gc = SuperSaw::centreGain (mix), gs = SuperSaw::sideGain (mix);
+        for (int u = 0; u < 7; ++u)
+        {
+            const auto pos = (float) u / 3.0f - 1.0f; // -1..1
+            l.ratio[(size_t) u] = 1.0 + SuperSaw::offsets[u] * d;
+            const auto g = u == 3 ? gc : gs;
+            const auto angle = (spread * pos + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
+            l.gainL[(size_t) u] = juce::MathConstants<float>::sqrt2 * std::cos (angle) * g;
+            l.gainR[(size_t) u] = juce::MathConstants<float>::sqrt2 * std::sin (angle) * g;
         }
     }
 
@@ -570,11 +593,18 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         const auto timbreBase = complex.timbre;
 
         // Unísono de Osc 1 y, con 2+ copias, el de Osc 2 / Osc 3 (setUnisonLanes)
+        // Super Saw: sus siete carriles con las relaciones y niveles del JP-8000 (si la nota empezó con ella: 7 carriles)
         const auto spread = params.unisonSpread->load();
-        setUnisonLanes (lanes, numUnison, params.unisonDetune->load(), spread);
+        ss1 = isSuperSaw ((int) params.wave->load()) && numUnison == 7;
+        if (ss1) setSuperSawLanes (lanes, params.superSawDetune->load(), params.superSawMix->load(), spread);
+        else setUnisonLanes (lanes, numUnison, params.unisonDetune->load(), spread);
         const auto spread2 = params.osc2UnisonSpread->load(), spread3 = params.osc3UnisonSpread->load();
-        if (numUnison2 > 1) setUnisonLanes (osc2Lanes, numUnison2, params.osc2UnisonDetune->load(), spread2);
-        if (numUnison3 > 1) setUnisonLanes (osc3Lanes, numUnison3, params.osc3UnisonDetune->load(), spread3);
+        ss2 = isSuperSaw ((int) params.osc2Wave->load()) && numUnison2 == 7;
+        ss3 = isSuperSaw ((int) params.osc3Wave->load()) && numUnison3 == 7;
+        if (ss2) setSuperSawLanes (osc2Lanes, params.osc2SuperSawDetune->load(), params.osc2SuperSawMix->load(), spread2);
+        else if (numUnison2 > 1) setUnisonLanes (osc2Lanes, numUnison2, params.osc2UnisonDetune->load(), spread2);
+        if (ss3) setSuperSawLanes (osc3Lanes, params.osc3SuperSawDetune->load(), params.osc3SuperSawMix->load(), spread3);
+        else if (numUnison3 > 1) setUnisonLanes (osc3Lanes, numUnison3, params.osc3UnisonDetune->load(), spread3);
         const auto stereo = (numUnison > 1 && spread > 0.0f) || busInput // la voz del bus parafónico filtra en estéreo
                             || (numUnison2 > 1 && spread2 > 0.0f) || (numUnison3 > 1 && spread3 > 0.0f);
 
@@ -899,6 +929,8 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
                 left = -left;
                 right = -right;
             }
+            if (ss1) // Super Saw: pasa-altos en la fundamental de la sierra central (también con el Complex)
+                ssHpf1.process (dt, left, right);
 
             // Mezclador: Osc 1 (con unísono/complejo, estéreo) + Osc 2, sub, ruido y sample (mono, al centro)
             // (nyquistGain: la fundamental de Osc 1 no se pliega por encima de Nyquist; el Complex, con FM / AM / sync y su propio
@@ -1424,7 +1456,8 @@ private:
         const auto wtLvl2 = mix.osc2WtLevel * g2, wtLvl3 = mix.osc3WtLevel * g3;
 
         if (mix.osc2Level > 0.0f && numUnison2 > 1)
-            unisonLanesStep (osc2Lanes, numUnison2, mix.osc2Wave, mix.osc2Tri, dt, dt2, pw, lvl2, mix.osc2Sync, Params::srcOsc2, uniL, uniR);
+            unisonLanesStep (osc2Lanes, numUnison2, mix.osc2Wave, mix.osc2Tri, dt, dt2, pw, lvl2, mix.osc2Sync, Params::srcOsc2, uniL, uniR,
+                             ss2 ? &ssHpf2 : nullptr);
         else if (mix.osc2Level > 0.0f)
         {
             const auto s = oscillator (mix.osc2Wave, osc2Phase, dt2, pw, false);
@@ -1445,7 +1478,8 @@ private:
         // Osc 3: mismas formas que Osc 2 (la cuadrada va siempre al 50 %: no sigue al mando PW, como el Sub), y su familia
         const auto dt3 = dt * mix.subRatio;
         if (mix.subLevel > 0.0f && numUnison3 > 1)
-            unisonLanesStep (osc3Lanes, numUnison3, mix.subWave, mix.osc3Tri, dt, dt3, 0.5f, lvl3, mix.osc3Sync, Params::srcOsc3, uniL, uniR);
+            unisonLanesStep (osc3Lanes, numUnison3, mix.subWave, mix.osc3Tri, dt, dt3, 0.5f, lvl3, mix.osc3Sync, Params::srcOsc3, uniL, uniR,
+                             ss3 ? &ssHpf3 : nullptr);
         else if (mix.subLevel > 0.0f)
         {
             const auto s = oscillator (mix.subWave, subPhase, dt3, 0.5f, false);
@@ -1523,8 +1557,11 @@ private:
     // gain = nivel con el signo de Saw Down y nyquistGain del oscilador sin desafinar. Ruta AVX2 con 3+ copias sin sync
     // (unisonStepAvx2 suma y avanza las fases; inactivos: ganancia 0). La fase del oscilador (osc2Phase / subPhase) sigue
     // siendo la de referencia sin desafinar: sync, matriz, modulador del Complex y sus Wavetable / Sample
+    // hpf: el pasa-altos de la Super Saw (nullptr sin ella). Filtra la suma ingenua de los carriles; sus correcciones minBLEP
+    // van por uniBlep, compartido con el otro oscilador, sin filtrar: son cortas y casi solo de agudos (un polo en f0 deja
+    // pasar 4·f0 a -0,26 dB, calculado), así que el error queda por debajo de eso mientras f0 < fs/8
     void unisonLanesStep (konisimd::UnisonLanes& l, int count, int wave, const TriShape& tri, double dt, double dtOsc,
-                          float pwOsc, float gain, bool sync, int source, float& outL, float& outR)
+                          float pwOsc, float gain, bool sync, int source, float& outL, float& outR, SuperSaw::Hpf* hpf = nullptr)
     {
         const auto shaped = tri.active && wave == triangle;
         const auto syncWraps = syncPhase + dt >= 1.0;
@@ -1562,6 +1599,8 @@ private:
                 l.phase[u] -= std::floor (l.phase[u]);
             }
         }
+        if (hpf != nullptr)
+            hpf->process (dtOsc, sL, sR);
         sL *= gain;
         sR *= gain;
         tapSource (source, std::max (std::abs (sL), std::abs (sR)));
@@ -3891,6 +3930,8 @@ private:
     MinBlep::Ring uniBlep { MinBlep::table1x() }; // saltos del unísono de Osc 2 / Osc 3 (estéreo)
     konisimd::UnisonLanes osc2Lanes {}, osc3Lanes {}; // carriles de su unísono (solo con 2+ copias)
     int numUnison2 = 1, numUnison3 = 1;
+    bool ss1 = false, ss2 = false, ss3 = false; // Super Saw en Osc 1 / 2 / 3 (de este bloque, con sus siete carriles)
+    SuperSaw::Hpf ssHpf1, ssHpf2, ssHpf3;
     int numUnison = 1;
     float level = 0.0f, keyOctaves = 0.0f;
     float vcaFeedFactor = 0.0f, vcaHpfX = 0.0f, vcaHpfY = 0.0f; // VCA Click: factor de la voz y paso alto del feedthrough
