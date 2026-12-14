@@ -492,6 +492,24 @@ private:
                 chip ("Output filter", -1, {}, "The card's output filter.");
                 break;
             }
+            case 17: // Minimoog Model D: rótulos del panel (OSCILLATOR BANK, MIXER, MODIFIERS: FILTER y LOUDNESS CONTOUR)
+                begin();
+                for (int o = 1; o <= 3; ++o)
+                {
+                    const juce::String n (o), vol ("mmVol" + n);
+                    withBar (chip ("OSC " + n, on ("mmOn" + n) && value (vol) > 0.0f ? 1 : 0, vol,
+                                   "Oscillator " + n + "; the bar is its mixer volume (two sources above 5 overdrive the filter)."), vol);
+                }
+                withBar (chip ("Noise", on ("mmNoiseOn") && value ("mmNoise") > 0.0f ? 1 : 0, "mmNoise", "Noise; the bar is its mixer volume."), "mmNoise");
+                withBar (chip ("Ext", on ("mmExtOn") && value ("mmExt") > 0.0f ? 1 : 0, "mmExt",
+                               "External input (or the output, with Output Feedback); the bar is its volume."), "mmExt");
+                end();
+                glyph (arrow);
+                chip ("FILTER", -1, "mmCutoff", "The 24 dB/oct transistor ladder filter, with its contour.");
+                glyph (arrow);
+                chip ("LOUDNESS", -1, "mmLAttack", "The amplifier with the loudness contour.");
+                modBadge ("MOD", "mmOscMod", "mmModMix", "Modulation: oscillator 3 and noise through the MOD wheel.");
+                break;
             default:
                 chip ("Firmware", 1, {}, "The emulated FM-1: its firmware makes the sound.");
                 break;
@@ -1106,7 +1124,7 @@ struct StripControls : juce::Component
     static juce::String shortName (const juce::String& name)
     {
         static const juce::StringArray engineWords { "Theremin", "VL-1", "Stylophone", "Gen", "X-2", "Omnichord", "Drum", "FM", "8-Bit/DPCM",
-                                                     "GB", "Polivoks", "ANS", "MD", "SNES", "N64", "OPL", "OPLL", "MT-32", "GUS" };
+                                                     "GB", "Polivoks", "ANS", "MD", "SNES", "N64", "OPL", "OPLL", "MT-32", "GUS", "Minimoog" };
         auto words = juce::StringArray::fromTokens (name, " ", "");
         while (words.size() > 1 && (engineWords.contains (words[0])
                                     || (words[0].startsWith ("OP") && words[0].substring (2).containsOnly ("0123456789") && words[0].length() > 2)))

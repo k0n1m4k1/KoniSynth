@@ -93,6 +93,7 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "Engines/Mt32.h"
 #include "Engines/Gus.h"
 #include "Engines/Fm1.h" // M-VAVE FM-1: el firmware del usuario en el emulador de Source/Fm1
+#include "Engines/Minimoog.h" // Minimoog Model D (motor 17)
 
 #include "Engines/Polivoks.h"
 
@@ -755,6 +756,7 @@ public:
         fmEngine.prepare (sampleRate);
         chipEngine.prepare (sampleRate, samplesPerBlock);
         polivoks.prepare (sampleRate);
+        minimoog.prepare (sampleRate);
         ansEngine.prepare (sampleRate);
         easterEgg.prepare (sampleRate);
         mdEngine.prepare (sampleRate, samplesPerBlock);
@@ -1248,6 +1250,7 @@ public:
         const auto mt32On = engine == 14;
         const auto gusOn = engine == 15;
         const auto fm1On = engine == 16;
+        const auto mmOn = engine == 17;
         if (thereminOn)
         {
             if (! thereminWasOn)
@@ -1357,6 +1360,15 @@ public:
                 fm1Engine.reset();
             }
             fm1Engine.render (buffer, midi, isNonRealtime());
+        }
+        else if (mmOn)
+        {
+            if (! mmWasOn)
+            {
+                allVoicesOff();
+                minimoog.reset();
+            }
+            minimoog.render (buffer, midi, params, inputMono.data()); // la entrada de audio va a EXTERNAL INPUT del mezclador
         }
         else if (n64On)
         {
@@ -1490,6 +1502,7 @@ public:
         mt32WasOn = mt32On;
         gusWasOn = gusOn;
         fm1WasOn = fm1On;
+        mmWasOn = mmOn;
 
         // Captura "engine" del agente: la salida del motor con sus efectos propios, antes de todo lo añadido (Agent/AudioTap.h)
         if (auto* tap = agentTapActive.load (std::memory_order_acquire))
@@ -2784,7 +2797,7 @@ private:
             const auto base = KoniRandom::key (rc.seed, (juce::uint64) pos);
             auto seedFor = [base] (juce::uint64 stream) { return (juce::int64) KoniRandom::key (base, stream); };
             theremin.reseed (seedFor (1)); stylophone.reseed (seedFor (2)); drumMachine.reseed (seedFor (3));
-            polivoks.reseed (seedFor (4)); ansEngine.reseed (seedFor (5)); arp.reseed (seedFor (6));
+            polivoks.reseed (seedFor (4)); ansEngine.reseed (seedFor (5)); arp.reseed (seedFor (6)); minimoog.reseed (seedFor (10));
             media.reseed (seedFor (7)); underwater.reseed (seedFor (8)); omnichord.reseed (seedFor (9));
             for (int i = 0; i < synth.getNumVoices(); ++i)
                 if (auto* v = dynamic_cast<SynthVoice*> (synth.getVoice (i))) v->reseed (seedFor (100u + (juce::uint64) i));
@@ -3155,6 +3168,7 @@ private:
         fmEngine.reset();
         chipEngine.reset();
         polivoks.reset();
+        minimoog.reset();
         ansEngine.reset();
         ansEngine.stopHold();
         mdEngine.reset();
@@ -3386,6 +3400,7 @@ private:
     ChipEngine chipEngine;
     bool chipWasOn = false;
     PolivoksEngine polivoks;
+    MinimoogEngine minimoog;
     bool pvWasOn = false;
     AnsEngine ansEngine;
     bool ansWasOn = false;
@@ -3395,7 +3410,7 @@ private:
     bool snesWasOn = false;
     N64Engine n64Engine;
     OplEngine oplEngine;
-    bool n64WasOn = false, oplWasOn = false, mt32WasOn = false, gusWasOn = false, fm1WasOn = false;
+    bool n64WasOn = false, oplWasOn = false, mt32WasOn = false, gusWasOn = false, fm1WasOn = false, mmWasOn = false;
     Mt32Engine mt32Engine;
     GusEngine gusEngine;
     Fm1Engine fm1Engine; // (su hilo se para en su destructor)

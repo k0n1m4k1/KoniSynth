@@ -747,6 +747,12 @@ static const std::vector<FactoryPreset>& factoryPresets()
         { "GUS Piano", "Keys", { { "outputGain", -6.1f }, { "engine", 15 }, { "gusMode", 0 }, { "gusProgram", 0 } }, {}, "Needs your GUS patches (see the Gravis UltraSound manual)" },
         // M-VAVE FM-1 (firmware del usuario): sin firmware (None) hasta elegirlo; nada arranca solo
         { "FM-1 Firmware", "Keys", { { "outputGain", -1.3f }, { "engine", 16 } }, {}, "Choose your FM-1 firmware (.fwsc, in Documents/KoniSynth/ROMs/FM-1) in Firmware" },
+        // Minimoog Model D (1970): el bajo de dos osciladores de 16' en sierra, Osc 2 un poco desafinado, filtro con contorno corto
+        // y algo de EMPHASIS. Nivel sin medir (fase de calibración pendiente)
+        { "Minimoog Bass", "Bass", { { "outputGain", 0.0f }, { "engine", 17 }, { "mmRange1", 2 }, { "mmRange2", 2 }, { "mmFreq2", 0.07f },
+                          { "mmOn2", 1 }, { "mmVol2", 8.0f }, { "mmCutoff", -1.5f }, { "mmEmphasis", 3.0f }, { "mmContour", 6.0f },
+                          { "mmFDecay", 3.5f }, { "mmFSustain", 2.0f }, { "mmLDecay", 4.0f }, { "mmLSustain", 8.0f }, { "mmDecayOn", 1 } }, {},
+                          "Bass line, C1-C3", 24, 48 },
         // OPLL: instrumento 7 "Trumpet" de la ROM del YM2413 (volcado del silicio, Nuked-OPLL) con SUS
         { "OPLL Trumpet", "Brass", { { "outputGain", -2.5f }, { "engine", 13 }, { "oplModel", 3 }, { "opllInstrument", 7 }, { "opllSustain", 1 } }, {}, "Mono melody, C4-C6", 60, 84 },
         // Stab de metales polifónico: 2 sierras + sub-octava del Osc 2, filtro que abre en 40 ms. Diseño propio

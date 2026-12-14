@@ -19,13 +19,14 @@ SEED = '--prop=randomSeed=5EED'  # aleatoriedad reproducible (Dsp/RandomClock.h)
 # absolutos y las medidas guardadas sigan valiendo. outputGain = -6,02 dB menos el nivel del motor (engineTrimDb, Layout.h,
 # leído de allí); una prueba que fija Gain / outputGain decide ella
 ENGINES = ['KoniSynth', 'Theremin', 'Casio VL-1', 'Stylophone', 'Omnichord', 'Drum Machine', 'Yamaha DX7 (FM 6-Op)', '8-Bit/DPCM', 'Polivoks',
-           'ANS', 'Mega Drive', 'SNES', 'N64', 'OPL (AdLib / Sound Blaster)', 'Roland MT-32', 'Gravis UltraSound', 'M-VAVE FM-1']
+           'ANS', 'Mega Drive', 'SNES', 'N64', 'OPL (AdLib / Sound Blaster)', 'Roland MT-32', 'Gravis UltraSound', 'M-VAVE FM-1',
+           'Minimoog Model D']
 
 
 def _engine_trims():
     import re
     text = open(os.path.join(ROOT, 'Source', 'Params', 'Layout.h'), encoding='utf-8').read()
-    return [float(v) for v in re.search(r'engineTrimDb\[17\] = \{([^}]*)\}', text).group(1).split(',')]
+    return [float(v) for v in re.search(r'engineTrimDb\[\d+\] = \{([^}]*)\}', text).group(1).split(',')]
 
 
 TRIMS = _engine_trims()

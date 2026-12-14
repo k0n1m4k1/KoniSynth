@@ -657,6 +657,26 @@ public:
                   // la pantalla (240 px, a escala 2 si cabe) con los mandos del panel a los lados
                   .withBody (fm1Device, 0, Fm1Device::kLeftMin + Fm1Device::kRightMin + 240 + 40);
         fm1Section.stretchToFill = true; // todo el ancho de la fila: la pantalla llega a todo el alto y sobra para los mandos
+        // Minimoog Model D: provisional, mandos en cuatro secciones con la disposición del panel (CONTROLLERS y OSCILLATOR
+        // BANK, MIXER, MODIFIERS, OUTPUT y el controlador izquierdo) hasta el panel del aparato (maqueta User/Minimoog/Panel)
+        mmOscSection.withCombo (s, "mmModel")
+                    .withKnob (s, "mmTune", "Tune").withKnob (s, "mmGlide", "Glide").withKnob (s, "mmModMix", "Mod Mix")
+                    .withKnob (s, "mmOscMod", "Osc Mod").withKnob (s, "mmOsc3Ctrl", "Osc 3 Ctrl").withKnob (s, "mmRange1", "Range 1")
+                    .withKnob (s, "mmWave1", "Wave 1").withKnob (s, "mmRange2", "Range 2").withKnob (s, "mmFreq2", "Freq 2")
+                    .withKnob (s, "mmWave2", "Wave 2").withKnob (s, "mmRange3", "Range 3").withKnob (s, "mmFreq3", "Freq 3")
+                    .withKnob (s, "mmWave3", "Wave 3").withRowBreak (7);
+        mmMixSection.withKnob (s, "mmVol1", "Osc 1").withKnob (s, "mmOn1", "On").withKnob (s, "mmVol2", "Osc 2").withKnob (s, "mmOn2", "On")
+                    .withKnob (s, "mmVol3", "Osc 3").withKnob (s, "mmOn3", "On").withKnob (s, "mmExt", "Ext In").withKnob (s, "mmExtOn", "On")
+                    .withKnob (s, "mmNoise", "Noise").withKnob (s, "mmNoiseOn", "On").withKnob (s, "mmNoiseColor", "White/Pink")
+                    .withKnob (s, "mmFeedback", "Feedback").withRowBreak (6);
+        mmModSection.withKnob (s, "mmFilterMod", "Filter Mod").withKnob (s, "mmKbd1", "Kbd 1").withKnob (s, "mmKbd2", "Kbd 2")
+                    .withKnob (s, "mmCutoff", "Cutoff").withKnob (s, "mmEmphasis", "Emphasis").withKnob (s, "mmContour", "Contour")
+                    .withKnob (s, "mmFAttack", "F Attack").withKnob (s, "mmFDecay", "F Decay").withKnob (s, "mmFSustain", "F Sustain")
+                    .withKnob (s, "mmLAttack", "L Attack").withKnob (s, "mmLDecay", "L Decay").withKnob (s, "mmLSustain", "L Sustain")
+                    .withRowBreak (6);
+        mmOutSection.withKnob (s, "mmVolume", "Volume").withKnob (s, "mmMainOn", "Main Out").withKnob (s, "mmA440", "A-440")
+                    .withKnob (s, "mmGlideOn", "Glide Sw").withKnob (s, "mmDecayOn", "Decay Sw").withKnob (s, "mmDrift", "Drift")
+                    .withRowBreak (3);
         // ANS: a todo el ancho de la fila (como los paneles de aparato); Speed, Emulsion, placa, registros y herramientas en
         // AnsRack. Los registros son barras, no mandos: entran en el Reset del bloque por su lista
         ansSection.withCombo (s, "ansScore").withExtraToggle (s, "ansHold", "Hold")
@@ -827,6 +847,7 @@ public:
         for (auto* c : std::initializer_list<juce::Component*> { &signalStrip, &waveSection, &filter, &complexSection, &noiseSection, &thereminSection,
                                                                  &vl1Section, &styloSection, &omniSection,
                                                                  &drumSection, &drumPatternSection, &fmSection, &chipSection, &mdSection, &snesSection, &n64Section, &oplSection, &mt32Section, &gusSection, &fm1Section, &pvSection,
+                                                                 &mmOscSection, &mmMixSection, &mmModSection, &mmOutSection,
                                                                  &ansSection, &filterEnvSection, &satSection,
                                                                  &ampEnvSection })
             rows.addChildComponent (*c);
@@ -943,7 +964,7 @@ public:
     {
         if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (s.getParameter ("engine")))
         {
-            const std::pair<const char*, std::vector<int>> groups[] = { { "Synthesizers", { 0, 2, 8, 6, 16 } },
+            const std::pair<const char*, std::vector<int>> groups[] = { { "Synthesizers", { 0, 17, 2, 8, 6, 16 } }, // por año: Minimoog 1970, VL-1 1979...
                                                                         { "Instruments", { 1, 9, 3, 4, 5 } },
                                                                         { "Consoles", { 7, 10, 11, 12 } },
                                                                         { "Computers", { 13, 14, 15 } } }; // por año: OPL 1984, MT-32 1987, GUS 1992
@@ -1049,7 +1070,7 @@ private:
         // VL-1: el piano, sin ritmo (un preset con ritmo lo arranca al cargarlo: al elegir el motor no debe sonar nada solo)
         static const char* names[] = { "Init", "Etheric Theremin", "VL-1 Piano", "Stylophone", "Omnichord 1981 Strum", "808 Kit",
                                        "DX7 E.Piano 1", "", "Polivoks Scream", "ANS Glissandi", "MD Electric Slap Bass", "SNES Echo Strings", "N64 Big Room Choir",
-                                       "OPL2 E.Piano", "MT-32 Piano 1", "GUS Piano", "FM-1 Firmware" };
+                                       "OPL2 E.Piano", "MT-32 Piano 1", "GUS Piano", "FM-1 Firmware", "Minimoog Bass" };
         return juce::isPositiveAndBelow (engineIndex, (int) std::size (names)) ? names[engineIndex] : "";
     }
 
@@ -1426,6 +1447,8 @@ private:
         mt32Section.setVisible (engine == 14);
         gusSection.setVisible (engine == 15);
         fm1Section.setVisible (engine == 16);
+        for (auto* sec : { &mmOscSection, &mmMixSection, &mmModSection, &mmOutSection })
+            sec->setVisible (engine == 17);
         // Drum Machine con panel de kit (TR-808, CR-78, Mini Pops 7): su módulo sustituye a Drum Kit y Pattern
         shownDrumPanel = drumKitPanelShown();
         drumKitSection.setVisible (shownDrumPanel);
@@ -2597,6 +2620,7 @@ private:
             case 13: return { { 1.0f, { &oplSection }, 0 } };
             case 14: return { { 1.0f, { &mt32Section }, 0 } };
             case 16: return { { 2.4f, { &fm1Section }, 1 } }; // la pantalla del aparato
+            case 17: return { { 1.0f, { &mmOscSection, &mmMixSection }, 0 }, { 1.0f, { &mmModSection, &mmOutSection }, 0 } };
             case 15: return { { 1.0f, { &gusSection }, 0 } };
             default: return { { 1.0f, { &ansSection }, 1 } };
         }
@@ -4594,6 +4618,8 @@ private:
             pvSection { "Polivoks" }, ansSection { "ANS" },
             mdSection { "Sega Mega Drive" }, snesSection { "Nintendo SNES" },
             n64Section { "Nintendo 64" }, oplSection { "Yamaha OPL" }, mt32Section { "Roland MT-32" }, gusSection { "Gravis UltraSound" }, fm1Section { "M-VAVE FM-1" },
+            mmOscSection { "Minimoog Controllers / Oscillators" }, mmMixSection { "Minimoog Mixer" },
+            mmModSection { "Minimoog Modifiers" }, mmOutSection { "Minimoog Output" },
             flangerSection { "Flanger" }, fshiftSection { "Freq Shifter" }, leslieSection { "Leslie" }, springSection { "Spring Reverb" }, eqSection { "Equalizer" },
             transSection { "Transient" }, sidechainSection { "Sidechain" }, compSection { "Compressor" }, limiterSection { "Limiter" },
             ampSection { "Amplifier" }, waveSection { "Wave" };
