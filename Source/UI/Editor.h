@@ -657,26 +657,12 @@ public:
                   // la pantalla (240 px, a escala 2 si cabe) con los mandos del panel a los lados
                   .withBody (fm1Device, 0, Fm1Device::kLeftMin + Fm1Device::kRightMin + 240 + 40);
         fm1Section.stretchToFill = true; // todo el ancho de la fila: la pantalla llega a todo el alto y sobra para los mandos
-        // Minimoog Model D: provisional, mandos en cuatro secciones con la disposición del panel (CONTROLLERS y OSCILLATOR
-        // BANK, MIXER, MODIFIERS, OUTPUT y el controlador izquierdo) hasta el panel del aparato (maqueta User/Minimoog/Panel)
-        mmOscSection.withCombo (s, "mmModel")
-                    .withKnob (s, "mmTune", "Tune").withKnob (s, "mmGlide", "Glide").withKnob (s, "mmModMix", "Mod Mix")
-                    .withKnob (s, "mmOscMod", "Osc Mod").withKnob (s, "mmOsc3Ctrl", "Osc 3 Ctrl").withKnob (s, "mmRange1", "Range 1")
-                    .withKnob (s, "mmWave1", "Wave 1").withKnob (s, "mmRange2", "Range 2").withKnob (s, "mmFreq2", "Freq 2")
-                    .withKnob (s, "mmWave2", "Wave 2").withKnob (s, "mmRange3", "Range 3").withKnob (s, "mmFreq3", "Freq 3")
-                    .withKnob (s, "mmWave3", "Wave 3").withRowBreak (7);
-        mmMixSection.withKnob (s, "mmVol1", "Osc 1").withKnob (s, "mmOn1", "On").withKnob (s, "mmVol2", "Osc 2").withKnob (s, "mmOn2", "On")
-                    .withKnob (s, "mmVol3", "Osc 3").withKnob (s, "mmOn3", "On").withKnob (s, "mmExt", "Ext In").withKnob (s, "mmExtOn", "On")
-                    .withKnob (s, "mmNoise", "Noise").withKnob (s, "mmNoiseOn", "On").withKnob (s, "mmNoiseColor", "White/Pink")
-                    .withKnob (s, "mmFeedback", "Feedback").withRowBreak (6);
-        mmModSection.withKnob (s, "mmFilterMod", "Filter Mod").withKnob (s, "mmKbd1", "Kbd 1").withKnob (s, "mmKbd2", "Kbd 2")
-                    .withKnob (s, "mmCutoff", "Cutoff").withKnob (s, "mmEmphasis", "Emphasis").withKnob (s, "mmContour", "Contour")
-                    .withKnob (s, "mmFAttack", "F Attack").withKnob (s, "mmFDecay", "F Decay").withKnob (s, "mmFSustain", "F Sustain")
-                    .withKnob (s, "mmLAttack", "L Attack").withKnob (s, "mmLDecay", "L Decay").withKnob (s, "mmLSustain", "L Sustain")
-                    .withRowBreak (6);
-        mmOutSection.withKnob (s, "mmVolume", "Volume").withKnob (s, "mmMainOn", "Main Out").withKnob (s, "mmA440", "A-440")
-                    .withKnob (s, "mmGlideOn", "Glide Sw").withKnob (s, "mmDecayOn", "Decay Sw").withKnob (s, "mmDrift", "Drift")
-                    .withRowBreak (3);
+        // Minimoog Model D: un solo módulo con el panel del aparato (UI/MinimoogPanel.h, maqueta aprobada: User/Minimoog/Panel):
+        // cada mando en su sitio de la foto ortogonal; debajo, el controlador de la mano izquierda y el listón con la insignia.
+        // El modelo (C 1970, D 1970, D 1978) es el desplegable de la cabecera y cambia la cara del panel. Diseño 1600 x 505: con
+        // el cuerpo de ~469 px de alto en el rack, 469 x 1600 / 505 = 1486 -> 1490 px de ancho mínimo; se estira al ancho visible
+        mmSection.withCombo (s, "mmModel").withBody (minimoogPanel, 0, 1490);
+        minimoogPanel.make = [this] { return std::make_unique<MinimoogPanel> (koni); };
         // ANS: a todo el ancho de la fila (como los paneles de aparato); Speed, Emulsion, placa, registros y herramientas en
         // AnsRack. Los registros son barras, no mandos: entran en el Reset del bloque por su lista
         ansSection.withCombo (s, "ansScore").withExtraToggle (s, "ansHold", "Hold")
@@ -847,7 +833,7 @@ public:
         for (auto* c : std::initializer_list<juce::Component*> { &signalStrip, &waveSection, &filter, &complexSection, &noiseSection, &thereminSection,
                                                                  &vl1Section, &styloSection, &omniSection,
                                                                  &drumSection, &drumPatternSection, &fmSection, &chipSection, &mdSection, &snesSection, &n64Section, &oplSection, &mt32Section, &gusSection, &fm1Section, &pvSection,
-                                                                 &mmOscSection, &mmMixSection, &mmModSection, &mmOutSection,
+                                                                 &mmSection,
                                                                  &ansSection, &filterEnvSection, &satSection,
                                                                  &ampEnvSection })
             rows.addChildComponent (*c);
@@ -1447,8 +1433,7 @@ private:
         mt32Section.setVisible (engine == 14);
         gusSection.setVisible (engine == 15);
         fm1Section.setVisible (engine == 16);
-        for (auto* sec : { &mmOscSection, &mmMixSection, &mmModSection, &mmOutSection })
-            sec->setVisible (engine == 17);
+        mmSection.setVisible (engine == 17);
         // Drum Machine con panel de kit (TR-808, CR-78, Mini Pops 7): su módulo sustituye a Drum Kit y Pattern
         shownDrumPanel = drumKitPanelShown();
         drumKitSection.setVisible (shownDrumPanel);
@@ -1467,7 +1452,8 @@ private:
             { [this] (bool on) { n64Panel.setActive (on); }, engine == 12 },
             { [this] (bool on) { oplBoardPanel.setActive (on); }, engine == 13 },
             { [this] (bool on) { mt32Panel.setActive (on); }, engine == 14 },
-            { [this] (bool on) { gusPanel.setActive (on); }, engine == 15 } };
+            { [this] (bool on) { gusPanel.setActive (on); }, engine == 15 },
+            { [this] (bool on) { minimoogPanel.setActive (on); }, engine == 17 } };
         for (const auto& [set, on] : lazy) if (! on) set (false);
         for (const auto& [set, on] : lazy) if (on) set (true);
         if (shownDrumPanel)
@@ -2620,7 +2606,7 @@ private:
             case 13: return { { 1.0f, { &oplSection }, 0 } };
             case 14: return { { 1.0f, { &mt32Section }, 0 } };
             case 16: return { { 2.4f, { &fm1Section }, 1 } }; // la pantalla del aparato
-            case 17: return { { 1.0f, { &mmOscSection, &mmMixSection }, 0 }, { 1.0f, { &mmModSection, &mmOutSection }, 0 } };
+            case 17: return { { 1.0f, { &mmSection }, 0 } };
             case 15: return { { 1.0f, { &gusSection }, 0 } };
             default: return { { 1.0f, { &ansSection }, 1 } };
         }
@@ -3656,6 +3642,11 @@ private:
                 // Gravis UltraSound: un solo módulo de 2U con la tarjeta (GusPanel)
                 m.push_back ({ { { { &gusSection }, {}, true } } });
             }
+            else if (engine == 17)
+            {
+                // Minimoog Model D: un solo módulo de 2U con el panel del aparato (MinimoogPanel)
+                m.push_back ({ { { { &mmSection }, {}, true } } });
+            }
             else if (engine == 9)
             {
                 // ANS: un solo módulo de 2U con la placa (AnsRack), al ancho visible
@@ -3738,13 +3729,13 @@ private:
                 // el scroll); con ese ancho la pantalla del aparato ocupa todo el alto
                 // DX7: igual, para ganar el hueco de la derecha (rejilla y serigrafía más anchas)
                 // Theremin, Stylophone y Omnichord: igual, su panel y el pad (debajo) al ancho visible de la ventana, sin scroll
-                // VL-1, 8-Bit, Mega Drive, SNES, N64, OPL, MT-32 y Gravis: igual, el panel del aparato al ancho visible (Vl1Panel y ChipPanel colocan con sx / sy y se estiran)
+                // VL-1, 8-Bit, Mega Drive, SNES, N64, OPL, MT-32, Gravis y Minimoog: igual, el panel del aparato al ancho visible (Vl1Panel y ChipPanel colocan con sx / sy y se estiran)
                 if ((col.full && col.top.size() == 1 && (col.top[0] == &fm1Section || col.top[0] == &fmSection || col.top[0] == &vl1Section
                                                          || col.top[0] == &chipSection || col.top[0] == &mdSection
                                                          || col.top[0] == &snesSection || col.top[0] == &n64Section
                                                          || col.top[0] == &oplSection || col.top[0] == &mt32Section
                                                          || col.top[0] == &gusSection || col.top[0] == &ansSection
-                                                         || col.top[0] == &drumKitSection))
+                                                         || col.top[0] == &drumKitSection || col.top[0] == &mmSection))
                     || (col.top.size() == 1 && (col.top[0] == &thereminSection || col.top[0] == &styloSection || col.top[0] == &omniSection)))
                     w = juce::jmax (w, viewWidth - x);
                 const auto colTopH = col.split > 0.0f ? juce::roundToInt ((float) height * col.split) : topH;
@@ -4584,6 +4575,7 @@ private:
     LazyPanel<MegaDrivePanel> megaDrivePanel; // ídem con mdSection
     LazyPanel<SnesPanel> snesPanel;           // ídem con snesSection
     LazyPanel<N64Panel> n64Panel;             // ídem con n64Section
+    LazyPanel<MinimoogPanel> minimoogPanel;   // ídem con mmSection
     LazyPanel<OplBoardPanel> oplBoardPanel;   // ídem con oplSection
     LazyPanel<Mt32Panel> mt32Panel;           // ídem con mt32Section
     DrumStepLeds drumLeds { koni }; // ídem con drumPatternSection
@@ -4618,8 +4610,7 @@ private:
             pvSection { "Polivoks" }, ansSection { "ANS" },
             mdSection { "Sega Mega Drive" }, snesSection { "Nintendo SNES" },
             n64Section { "Nintendo 64" }, oplSection { "Yamaha OPL" }, mt32Section { "Roland MT-32" }, gusSection { "Gravis UltraSound" }, fm1Section { "M-VAVE FM-1" },
-            mmOscSection { "Minimoog Controllers / Oscillators" }, mmMixSection { "Minimoog Mixer" },
-            mmModSection { "Minimoog Modifiers" }, mmOutSection { "Minimoog Output" },
+            mmSection { "Minimoog Model D" },
             flangerSection { "Flanger" }, fshiftSection { "Freq Shifter" }, leslieSection { "Leslie" }, springSection { "Spring Reverb" }, eqSection { "Equalizer" },
             transSection { "Transient" }, sidechainSection { "Sidechain" }, compSection { "Compressor" }, limiterSection { "Limiter" },
             ampSection { "Amplifier" }, waveSection { "Wave" };

@@ -700,6 +700,16 @@ public:
     // temporizador aunque estén ocultos) no se quitan el aviso entre ellos
     juce::uint32 engineSoundCount() const { return engineSound.load (std::memory_order_relaxed); }
 
+    // Panel del Minimoog: lámpara OVERLOAD (1 = la entrada del filtro pasó de 1,2 V) y las dos ruedas, para dibujarlas.
+    // Rueda de tono en -1..1 (semitonos / Bend Range) y de modulación en 0..1. Lectura atómica desde el hilo de mensajes
+    float getMinimoogOverload() const { return minimoog.overloadOut.load (std::memory_order_relaxed); }
+    float getWheelPitch() const
+    {
+        const auto range = juce::jmax (0.01f, params.bendRange->load());
+        return juce::jlimit (-1.0f, 1.0f, params.pitchBend.load() / range);
+    }
+    float getWheelMod() const { return params.modWheel.load(); }
+
     // Hilo de audio: tras el render del motor, antes de los efectos (la cola de un eco no enciende el LED de la consola)
     void markEngineSound (const juce::AudioBuffer<float>& b)
     {
@@ -4251,6 +4261,7 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/MegaDrivePanel.h"  // panel del motor Mega Drive con el aspecto de la consola (tras ChipPanel: ChipControl)
 #include "UI/SnesPanel.h"       // panel del motor SNES con el aspecto de la consola (tras ChipPanel)
 #include "UI/N64Panel.h"        // panel del motor N64 con el aspecto de la consola (tras ChipPanel)
+#include "UI/MinimoogPanel.h"   // panel del motor Minimoog con la disposición del aparato (tras Vl1Panel: VlLook)
 #include "UI/Mt32Panel.h"       // panel del motor Roland MT-32 con el frontal del aparato (tras Displays: Mt32Lcd, y ChipPanel)
 #include "UI/OplBoardPanel.h"   // panel del motor OPL: la placa de cada modelo (tras ChipPanel: ChipButton, RackSurface)
 #include "UI/GusPanel.h"        // panel del motor Gravis UltraSound: la tarjeta (tras Displays: GusDisplay)
