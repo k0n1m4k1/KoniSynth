@@ -629,6 +629,8 @@ public:
     bool get909Cycle() const { return drumMachine.cycle909.load(); }
     void set909TrackStart (int bar) { drumMachine.trackStart909.store (bar); }
     int get909Playing() const { return drumMachine.playing909.load (std::memory_order_relaxed); }
+    void set909Guide (bool on) { drumMachine.guide909.store (on); } // TAP WRITE: guía de Rim Shot en cada negra
+    float get909Phase() const { return drumMachine.phase909.load (std::memory_order_relaxed); } // fase en el paso (0-1)
     // TR-727 (DrumMachine: cont727, playing727): STOP/CONT sigue donde se paró; patrón que suena (1-64; 0 nada)
     void drum727Continue() { drumMachine.cont727.store (true); }
     void drum727Restart() { drumMachine.restart727.store (true); } // START tras el final de una pista
