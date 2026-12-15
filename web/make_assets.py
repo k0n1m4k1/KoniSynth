@@ -36,6 +36,15 @@ gd = os.path.join(REPO, "docs", "images", "guides")
 for f in ("midi-mappings", "midi-menu", "play-blocks", "keys-row", "preset-browser", "bpm-transport"):
     sizes[f] = webp(os.path.join(gd, f + ".png"), "guide-" + f + ".webp", 1400)
 
+# Copias WebP de las capturas del manual (docs/images/**.png), a su tamaño: las usa tools/build_docs_site.py --pages
+src = os.path.join(REPO, "docs", "images")
+for d, _, files in os.walk(src):
+    for f in files:
+        if f.endswith(".png"):
+            dst = os.path.join(HERE, "manual-img", os.path.relpath(os.path.join(d, f), src)[:-4] + ".webp")
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            Image.open(os.path.join(d, f)).convert("RGB").save(dst, "WEBP", quality=82, method=6)
+
 # Open Graph: la ventana sobre papel crema con un margen, 1200 x 630
 win = Image.open(os.path.join(REPO, "docs", "images", "guides", "window.png")).convert("RGB")
 og = Image.new("RGB", (1200, 630), PAPER)
