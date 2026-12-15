@@ -1,5 +1,12 @@
 # KoniSynth
 
+[![Latest release](https://img.shields.io/github/v/release/k0n1m4k1/KoniSynth?label=release)](https://github.com/k0n1m4k1/KoniSynth/releases/latest)
+[![Release builds](https://github.com/k0n1m4k1/KoniSynth/actions/workflows/release.yml/badge.svg)](https://github.com/k0n1m4k1/KoniSynth/actions/workflows/release.yml)
+[![Pages](https://github.com/k0n1m4k1/KoniSynth/actions/workflows/pages.yml/badge.svg)](https://konisynth.es/)
+[![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#installation)
+[![Formats](https://img.shields.io/badge/formats-VST3%20%7C%20CLAP%20%7C%20AU%20%7C%20standalone-lightgrey)](#installation)
+
 **Version 1.1.0** · by **@k0n1m4k1** 🇪🇸 · GNU AGPLv3
 
 **[Website](https://konisynth.es)** · **[Manual](https://konisynth.es/manual/)** ·
