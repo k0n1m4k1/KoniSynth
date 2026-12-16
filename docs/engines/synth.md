@@ -235,6 +235,8 @@ a high-pass that follows the note removes what lies below the fundamental. Diffe
 band-limited (the JP-8000 ones alias), and the slope of that high-pass, 6 dB/oct, is an estimate. It is not the same as a Saw
 with Voices at 7, whose copies have equal levels and even spacing.
 
+Factory presets that use it: Supersaw Lab, Gated Supersaw Pad, Trance Supersaw Pad and Trance Supersaw Pluck.
+
 Starting point for a trance lead: Osc 1 on Super Saw, SS Detune 60-75 %, SS Mix 70-80 %, Spread 50-100 %, Osc 2 also on Super
 Saw one octave up at a lower level.
 
