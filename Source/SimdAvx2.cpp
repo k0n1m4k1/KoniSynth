@@ -162,7 +162,8 @@ void complexStepAvx2 (UnisonLanes& lanes, const ComplexArgs& args, double dtP, f
     for (int h = 0; h < kLanes; h += 4)
     {
         const auto dtPLane = _mm256_mul_pd (set1 (dtP), _mm256_load_pd (lanes.ratio + h));
-        const auto dtM = args.external ? set1 (args.extDtM) : _mm256_mul_pd (dtPLane, set1 (args.modRatio));
+        const auto dtM = args.external ? set1 (args.extDtM) : args.fixedDtM > 0.0 ? set1 (args.fixedDtM)
+                                       : _mm256_mul_pd (dtPLane, set1 (args.modRatio));
         auto modPhase = _mm256_load_pd (lanes.modPhase + h);
         auto phase = _mm256_load_pd (lanes.phase + h);
 
@@ -178,6 +179,8 @@ void complexStepAvx2 (UnisonLanes& lanes, const ComplexArgs& args, double dtP, f
         _mm256_store_pd (lanes.inc + h, dtInst);
         _mm256_store_pd (lanes.mod + h, m);
         s = _mm256_mul_pd (s, _mm256_add_pd (set1 (1.0 - args.am), _mm256_mul_pd (set1 (args.am), m)));
+        if (args.laneOut)
+            _mm_store_ps (lanes.out + h, _mm256_cvtpd_ps (s));
 
         accL = _mm256_add_pd (accL, _mm256_mul_pd (s, _mm256_cvtps_pd (_mm_load_ps (lanes.gainL + h))));
         accR = _mm256_add_pd (accR, _mm256_mul_pd (s, _mm256_cvtps_pd (_mm_load_ps (lanes.gainR + h))));

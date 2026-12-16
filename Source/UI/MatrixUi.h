@@ -25,6 +25,9 @@ inline Target targetFor (int destination)
         case ModMatrix::dstNoiseLevel: return { "noiseLevel", 0, 1.0f };
         case ModMatrix::dstFmIndex:    return { "fmIndex", 0, 1.0f };
         case ModMatrix::dstTimbre:     return { "timbre", 0, 1.0f };
+        case ModMatrix::dstAmDepth:    return { "amDepth", 0, 1.0f };
+        case ModMatrix::dstSymmetry:   return { "symmetry", 0, 1.0f };
+        case ModMatrix::dstTimbreMod:  return { "timbreMod", 0, 1.0f };
         case ModMatrix::dstWtPosition: return { "wtPosition", 0, 1.0f };
         case ModMatrix::dstOsc2WtPosition: return { "osc2WtPosition", 0, 1.0f };
         case ModMatrix::dstOsc3Pitch:  return { "osc3Semi", 0, 1.0f };

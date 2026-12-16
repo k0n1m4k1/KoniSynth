@@ -616,6 +616,26 @@ struct DialSlider : juce::Slider
         const auto radius = (float) juce::jmin (r.getWidth(), r.getHeight()) * 0.5f + 4.0f;
         return r.getCentre().toFloat().getDistanceFrom ({ (float) x, (float) y }) <= radius;
     }
+
+    // Topes suaves (Ratio del Complex): al arrastrar, a menos del 1 % del recorrido (2,5 px) de uno de estos valores, el valor
+    // exacto; entre dos muy juntos, como mucho el 35 % de su distancia. Con Mayús, o con la rueda y al escribir, sin topes
+    std::vector<double> magnets; // en orden creciente
+    double snapValue (double attempted, DragMode mode) override
+    {
+        if (magnets.empty() || mode != absoluteDrag || juce::ModifierKeys::currentModifiers.isShiftDown())
+            return attempted;
+        const auto p = valueToProportionOfLength (attempted);
+        for (size_t i = 0; i < magnets.size(); ++i)
+        {
+            const auto m = valueToProportionOfLength (magnets[i]);
+            auto reach = 0.01;
+            if (i > 0)                  reach = juce::jmin (reach, 0.35 * (m - valueToProportionOfLength (magnets[i - 1])));
+            if (i + 1 < magnets.size()) reach = juce::jmin (reach, 0.35 * (valueToProportionOfLength (magnets[i + 1]) - m));
+            if (std::abs (p - m) <= reach)
+                return magnets[i];
+        }
+        return attempted;
+    }
 };
 
 // Componente sobre un aparato oscuro (un antecesor con la propiedad "darkSurface": Stylophone, Theremin): en el skin claro

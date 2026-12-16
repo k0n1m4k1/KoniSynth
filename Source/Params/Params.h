@@ -249,6 +249,7 @@ struct Params
         reverbWidth = get ("reverbWidth"); reverbFreeze = get ("reverbFreeze");
         complexOn = get ("complexOn"); modWave = get ("modWave"); modRatio = get ("modRatio"); fmIndex = get ("fmIndex");
         amDepth = get ("amDepth"); timbre = get ("timbre"); symmetry = get ("symmetry"); timbreMod = get ("timbreMod"); modLp = get ("modLp");
+        modPhase = get ("modPhase"); modFixed = get ("modFixed"); modFixedHz = get ("modFixedHz"); foldModel = get ("foldModel"); foldPerVoice = get ("foldPerVoice");
         modSync = get ("modSync"); complexModSource = get ("complexModSource");
         osc2SampleRoot = get ("osc2SampleRoot"); osc2SampleStart = get ("osc2SampleStart"); osc2SampleLoop = get ("osc2SampleLoop"); osc2SampleLength = get ("osc2SampleLength");
         dpcmSampleStart = get ("dpcmSampleStart"); dpcmSampleLength = get ("dpcmSampleLength");
@@ -462,7 +463,7 @@ struct Params
                        *reverbDecay {}, *reverbPredelay {}, *reverbDiffusion {}, *reverbDamp {}, *reverbTone {},
                        *reverbMod {}, *reverbWidth {}, *reverbFreeze {},
                        *complexOn {}, *modWave {}, *modRatio {}, *fmIndex {}, *amDepth {}, *timbre {}, *symmetry {},
-                       *timbreMod {}, *modLp {}, *modSync {}, *complexModSource {}, *osc2SampleRoot {}, *osc2SampleStart {}, *osc2SampleLoop {}, *osc2SampleLength {},
+                       *timbreMod {}, *modLp {}, *modPhase {}, *modFixed {}, *modFixedHz {}, *foldModel {}, *foldPerVoice {}, *modSync {}, *complexModSource {}, *osc2SampleRoot {}, *osc2SampleStart {}, *osc2SampleLoop {}, *osc2SampleLength {},
                        *dpcmSampleStart {}, *dpcmSampleLength {}, *mdSampleRoot {}, *mdSampleStart {}, *mdSampleLoop {}, *mdSampleLength {},
                        *snesSampleRoot {}, *snesSampleStart {}, *snesSampleLoop {}, *snesSampleLength {},
                        *n64SampleRoot {}, *n64SampleStart {}, *n64SampleLoop {}, *n64SampleLength {},

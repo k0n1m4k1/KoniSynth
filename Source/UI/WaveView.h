@@ -560,14 +560,18 @@ private:
         const auto extUsable = source == 1 || source == 2;
         const auto modWave = waveFromChoice (choice ("modWave"));
         const auto modSign = waveSign (choice ("modWave"));
-        const auto ratio = source == 0 ? (double) value ("modRatio") : ext.ratio;
+        const auto ratio = source != 0 ? ext.ratio : value ("modFixed") > 0.5f ? (double) value ("modFixedHz") / 261.63 : (double) value ("modRatio");
         const auto dtM = dtP * ratio;
         const auto fm = (double) value ("fmIndex");
         const auto am = value ("amDepth"), timbre = value ("timbre"), sym = value ("symmetry"), tMod = value ("timbreMod");
         const auto sync = value ("modSync") > 0.5f;
         const auto fc = value ("modLp");
         const auto lpCoef = fc >= 19999.0f ? 0.0 : 1.0 - std::exp (-juce::MathConstants<double>::twoPi * fc / (261.63 * (double) n / cycles));
-        double phase = 0.0, modPhase = 0.0, lp = 0.0;
+        const auto folder259 = choice ("foldModel") == 1; // Synth::foldBuchla, con su paso bajo y la nota en C4
+        const auto foldCoef = (float) (1.0 - std::exp (-juce::MathConstants<double>::twoPi * Buchla259::filterHz / (261.63 * (double) n / cycles)));
+        float foldLp = 0.0f;
+        double phase = juce::jmax (0.0, (double) value ("modPhase") / 360.0), modPhase = 0.0, lp = 0.0; // Free se dibuja desde 0
+        phase -= std::floor (phase);
         juce::Path p, mod;
         for (int i = 0; i <= n; ++i)
         {
@@ -577,14 +581,20 @@ private:
             auto y = o.sign * oscillator (o.wave, phase, 0.0, o.pw, false);
             y *= (1.0f - am) + am * m;
             const auto t = juce::jlimit (0.0f, 1.0f, timbre + tMod * 0.5f * m);
-            if (t > 0.0f)
+            if (folder259)
+            {
+                const auto w = juce::jmin (1.0f, t * 10.0f);
+                foldLp += foldCoef * (w * 0.5f * (float) Buchla259::shape (0.6 * (1.0 + 9.0 * (double) t) * ((double) y + 0.5 * (double) sym)) - foldLp);
+                y = y * (1.0f - w) + foldLp;
+            }
+            else if (t > 0.0f)
             {
                 const auto a = juce::MathConstants<float>::halfPi * (1.0f + 9.0f * t);
                 y += juce::jmin (1.0f, t * 10.0f) * (std::sin (a * (y + 0.5f * sym)) - y);
             }
             modPhase += dtM;
             const auto wrapped = modPhase >= 1.0;
-            if (wrapped) modPhase -= 1.0;
+            if (wrapped) modPhase -= std::floor (modPhase); // Fixed Hz: hasta 27 ciclos por ciclo de la nota
             phase += dtInst;
             phase -= std::floor (phase);
             if (sync && wrapped) phase = modPhase / dtM * std::abs (dtInst);
@@ -1532,7 +1542,7 @@ private:
         "osc2WtLevel", "osc2SampleLevel", "osc3WtLevel", "osc3SampleLevel", "osc2WtMute", "osc2SampleMute", "osc3WtMute", "osc3SampleMute",
         "filterOn", "filterMode", "cutoff", "resonance", "filterDrive", "filterCleanDrive", "filterSpread", "filterKey", "filterEnv",
         "filterSustain", "velToFilter", "lfoOn", "lfoTarget", "lfoDepth", "lfo2On", "lfo2Target", "lfo2Depth",
-        "complexOn", "complexModSource", "modWave", "modRatio", "fmIndex", "amDepth", "timbre", "symmetry", "timbreMod", "modSync", "modLp" };
+        "complexOn", "complexModSource", "modWave", "modRatio", "fmIndex", "amDepth", "timbre", "symmetry", "timbreMod", "modSync", "modLp", "modPhase", "modFixed", "modFixedHz", "foldModel" };
 
     KoniSynthProcessor& koni;
     APVTS& s;

@@ -38,6 +38,7 @@ using APVTS = juce::AudioProcessorValueTreeState;
 
 #include "Dsp/OscillatorCore.h"
 #include "Dsp/MinBlep.h"
+#include "Dsp/Buchla259.h"
 #include "Dsp/AnalogEnvelope.h"
 #include "Dsp/VoiceSaturator.h"
 
@@ -2045,6 +2046,7 @@ public:
             xml->setAttribute (ladderPolesAttribute, 1); // filterMode con LP 18 y LP 6; sin la marca, los índices del formato 13
             xml->setAttribute (oscModSourcesAttribute, 1); // fuentes de la matriz con Osc 2 / Osc 3; sin la marca, Noise = 12
             xml->setAttribute (osc1PitchDestAttribute, 1); // destinos de la matriz en su orden lógico; sin la marca, los del formato 15
+            xml->setAttribute (complexDestsAttribute, 1); // destinos AM Depth, Symmetry y Timbre Mod; sin la marca, WT Position = 17
             xml->setAttribute (layerMakeupAttribute, 1); // Level de Math Model y tablas con LayerMakeup; sin la marca, sin ella
             xml->setAttribute (styloS1Attribute, 1); // styloModel con el S-1 en el índice 1; sin la marca, Gen X-2 = 1
             xml->setAttribute (rhythms33Attribute, 1); // 33 ritmos de fábrica antes de User 1-8; sin la marca, 29
@@ -2078,6 +2080,7 @@ public:
     static constexpr const char* ladderPolesAttribute = "ladderPoles";
     static constexpr const char* oscModSourcesAttribute = "oscModSources";
     static constexpr const char* osc1PitchDestAttribute = "osc1PitchDest";
+    static constexpr const char* complexDestsAttribute = "complexDests";
     static constexpr const char* layerMakeupAttribute = "layerMakeup";
     static constexpr const char* styloS1Attribute = "styloS1";
     static constexpr const char* rhythms33Attribute = "rhythms33";
@@ -2442,6 +2445,11 @@ public:
                         if (auto* m = xml->getChildByAttribute ("id", "mtxDst" + juce::String (i)))
                             m->setAttribute ("value", PresetManager::modDestinationFromFormat15 (juce::roundToInt (m->getDoubleAttribute ("value"))));
                 xml->removeAttribute (osc1PitchDestAttribute);
+                if (xml->getIntAttribute (complexDestsAttribute, 0) != 1) // anteriores a AM Depth, Symmetry y Timbre Mod
+                    for (int i = 1; i <= ModMatrix::numSlots; ++i)
+                        if (auto* m = xml->getChildByAttribute ("id", "mtxDst" + juce::String (i)))
+                            m->setAttribute ("value", PresetManager::modDestinationFromFormat25 (juce::roundToInt (m->getDoubleAttribute ("value"))));
+                xml->removeAttribute (complexDestsAttribute);
                 if (xml->getIntAttribute (layerMakeupAttribute, 0) != 1) // anteriores a LayerMakeup: Level / compensación (suena igual)
                     PresetManager::layerMakeupFromFormat16 (
                         [&xml] (const char* id) { auto* m = xml->getChildByAttribute ("id", id); return m != nullptr ? (float) m->getDoubleAttribute ("value") : 0.0f; },

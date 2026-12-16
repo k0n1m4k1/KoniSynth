@@ -1417,6 +1417,20 @@ static APVTS::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "modLp", 1 },      "Mod LP", skewed (20.0f, 20000.0f, 1000.0f), 20000.0f,
         parsing (AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int)
             { return v >= 19999.0f ? String ("Off") : v >= 1000.0f ? String (v / 1000.0f, 2) + " kHz" : String (roundToInt (v)) + " Hz"; }), false, true)));
+    // Fase de Osc 1 al empezar la nota, con el modulador en 0: por debajo de 0, Free (la de siempre: al azar con Drift). Los 10
+    // pasos de Free son un tope de 7 px en la perilla
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "modPhase", 1 },   "Mod Phase", NormalisableRange<float> (-10.0f, 360.0f, 1.0f), -10.0f,
+        parsing (AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int)
+            { return v < 0.0f ? String ("Free") : String (roundToInt (v)) + String::charToString ((juce_wchar) 0xb0); }))));
+    // Modulador interno a una frecuencia fija en Hz en vez de Ratio. 0,25-7040 Hz: los dos rangos del modulador del Buchla 259e
+    // (0,25-64 Hz y 27-7040 Hz, manual del 259e)
+    l.add (std::make_unique<AudioParameterBool>   (ParameterID { "modFixed", 1 },   "Mod Fixed", false));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "modFixedHz", 1 }, "Mod Fixed Freq", skewed (0.25f, 7040.0f, 220.0f), 220.0f,
+        parsing (AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int)
+            { return v >= 1000.0f ? String (v / 1000.0f, 3) + " kHz" : String (v, v < 10.0f ? 2 : 1) + " Hz"; }))));
+    // Plegador: el senoidal de siempre o el del Buchla 259 (Dsp/Buchla259.h), y si pliega la suma del unísono o cada voz
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "foldModel", 1 },  "Fold Model", StringArray { "Sine", "Buchla 259" }, 0));
+    l.add (std::make_unique<AudioParameterBool>   (ParameterID { "foldPerVoice", 1 }, "Fold Per Voice", false));
 
     // Osc 2 en modo Wavetable (osc2Wave = Wavetable): su propia tabla (las incluidas o un fichero, ruta osc2WtPath en el
     // estado), independiente de la de la fuente Wavetable, como su sample, y su posición en ella

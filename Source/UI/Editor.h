@@ -190,15 +190,24 @@ public:
            .withControlRows (2); // 6 + 5 perillas: la fila del display es alta y así el display gana ancho
         // Mod Src y Sync no son perillas: son conexiones del panel PATCH (PatchBay, a la derecha de la sección)
         complexSection.withToggle (s, "complexOn").withCombo (s, "modWave")
-                      .withKnob (s, "fmIndex", "FM").withKnob (s, "timbre", "Timbre")
-                      .withKnob (s, "modRatio", "Ratio").withKnob (s, "amDepth", "AM/Ring")
-                      .withKnob (s, "symmetry", "Symmetry").withKnob (s, "timbreMod", "T.Mod").withKnob (s, "modLp", "Mod LP")
-                      .withControlRows (2); // 2 filas de 4 (la segunda, 3): a su derecha, el panel PATCH
-        // Perillas en 368 px (4 de 92); el panel ocupa el resto: de x = 10 + 368 + 14 al borde, bajo la línea de título
+                      .withExtraToggle (s, "modFixed", "Fixed Hz")
+                      .withKnob (s, "fmIndex", "FM").withKnob (s, "timbre", "Timbre").withKnob (s, "amDepth", "AM/Ring")
+                      .withKnob (s, "symmetry", "Symmetry").withKnob (s, "timbreMod", "T.Mod")
+                      .withKnob (s, "modRatio", "Ratio").withAlternate (s, "modFixedHz", "Mod Hz") // según Fixed Hz (updateInert)
+                      .withKnob (s, "modLp", "Mod LP").withKnob (s, "modPhase", "Phase")
+                      .withKnob (s, "foldModel", "Folder").withKnob (s, "foldPerVoice", "Per Voice")
+                      .withControlRows (2); // 2 filas de 5 (arriba, los destinos de la matriz): a su derecha, el panel PATCH
+        {
+            std::vector<double> ratios { 0.125, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5 };
+            for (int r = 4; r <= 16; ++r) ratios.push_back (r);
+            complexSection.knobFor ("modRatio")->slider.magnets = std::move (ratios);
+        }
+        complexSection.knobFor ("foldModel")->key.upText = "259"; // "BUCHLA" no cabe en la placa de la palanca
+        // Perillas en 460 px (5 de 92); el panel ocupa el resto: de x = 10 + 460 + 14 al borde, bajo la línea de título
         osc2SmpView.showInfo = osc3SmpView.showInfo = true; // su fichero, dentro del display
-        complexSection.controlsWidth = 368;
+        complexSection.controlsWidth = 460;
         complexSection.addAndMakeVisible (complexBay);
-        complexBay.dockFrom (392, 24, 8);
+        complexBay.dockFrom (484, 24, 8);
         // Segundo grupo de pestañas (Osc 2 | Osc 3 | Noise), con Mute/Solo como las fuentes de Osc 1. El Sync de Osc 2 y el de
         // Osc 3 no son botones: son conexiones del panel PATCH del Complex (OSC 1 -> SYNC 2 / SYNC 3)
         // Osc 2 y Osc 3: el oscilador; su Wavetable y su Sample (fuentes propias desde el formato 8), en sus pestañas como las de
@@ -692,7 +701,7 @@ public:
            .withBody (lfoView, Section::bodyAboveControls, 0) // forma, alcance en el destino, Depth y Rate arrastrables (UI/ModViews.h)
            .withKnob (s, "lfoRate", "Rate").withKnob (s, "lfoDepth", "Depth").withKnob (s, "lfoShape", "Shape").withKnob (s, "lfoSync", "Sync")
            .withControlRows (2); // módulo vertical: la forma arriba, 2 × 2 perillas
-        lfoPatchSection.withBody (lfoBay, 0, lfoBay.preferredWidth()); // parrilla: columna de salidas + 6 columnas de 58 px
+        lfoPatchSection.withBody (lfoBay, 0, lfoBay.preferredWidth()); // parrilla: columna de salidas + 7 columnas de 58 px
         // El botón Matrix... está en la barra MOD (con las fuentes de la matriz y Random Fade), no en LFO 2
         modBar.onMatrix = [this] { openPanel ("Modulation Matrix", std::make_unique<MatrixPanel> (koni), 1100, 520); };
         modBar.matrixIds = panelParams ([this] { return std::make_unique<MatrixPanel> (koni); });
@@ -2111,19 +2120,42 @@ private:
                              || mtxUses (ModMatrix::srcOsc2);
         const auto osc3Sounds = v ("subLevel") > 0.0f || targeted (ModMatrix::dstOsc3Level) || (complexOn && (int) v ("complexModSource") == 2)
                              || mtxUses (ModMatrix::srcOsc3);
+        // Se oyen: su unísono, su Super Saw y la forma de su triángulo no llegan al modulador del Complex ni a la matriz, que leen el
+        // oscilador de referencia (Synth.h, externalModulator)
+        const auto osc2Heard = v ("osc2Level") > 0.0f || targeted (ModMatrix::dstOsc2Level);
+        const auto osc3Heard = v ("subLevel") > 0.0f || targeted (ModMatrix::dstOsc3Level);
         const auto noiseSounds = v ("noiseLevel") > 0.0f || targeted (ModMatrix::dstNoiseLevel) || (complexOn && (int) v ("complexModSource") == 3);
         // Complex: nada actúa apagado o sin Osc 1. La forma del modulador (Mod Wave, Mod LP) solo cuenta con FM, AM o T.Mod; su
         // frecuencia (Ratio), también con Mod Sync. Symmetry, solo con el folder en marcha (Timbre o T.Mod; Synth.h, fold)
         {
             const auto live = complexOn && osc1Sounds;
-            const auto fold = v ("timbre") > 0.0f || v ("timbreMod") > 0.0f || targeted (ModMatrix::dstTimbre);
-            const auto shape = live && (v ("fmIndex") > 0.0f || targeted (ModMatrix::dstFmIndex) || v ("amDepth") > 0.0f || v ("timbreMod") > 0.0f);
-            for (const auto* id : { "fmIndex", "timbre", "amDepth", "timbreMod" })
+            const auto src = (int) v ("complexModSource");
+            // Wavetable sin tabla o Sample sin fichero de modulador: vale 0 (Synth.h, externalModulator) y solo queda la atenuación
+            // de AM/Ring
+            const auto silentMod = (src == 4 && ! koni.hasWavetable (KoniSynthProcessor::wtOsc2)) || (src == 5 && ! koni.hasSample (KoniSynthProcessor::osc2Sample))
+                                || (src == 6 && ! koni.hasWavetable (KoniSynthProcessor::wtOsc3)) || (src == 7 && ! koni.hasSample (KoniSynthProcessor::osc3Sample));
+            const auto tMod = v ("timbreMod") > 0.0f || targeted (ModMatrix::dstTimbreMod);
+            const auto fold = live && (v ("timbre") > 0.0f || targeted (ModMatrix::dstTimbre) || (tMod && ! silentMod));
+            const auto shape = live && ! silentMod && (tMod || v ("fmIndex") > 0.0f || targeted (ModMatrix::dstFmIndex)
+                                                       || v ("amDepth") > 0.0f || targeted (ModMatrix::dstAmDepth));
+            const auto sync = live && v ("modSync") > 0.5f && src != 3; // el ruido no tiene ciclo
+            const auto fixed = v ("modFixed") > 0.5f;
+            for (const auto* id : { "timbre", "amDepth" })
                 dim (complexSection.knobFor (id), ! live);
-            dim (complexSection.knobFor ("symmetry"), ! live || ! fold);
+            for (const auto* id : { "fmIndex", "timbreMod" })
+                dim (complexSection.knobFor (id), ! live || silentMod);
+            for (const auto* id : { "symmetry", "foldModel" })
+                dim (complexSection.knobFor (id), ! fold);
+            dim (complexSection.knobFor ("foldPerVoice"), ! fold || (v ("unisonVoices") < 1.5f && ! isSuperSaw ((int) v ("wave"))));
             dim (complexSection.knobFor ("modLp"), ! shape);
             dim (&complexSection.comboComponent(), ! shape || externalMod);
-            dim (complexSection.knobFor ("modRatio"), externalMod || ! (shape || (live && v ("modSync") > 0.5f)));
+            complexSection.showAlternate ("modFixedHz", fixed);
+            for (const auto* id : { "modRatio", "modFixedHz" })
+                dim (complexSection.knobFor (id), externalMod || ! (shape || sync));
+            complexSection.setExtraToggleAlpha (externalMod || ! (shape || sync) ? 0.35f : 1.0f);
+            // Phase: una sola voz de Osc 1 (sin unísono ni Unison); con Mod Sync la fase vuelve a 0 en el primer ciclo
+            dim (complexSection.knobFor ("modPhase"), ! shape || sync || src == 3 || v ("unisonVoices") > 1.5f || isSuperSaw ((int) v ("wave"))
+                                                          || (int) v ("voiceMode") == 3);
         }
         const auto osc2Wave = osc2WaveFromChoice ((int) v ("osc2Wave")); // código del motor
         // Familias de Osc 2 / Osc 3: su WT y su Sample suenan con su nivel o como modulador del Complex (Mod Src 4..7); la
@@ -2151,9 +2183,9 @@ private:
         dim (osc.knobFor ("superSawDetune"), ! ss1 || ! osc1Sounds);
         dim (osc.knobFor ("superSawMix"), ! ss1 || ! osc1Sounds);
         for (auto* id : { "osc2SuperSawDetune", "osc2SuperSawMix" })
-            dim (osc2Section.knobFor (id), ! ss2 || ! osc2Sounds);
+            dim (osc2Section.knobFor (id), ! ss2 || ! osc2Heard);
         for (auto* id : { "osc3SuperSawDetune", "osc3SuperSawMix" })
-            dim (osc3Section.knobFor (id), ! ss3 || ! osc3Sounds);
+            dim (osc3Section.knobFor (id), ! ss3 || ! osc3Heard);
         dim (osc.knobFor ("pitchEnvDecay"), std::abs (v ("pitchEnvAmount")) < 1.0e-4f);
         for (const auto* id : { "voiceSatBias", "voiceSatTone", "voiceSatMix", "voiceSatOutput" }) // sin Drive, la saturación no está
             dim (satSection.knobFor (id), v ("voiceSatDrive") < 0.05f);
@@ -2162,12 +2194,12 @@ private:
         for (auto* id : { "osc2Octave", "osc2Semi", "osc2Fine" })
             dim (osc2Section.knobFor (id), ! family2);
         // Unísono de Osc 2 / Osc 3: solo su forma (no su WT ni su Sample); Detune y Spread, con 2+ copias
-        dim (osc2Section.knobFor ("osc2UnisonVoices"), ! osc2Sounds || ss2);
-        dim (osc3Section.knobFor ("osc3UnisonVoices"), ! osc3Sounds || ss3);
-        dim (osc2Section.knobFor ("osc2UnisonDetune"), ! osc2Sounds || ss2 || v ("osc2UnisonVoices") < 1.5f);
-        dim (osc2Section.knobFor ("osc2UnisonSpread"), ! osc2Sounds || (! ss2 && v ("osc2UnisonVoices") < 1.5f));
-        dim (osc3Section.knobFor ("osc3UnisonDetune"), ! osc3Sounds || ss3 || v ("osc3UnisonVoices") < 1.5f);
-        dim (osc3Section.knobFor ("osc3UnisonSpread"), ! osc3Sounds || (! ss3 && v ("osc3UnisonVoices") < 1.5f));
+        dim (osc2Section.knobFor ("osc2UnisonVoices"), ! osc2Heard || ss2);
+        dim (osc3Section.knobFor ("osc3UnisonVoices"), ! osc3Heard || ss3);
+        dim (osc2Section.knobFor ("osc2UnisonDetune"), ! osc2Heard || ss2 || v ("osc2UnisonVoices") < 1.5f);
+        dim (osc2Section.knobFor ("osc2UnisonSpread"), ! osc2Heard || (! ss2 && v ("osc2UnisonVoices") < 1.5f));
+        dim (osc3Section.knobFor ("osc3UnisonDetune"), ! osc3Heard || ss3 || v ("osc3UnisonVoices") < 1.5f);
+        dim (osc3Section.knobFor ("osc3UnisonSpread"), ! osc3Heard || (! ss3 && v ("osc3UnisonVoices") < 1.5f));
         dim (&osc2Section.comboComponent(), ! osc2Sounds);
         for (const auto* id : { "osc3Octave", "osc3Semi", "osc3Fine" })
             dim (osc3Section.knobFor (id), ! family3);
@@ -2184,8 +2216,8 @@ private:
         dim (osc3WtSection.knobFor ("osc3WtPosition"), ! wt3);
         // Forma del triángulo: solo con la forma Triangle (índice 1 en las tres listas); en Osc 1, no con el oscilador complejo
         const auto tri1 = (int) v ("wave") == 1 && osc1Sounds && ! complexOn;
-        const auto tri2 = osc2Wave == triangle && osc2Sounds;
-        const auto tri3 = osc3Wave == triangle && osc3Sounds;
+        const auto tri2 = osc2Wave == triangle && osc2Heard;
+        const auto tri3 = osc3Wave == triangle && osc3Heard;
         dim (osc.knobFor ("osc1TriSym"), ! tri1);         dim (osc.knobFor ("osc1TriRound"), ! tri1);
         dim (osc2Section.knobFor ("osc2TriSym"), ! tri2); dim (osc2Section.knobFor ("osc2TriRound"), ! tri2);
         dim (osc3Section.knobFor ("osc3TriSym"), ! tri3); dim (osc3Section.knobFor ("osc3TriRound"), ! tri3);

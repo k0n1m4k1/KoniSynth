@@ -643,7 +643,9 @@ private:
 inline PatchBay::Model complexPatch (APVTS& s)
 {
     enum { osc1, osc2, osc3, noise, intMod, carr, mod, sync, sync2, sync3 };
-    const auto outOf = [] (int src) { return src == 1 ? (int) osc2 : src == 2 ? (int) osc3 : src == 3 ? (int) noise : (int) intMod; };
+    // Salida de cada Mod Src: las Wavetable y los Sample de Osc 2 / Osc 3 (4-7) salen de su oscilador, con su afinación y su ciclo
+    const auto outOf = [] (int src) { return src == 1 || src == 4 || src == 5 ? (int) osc2 : src == 2 || src == 6 || src == 7 ? (int) osc3
+                                             : src == 3 ? (int) noise : (int) intMod; };
     PatchBay::Model m;
     m.title = "PATCH";
     m.jacks = {
@@ -664,13 +666,17 @@ inline PatchBay::Model complexPatch (APVTS& s)
         { "SYNC 3", "= Osc 3 Sync", "SYNC 3: plugged from OSC 1 = Osc 3 restarts with each cycle of Osc 1 (hard sync). Drag "
                                     "the plug out to turn it off.", false, "osc3Sync" } };
     const auto on = [&s] { return PatchBay::param (s, "complexOn") > 0.5f; };
-    const auto src = [&s] { return juce::jlimit (0, 3, (int) PatchBay::param (s, "complexModSource")); };
+    const auto src = [&s] { return juce::jlimit (0, 7, (int) PatchBay::param (s, "complexModSource")); };
     m.cables = [&s, on, src, outOf]
     {
         std::vector<PatchBay::Cable> c;
-        const auto faint = ! on(); // con el complejo apagado, MOD y SYNC no actúan
+        auto osc1Sounds = PatchBay::param (s, "osc1Level") > 0.0f;
+        for (int i = 1; i <= ModMatrix::numSlots && ! osc1Sounds; ++i)
+            osc1Sounds = juce::roundToInt (PatchBay::param (s, ("mtxDst" + juce::String (i)).toRawUTF8())) == ModMatrix::dstOsc1Level
+                      && juce::roundToInt (PatchBay::param (s, ("mtxSrc" + juce::String (i)).toRawUTF8())) != ModMatrix::srcNone;
+        const auto faint = ! on() || ! osc1Sounds; // con el complejo apagado o sin Osc 1, MOD y SYNC no actúan
         c.push_back ({ outOf (src()), mod, Skin::c (0xffe0a040), faint });
-        if (PatchBay::param (s, "modSync") > 0.5f) c.push_back ({ outOf (src()), sync, Skin::c (0xff60c080), faint });
+        if (PatchBay::param (s, "modSync") > 0.5f) c.push_back ({ outOf (src()), sync, Skin::c (0xff60c080), faint || src() == 3 }); // el ruido no tiene ciclo
         if (PatchBay::param (s, "osc2Sync") > 0.5f) c.push_back ({ osc1, sync2, Skin::c (0xffb080e0), false });
         if (PatchBay::param (s, "osc3Sync") > 0.5f) c.push_back ({ osc1, sync3, Skin::c (0xffb080e0), false });
         if (on()) c.push_back ({ osc1, carr, Skin::accent(), false });
@@ -698,7 +704,7 @@ inline PatchBay::Model complexPatch (APVTS& s)
 }
 
 // Patch de los LFO: cada LFO tiene su destino principal (lfoTarget, lfo2Target; un cable grueso que se cambia de sitio, no se
-// quita) y, además, cables secundarios a cualquiera de los 18 destinos de la matriz: cada uno es una ranura de la matriz con
+// quita) y, además, cables secundarios a 21 de los destinos de la matriz: cada uno es una ranura de la matriz con
 // LFO 1 / LFO 2 de fuente (cable fino con su cantidad). Sacar un cable nuevo de una salida crea una ranura (en la primera
 // libre; si las 8 están ocupadas, avisa); quitar su clavija la libera; moverla a otra entrada cambia el destino y conserva
 // la cantidad. Clic derecho en una entrada: la cantidad de sus cables secundarios. LFO 1 -> PWM sigue siendo pwmDepth (la
@@ -707,12 +713,13 @@ inline PatchBay::Model complexPatch (APVTS& s)
 // LfoView), apagado si el LFO no actúa. withLfo2 false (Theremin): solo LFO 1, a PITCH o AMP, sin matriz
 inline PatchBay::Model lfoPatch (APVTS& s, std::function<bool()> withLfo2)
 {
-    // Orden de las entradas = parrilla de 6 columnas por filas: OSC (4) + COMPLEX (2), MIXER (4) + AMP (2), WAVETABLE (3) + FILTER (3)
-    enum { lfo1, lfo2, pitch, pitch2, pitch3, pwm, fm, timbre, lvl1, lvl2, lvl3, noise, amp, pan, wt1, wt2, wt3, cutoff, reso, drive, numJacks };
+    // Orden de las entradas = parrilla de 7 columnas por filas: OSC (4) + WAVETABLE (3), COMPLEX (5) + AMP (2), MIXER (4) + FILTER (3)
+    enum { lfo1, lfo2, pitch, pitch2, pitch3, pwm, wt1, wt2, wt3, fm, timbre, am, symm, tmod, amp, pan, lvl1, lvl2, lvl3, noise, cutoff, reso, drive, numJacks };
     // Destino de la matriz de cada entrada (ModMatrix::Destination)
     static const std::map<int, int> dstOf { { pitch, ModMatrix::dstPitch }, { pitch2, ModMatrix::dstOsc2Pitch }, { pitch3, ModMatrix::dstOsc3Pitch },
         { pwm, ModMatrix::dstPulseWidth }, { lvl1, ModMatrix::dstOsc1Level }, { lvl2, ModMatrix::dstOsc2Level }, { lvl3, ModMatrix::dstOsc3Level },
-        { noise, ModMatrix::dstNoiseLevel }, { fm, ModMatrix::dstFmIndex }, { timbre, ModMatrix::dstTimbre }, { wt1, ModMatrix::dstWtPosition },
+        { noise, ModMatrix::dstNoiseLevel }, { fm, ModMatrix::dstFmIndex }, { timbre, ModMatrix::dstTimbre }, { am, ModMatrix::dstAmDepth },
+        { symm, ModMatrix::dstSymmetry }, { tmod, ModMatrix::dstTimbreMod }, { wt1, ModMatrix::dstWtPosition },
         { wt2, ModMatrix::dstOsc2WtPosition }, { wt3, ModMatrix::dstOsc3WtPosition }, { cutoff, ModMatrix::dstCutoff },
         { reso, ModMatrix::dstResonance }, { drive, ModMatrix::dstDrive }, { amp, ModMatrix::dstVolume }, { pan, ModMatrix::dstPan } };
     const auto inOf = [] (int dst) { for (const auto& [in, d] : dstOf) if (d == dst) return in; return -1; };
@@ -740,21 +747,24 @@ inline PatchBay::Model lfoPatch (APVTS& s, std::function<bool()> withLfo2)
         in ("PITCH 3", "Osc 3", "PITCH 3: the pitch of Osc 3 only (matrix).", osc),
         in ("PWM", "pulse width", "PWM: the pulse width of Osc 1. From LFO 1: the PWM knob of Osc 1 is its amount; drag the plug out "
                                   "to turn it off.", osc),
+        in ("WT 1", "position", "WT 1: the wavetable position of Osc 1.", wt),
+        in ("WT 2", "position", "WT 2: the wavetable position of Osc 2 (matrix).", wt),
+        in ("WT 3", "position", "WT 3: the wavetable position of Osc 3 (matrix).", wt),
         in ("FM", "index", "FM: the FM index of the complex oscillator (matrix).", cx),
         in ("TIMBRE", "folder", "TIMBRE: the wavefolder of the complex oscillator (matrix).", cx),
+        in ("AM", "ring", "AM: the AM/Ring of the complex oscillator (matrix).", cx),
+        in ("SYMM", "folder", "SYMM: the Symmetry of the wavefolder of the complex oscillator (matrix).", cx),
+        in ("T.MOD", "folder", "T.MOD: how much the modulator moves the wavefolder of the complex oscillator (matrix).", cx),
+        in ("AMP", "tremolo", "AMP: the volume (tremolo).", vca),
+        in ("PAN", "stereo", "PAN: the voice panning (matrix).", vca),
         in ("LVL 1", "Osc 1", "LVL 1: the level of Osc 1 (matrix).", mixer),
         in ("LVL 2", "Osc 2", "LVL 2: the level of Osc 2 (matrix).", mixer),
         in ("LVL 3", "Osc 3", "LVL 3: the level of Osc 3 (matrix).", mixer),
         in ("NOISE", "level", "NOISE: the noise level (matrix).", mixer),
-        in ("AMP", "tremolo", "AMP: the volume (tremolo).", vca),
-        in ("PAN", "stereo", "PAN: the voice panning (matrix).", vca),
-        in ("WT 1", "position", "WT 1: the wavetable position of Osc 1.", wt),
-        in ("WT 2", "position", "WT 2: the wavetable position of Osc 2 (matrix).", wt),
-        in ("WT 3", "position", "WT 3: the wavetable position of Osc 3 (matrix).", wt),
         in ("CUTOFF", "filter", "CUTOFF: the filter cutoff.", flt),
         in ("RESO", "filter", "RESO: the filter resonance (matrix).", flt),
         in ("DRIVE", "filter", "DRIVE: the filter drive (matrix).", flt) };
-    m.gridColumns = 6;
+    m.gridColumns = 7;
 
     const auto srcOfOut = [] (int out) { return out == lfo1 ? (int) ModMatrix::srcLfo1 : (int) ModMatrix::srcLfo2; };
     const auto slotId = [] (const char* what, int i) { return juce::String (what) + juce::String (i + 1); };

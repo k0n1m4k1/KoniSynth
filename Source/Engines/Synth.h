@@ -219,6 +219,17 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
                 break;
             default: break;
         }
+        // Mod Phase (Complex): Osc 1 empieza en ese punto de su ciclo y el modulador en 0, en lugar de la fase de Osc Phase. Se fija
+        // la portadora y no el modulador: en la FM lineal la fase inicial del modulador añade una constante a la de la portadora
+        // (I·∫m), que volvería a cambiar el timbre. Con unísono o Unison, las fases siguen libres (en fase sumarían en coherencia)
+        if (const auto degrees = params.modPhase->load(); degrees >= 0.0f && params.complexOn->load() > 0.5f && numUnison == 1 && ! stacked)
+        {
+            const auto turns = (double) degrees / 360.0;
+            lanes.phase[0] = turns - std::floor (turns);
+            const auto source = (int) params.complexModSource->load();
+            if (source == 1 || source == 4 || source == 5) osc2Phase = 0.0;
+            if (source == 2 || source == 6 || source == 7) subPhase = 0.0;
+        }
         pink = {};
         noiseToneZ = 0.0f;
         noiseBandIc1 = noiseBandIc2 = 0.0f;
@@ -242,6 +253,9 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         foldDc = {};
         osc1Blep.reset();
         complexBlep.reset();
+        resetLaneFold();
+        fold259Lp = {};
+        fold259Last = {};
         monoBlep.reset();
         uniBlep.reset();
         adsr.setSampleRate (sampleRate);
@@ -579,6 +593,15 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         complex.timbreMod = params.timbreMod->load();
         complex.sync      = params.modSync->load() > 0.5f;
         complex.modSource = (int) params.complexModSource->load(); // 0 interno, 1 Osc 2, 2 Osc 3, 3 ruido
+        complex.fixedDtM  = params.modFixed->load() > 0.5f ? (double) params.modFixedHz->load() / (2.0 * sampleRate) : 0.0;
+        complex.fold259   = (int) params.foldModel->load() == 1;
+        complex.foldCoef  = (float) (1.0 - std::exp (-juce::MathConstants<double>::twoPi * Buchla259::filterHz / (2.0 * sampleRate)));
+        if (const auto each = params.foldPerVoice->load() > 0.5f && numUnison > 1; each != foldEach)
+        {
+            foldEach = each; // al cambiar a mitad de nota, sin las colas de la otra ruta
+            complexBlep.reset();
+            resetLaneFold();
+        }
         {
             // Pasa-bajos de un polo del modulador a 2·fs: c = 1 - e^(-2π·fc / (2·fs)); arriba del todo, apagado (c = 0)
             const auto fc = params.modLp->load();
@@ -591,6 +614,7 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         const auto keepOscPhases = (externalMod && ! noiseModulates) || matrix.uses[ModMatrix::srcOsc2] || matrix.uses[ModMatrix::srcOsc3];
         const auto fmIndexBase = complex.fmIndex; // la matriz modula alrededor de estos valores
         const auto timbreBase = complex.timbre;
+        const auto amBase = complex.am, symmetryBase = complex.symmetry, timbreModBase = complex.timbreMod;
 
         // Unísono de Osc 1 y, con 2+ copias, el de Osc 2 / Osc 3 (setUnisonLanes)
         // Super Saw: sus siete carriles con las relaciones y niveles del JP-8000 (si la nota empezó con ella: 7 carriles)
@@ -785,6 +809,9 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
             complex.pw = pw;
             if (matrix.targets[ModMatrix::dstFmIndex]) complex.fmIndex = fmIndexBase + mtx[ModMatrix::dstFmIndex];
             if (matrix.targets[ModMatrix::dstTimbre])  complex.timbre = juce::jlimit (0.0f, 1.0f, timbreBase + mtx[ModMatrix::dstTimbre]);
+            if (matrix.targets[ModMatrix::dstAmDepth])   complex.am = juce::jlimit (0.0f, 1.0f, amBase + mtx[ModMatrix::dstAmDepth]);
+            if (matrix.targets[ModMatrix::dstSymmetry])  complex.symmetry = juce::jlimit (-1.0f, 1.0f, symmetryBase + mtx[ModMatrix::dstSymmetry]);
+            if (matrix.targets[ModMatrix::dstTimbreMod]) complex.timbreMod = juce::jlimit (0.0f, 1.0f, timbreModBase + mtx[ModMatrix::dstTimbreMod]);
             // Osc 2: deriva propia (desafinación fija y 1/f) además de seguir a Osc 1, y su posición WT. Antes de Osc 1: el
             // Complex puede usarlo como modulador (mismos valores que lee renderMonoSources más abajo)
             const auto osc2Drift = drift > 0.0f ? std::exp2 ((osc2StaticCents + drift * osc2DriftCents) / 1200.0) : 1.0;
@@ -830,6 +857,8 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
                     konisimd::ComplexArgs args { complex.wave, complex.modWave, complex.ratio, complex.fmIndex,
                                                  (double) complex.am, (double) complex.pw, complex.sync };
                     args.modSign = complex.modSign;
+                    args.fixedDtM = complex.fixedDtM;
+                    args.laneOut = foldEach;
                     if (externalMod)
                     {
                         externalModulator (sub, dt, osc2Mul, pw, args);
@@ -851,6 +880,8 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
                             const auto s = complexSample (u, 0.5 * dt * (numUnison == 1 ? 1.0 : lanes.ratio[u]), mod, args);
                             if (u == 0)
                                 firstMod = mod;
+                            if (foldEach)
+                                lanes.out[u] = s;
                             subL += s * (numUnison == 1 ? 1.0f : lanes.gainL[u]);
                             subR += s * (numUnison == 1 ? 1.0f : lanes.gainR[u]);
                         }
@@ -858,7 +889,11 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
 
                     // minBLEP a 2·fs: la cola de los saltos anteriores y luego los saltos de este paso (vuelta, flancos y
                     // reinicio del sync), escalados por la AM y por la ganancia de cada carril
-                    complexBlep.pop (subL, subR);
+                    if (foldEach)
+                        for (size_t pair = 0; pair < laneBlep.size(); ++pair)
+                            laneBlep[pair].pop (lanes.out[2 * pair], lanes.out[2 * pair + 1]);
+                    else
+                        complexBlep.pop (subL, subR);
                     if (complex.sign < 0.0f) // portadora Saw Down: la sierra invertida (antes del wavefolder, que no es impar)
                     {
                         subL = -subL;
@@ -868,10 +903,17 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
                     {
                         // Instante de la vuelta del modulador dentro de la submuestra: interno, desde su fase inicial; externo,
                         // desde lo recorrido tras la vuelta (extPhaseEnd / extDtM submuestras)
-                        const auto dtM = args.external ? args.extDtM : 0.5 * dt * lanes.ratio[u] * complex.ratio;
+                        const auto dtM = args.external ? args.extDtM : complex.fixedDtM > 0.0 ? complex.fixedDtM
+                                                       : 0.5 * dt * lanes.ratio[u] * complex.ratio;
                         const auto wrapped = args.external ? args.extWrapped : mp0[u] + dtM >= 1.0;
                         const auto at = args.external ? juce::jlimit (0.0, 1.0, 1.0 - args.extPhaseEnd / dtM) : (1.0 - mp0[u]) / dtM;
                         const auto amGain = (1.0f - complex.am) + complex.am * (float) lanes.mod[u];
+                        if (foldEach) // cada carril, en su canal de laneBlep (dos por cola) y sin su ganancia
+                        {
+                            MinBlep::syncedStep (laneBlep[(size_t) u / 2], complex.wave, ph0[u], lanes.inc[u], complex.sync && wrapped,
+                                                 wrapped ? at : 1.0, complex.pw, u % 2 == 0 ? amGain : 0.0f, u % 2 == 0 ? 0.0f : amGain);
+                            continue;
+                        }
                         const auto gL = (numUnison == 1 ? 1.0f : lanes.gainL[u]) * amGain;
                         const auto gR = (numUnison == 1 ? 1.0f : lanes.gainR[u]) * amGain;
                         MinBlep::syncedStep (complexBlep, complex.wave, ph0[u], lanes.inc[u], complex.sync && wrapped,
@@ -880,7 +922,19 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
 
                     // Wavefolder (Timbre) con modulación de timbre desde el modulador del primer oscilador
                     const auto t = juce::jlimit (0.0f, 1.0f, complex.timbre + complex.timbreMod * 0.5f * firstMod);
-                    if (t > 0.0f)
+                    if (foldEach)
+                        foldLanes (subL, subR);
+                    else if (complex.fold259)
+                    {
+                        float wetL = 0.0f, wetR = 0.0f;
+                        subL = foldBuchla (subL, t, fold259Last[0], wetL);
+                        subR = numUnison > 1 ? foldBuchla (subR, t, fold259Last[1], wetR) : subL;
+                        fold259Lp[0] += complex.foldCoef * (wetL - fold259Lp[0]);
+                        fold259Lp[1] = numUnison > 1 ? fold259Lp[1] + complex.foldCoef * (wetR - fold259Lp[1]) : fold259Lp[0];
+                        subL += fold259Lp[0];
+                        subR += fold259Lp[1];
+                    }
+                    else if (t > 0.0f)
                     {
                         subL = fold (subL, t);
                         subR = numUnison > 1 ? fold (subR, t) : subL;
@@ -1203,6 +1257,9 @@ private:
         float am = 0.0f, timbre = 0.0f, symmetry = 0.0f, timbreMod = 0.0f;
         float pw = 0.5f; // ancho de pulso actual (PWM), también para el principal en modo complejo
         double modLpCoef = 0.0; // pasa-bajos del modulador (Mod LP) a 2·fs; 0 = apagado
+        double fixedDtM = 0.0;  // modulador interno a frecuencia fija (Fixed Hz): ciclos por submuestra a 2·fs; 0 = Ratio
+        bool fold259 = false;   // plegador del Buchla 259 en lugar del senoidal
+        float foldCoef = 0.0f;  // su paso bajo de salida a 2·fs
     };
     double modLpLane[konisimd::kLanes] {}; // estado del Mod LP del modulador interno, por carril del unísono
     double modLpExt = 0.0;                  // y del externo (Osc 2 u Osc 3)
@@ -1216,7 +1273,7 @@ private:
     //  la fase interna del modulador no avanza.
     float complexSample (size_t u, double dtP, float& modOut, const konisimd::ComplexArgs& args)
     {
-        const auto dtM = args.external ? args.extDtM : dtP * complex.ratio;
+        const auto dtM = args.external ? args.extDtM : complex.fixedDtM > 0.0 ? complex.fixedDtM : dtP * complex.ratio;
         auto m = args.external ? (float) args.extMod : (float) complex.modSign * oscillator (complex.modWave, lanes.modPhase[u], dtM);
         if (! args.external && complex.modLpCoef > 0.0) // Mod LP del modulador interno, por carril
         {
@@ -1326,6 +1383,55 @@ private:
         const auto folded = std::sin (a * (x + 0.5f * complex.symmetry));
         const auto w = juce::jmin (1.0f, timbreAmount * 10.0f);
         return x + w * (folded - x);
+    }
+
+    // Plegador del Buchla 259 (Dsp/Buchla259.h) con los mismos mandos: 0,6 V (aún recto) a Timbre 0 % y 6 V (las cinco celdas
+    // plegando) al 100 %, más Symmetry/2 de continua, y la misma entrada gradual. Devuelve la parte sin plegar y deja en wet la
+    // plegada, que pasa por el paso bajo del circuito. Ganancia 1/2 por voltio: el valor eficaz del plegador senoidal (media de
+    // seno y sierra en Do4, Timbre 0-100 %, calculado: -2,6 dB; el senoidal, -2,8; con 1/3, la ganancia unidad a 0,6 V, -6,1)
+    float foldBuchla (float x, float timbreAmount, double& last, float& wet) const
+    {
+        const auto w = juce::jmin (1.0f, timbreAmount * 10.0f);
+        const auto v = 0.6 * (1.0 + 9.0 * (double) timbreAmount) * ((double) x + 0.5 * (double) complex.symmetry);
+        wet = w * 0.5f * (float) Buchla259::process (v, last);
+        return x * (1.0f - w);
+    }
+
+    // Fold Per Voice: cada carril del unísono se pliega por separado, con su modulador en T.Mod, y después se mezcla con sus
+    // ganancias (la mezcla del unísono de siempre). Sin él, se pliega la suma y las voces intermodulan
+    void foldLanes (float& left, float& right)
+    {
+        left = right = 0.0f;
+        float wetL = 0.0f, wetR = 0.0f;
+        for (size_t u = 0; u < (size_t) numUnison; ++u)
+        {
+            auto x = complex.sign * lanes.out[u];
+            const auto t = juce::jlimit (0.0f, 1.0f, complex.timbre + complex.timbreMod * 0.5f * (float) lanes.mod[u]);
+            if (complex.fold259)
+            {
+                float wet = 0.0f;
+                x = foldBuchla (x, t, laneFoldLast[u], wet);
+                wetL += wet * lanes.gainL[u];
+                wetR += wet * lanes.gainR[u];
+            }
+            else if (t > 0.0f)
+                x = fold (x, t);
+            left += x * lanes.gainL[u];
+            right += x * lanes.gainR[u];
+        }
+        if (complex.fold259)
+        {
+            fold259Lp[0] += complex.foldCoef * (wetL - fold259Lp[0]);
+            fold259Lp[1] += complex.foldCoef * (wetR - fold259Lp[1]);
+            left += fold259Lp[0];
+            right += fold259Lp[1];
+        }
+    }
+
+    void resetLaneFold()
+    {
+        for (auto& ring : laneBlep) ring.reset();
+        laneFoldLast = {};
     }
 
     // Bloqueo de DC a 10 Hz tras el folder (Symmetry pliega de forma asimétrica y genera DC)
@@ -3927,6 +4033,13 @@ private:
     std::array<DcState, 2> foldDc {};
     // Colas de corrección minBLEP (Dsp/MinBlep.h): Osc 1 a fs, Osc 1 en modo complejo a 2·fs (antes del diezmado), Osc 2 + sub
     MinBlep::Ring osc1Blep { MinBlep::table1x() }, complexBlep { MinBlep::table2x() }, monoBlep { MinBlep::table1x() };
+    // Fold Per Voice: cola de cada carril de Osc 1 a 2·fs (dos por cola: canal izquierdo y derecho) y entrada anterior del 259
+    std::array<MinBlep::Ring, konisimd::kLanes / 2> laneBlep { MinBlep::Ring { MinBlep::table2x() }, MinBlep::Ring { MinBlep::table2x() },
+                                                               MinBlep::Ring { MinBlep::table2x() }, MinBlep::Ring { MinBlep::table2x() } };
+    std::array<double, konisimd::kLanes> laneFoldLast {};
+    std::array<double, 2> fold259Last {}; // entrada anterior del 259 sobre la suma (izquierda, derecha)
+    std::array<float, 2> fold259Lp {};    // y su paso bajo de salida
+    bool foldEach = false;
     MinBlep::Ring uniBlep { MinBlep::table1x() }; // saltos del unísono de Osc 2 / Osc 3 (estéreo)
     konisimd::UnisonLanes osc2Lanes {}, osc3Lanes {}; // carriles de su unísono (solo con 2+ copias)
     int numUnison2 = 1, numUnison3 = 1;

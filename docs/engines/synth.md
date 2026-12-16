@@ -7,7 +7,7 @@ four summed sources (a minBLEP oscillator with unison, a wavetable, a
 sample player and Math Models, physical models such as plucked and bowed strings, winds, bars and shakers), a Buchla 259-style complex oscillator, a second oscillator
 (classic and mixed waves, its own wavetable or its own sample file), a third oscillator that grows from the classic sub,
 noise (white, pink, the 8-bit LFSR and crackle, with tone, a tuned band and its own envelope), 14 filter modes, per-voice saturation before or after the filter, analog RC or
-linear envelopes, two tempo-synced LFOs, an 8-slot modulation matrix (11 sources, 15 destinations), MPE and polyphonic
+linear envelopes, two tempo-synced LFOs, an 8-slot modulation matrix (14 sources, 22 destinations), MPE and polyphonic
 aftertouch, and an analog-style drift model with per-note or per-voice-card tolerances. Unison runs on AVX2 where the
 processor has it. Use it for basses, leads, pads, keys, plucks, sound effects and anything the emulated engines do not cover.
 
@@ -213,13 +213,13 @@ Outputs (top row): **OSC 1**, **OSC 2**, **OSC 3** and **INT** (the internal mod
 | Input | Cable from | Parameter |
 |---|---|---|
 | CARR (carrier) | OSC 1 only: Osc 1 goes through the complex oscillator | Complex On |
-| MOD | INT, OSC 2 or OSC 3: the modulator of Osc 1 (FM, AM / ring, T.Mod). MOD always has a cable | Mod Src: Internal, Osc 2, Osc 3 |
+| MOD | INT, OSC 2, OSC 3 or NOISE: the modulator of Osc 1 (FM, AM / ring, T.Mod). MOD always has a cable. The wavetable and the sample of Osc 2 / Osc 3 (right-click: value) show as a cable from their oscillator | Mod Src |
 | SYNC | The output already plugged into MOD (there is one modulator; both plugs stack on it) | Sync |
 
 Drag from an output to an input to connect. Drag a plug out of an input and drop it anywhere else to disconnect (CARR:
 Complex off; MOD: back to INT; SYNC: off). Each change is one undo step; right-click an input for MIDI Learn, its value,
-reset and macros. The On switch in the header moves the CARR cable too. MOD and SYNC cables are faint while the Complex
-is off (they have no effect then).
+reset and macros. The On switch in the header moves the CARR cable too. MOD and SYNC cables are faint while they have no
+effect: with the Complex off, with Osc 1 silent, and SYNC also with NOISE.
 
 | Control | What it does | Range / default |
 |---|---|---|
@@ -227,13 +227,34 @@ is off (they have no effect then).
 | Mod Src (PATCH: MOD) | Which source is the modulator: the internal one (Mod Wave and Ratio), the oscillator of Osc 2 / Osc 3 exactly as tuned in its tab (wave, Oct, Semi, Fine, drift, and its sync), Noise (the voice's noise with its Color, held over the two oversampled steps; FM Index scaled by the note frequency; Sync has no effect), or the wavetable or the sample of Osc 2 / Osc 3 (with the tuning of their oscillator and WT Pos). All of them modulate even at level 0 or muted. With any of them Mod Wave and Ratio are dimmed. See the notes below. | Internal, Osc 2, Osc 3, Noise, Osc 2 WT, Osc 2 Sample, Osc 3 WT, Osc 3 Sample / Internal |
 | Mod Wave menu | Modulator waveform. | Sine, Triangle, Saw Up, Saw Down, Square, Tri-Saw (Minimoog), Saw+Pulse (Prophet 5), Saw+Tri (Prophet 5), Tri+Pulse (Prophet 5), Saw+Tri+Pulse (Prophet 5), Saw+Pulse 1:1 (Juno-106) / Sine |
 | Sync (PATCH: SYNC) | Hard-syncs the main oscillator to the modulator. | Off / On / Off |
-| Ratio | Modulator/main frequency ratio: whole numbers harmonic, others bell-like. | 0.125x-16x / 1.000x |
+| Ratio | Modulator/main frequency ratio: whole numbers harmonic, others bell-like. While you drag, the knob catches on the simple ratios (0.5, 1, 1.5, 2, 3...); hold Shift for the values in between. | 0.125x-16x / 1.000x |
+| Fixed Hz (header), Mod Hz | The internal modulator keeps one frequency in Hz on every key instead of following the note; the Ratio knob becomes Mod Hz. Pitch bend, vibrato and Drift do not move it. | Off / On / Off; 0.25 Hz-7.04 kHz / 220 Hz |
 | FM | Linear through-zero FM amount. | I 0-10 / 0 |
 | AM/Ring | Amplitude modulation; 100 % is ring modulation. | 0-100 % / 0 % |
 | Timbre | Sine wavefolder: progressively adds harmonics. | 0-100 % / 0 % |
 | Symmetry | Wavefolder asymmetry. | -100 to +100 % / 0 % |
 | T.Mod | The modulator moves the wavefolder. | 0-100 % / 0 % |
+| Phase | Where Osc 1 starts in its cycle when a note begins, with the modulator starting at 0. Free: where Osc Phase says. One voice only (see below). | Free, 0-360° / Free |
+| Folder | The wavefolder Timbre drives: Sine, or the circuit of the Buchla 259 (see below). | Sine, Buchla 259 / Sine |
+| Per Voice | With unison or Super Saw, folds each voice on its own instead of their sum. | Off / On / Off |
 | Mod LP | One-pole low-pass (6 dB/oct) on the modulator (internal, Osc 2 or Osc 3) before the FM and the AM: a saw or square modulator gets rounder, for softer FM. With the internal modulator and 3 or more unison voices it runs without AVX2 (more CPU). | 20 Hz-20 kHz, Off at the top / Off |
+
+Knobs without effect in the current state are dimmed: the modulator's (Mod Wave, Ratio, Mod LP, Phase) without FM, AM/Ring or
+T.Mod; Symmetry, Folder and Per Voice without Timbre or T.Mod; and all of them with the Complex off or Osc 1 silent.
+
+**Phase.** At a whole-number Ratio the timbre of linear FM depends on the angle between the two oscillators. With Drift above 0
+Osc 1 starts at a random point, so each note gets its own timbre and level: 12 equal notes (saw, FM 2, Ratio 1, Drift 20 %)
+measure 6.3 dB apart with Phase on Free and 0.0 dB at any fixed angle. The angle is also a tone control: from 0 to 270° the
+same patch goes from -14.8 to -20.6 dBFS. It has no effect with unison, Super Saw, the Unison voice mode or Mod Sync.
+
+**Buchla 259.** Five folding cells in parallel with a direct path, then the one-pole 1.33 kHz low-pass of the circuit
+(Esqueda, Pöntynen, Välimäki and Parker, "Virtual Analog Buchla 259 Wavefolder", DAFx-17). Timbre drives it from 0.6 V (still
+straight) to 6 V peak (all five cells folding); the original's Order control is not modelled. The output gain is ours, set to the
+average level of the Sine folder. Its corners are antialiased: at C7 with Timbre 100 % and a sine, aliasing is 52 dB below the
+signal (Sine folder: 28 dB).
+
+**Per Voice.** Folding the sum of the unison voices makes them intermodulate: a rough, grinding sound. Per Voice folds each one
+and mixes them afterwards, and T.Mod follows the modulator of each voice instead of the first one's.
 
 Notes on **Mod Src** = Osc 2 or Osc 3:
 
@@ -494,7 +515,7 @@ envelope.
 
 | Sources | Destinations (reach at 100 %) |
 |---|---|
-| LFO 1, LFO 2, Filter Env, Amp Env, Velocity, Key Track, Mod Wheel, Aftertouch, MPE Timbre, Random (one value per note; fixed during the note, or fading with Random Fade), Pitch Bend, Osc 2 and Osc 3 (their waveform at audio rate, +/-1, whatever their mixer level or Mute, like the Minimoog's Osc 3 as a modulation source: FM growl on the cutoff, pitch or pulse width; the triangle's Tri Sym / Tri Round shaping is not applied), Noise (the noise generator with its Color, at audio rate: roughness on the cutoff, pitch or pulse width) | Pitch (the whole voice), Osc 1 Pitch (Osc 1 only: Osc 2 and Osc 3 keep their pitch, and a synced Osc 2 follows Osc 1), Osc 2 Pitch and Osc 3 Pitch (+/-24 st), Cutoff (+/-5 oct), Resonance (full range), Drive, Pulse Width (+/-0.45), Osc 1 Level, Osc 2 Level, Osc 3 Level, Noise Level, Volume, Pan, FM Index (+/-5), Timbre, WT Position, Osc 2 WT Position, Osc 3 WT Position |
+| LFO 1, LFO 2, Filter Env, Amp Env, Velocity, Key Track, Mod Wheel, Aftertouch, MPE Timbre, Random (one value per note; fixed during the note, or fading with Random Fade), Pitch Bend, Osc 2 and Osc 3 (their waveform at audio rate, +/-1, whatever their mixer level or Mute, like the Minimoog's Osc 3 as a modulation source: FM growl on the cutoff, pitch or pulse width; the triangle's Tri Sym / Tri Round shaping is not applied), Noise (the noise generator with its Color, at audio rate: roughness on the cutoff, pitch or pulse width) | Pitch (the whole voice), Osc 1 Pitch (Osc 1 only: Osc 2 and Osc 3 keep their pitch, and a synced Osc 2 follows Osc 1), Osc 2 Pitch and Osc 3 Pitch (+/-24 st), Cutoff (+/-5 oct), Resonance (full range), Drive, Pulse Width (+/-0.45), Osc 1 Level, Osc 2 Level, Osc 3 Level, Noise Level, Volume, Pan, FM Index (+/-5), Timbre, AM Depth, Symmetry, Timbre Mod, WT Position, Osc 2 WT Position, Osc 3 WT Position |
 
 The Noise source was added at the end of the source list in 1.0.0: presets keep their routes, but host automation of a
 Matrix Source recorded in 1.0.0-beta or earlier shifts.

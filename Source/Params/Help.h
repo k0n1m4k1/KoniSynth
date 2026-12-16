@@ -1722,7 +1722,31 @@ static juce::String paramHelp (const juce::String& id)
         { "complexOn", "Turns the complex oscillator (Buchla 259 style) on for oscillator 1." },
         { "modWave", "Shape of the modulator oscillator.\n"
                      "Tri-Saw: the Minimoog triangle-sawtooth. The Saw/Tri/Pulse mixes: see Wave." },
-        { "modRatio", "Modulator/main frequency ratio: whole numbers = harmonic, others = bell-like." },
+        { "modRatio", "Modulator/main frequency ratio: whole numbers = harmonic, others = bell-like.\n"
+                      "The knob catches on the simple ratios (0.5, 1, 1.5, 2, 3...). Hold Shift while dragging for the values in "
+                      "between." },
+        { "modFixed", "Fixed Hz: the internal modulator keeps one frequency in Hz on every key, instead of following the note.\n"
+                      "High = a metallic or vocal colour that does not move with the note. Low = a slow modulation of AM/Ring and "
+                      "T.Mod. The Ratio knob becomes Mod Hz.\n"
+                      "Default: Off." },
+        { "modFixedHz", "Frequency of the internal modulator with Fixed Hz on. Pitch bend, vibrato and Drift do not move it.\n"
+                        "Default: 220 Hz." },
+        { "modPhase", "Where Osc 1 starts in its cycle when a note begins, with the modulator starting at 0.\n"
+                      "Any angle makes every note sound alike, and the angle itself changes the timbre (most at whole-number "
+                      "ratios).\n"
+                      "Free: Osc 1 starts where Osc Phase says; with Drift above 0 that is a random point, so with a whole-number Ratio "
+                      "each note has its own timbre and level.\n"
+                      "One voice only: with unison, or with Mod Sync, it has no effect.\n"
+                      "Default: Free (fully down)." },
+        { "foldModel", "The wavefolder that Timbre drives.\n"
+                       "Sine: smooth, FM-like.\n"
+                       "Buchla 259: the circuit of the 1970 original, five folding stages in parallel with its fixed 1.3 kHz tone "
+                       "filter. Darker, with corners.\n"
+                       "Default: Sine." },
+        { "foldPerVoice", "With unison or Super Saw, folds each voice on its own instead of their sum.\n"
+                          "Off: the voices fold together and grind against each other. On: a clean stack of folded tones, and T.Mod "
+                          "follows the modulator of each voice. Uses more CPU.\n"
+                          "Default: Off." },
         { "fmIndex", "FM amount: more = richer, more metallic timbre." },
         { "amDepth", "Amplitude modulation. At 100 % it is ring modulation (robot or bell sound)." },
         { "timbre", "Wavefolding: progressively adds harmonics." },
