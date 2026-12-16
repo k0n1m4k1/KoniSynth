@@ -2880,6 +2880,29 @@ private:
     std::unique_ptr<PanelType> panel;
 };
 
+// Aviso breve en una línea: negro sobre el color de acento (se lee en todos los skins, también sobre el aluminio claro).
+// Sin texto no se ve; no recibe el ratón
+struct NoticeBar : juce::Component
+{
+    NoticeBar() { setInterceptsMouseClicks (false, false); }
+    static juce::Font font() { return juce::Font (juce::FontOptions (13.0f, juce::Font::bold)); }
+    int idealWidth() const { return juce::roundToInt (juce::GlyphArrangement::getStringWidth (font(), text)) + 14; }
+    void setText (const juce::String& t)
+    {
+        text = t;
+        setVisible (text.isNotEmpty());
+        repaint();
+    }
+    void paint (juce::Graphics& g) override
+    {
+        g.fillAll (Skin::accent());
+        g.setColour (juce::Colours::black);
+        g.setFont (font());
+        g.drawFittedText (text, getLocalBounds().reduced (6, 0), juce::Justification::centredLeft, 1, 0.75f);
+    }
+    juce::String text;
+};
+
 struct Section : juce::Component
 {
     explicit Section (const juce::String& title)
@@ -2892,7 +2915,22 @@ struct Section : juce::Component
         unisonFrame.text = "UNISON";
         unisonFrame.setInterceptsMouseClicks (false, false);
         addChildComponent (unisonFrame);
+        addChildComponent (notice);
     }
+
+    // Aviso en la línea del título, a su derecha (vacío = quitarlo)
+    void setNotice (const juce::String& text)
+    {
+        notice.setText (text);
+        layoutNotice();
+        notice.toFront (false);
+    }
+    void layoutNotice()
+    {
+        const auto x = 19 + juce::roundToInt (juce::GlyphArrangement::getStringWidth (juce::FontOptions (14.0f, juce::Font::bold), group.getText())) + 12;
+        notice.setBounds (x, 2, juce::jlimit (0, juce::jmax (0, getWidth() - x - 20), notice.idealWidth()), 17);
+    }
+    NoticeBar notice;
 
     // Clic derecho en el marco o en un hueco de la sección: "Reset <título> to preset" (o "to defaults" sin preset cargado)
     // con los parámetros de sus mandos y de sus diálogos (withResetSource)
@@ -3199,6 +3237,7 @@ struct Section : juce::Component
     void resized() override
     {
         group.setBounds (getLocalBounds());
+        layoutNotice();
 
         auto r = getLocalBounds().reduced (10).withTrimmedTop (10); // 2 px de respiro bajo la línea del título
         // Componente lateral alto (withSideBody, tall): todo el alto de la caja, a 5 px del marco a los lados y abajo y bajo

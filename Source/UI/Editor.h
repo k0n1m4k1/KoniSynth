@@ -702,6 +702,8 @@ public:
            .withKnob (s, "lfoRate", "Rate").withKnob (s, "lfoDepth", "Depth").withKnob (s, "lfoShape", "Shape").withKnob (s, "lfoSync", "Sync")
            .withControlRows (2); // módulo vertical: la forma arriba, 2 × 2 perillas
         lfoPatchSection.withBody (lfoBay, 0, lfoBay.preferredWidth()); // parrilla: columna de salidas + 7 columnas de 58 px
+        lfoBay.onNotice = [this] (const juce::String& text) { lfoPatchSection.setNotice (text); }; // en la línea del título
+        lfoBay.setZoom ([this] { openLfoPatchPanel(); }, "Open the Mod Patch in a larger panel: the same cables, easier to reach.");
         // El botón Matrix... está en la barra MOD (con las fuentes de la matriz y Random Fade), no en LFO 2
         modBar.onMatrix = [this] { openPanel ("Modulation Matrix", std::make_unique<MatrixPanel> (koni), 1100, 520); };
         modBar.matrixIds = panelParams ([this] { return std::make_unique<MatrixPanel> (koni); });
@@ -1626,6 +1628,7 @@ private:
              .withKnob (st, "vocoderAttack", "Attack").withKnob (st, "vocoderRelease", "Release");
         });
     }
+    void openLfoPatchPanel()   { openPanel ("Mod Patch", std::make_unique<LfoPatchPanel> (koni.apvts, [this] { return engine == 0; }), 1120, 560); }
     void openSequencerPanel()  { openPanel ("Step Sequencer", std::make_unique<SequencerPanel> (koni), 1300, 560); }
     void openPerfMacroPanel()  { openPanel ("Macros", std::make_unique<PerfMacroPanel> (koni), 1100, 470); }
     // Diálogo "Edit..." de una sección: una fila de secciones; ~78 px por unidad de peso, alto de una fila del panel

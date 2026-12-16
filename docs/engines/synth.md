@@ -491,6 +491,10 @@ Both LFOs run per voice and restart at each note.
 Reach at Depth 100 %: vibrato +/-2 st, tremolo full depth, filter +/-2 octaves; LFO 2 also PWM +/-45 % of width and
 Osc 2 Pitch +/-2 st. LFO 1 also drives the PWM knob of Osc 1.
 
+**Mod Patch** (under the two LFOs): drag a cable from LFO 1 or LFO 2 to any input. The magnifier between the two outputs
+opens the same patch in a larger panel. If a connection is not possible (matrix full, or a main cable to an input it cannot
+reach), the reason shows in the title line for 4 seconds.
+
 ### Modulation Matrix (Matrix... in the MOD bar)
 
 8 slots, each a **source** moving a **destination** for each voice separately, by an **amount** of -100 to +100 %
