@@ -727,6 +727,10 @@ public:
                          .withKnob (s, "keyPriority", "Priority").withKnob (s, "unisonStack", "Stack").withKnob (s, "voiceDetune", "Detune")
                          .withKnob (s, "voiceCount", "Voices").withKnob (s, "glideMode", "Glide From")
                          .withControlRows (5); // módulo vertical: 5 filas de 3
+        // Rótulos de palanca que distinguen las opciones (la primera palabra sería PER en las dos, o PER / LAST)
+        controllerSection.knobFor ("voiceTolerance")->key.upText = "CARD"; // Per Voice Card
+        controllerSection.knobFor ("voiceTolerance")->key.downText = "NOTE"; // Per Note
+        controllerSection.knobFor ("glideMode")->key.upText = "VOICE";     // Per Voice; abajo, LAST (Last Note)
         // Arpegiador, secuenciador, Chord Memory y macros de interpretación: baldosas a la izquierda del teclado y capas por
         // delante del rack (UI/PlayDock.h); Assign... de las macros abre su diálogo de siempre
         playDock.setHome (content);

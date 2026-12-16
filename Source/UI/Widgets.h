@@ -560,9 +560,11 @@ inline void drawLever (juce::Graphics& g, juce::Rectangle<float> box, bool on, b
     g.fillEllipse (bushing.reduced (nutR * 0.28f)); // orificio
     // Palanca: cono de la base (0,1·w) a la punta redondeada (0,17·w), hacia ON (arriba) o OFF (abajo)
     const auto dir = on ? -1.0f : 1.0f;
-    const auto len = r.getHeight() * 0.36f;
-    const juce::Point<float> tip { c.x, c.y + dir * len };
     const auto baseW = w * 0.10f, tipW = w * 0.17f;
+    // Sin llegar al rótulo de la opción elegida: 2 px antes de sus letras (altas 0,73 del cuerpo, centradas en su línea)
+    const auto toLabel = 0.5f * r.getHeight() - 0.11f * w - 0.365f * juce::jmax (9.0f, w * 0.17f);
+    const auto len = juce::jmin (r.getHeight() * 0.36f, toLabel - 0.5f * tipW - 2.0f);
+    const juce::Point<float> tip { c.x, c.y + dir * len };
     juce::Path lever;
     lever.startNewSubPath (c.x - baseW * 0.5f, c.y);
     lever.lineTo (tip.x - tipW * 0.5f, tip.y);
