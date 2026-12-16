@@ -153,6 +153,7 @@ int render (juce::AudioPluginInstance& plugin, int argc, char** argv)
     // (osc2SamplePath, el de Osc 2 en modo Sample) y --prop=<nombre>=<valor>
     std::vector<std::pair<juce::String, juce::String>> props;
     juce::File dumpState; // --dump-state=<fichero>: estado del plugin (tras parámetros y propiedades) en el formato de filterState del standalone
+    juce::File loadState; // --load-state=<fichero.xml>: estado de partida en XML (p. ej. un proyecto de una versión anterior), antes de las propiedades
     // --host-bpm=<BPM> [--host-ppq=<negra inicial>]: transporte de host reproduciendo desde el inicio del render (sin él, sin host)
     std::optional<double> hostBpm;
     double hostPpq = 0.0;
@@ -178,6 +179,8 @@ int render (juce::AudioPluginInstance& plugin, int argc, char** argv)
             hostPpq = arg.fromFirstOccurrenceOf ("=", false, false).getDoubleValue();
         else if (arg.startsWith ("--dump-state="))
             dumpState = juce::File::getCurrentWorkingDirectory().getChildFile (arg.fromFirstOccurrenceOf ("=", false, false));
+        else if (arg.startsWith ("--load-state="))
+            loadState = juce::File::getCurrentWorkingDirectory().getChildFile (arg.fromFirstOccurrenceOf ("=", false, false));
         else if (arg.startsWith ("--param=")) // parámetro por su ID y valor real (como en los presets de fábrica)
             props.push_back ({ "param:" + arg.fromFirstOccurrenceOf ("=", false, false).upToFirstOccurrenceOf ("=", false, false),
                                arg.fromFirstOccurrenceOf ("=", false, false).fromFirstOccurrenceOf ("=", false, false) });
@@ -212,7 +215,7 @@ int render (juce::AudioPluginInstance& plugin, int argc, char** argv)
         }
     }
 
-    if (! props.empty())
+    if (! props.empty() || loadState != juce::File())
     {
         juce::MemoryBlock state;
         plugin.getStateInformation (state);
@@ -225,6 +228,13 @@ int render (juce::AudioPluginInstance& plugin, int argc, char** argv)
             if (auto xml = juce::AudioProcessor::getXmlFromBinary (inner.getData(), (int) inner.getSize()))
             {
                 const auto oldLength = 9 + (size_t) juce::ByteOrder::littleEndianInt (static_cast<const char*> (inner.getData()) + 4);
+                if (loadState != juce::File())
+                {
+                    if (auto loaded = juce::parseXML (loadState))
+                        xml = std::move (loaded);
+                    else
+                        std::printf ("  [aviso] --load-state: no es un XML legible\n");
+                }
                 for (const auto& [name, value] : props)
                 {
                     if (name.startsWith ("learn:"))
