@@ -4266,6 +4266,7 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/SettingsPanel.h"
 #include "UI/ControllerSetupPanel.h"
 #include "UI/MidiMappingsPanel.h"
+#include "UI/CommonControls.h" // qué controles comunes no actúan en cada motor (ScaleBar, PlayDock)
 #include "UI/ScaleBar.h"
 
 #include "UI/AgentCard.h"

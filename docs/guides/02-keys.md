@@ -27,7 +27,9 @@
 | **MODE** | Off: every note plays. Round: notes outside the scale move to a scale note. Filter: notes outside the scale are not played. | Off, Round, Filter / Off |
 | **ROUNDING** | With MODE = Round: to the nearest scale note, down or up. Dimmed otherwise. | Nearest, Down, Up / Nearest |
 
-The text at the right shows **ALL NOTES** with MODE off, or the note names of the scale.
+The text at the right shows **ALL NOTES** with MODE off, or the note names of the scale. When each key is a different sound
+(Drum Machine, and the Rhythm mode of the MT-32 and the Gravis UltraSound) the bar does not act: it is dimmed and the text
+reads **KEYS PICK SOUNDS**.
 
 Example: KEY = D, SCALE = Dorian, MODE = Round. Now every key plays a note of D Dorian, so you can play only white keys
 or any key without wrong notes. The picture above shows this setting.
@@ -38,6 +40,8 @@ or any key without wrong notes. The picture above shows this setting.
 - Double-click: PITCH to the centre, MOD to 0.
 - The small label under each wheel shows its MIDI source (`PB` = pitch bend, `1` = CC 1). Right-click a wheel to learn
   another source from your controller, or to clear it.
+- A dimmed wheel has no effect in the current engine. PITCH: Drum Machine, and the Theremin with the Physical model. MOD:
+  every engine except Synth, Omnichord, FM 6-Op, Polivoks, MT-32 and FM-1.
 - The bend range is in the MIDI menu (**MIDI channel, fine tune and bend range...**; 2 semitones by default).
 
 ## MACROS

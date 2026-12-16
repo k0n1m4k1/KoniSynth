@@ -35,8 +35,9 @@ public:
         g.setColour (Skin::c (0xff3a434d));
         g.drawRoundedRectangle (r.reduced (0.5f), 0.0f, 1.0f);
         // Notas de la escala (o "every note" con Mode Off), en su raíz
-        const auto on = (int) s.getRawParameterValue ("scaleMode")->load() != ScaleQuantizer::off;
-        juce::String text = "ALL NOTES";
+        const auto sounds = CommonControls::keysPickSounds (s); // Drum Machine y partes de ritmo: no se transpone ni se ajusta
+        const auto on = ! sounds && (int) s.getRawParameterValue ("scaleMode")->load() != ScaleQuantizer::off;
+        juce::String text = sounds ? "KEYS PICK SOUNDS" : "ALL NOTES";
         if (on)
         {
             static const char* names[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
@@ -91,10 +92,13 @@ private:
     {
         // Rounding solo actúa en Round; las notas de la derecha siguen a raíz, escala y modo
         const auto m = (int) s.getRawParameterValue ("scaleMode")->load();
-        const auto alpha = m == ScaleQuantizer::round ? 1.0f : 0.35f;
-        rounding.setAlpha (alpha);
-        roundLabel.setAlpha (alpha);
-        const auto key = m * 10000 + (int) s.getRawParameterValue ("scaleRoot")->load() * 100 + (int) s.getRawParameterValue ("scaleType")->load();
+        const auto sounds = CommonControls::keysPickSounds (s); // toda la barra descansa
+        const auto dim = [] (juce::Component& c, bool inert) { if (c.getAlpha() != (inert ? 0.35f : 1.0f)) c.setAlpha (inert ? 0.35f : 1.0f); };
+        for (auto* c : std::initializer_list<juce::Component*> { &transpose, &root, &type, &mode, &transposeLabel, &rootLabel, &typeLabel, &modeLabel })
+            dim (*c, sounds);
+        dim (rounding, sounds || m != ScaleQuantizer::round);
+        dim (roundLabel, sounds || m != ScaleQuantizer::round);
+        const auto key = (sounds ? 100000 : 0) + m * 10000 + (int) s.getRawParameterValue ("scaleRoot")->load() * 100 + (int) s.getRawParameterValue ("scaleType")->load();
         if (key != lastKey) { lastKey = key; repaint(); if (onChanged) onChanged(); }
     }
 
@@ -103,7 +107,7 @@ public:
     // Máscara de 12 bits por clase de nota absoluta (bit 0 = C) y raíz; máscara 0 con Mode Off
     static std::pair<int, int> info (APVTS& s)
     {
-        if ((int) s.getRawParameterValue ("scaleMode")->load() == ScaleQuantizer::off) return { 0, 0 };
+        if ((int) s.getRawParameterValue ("scaleMode")->load() == ScaleQuantizer::off || CommonControls::keysPickSounds (s)) return { 0, 0 };
         const auto rootPc = (int) s.getRawParameterValue ("scaleRoot")->load();
         const auto m = (int) ScaleQuantizer::mask ((int) s.getRawParameterValue ("scaleType")->load());
         const auto abs = ((m << rootPc) | (m >> (12 - rootPc))) & 0xfff; // rotación de los grados a la raíz

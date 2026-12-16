@@ -7,7 +7,7 @@ Effort figures are estimates.
 | # | Task | Estimated effort | Notes |
 |---|---|---|---|
 | 1 | (Done) **Real Super Saw** in the three Synth oscillators: non-equal detune spacing and curve, Mix knob, high-pass that follows the note, free phases. Pending: move the 4-5 presets that imitated it | 1-1.5 days | Figures to verify in Adam Szabo, "How to Emulate the Super Saw" (2010), and against a JP-8000 recording |
-| 2 | **Audit of the common controls per engine** (ARP / SEQ / CHORD / transport): dim the ones that do not apply | 0.5-1 day | Last open item from the macOS tester's report (issue #1) |
+| 2 | (Done) **Audit of the common controls per engine** (ARP / SEQ / CHORD / scale bar / wheels / transport): the ones that do not apply are dimmed | 0.5-1 day | Last open item from the macOS tester's report (issue #1) |
 | 3 | (Done) **TR-909 phases 4b, 4d, 4c**: step write (fixing TOTAL ACCENT), tracks and TAP. Pending: the 1.38 peak of the factory render | 1-2 days | Brings the 909 memory to the level of the 727 |
 | 4 | **Omnichord**: rhythm patterns transcribed from recordings, measured drum decays, later the OM-300 | 1-3 days | The base sound is done |
 | 5 | **TR-707**: level against the 808 (`kitTrimMixer` 1.479 is an estimate) and accent behaviour | 2-4 h | Limited without real ROM dumps |

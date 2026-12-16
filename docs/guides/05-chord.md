@@ -3,7 +3,9 @@
 ![ARP, SEQ and CHORD tiles](../images/guides/play-tiles.png)
 
 The **CHORD** tile adds notes to every key you play, so a single key plays a chord: the classic one-finger chord of 80s
-polysynths and house stabs. It works with every engine, after the sequencer.
+polysynths and house stabs. It works with every engine, after the sequencer. With one voice (Theremin, Stylophone, ANS, or
+any engine in a mono mode) only one note of the chord sounds, so CHORD is dimmed there; switch ARP on with **Into Arp** and
+the notes of the chord play in turn.
 
 ## The tile
 

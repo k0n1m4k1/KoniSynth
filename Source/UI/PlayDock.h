@@ -247,8 +247,7 @@ public:
             "Learn, reset). The screen shows mode, rate and octaves.",
             "Step sequencer (every engine). Click the tile to open its piano roll above the keyboard. LED: on/off. The screen shows "
             "the steps (height = interval) and the step that plays.",
-            "Chord memory (every engine): each key plays a chord. Click the tile to open its controls above the keyboard. LED: "
-            "on/off. The screen shows the chord type and inversion.",
+            chordTip,
             "Performance macros: 8 knobs, each moving several parameters at once. Click the tile to open them above the keyboard. "
             "The screen shows the 8 values." };
         setTooltip (tips[k]);
@@ -295,6 +294,9 @@ public:
         "Learn chord: hold the notes of a chord on your keyboard (on screen or MIDI) and click. From then on each single key "
         "plays that chord, built on the key you press (Chord Type becomes Learned; saved with the preset). It lights up while "
         "keys are held; with no keys held it does nothing.";
+    static constexpr const char* chordTip =
+        "Chord memory: each key plays a chord. Click the tile to open its controls above the keyboard. LED: on/off. The screen "
+        "shows the chord type and inversion.";
     static constexpr const char* assignTip =
         "Performance macros: names, assigned parameters and their From / To ranges. Assign a parameter with right-click on its "
         "control > Assign to macro.";
@@ -327,7 +329,8 @@ private:
         }
         const auto on = PlayUi::raw (st, kind == PlayUi::arp ? "arpOn" : kind == PlayUi::seq ? "seqOn" : "chordOn") > 0.5f;
         // ARP con el secuenciador encendido: no actúa (KoniSynth.cpp: el arpegiador solo procesa con seqOn apagado)
-        const auto inert = kind == PlayUi::arp && PlayUi::raw (st, "seqOn") > 0.5f;
+        // CHORD en un motor de una sola voz: de cada acorde suena una nota (CommonControls.h)
+        const auto inert = (kind == PlayUi::arp && PlayUi::raw (st, "seqOn") > 0.5f) || (kind == PlayUi::chord && CommonControls::chordInert (st));
         const auto ink = Skin::trace().withAlpha (inert ? 0.3f : on ? 1.0f : 0.5f);
         if (kind == PlayUi::seq)
         {
@@ -389,9 +392,15 @@ private:
             const auto colour = ready ? Skin::accent().withAlpha (0.8f) : Skin::c (0xff3a3f46);
             if (quick.findColour (juce::TextButton::buttonColourId) != colour)
                 quick.setColour (juce::TextButton::buttonColourId, colour);
+            if (const auto inert = CommonControls::chordInert (st); inert != chordRests || getTooltip().isEmpty())
+            {
+                chordRests = inert;
+                setTooltip (chordTip + (inert ? juce::String (" Dimmed now: this engine plays one note at a time, so only one note of the "
+                                                              "chord sounds. Turn ARP on (with Into Arp) to play its notes in turn.") : juce::String()));
+            }
         }
         juce::String sig;
-        sig << (int) model.open[(size_t) kind] << PlayUi::raw (st, "arpOn") << PlayUi::raw (st, "seqOn") << PlayUi::raw (st, "chordOn")
+        sig << (int) chordRests << (int) model.open[(size_t) kind] << PlayUi::raw (st, "arpOn") << PlayUi::raw (st, "seqOn") << PlayUi::raw (st, "chordOn")
             << Skin::current();
         if (kind == PlayUi::seq)
         {
@@ -418,6 +427,7 @@ private:
     std::unique_ptr<APVTS::ButtonAttachment> ledAttachment, quickAttachment;
     std::unique_ptr<ParamMenu> ledMenu, quickMenu;
     juce::String shown;
+    bool chordRests = false; // CHORD sin efecto en este motor (CommonControls::chordInert)
 };
 
 // Rueda de pitch o de modulación (KEYS): una fuente MIDI más, como la rueda física. Arrastrar en vertical manda pitch bend
@@ -538,20 +548,25 @@ private:
         const auto v = koni.wheelShown[(size_t) k].load (std::memory_order_relaxed);
         const auto learning = koni.midiLearn.learning.load() == MidiLearn::wheelBase + k;
         const auto src = koni.midiLearn.describe (MidiLearn::wheelBase + k);
-        if (v != lastShown || learning != lastLearning || src != lastSource)
+        // Atenuada si el motor no la sigue (la rueda se puede mover: se graba en el .mid)
+        const auto inert = k == MidiLearn::wheelPitch ? CommonControls::pitchWheelInert (koni.apvts) : CommonControls::modWheelInert (koni.apvts);
+        if (v != lastShown || learning != lastLearning || src != lastSource || inert != lastInert)
         {
+            lastInert = inert;
+            setAlpha (inert ? 0.35f : 1.0f);
             lastShown = v; lastLearning = learning; lastSource = src;
             setTooltip (juce::String (k == MidiLearn::wheelPitch ? "Pitch wheel" : "Mod wheel")
                         + ": drag up and down" + (k == MidiLearn::wheelPitch ? " (returns to centre)." : ".")
                         + " Source: " + (src.isNotEmpty() ? src : juce::String (k == MidiLearn::wheelPitch ? "pitch bend" : "CC 1"))
-                        + (src.isNotEmpty() ? "" : " (default)") + ". Right-click: MIDI Learn another source.");
+                        + (src.isNotEmpty() ? "" : " (default)") + ". Right-click: MIDI Learn another source."
+                        + (inert ? " Dimmed: this engine does not follow it with the current settings." : ""));
             repaint();
         }
     }
 
     KoniSynthProcessor& koni;
     const int k;
-    bool dragging = false, lastLearning = false;
+    bool dragging = false, lastLearning = false, lastInert = false;
     float dragStart = 0.0f, local = 0.0f;
     int lastShown = -1;
     juce::String lastSource;
@@ -1231,13 +1246,18 @@ private:
     // cambia Edit Steps...
     void timerCallback() override
     {
-        const auto inert = PlayUi::raw (model.state, "seqOn") > 0.5f;
-        const auto dim = [inert] (juce::Component* c) { if (c != nullptr && c->getAlpha() != (inert ? 0.35f : 1.0f)) c->setAlpha (inert ? 0.35f : 1.0f); };
+        auto inert = PlayUi::raw (model.state, "seqOn") > 0.5f;
+        const auto dim = [&inert] (juce::Component* c) { if (c != nullptr && c->getAlpha() != (inert ? 0.35f : 1.0f)) c->setAlpha (inert ? 0.35f : 1.0f); };
         auto& sec = arpCard.section;
         dim (&sec.comboComponent());
         dim (&sec.extraToggleComponent());
         for (const auto* id : { "arpRate", "arpOctaves", "arpGate", "arpOneShot" })
             dim (sec.knobFor (id));
+        // Chord Memory en un motor de una sola voz; Into Arp sigue a pleno: con ARP encendido, es lo que lo hace útil
+        inert = CommonControls::chordInert (model.state);
+        dim (&chordCard.section.comboComponent());
+        for (const auto* id : { "chordInversion", "chordOctave" })
+            dim (chordCard.section.knobFor (id));
         for (int k = 0; k < PerfMacros::numMacros; ++k) // nombres de las macros (editados en Assign... o al cargar un preset)
             if (auto* knob = macroCard.section.knob ((size_t) k); knob != nullptr && knob->name != model.koni.perfMacros.name (k))
             {
