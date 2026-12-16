@@ -60,7 +60,7 @@ peak.
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Wave menu | Oscillator 1 waveform: sine pure, triangle soft, saw bright (Saw Up rises, Saw Down falls: alone they sound the same; mixed with another oscillator, synced or in the Complex they do not), square hollow, Tri-Saw (Minimoog) and the Saw/Tri/Pulse mixes of the Prophet 5 and the Juno-106 (see below). | Sine, Triangle, Saw Up, Saw Down, Square, Tri-Saw (Minimoog), Saw+Pulse (Prophet 5), Saw+Tri (Prophet 5), Tri+Pulse (Prophet 5), Saw+Tri+Pulse (Prophet 5), Saw+Pulse 1:1 (Juno-106) / Sine |
+| Wave menu | Oscillator 1 waveform: sine pure, triangle soft, saw bright (Saw Up rises, Saw Down falls: alone they sound the same; mixed with another oscillator, synced or in the Complex they do not), square hollow, Tri-Saw (Minimoog) and the Saw/Tri/Pulse mixes of the Prophet 5 and the Juno-106, and the seven-saw Super Saw of the JP-8000 (see below). | Sine, Triangle, Saw Up, Saw Down, Square, Tri-Saw (Minimoog), Saw+Pulse (Prophet 5), Saw+Tri (Prophet 5), Tri+Pulse (Prophet 5), Saw+Tri+Pulse (Prophet 5), Saw+Pulse 1:1 (Juno-106), Super Saw (JP-8000) / Sine |
 | Level | Oscillator 1 volume in the mixer. | 0-100 % / 100 % |
 | Voices | Oscillators per note (unison): wider and thicker, more CPU. | 1-7 / 1 |
 | Detune | Detune between the unison oscillators. | 0-50 ct / 12 ct |
@@ -72,6 +72,8 @@ peak.
 | P.Decay | How fast the pitch envelope returns to the note's pitch. | 1-2000 ms / 50 ms |
 | Tri Sym | Triangle waveform only: makes the triangle slightly lopsided like an analog one (even harmonics; see Analog triangle below). | 0-100 % / 0 % |
 | Tri Round | Triangle waveform only: rounds its tips (weaker odd harmonics); 100 % is a sine. | 0-100 % / 0 % |
+| SS Detune | Super Saw waveform only, in the place of Tri Sym: how far apart its seven saws are tuned (see Super Saw below). | 0-100 % / 50 % |
+| SS Mix | Super Saw waveform only, in the place of Tri Round: level of the six detuned saws against the centre one. | 0-100 % / 50 % |
 
 The small display at the left of the Osc 1 knobs draws the pitch envelope (scale ±48 st, drawn to -40 dB of its decay):
 drag the first point up or down for P.Env and the end point left or right for P.Decay.
@@ -200,6 +202,42 @@ measured on a recording (C1, chorus off): pulse and saw at equal peak level (0.9
 harmonics 9.5 dB above the even ones (8.0 dB in the Prophet-5 mix). The jumps of all the mixes are corrected with minBLEP;
 the ones with triangle alias like the triangle (its corners are not corrected).
 
+**Super Saw (JP-8000)** (wave menus of Osc 1, Osc 2 and Osc 3) is the seven-saw waveform of the Roland JP-8000 (1996): one
+centre saw and six detuned ones, from a single oscillator. The figures come from A. Szabo, *How to Emulate the Super Saw*
+(KTH, 2010), who measured the original. With this waveform the knobs Tri Sym and Tri Round become:
+
+- **SS Detune**: how far apart the saws are tuned. The curve is the one of the original, almost flat up to the middle and
+  steep at the end, and the saws are not spread evenly.
+
+| SS Detune | Outermost saws, lower / upper (calculated) |
+|---|---|
+| 10 % | -3.2 / +3.1 ct |
+| 25 % | -9.0 / +8.7 ct |
+| 50 % (default) | -18.8 / +18.1 ct |
+| 75 % | -46.8 / +44.5 ct |
+| 90 % | -68.8 / +64.6 ct |
+| 100 % | -201.8 / +176.7 ct |
+
+- **SS Mix**: level of the six detuned saws. The centre saw goes down as they come up, and the whole gets louder, as in the
+  original.
+
+| SS Mix | Centre saw | Each detuned saw | Total power (calculated) |
+|---|---|---|---|
+| 0 % | 0.0 dB | -27.1 dB | 0.0 dB |
+| 25 % | -1.3 dB | -9.9 dB | +1.3 dB |
+| 50 % (default) | -2.8 dB | -6.0 dB | +3.1 dB |
+| 75 % | -4.7 dB | -4.5 dB | +3.9 dB |
+| 100 % | -7.0 dB | -4.6 dB | +3.6 dB |
+
+It always plays seven saws, so **Voices** and **Detune** of the unison do nothing and are dimmed; **Spread** does act: it
+opens the seven saws in stereo (the original is mono: Spread 0 % for that). Each note starts with the saws at random phases, and
+a high-pass that follows the note removes what lies below the fundamental. Differences from the original: the saws are
+band-limited (the JP-8000 ones alias), and the slope of that high-pass, 6 dB/oct, is an estimate. It is not the same as a Saw
+with Voices at 7, whose copies have equal levels and even spacing.
+
+Starting point for a trance lead: Osc 1 on Super Saw, SS Detune 60-75 %, SS Mix 70-80 %, Spread 50-100 %, Osc 2 also on Super
+Saw one octave up at a lower level.
+
 ### Complex Oscillator
 
 Buchla 259-style modulation of Osc 1 by a modulator oscillator. Runs at 2x oversampling. With the Complex on, the OSC 1 view
@@ -286,13 +324,14 @@ another source's solo).
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Wave menu | Oscillator 2 waveform. | Sine, Triangle, Saw Up, Saw Down, Square, Tri-Saw (Minimoog), Saw+Pulse (Prophet 5), Saw+Tri (Prophet 5), Tri+Pulse (Prophet 5), Saw+Tri+Pulse (Prophet 5), Saw+Pulse 1:1 (Juno-106) / Saw |
+| Wave menu | Oscillator 2 waveform. | Sine, Triangle, Saw Up, Saw Down, Square, Tri-Saw (Minimoog), Saw+Pulse (Prophet 5), Saw+Tri (Prophet 5), Tri+Pulse (Prophet 5), Saw+Tri+Pulse (Prophet 5), Saw+Pulse 1:1 (Juno-106), Super Saw (JP-8000) / Saw |
 | Sync (PATCH: OSC 1 -> SYNC 2) | Hard-syncs oscillator 2 to oscillator 1: raise its tuning for the sync lead. Set in the PATCH panel of the Complex Oscillator, not in this tab. | Off / On / Off |
 | Level | Oscillator 2 level. | 0-100 % / 0 % |
 | Oct | Octave relative to oscillator 1. | -2 to +2 / 0 |
 | Semi | Offset in semitones (7 = fifth, 12 = octave). | -12 to +12 / 0 |
 | Fine | Fine detune; a few cents give beating. | -50 to +50 ct / 0 ct |
 | Tri Sym / Tri Round | Analog triangle of Osc 2 (Triangle waveform only), as in Oscillator 1. | 0-100 % / 0 % |
+| SS Detune / SS Mix | Super Saw of Osc 2 (Super Saw waveform only, in the place of Tri Sym / Tri Round), as in Oscillator 1. | 0-100 % / 50 % |
 | Voices (UNISON) | Copies of the Osc 2 waveform per note, as the unison of Oscillator 1 but independent of it. Only the waveform: its Wavetable and Sample tabs stay single. Takes effect on the next note. | 1-7 / 1 |
 | Detune (UNISON) | Detune between the copies, spread evenly from -Detune to +Detune. | 0-50 ct / 12 ct |
 | Spread (UNISON) | Stereo width of the copies. | 0-100 % / 50 % |
@@ -354,13 +393,14 @@ Oct -1, it is the classic sub-oscillator)
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Wave menu | Waveform; the square and the pulse of the mixes stay at 50 % (they do not follow PW). By default it is the classic sub (square one octave down); the Init preset sets Sine, and presets saved before Osc 3 keep the Square. | Sine, Triangle, Saw Up, Saw Down, Square, Tri-Saw (Minimoog), Saw+Pulse (Prophet 5), Saw+Tri (Prophet 5), Tri+Pulse (Prophet 5), Saw+Tri+Pulse (Prophet 5), Saw+Pulse 1:1 (Juno-106) / Square |
+| Wave menu | Waveform; the square and the pulse of the mixes stay at 50 % (they do not follow PW). By default it is the classic sub (square one octave down); the Init preset sets Sine, and presets saved before Osc 3 keep the Square. | Sine, Triangle, Saw Up, Saw Down, Square, Tri-Saw (Minimoog), Saw+Pulse (Prophet 5), Saw+Tri (Prophet 5), Tri+Pulse (Prophet 5), Saw+Tri+Pulse (Prophet 5), Saw+Pulse 1:1 (Juno-106), Super Saw (JP-8000) / Square |
 | Sync (PATCH: OSC 1 -> SYNC 3) | Hard-syncs oscillator 3 to oscillator 1, as Sync of Osc 2 (also with Wavetable and Sample). Set in the PATCH panel of the Complex Oscillator. | Off / On / Off |
 | Level | Oscillator 3 level. Matrix destination: Osc 3 Level. | 0-100 % / 0 % |
 | Oct | Octave relative to Osc 1. -1 is the classic sub; above 0 it suits Sync (SYNC 3) and the Complex modulator (OSC 3 -> MOD). | -2 to +2 / -1 |
 | Semi | Semitones (7 = fifth, 12 = octave). Matrix destination: Osc 3 Pitch (+/-24 st). | -12 to +12 / 0 |
 | Fine | Fine detune. | -50 to +50 ct / 0 ct |
 | Tri Sym / Tri Round | Analog triangle of Osc 3 (Triangle waveform only), as in Oscillator 1. | 0-100 % / 0 % |
+| SS Detune / SS Mix | Super Saw of Osc 3 (Super Saw waveform only, in the place of Tri Sym / Tri Round), as in Oscillator 1. | 0-100 % / 50 % |
 | Voices / Detune / Spread (UNISON) | Unison of the Osc 3 waveform, as in Osc 2. | 1-7 / 1, 0-50 ct / 12 ct, 0-100 % / 50 % |
 
 **Osc 3 > Wavetable** and **Osc 3 > Sample** tabs: as those of Osc 2 (table menu with None by default, Edit Table...,
@@ -674,7 +714,7 @@ another white key. By category:
 |---|---|
 | Init | Init |
 | Bass | Saw Bass, Wobble, Acid Squelch, Studio Reel, Phasing Saw Bass, Picked Electric Bass, Analog Thump Bass, Model D Bass, Model D Air Bass, Model D Saw Stack Bass, Model D Robot Bass, Model D Bubble Bass, Model D Bounce Bass, Model D Sub Bass, Model D Soft Rez Bass, Model D Twin Square Bass, Model D The Jump, Taurus Pedal Bass, Mono Bass 101, Detuned Reese Bass, Juno Saw+Pulse Bass, 808 Sub Bass, House Organ Bass, Children Sub Bass, Children Offbeat Bass, Bleep & Bass Sub, Hardbass Donk, Electric Donk Bass, Blue Monday 88 Bass, Everything Counts Bass, The Model Bass, Europe Endless Bass, Around The World Bass, Acid 303 Bass, FM Solid Bass, Funk Filter Bass, Electro Hybrid Bass, Fingerstyle Bass, Fretless Bass, Hardcore Grind Bass, Pick Drive Bass, Slap Pop Bass, Hardcore Fold Impact, Wrong Pulse Drive |
-| Lead | Retro Lead, Supersaw Lab, Ladder Whistle, MS-20 Acid Scream, Wavefold Lead, Valve Clavioline, Modular Lead 1968, Model D Lead, Model D Midnight Funk, Model D 70s Violin Lead, Model D Bright & Rude, Model D Fuzz Lead, Model D 3-Square Lead, Model D Octave Ouroboros, Model D Fusion Lead, Model D Sync Strike, Model D Nothin' Lead, Model D Looking Glass Lead, Model D Level 3, Model D Ghost Lead, Model D Outlaw, Odyssey Sync Lead, Eight-Voice Sync Lead, Phase Distortion Reso Lead, Gabber Screech, Fat Mono Lead, Hoover 90s, Numbers Lead, Just Cant Get Enough Lead, New Life Lead, Never Let Me Down Lead, Oxygene IV Lead, Da Funk Lead, Shine On Lead, Digital Sync Lead, Cloud Swell Lead, Cloud Swell Wah Lead, Octave Sync Solo, Reload Prism Lead |
+| Lead | Retro Lead, Supersaw Lab, Ladder Whistle, MS-20 Acid Scream, Wavefold Lead, Valve Clavioline, Modular Lead 1968, Model D Lead, Model D Midnight Funk, Model D 70s Violin Lead, Model D Bright & Rude, Model D Fuzz Lead, Model D 3-Square Lead, Model D Octave Ouroboros, Model D Fusion Lead, Model D Sync Strike, Model D Nothin' Lead, Model D Looking Glass Lead, Model D Level 3, Model D Ghost Lead, Model D Outlaw, Odyssey Sync Lead, Eight-Voice Sync Lead, Phase Distortion Reso Lead, Gabber Screech, Fat Mono Lead, Hoover 90s, Numbers Lead, Just Cant Get Enough Lead, New Life Lead, Never Let Me Down Lead, Oxygene IV Lead, Da Funk Lead, Shine On Lead, Digital Sync Lead, Cloud Swell Lead, Cloud Swell Wah Lead, Octave Sync Solo, Reload Prism Lead, Scoop Saw Lead |
 | Pad | Soft Pad, Space Tape, Cassette Memories, Worn Reel 9.5, PWM Analog Pad, Endless Plate Pad, Barber Pole Drone, PWM Sweep Pad, Notch Sweep Pad, Model D Destitution, Model D Haunting, Wavetable Pad PPG, Digital Bell Pad, Gated Supersaw Pad, Vector Wave Pad, Mistress Pad, Voyager Chords, Short Circuit Swell, In The Air Tonight Pad, Fade To Grey Pad, Stranger Things Pad, Harmonic Sweep Pad, Trance Supersaw Pad, Evolving Filter Drone, Evolving Wavetable Drone, Airy Vibrato Pad, Vowel Aurora, Crystal Hybrid 1987, Dusk Chamber, Triple Vector 1984 |
 | Keys | Glass Bell, French Chords, Dusty Vinyl, Funky Clav, Pianet Reed Keys, Reed EP 200A, Model D Smooth EP, Suitcase Tine EP, Clavinet D6 Strings, Dub Techno Chord, Detroit Chord Stab, Spring Dub Stab, Baroque Harpsichord, Neon Lights Keys, Formant Sweep Keys, House Piano Stab, House Piano Stab Pluck, Deep House Chord, Berlin Time Resonance, Metal Memory, Soft Chord Memory, Synth Soft Piano, Why Heart Gospel Keys, Felt Wire Keys |
 | Organ | Continental Combo Organ, Compact Combo Organ, Breath Rotor Organ, Stellar Air Organ, Tonewheel Soul Organ, Concert Accordion, Chapel Pipes, Chapel Pipes Full |
@@ -683,12 +723,12 @@ another white key. By category:
 | Woodwind | Tape Flute, Forest Ocarina, Blues Harmonica, Smoky Tenor Sax, Synth Chamber Clarinet, Synth Concert Flute, Synth Lyric Oboe, Breathwood Reed |
 | Strings | String Machine, Synth Pizzicato, Comb Bowed Metal, Children Strings, Shine On Intro Strings, Tears in Rain Strings, Oxygene Phased Strings, Incantations Ensemble, Space Oddity Tape Strings, Warszawa Tape Cello, Oxygene Ensemble Strings, Solo Cello Legato, Solo Viola Warm, Solo Violin Cantabile, Violin Cantabile Poly, Venetian Chamber Synth, Amber String Ensemble, Low Velvet Strings, Silk PWM Strings |
 | Guitar | Nylon Guitar, Children Acoustic Guitar, Clean Electric Guitar, Ambient Spells Guitar, Darkwave Razor Guitar, Disco Mute Guitar, French Filter Guitar, Glass Chorus Guitar, Industrial Drive Guitar, New Age Harmonics Guitar, Personal Twang Guitar, E-Bow Horizon |
-| Pluck | Echo Pluck, Concert Harp, Model D Steel Wound Pluck, Trance Supersaw Pluck, Children Pluck, Ambient Echo Arp, Ambient Echo Arp Glass, Ambient Echo Arp Dark, Soft Echo Pluck, Enjoy Bell Pluck |
+| Pluck | Echo Pluck, Concert Harp, Model D Steel Wound Pluck, Trance Supersaw Pluck, Children Pluck, Ambient Echo Arp, Ambient Echo Arp Glass, Ambient Echo Arp Dark, Soft Echo Pluck, Enjoy Bell Pluck, Restless Pluck |
 | World | Banjo Pick, Hammered Dulcimer, Koto Silk, Sitar Resonance, Jawari Resonance, Tibetan Bronze |
 | Sequence | Berlin Sequence, Hardbass Donk Bounce, Robot Arp, On the Run Sequence, Acid Step Line, Irregular 7-Step, Equinox Orbit Sequence, EBM Drive Sequence, Pocket Computer Sequence, Progressive Prism Pluck, Binary Resonator, Bode Conveyor, Comb Machine, Cross Sync Orbit, Odd Ring Laboratory, Phase Transmission, Sample Hold Workshop |
 | Drums | Model D Dark Toms, Model D Room Snare, Model D Hi-Hat, Model D Tri Kick, Model D Rez Hit, Gabber Kick, Children Boom Kick, Minimal Techno Click Perc, Hex Pad Tom, 808-Style Kick, 808-Style Long Boom, 909-Style Kick, 808-Style Snare, 808-Style Tom, 808-Style Conga, 808-Style Rimshot, 808-Style Claves, 808-Style Cowbell, 808-Style Closed Hat, 808-Style Open Hat, FM Ride Cymbal, Analog Hand Clap, Numbers Metal Perc, Bamboo Rain |
 | FX | Model D Vocal Bot, Model D Very Bad Place, Model D Abandoned Planet, Model D Freqy, Model D Jurassic Love, Model D Whirlwind, Model D Light Cycle, Model D 70s Sci-Fi Wobble, Model D 60s Space, Model D Singing Wind, Model D Square Meow, Model D Broken Radio, Orchestra Hit 8-Bit, Noise Riser, Sub Drop, Underwater Pad, Bode Bells, Sci-Fi Laser Zap, Resonant Whistle Swell, Bode Drift |
-| Cinematic | Monolith Cluster, Analog Orchestra Hit, Bowed Glass Horizon |
+| Cinematic | Monolith Cluster, Analog Orchestra Hit, Bowed Glass Horizon, Convergence Swell |
 | Hybrid | Bowed Reed, Bowed Resonator, Spectral Ring Atlas |
 | 8-Bit | 8-Bit Power-Up, 8-Bit Hit, 8-Bit Menu Blip, Chip Square Bass, SID-Style Sync Lead, SID-Style PWM Bass, SID-Style Ring Bell |
 | Nature | Field Cricket, Dolbear Cricket 25C, Cicada Buzz, Spring Peeper, Bullfrog Croak, Chickadee Fee-Bee, Syrinx Tweet, Tawny Owl Hoot, Wolf Howl, Cat Meow, Cat Purr, Humpback Moan, Gull Long Call, Rain Drops, Campfire Crackle, Wind Whistle, Thunder Strike, Ocean Surf, Gusting Wind, Distant Thunder |
@@ -738,11 +778,32 @@ overview](../specifications.md).
 | Output | Stereo | Voice pan, stereo unison, two filters |
 | Internal rate | Host rate | Complex Oscillator at 2x; optional Ladder at 2x or 4x; saturation at 2x, 4x or 8x |
 
+**What each option costs** (8-note chord, 8 voices; measured with `tools/measure_cpu.py --set=synth`, median of 5 runs and
+range)
+
+| Sound | CPU | Per block |
+|---|---|---|
+| Init (sine) | 4.01 % (3.28-4.47 %) | 214 µs |
+| Saw Up | 4.20 % (3.32-4.41 %) | 224 µs |
+| Saw Up, Voices 7 | 6.30 % (5.29-6.64 %) | 336 µs |
+| Super Saw | 5.69 % (5.40-6.98 %) | 303 µs |
+| Super Saw in Osc 1, 2 and 3 | 11.81 % (10.77-13.10 %) | 630 µs |
+| Complex (FM 2, Timbre 50 %) | 7.11 % (6.83-9.40 %) | 379 µs |
+| Complex, Buchla 259 | 7.09 % (6.87-8.86 %) | 378 µs |
+| Complex, Voices 7 | 13.46 % (12.96-17.06 %) | 718 µs |
+| Complex, Voices 7, Per Voice | 18.05 % (17.14-23.94 %) | 963 µs |
+| Saw Up, Ladder Balanced | 5.10 % (5.07-7.18 %) | 272 µs |
+| Saw Up, Ladder High Quality | 8.42 % (6.93-8.60 %) | 449 µs |
+
+These were measured in another session than the table above (16 December 2026), and CPU figures vary between sessions:
+the same Init chord gives 4.01 % here against 3.30 % there. Compare them within this table only.
+
 **Fidelity: what was checked, and against what**
 
 | Aspect | Checked against | Result |
 |---|---|---|
 | Tri-Saw wave | Minimoog resistor values (47 k / 10 k) and a recorded Model D | Harmonics 2-10 within 1.05 dB RMS |
+| Super Saw | Szabo, *How to Emulate the Super Saw* (KTH, 2010), measurements of a JP-8000 | Detune and Mix curves and saw offsets taken from the paper; not compared with a recording. Slope of the high-pass estimated |
 | Analog triangle | Two recorded Model D units | Fit within 1.4-3.0 dB RMS |
 | Prophet-5 mixes | Voice schematic, Prophet-5 service manual rev 1/2 | Taken from the schematic |
 | Diode Clipper | Yeh, Abel and Smith (DAFx-07), Nexperia 1N4148 SPICE model | Error against a precise solver -49 to -100 dB |
@@ -751,5 +812,6 @@ overview](../specifications.md).
 **Not emulated, known limits**
 
 - The Synth is KoniSynth's own design; it does not emulate a specific instrument.
+- Super Saw: band-limited saws, without the aliasing of the JP-8000.
 - Estimated: the thermal scale error after the AS3310 envelope model.
 - See [Limitations](#limitations) above.
