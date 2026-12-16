@@ -823,12 +823,17 @@ static juce::String paramHelp (const juce::String& id)
         { "decay", "How long the volume takes to fall from its peak to the Sustain level." },
         { "sustain", "Volume while you hold the key." },
         { "release", "How long the sound takes to fade out after you release the key." },
-        { "drift", "Analog instability: slow random detuning, like a vintage synth warming up." },
+        { "drift", "Analog instability: slow random detuning, like a vintage synth warming up.\n"
+                   "Subtle on a single note with one oscillator (a few cents). Easy to hear when two sounds beat "
+                   "together: two oscillators at the same pitch, octaves and chords.\n"
+                   "In the Synth it also makes the notes differ a little: filter cutoff (up to +/-10 % at full Drift) "
+                   "and, with Osc Phase on Auto, a random starting phase at any value above 0 %.\n"
+                   "Default: 20 %." },
         { "osc1Level", "Volume of Oscillator 1 in the mixer." },
         { "pulseWidth", "Changes the tone of the square wave: 50 % sounds hollow, extreme values sound thin and "
                         "nasal.\n"
-                        "Also the pulse in the Saw+Pulse, Tri+Pulse and Saw+Tri+Pulse waveforms of Osc 1, Osc 2 and "
-                        "the modulator." },
+                        "Also the pulse in the Saw+Pulse, Tri+Pulse and Saw+Tri+Pulse waveforms of Osc 1 and Osc 2. "
+                        "The modulator of the complex oscillator stays at 50 %." },
         { "pwmDepth", "Adds motion and body to the square wave and the pulse mixes: LFO 1 moves the pulse width "
                       "(PWM).\n"
                       "It is the attenuator of the LFO 1 -> PWM cable in Mod Patch (0 % = no cable)." },

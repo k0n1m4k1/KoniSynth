@@ -312,6 +312,8 @@ struct ParamMenu : juce::MouseListener
 // no documentado (Pulse 1 / Pulse 2 del Polivoks)
 namespace WaveGlyph
 {
+    static constexpr const char* superSawName = "Super Saw (JP-8000)"; // opción de wave, osc2Wave y osc3Wave (Layout.h)
+
     // Valor en t ∈ [0, 1) de la forma de 'name'; false si no tiene icono
     static bool sample (juce::String name, double t, double& v)
     {
@@ -325,7 +327,8 @@ namespace WaveGlyph
         name = name.upToFirstOccurrenceOf (" (OPL3)", false, false);
         static const std::pair<const char*, int> synth[] = { { "Sine", sine }, { "Triangle", triangle }, { "Saw", saw }, { "Saw Up", saw },
             { "Square", square }, { "Tri-Saw (Minimoog)", triSaw }, { "Saw+Pulse (Prophet 5)", sawPulse }, { "Saw+Tri (Prophet 5)", sawTri },
-            { "Tri+Pulse (Prophet 5)", triPulse }, { "Saw+Tri+Pulse (Prophet 5)", sawTriPulse }, { "Saw+Pulse 1:1 (Juno-106)", sawPulseJuno } };
+            { "Tri+Pulse (Prophet 5)", triPulse }, { "Saw+Tri+Pulse (Prophet 5)", sawTriPulse }, { "Saw+Pulse 1:1 (Juno-106)", sawPulseJuno },
+            { superSawName, saw } }; // su trazo es propio (path); aquí solo cuenta que tiene icono
         for (const auto& [text, wave] : synth)
             if (name == text) { v = oscillator (wave, t, 0.0, 0.5f, false); return true; }
         const auto s = std::sin (twoPi * t);
@@ -354,6 +357,20 @@ namespace WaveGlyph
     // Trazo de un ciclo dentro de 'area' (amplitud normalizada al pico); vacío si no tiene icono
     static juce::Path path (const juce::String& name, juce::Rectangle<float> area)
     {
+        // Super Saw: tres sierras solapadas, desplazadas 5/26 del ancho (siete no se distinguen en un icono de 26 px, y un
+        // ciclo de su suma se confunde con Saw Up)
+        if (name.trim() == superSawName)
+        {
+            juce::Path p;
+            for (int i = 0; i < 3; ++i)
+            {
+                const auto x = area.getX() + area.getWidth() * 5.0f * (float) i / 26.0f, right = x + area.getWidth() * 16.0f / 26.0f;
+                p.startNewSubPath (x, area.getBottom());
+                p.lineTo (right, area.getY());
+                p.lineTo (right, area.getBottom());
+            }
+            return p;
+        }
         constexpr int n = 96; // saltos inclinados 1/96 del ancho: < 0,3 px en un icono de 26 px
         double v[n + 1], peak = 1.0e-9;
         for (int i = 0; i <= n; ++i)
@@ -2985,6 +3002,28 @@ struct Section : juce::Component
         return *this;
     }
 
+    // Perilla alternativa: comparte el hueco de la última añadida, sin fila ni ancho propios (Tri Sym / SS Detune: cada una
+    // solo actúa con su forma de onda). Empieza oculta; showAlternate elige cuál de las dos se ve
+    Section& withAlternate (APVTS& s, const juce::String& id, const juce::String& text)
+    {
+        jassert (! row.empty() && row.back().alternate == nullptr);
+        knobs.push_back (std::make_unique<Knob> (s, id, text));
+        addChildComponent (*knobs.back());
+        row.back().alternate = knobs.back().get();
+        return *this;
+    }
+
+    void showAlternate (const juce::String& id, bool on)
+    {
+        auto* k = knobFor (id);
+        for (auto& item : row)
+            if (k != nullptr && item.alternate == k && (k->isVisible() != on || item.component->isVisible() == on))
+            {
+                k->setVisible (on);
+                item.component->setVisible (! on);
+            }
+    }
+
     // Slider vertical (envolventes ADSR, como en los paneles de hardware)
     Section& withSlider (APVTS& s, const juce::String& id, const juce::String& text)
     {
@@ -3218,7 +3257,13 @@ struct Section : juce::Component
         if (row.empty())
             return;
         // Tras colocar los mandos, en cualquier salida (el recuadro UNISON, después: mira dónde quedó el MOD)
-        const juce::ScopeGuard placeModFrame { [this] { layoutModFrame(); layoutUnisonFrame(); } };
+        const juce::ScopeGuard placeModFrame { [this]
+        {
+            for (auto& item : row)
+                if (item.alternate != nullptr) item.alternate->setBounds (item.component->getBounds());
+            layoutModFrame();
+            layoutUnisonFrame();
+        } };
         if (rowBreak > 0) // dos filas partidas por rowBreak, con la misma unidad (la de la fila más ancha)
         {
             const auto unit = juce::jmin (unitCap, (float) r.getWidth() / juce::jmax (0.01f, controlsWeight()));
@@ -3249,7 +3294,7 @@ struct Section : juce::Component
             // Huecos fijos: solo las visibles, en su orden, perRow por fila; el ancho de la sección no cambia
             std::vector<size_t> visible;
             for (size_t k = 0; k < row.size(); ++k)
-                if (row[k].component->isVisible()) visible.push_back (k);
+                if (row[k].shown()) visible.push_back (k);
             for (size_t i = 0; i < visible.size(); i += perRow)
             {
                 const auto end = juce::jmin (visible.size(), i + perRow);
@@ -3367,7 +3412,7 @@ struct Section : juce::Component
         const auto below = juce::Rectangle<int> (area.getX(), area.getBottom(), area.getWidth(), 12);
         modFrame.sideLabel = false;
         for (auto& item : row)
-            if (item.component->isVisible() && item.component->getBounds().intersects (below))
+            if (item.shown() && item.component->getBounds().intersects (below))
                 modFrame.sideLabel = true;
         // Rótulo abajo: 3 px por los lados, 2 arriba y 8 abajo. A la izquierda: 8 a la izquierda y 3 en el resto
         modFrame.setBounds (modFrame.sideLabel ? area.withTrimmedLeft (-8).expanded (0, 2).withTrimmedRight (-3)
@@ -3397,7 +3442,7 @@ struct Section : juce::Component
         const auto below = juce::Rectangle<int> (area.getX(), area.getBottom(), area.getWidth(), 12);
         auto blocked = false;
         for (auto& item : row)
-            if (item.component->isVisible() && item.component->getBounds().intersects (below))
+            if (item.shown() && item.component->getBounds().intersects (below))
                 blocked = true;
         const auto textW = unisonFrame.labelWidth();
         unisonFrame.sideLabel = false;
@@ -3460,7 +3505,7 @@ struct Section : juce::Component
         {
             float first = 0.0f, second = 0.0f;
             for (size_t k = 0; k < row.size(); ++k)
-                if (row[k].component->isVisible()) ((int) k < rowBreak ? first : second) += row[k].weight();
+                if (row[k].shown()) ((int) k < rowBreak ? first : second) += row[k].weight();
             return juce::jmax (first, second);
         }
         if (slotsPerRow > 0)
@@ -3476,7 +3521,7 @@ struct Section : juce::Component
         {
             float w = 0.0f;
             for (size_t k = i; k < juce::jmin (row.size(), i + perRow); ++k)
-                if (row[k].component->isVisible()) w += row[k].weight();
+                if (row[k].shown()) w += row[k].weight();
             widest = juce::jmax (widest, w);
         }
         return widest;
@@ -3507,7 +3552,11 @@ struct Section : juce::Component
         toggle.setVisible (on && toggleAttachment != nullptr);
         combo.setVisible (on && (comboAttachment != nullptr || pickAttachment != nullptr));
         extraToggle.setVisible (on && extraToggleAttachment != nullptr);
-        for (auto& item : row) item.component->setVisible (on);
+        for (auto& item : row)
+        {
+            item.component->setVisible (on);
+            if (item.alternate != nullptr) item.alternate->setVisible (false); // showAlternate la repone
+        }
         resized();
     }
     bool controlsShown = true;
@@ -3648,7 +3697,13 @@ private:
     juce::Label info;
     std::vector<std::unique_ptr<Knob>> knobs;
     std::vector<std::unique_ptr<ListControl>> lists;
-    struct RowItem { juce::Component* component; std::function<float()> weight; };
+    struct RowItem
+    {
+        juce::Component* component;
+        std::function<float()> weight;
+        juce::Component* alternate = nullptr; // withAlternate: en el mismo hueco, se ve una de las dos
+        bool shown() const { return component->isVisible() || (alternate != nullptr && alternate->isVisible()); }
+    };
     std::vector<RowItem> row; // perillas, sliders y listas en el orden en que se añadieron
     juce::Component* body = nullptr;
     int bodyHeight = 0, bodyMinWidth = 0;

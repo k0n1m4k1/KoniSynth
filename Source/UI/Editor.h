@@ -179,14 +179,15 @@ public:
         // (grupo modulable, Section::layoutModFrame)
         osc.withCombo (s, "wave")
            .withKnob (s, "osc1Level", "Level").withKnob (s, "pulseWidth", "PW")
-           .withKnob (s, "superSawDetune", "SS Detune").withKnob (s, "superSawMix", "SS Mix") // Super Saw, fuera del recuadro UNISON
            .withKnob (s, "unisonVoices", "Voices").withKnob (s, "unisonDetune", "Detune").withKnob (s, "unisonSpread", "Spread")
            .withUnisonFrame ({ "unisonVoices", "unisonDetune", "unisonSpread" })
            .withKnob (s, "pwmDepth", "PWM").withKnob (s, "drift", "Drift")
            .withKnob (s, "pitchEnvAmount", "P.Env").withKnob (s, "pitchEnvDecay", "P.Decay")
-           .withKnob (s, "osc1TriSym", "Tri Sym").withKnob (s, "osc1TriRound", "Tri Round")
+           // Los dos últimos huecos, según la forma de onda: Tri Sym / Tri Round, o SS Detune / SS Mix con Super Saw (updateInert)
+           .withKnob (s, "osc1TriSym", "Tri Sym").withAlternate (s, "superSawDetune", "SS Detune")
+           .withKnob (s, "osc1TriRound", "Tri Round").withAlternate (s, "superSawMix", "SS Mix")
            .withSideBody (pitchEnvView, 120, true)
-           .withControlRows (2); // 7 + 6 perillas: la fila del display es alta y así el display gana ancho
+           .withControlRows (2); // 6 + 5 perillas: la fila del display es alta y así el display gana ancho
         // Mod Src y Sync no son perillas: son conexiones del panel PATCH (PatchBay, a la derecha de la sección)
         complexSection.withToggle (s, "complexOn").withCombo (s, "modWave")
                       .withKnob (s, "fmIndex", "FM").withKnob (s, "timbre", "Timbre")
@@ -206,17 +207,17 @@ public:
         osc2Section.withCombo (s, "osc2Wave")
                    .withKnob (s, "osc2Level", "Level").withKnob (s, "osc2Semi", "Semi").withKnob (s, "osc2UnisonVoices", "Voices")
                    .withKnob (s, "osc2Octave", "Oct").withKnob (s, "osc2Fine", "Fine").withKnob (s, "osc2UnisonDetune", "Detune")
-                   .withKnob (s, "osc2TriSym", "Tri Sym").withKnob (s, "osc2TriRound", "Tri Round").withKnob (s, "osc2UnisonSpread", "Spread")
-                   .withKnob (s, "osc2SuperSawDetune", "SS Detune").withKnob (s, "osc2SuperSawMix", "SS Mix") // cuarta fila: Super Saw
+                   .withKnob (s, "osc2TriSym", "Tri Sym").withAlternate (s, "osc2SuperSawDetune", "SS Detune")
+                   .withKnob (s, "osc2TriRound", "Tri Round").withAlternate (s, "osc2SuperSawMix", "SS Mix").withKnob (s, "osc2UnisonSpread", "Spread")
                    .withUnisonFrame ({ "osc2UnisonVoices", "osc2UnisonDetune", "osc2UnisonSpread" })
-                   .withControlRows (4);
+                   .withControlRows (3);
         osc3Section.withCombo (s, "osc3Wave") // mismo orden que Osc 2 (las perillas con el mismo nombre, en el mismo sitio)
                    .withKnob (s, "subLevel", "Level").withKnob (s, "osc3Semi", "Semi").withKnob (s, "osc3UnisonVoices", "Voices")
                    .withKnob (s, "osc3Octave", "Oct").withKnob (s, "osc3Fine", "Fine").withKnob (s, "osc3UnisonDetune", "Detune")
-                   .withKnob (s, "osc3TriSym", "Tri Sym").withKnob (s, "osc3TriRound", "Tri Round").withKnob (s, "osc3UnisonSpread", "Spread")
-                   .withKnob (s, "osc3SuperSawDetune", "SS Detune").withKnob (s, "osc3SuperSawMix", "SS Mix")
+                   .withKnob (s, "osc3TriSym", "Tri Sym").withAlternate (s, "osc3SuperSawDetune", "SS Detune")
+                   .withKnob (s, "osc3TriRound", "Tri Round").withAlternate (s, "osc3SuperSawMix", "SS Mix").withKnob (s, "osc3UnisonSpread", "Spread")
                    .withUnisonFrame ({ "osc3UnisonVoices", "osc3UnisonDetune", "osc3UnisonSpread" })
-                   .withControlRows (4);
+                   .withControlRows (3);
         osc2WtSection.withCombo (s, "osc2WtTable")
                      .withHeaderButton ("Edit Table...", "Open the wavetable editor of Osc 2: its own table, independent of the Wavetable "
                                         "tab of Osc 1; see the frames, load your own file.",
@@ -2111,8 +2112,19 @@ private:
         const auto osc3Sounds = v ("subLevel") > 0.0f || targeted (ModMatrix::dstOsc3Level) || (complexOn && (int) v ("complexModSource") == 2)
                              || mtxUses (ModMatrix::srcOsc3);
         const auto noiseSounds = v ("noiseLevel") > 0.0f || targeted (ModMatrix::dstNoiseLevel) || (complexOn && (int) v ("complexModSource") == 3);
-        dim (complexSection.knobFor ("modRatio"), externalMod);
-        dim (&complexSection.comboComponent(), externalMod);
+        // Complex: nada actúa apagado o sin Osc 1. La forma del modulador (Mod Wave, Mod LP) solo cuenta con FM, AM o T.Mod; su
+        // frecuencia (Ratio), también con Mod Sync. Symmetry, solo con el folder en marcha (Timbre o T.Mod; Synth.h, fold)
+        {
+            const auto live = complexOn && osc1Sounds;
+            const auto fold = v ("timbre") > 0.0f || v ("timbreMod") > 0.0f || targeted (ModMatrix::dstTimbre);
+            const auto shape = live && (v ("fmIndex") > 0.0f || targeted (ModMatrix::dstFmIndex) || v ("amDepth") > 0.0f || v ("timbreMod") > 0.0f);
+            for (const auto* id : { "fmIndex", "timbre", "amDepth", "timbreMod" })
+                dim (complexSection.knobFor (id), ! live);
+            dim (complexSection.knobFor ("symmetry"), ! live || ! fold);
+            dim (complexSection.knobFor ("modLp"), ! shape);
+            dim (&complexSection.comboComponent(), ! shape || externalMod);
+            dim (complexSection.knobFor ("modRatio"), externalMod || ! (shape || (live && v ("modSync") > 0.5f)));
+        }
         const auto osc2Wave = osc2WaveFromChoice ((int) v ("osc2Wave")); // código del motor
         // Familias de Osc 2 / Osc 3: su WT y su Sample suenan con su nivel o como modulador del Complex (Mod Src 4..7); la
         // afinación (Oct, Semi, Fine) cuenta si suena cualquiera de la familia
@@ -2120,8 +2132,8 @@ private:
         const auto wt2 = v ("osc2WtLevel") > 0.0f || modSrc == 4, smp2 = v ("osc2SampleLevel") > 0.0f || modSrc == 5;
         const auto wt3 = v ("osc3WtLevel") > 0.0f || modSrc == 6, smp3 = v ("osc3SampleLevel") > 0.0f || modSrc == 7;
         const auto family2 = osc2Sounds || wt2 || smp2, family3 = osc3Sounds || wt3 || smp3;
+        // El modulador interno del Complex no cuenta: su pulso va siempre al 50 % (Synth.h, complexSample)
         const auto pwUsed = (waveUsesPw (waveFromChoice ((int) v ("wave"))) && osc1Sounds)
-                         || (complexOn && ! externalMod && waveUsesPw (waveFromChoice ((int) v ("modWave"))))
                          || (waveUsesPw (osc2Wave) && osc2Sounds);
         dim (osc.knobFor ("pulseWidth"), ! pwUsed);
         dim (osc.knobFor ("pwmDepth"), ! pwUsed);
@@ -2131,6 +2143,11 @@ private:
         dim (osc.knobFor ("unisonVoices"), ss1);
         dim (osc.knobFor ("unisonDetune"), ! unison);
         dim (osc.knobFor ("unisonSpread"), ! unison && ! ss1);
+        // SS Detune y SS Mix ocupan el hueco de Tri Sym y Tri Round (cada pareja solo actúa con su forma de onda); con las
+        // demás formas se ven las del triángulo, atenuadas
+        osc.showAlternate ("superSawDetune", ss1);             osc.showAlternate ("superSawMix", ss1);
+        osc2Section.showAlternate ("osc2SuperSawDetune", ss2); osc2Section.showAlternate ("osc2SuperSawMix", ss2);
+        osc3Section.showAlternate ("osc3SuperSawDetune", ss3); osc3Section.showAlternate ("osc3SuperSawMix", ss3);
         dim (osc.knobFor ("superSawDetune"), ! ss1 || ! osc1Sounds);
         dim (osc.knobFor ("superSawMix"), ! ss1 || ! osc1Sounds);
         for (auto* id : { "osc2SuperSawDetune", "osc2SuperSawMix" })
@@ -3311,7 +3328,7 @@ private:
         top.removeFromLeft (20); // hueco de 20 px ante el motor
         // Orden del flujo: entrada MIDI -> motor | edición (deshacer) | presets; 15 px entre grupos
         midiButton.setBounds (top.removeFromLeft (34).withTrimmedRight (4));
-        engineCombo.setBounds (top.removeFromLeft (190));
+        engineCombo.setBounds (top.removeFromLeft (290)); // los nombres largos (marca, modelo y año), con holgura
         top.removeFromLeft (15);
         undoButton.setBounds (top.removeFromLeft (34).withTrimmedRight (4));
         redoButton.setBounds (top.removeFromLeft (30));
