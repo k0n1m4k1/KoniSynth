@@ -45,7 +45,7 @@ name (with its year) or source (`factory`, `user`). Capitals and accents do not 
 - `808` finds the presets with a word starting with 808 (for example `808 Kit`);
 - `pad user` finds your own pads.
 
-The counter at the top right shows how many presets match, for example `16 of 489`. **Esc** clears the search; a second
+The counter at the top right shows how many presets match, for example `16 of 473`. **Esc** clears the search; a second
 Esc closes the browser.
 
 ### Filters

@@ -110,6 +110,10 @@ Not implemented yet: the Extreme's FM chip (ESS ES1688, for Sound Blaster compat
 The output goes to the host rate through a sample-and-hold DAC rebuilt with band-limited steps, as in the SNES and N64
 engines. Microtuning is not applied.
 
+## Factory presets
+
+GUS Piano (Keys): the Acoustic Grand Piano of your patch set. Without patches it is silent.
+
 ## Sources
 
 - Advanced Gravis / Forte, *Low Level Toolkit/Source for UltraSound*, UltraSound SDK v2.01 (1993): chapter 1 (theory of

@@ -35,7 +35,7 @@ and **Linux**, and on **macOS** with an **Audio Unit** for Logic Pro: see [macOS
   track, each with its own preset, faster than real time.
 - **Measured, not guessed.** Hardware figures come from datasheets, decaps and reference emulators, cited in the code;
   sounds are checked against recordings and by ear.
-- **489 factory presets**, an AI agent interface (MCP), and no added latency.
+- **473 factory presets**, an AI agent interface (MCP), and no added latency.
 - **Light on the stage.** MinimalDAW shrinks the window to one bar (engine, presets, PANIC) for playing from a MIDI
   controller: one Synth note goes from 24 % of a core with the full window to 4 % ([measured](docs/specifications.md#minimaldaw)).
 
@@ -106,7 +106,7 @@ Each engine opens its own panel, laid out like the original front panel:
 - Transport: record the session to WAV, play audio files, import and export MIDI (SysEx too).
 
 **Presets**
-- 489 factory presets, including recreations of well-known instruments from the 1920s to today.
+- 473 factory presets, including recreations of well-known instruments from the 1920s to today.
 - A searchable browser with filters by category and engine, favorites on keys 1-9, export and import of user presets.
 - Every preset says how to play it, and the keyboard greys out the keys outside its range.
 

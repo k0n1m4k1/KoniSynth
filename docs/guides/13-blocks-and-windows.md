@@ -18,7 +18,7 @@ its name. This page explains what the tab does and its right-click menu.
 |---|---|
 | **Docked** | The block sits in its place in the window (the default). The tick shows the current mode. |
 | **Folded** | The block is hidden; its name stays in the bar at the bottom of the window. |
-| **Floating window** | The block opens in a separate window that you can move anywhere, for example to a second screen. Dialogs opened from that block open in its window. |
+| **Floating window** | The block opens in a separate window that you can move anywhere, for example to a second screen. Its content is scaled to the window and keeps its proportions. Dialogs opened from that block open in its window. |
 | **Move earlier in the chain** | Effect blocks only: the block swaps places with the one before it, so it processes the sound earlier. Greyed out for the first block. |
 | **Move later in the chain** | The same towards the end. Greyed out for the last block. |
 | **Reset chain order** | Back to the default order: COLOR, AMPLIFIER, DYNAMICS, MOD FX, ENSEMBLE, SPACE. Greyed out when the order is already the default. |
