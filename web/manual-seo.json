@@ -59,6 +59,10 @@
   "title": "MinimalDAW: a light window for live playing – KoniSynth",
   "desc": "MinimalDAW is a light KoniSynth window for the stage or a DAW: choose a sound, play it from a MIDI controller and save CPU."
  },
+ "guides/15-effects.html": {
+  "title": "Synth effects guide: reverb, echo, chorus, amp – KoniSynth",
+  "desc": "What each synth effect does and which knob to turn first: reverb, echo, chorus, phaser, Leslie, guitar amp, compressor, tape and more, with presets to try."
+ },
  "engines/synth.html": {
   "title": "Free analog-style synth: ladder filter, MPE – KoniSynth",
   "desc": "The Synth engine of KoniSynth: a free polyphonic synth with a Moog-style ladder filter, unison, wavetables, samples, physical models and MPE."

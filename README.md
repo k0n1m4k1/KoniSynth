@@ -85,10 +85,10 @@ Each engine opens its own panel, laid out like the original front panel:
 - Analog RC envelopes, 1/f drift, two tempo-synced LFOs, an 8-slot matrix, MPE, polyphonic aftertouch, a mixer per source.
 - Editable displays: waveform, filter response, envelopes, LFOs. Details: [synth.md](docs/engines/synth.md).
 
-**Effects** (seven groups; drag the tabs to reorder the first six, saved with the preset)
+**Effects** ([guide](docs/guides/15-effects.md); seven groups; drag the tabs to reorder the first six, saved with the preset)
 - Color: bit crusher, formant filter, tube, parametric EQ. Amp and cabinet (built-in or your impulse response).
 - Dynamics: transient shaper, compressor. Modulation: phaser, flanger, frequency shifter. Ensemble: chorus, Leslie.
-- Space: tape echo, plate and spring reverb. Output: cassette, vinyl, reel tape, underwater, master and limiter.
+- Space: tape and BBD echo, plate and spring reverb. Output: cassette, vinyl, reel tape, underwater, master and limiter.
 
 **MIDI files: player, play along and stems** ([midi-player.md](docs/midi-player.md))
 - A small 90s-style player window: A-B loop, tempo 25-150 %, mute and solo per track, the last 8 files.

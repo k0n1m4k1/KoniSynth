@@ -61,7 +61,8 @@ plays: it goes off at level 0 and when the source is muted (**M** next to its na
 (see [Mixer, audio input and vocoder](12-mixer-and-vocoder.md)).
 
 Under it is the **ENGINE** area with the panel of the instrument, then the effect blocks (COLOR, AMPLIFIER, DYNAMICS,
-MOD FX, ENSEMBLE, SPACE, MEDIA FX, OUTPUT). Each block has a vertical tab on its left:
+MOD FX, ENSEMBLE, SPACE, MEDIA FX, OUTPUT). Each block has a vertical tab on its left (what
+each effect does: [Effects](15-effects.md)):
 
 - click the tab to fold or unfold the block; folded blocks move to a bar at the bottom of the window, and a click there
   brings them back;

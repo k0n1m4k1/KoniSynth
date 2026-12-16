@@ -1,7 +1,7 @@
 # Mixer, audio input and vocoder
 
 KoniSynth can take an audio input (a microphone, a guitar, a track of your DAW): to play it through the effects, or to
-"make the synth talk" with the vocoder. Both live in the **Mixer**.
+"make the synth talk" with the vocoder. Both live in the **Mixer**. What each effect does is in [Effects](15-effects.md).
 
 ## Opening the Mixer
 

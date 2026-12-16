@@ -2,7 +2,8 @@
 
 The KoniSynth window is made of blocks: DISPLAY, BPM, ENGINE, the effect blocks (COLOR, AMPLIFIER, DYNAMICS, MOD FX,
 ENSEMBLE, SPACE, MEDIA FX, OUTPUT), KEYS and, on some engines, PAD. Each block has a vertical **tab** on its left with
-its name. This page explains what the tab does and its right-click menu.
+its name. This page explains what the tab does and its right-click menu; for what each effect does to the sound, see
+[Effects](15-effects.md).
 
 ## The tab: click and right-click
 
