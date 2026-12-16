@@ -276,6 +276,19 @@ public:
 
     std::function<void (bool begin)> onBulkChange;
 
+    // "Keep ARP, SEQ and CHORD across presets" (pie del teclado, UI/ScaleBar.h): ajuste global (config.settings, clave
+    // keepPlaySetup; apagado por defecto), común a las instancias del proceso. Encendido, cargar un preset (menú, navegador,
+    // favoritos, motor, agente) no cambia el arpegiador, el secuenciador, Chord Memory ni el acorde aprendido. Arp BPM (Tempo)
+    // también se queda: si no, el patrón que suena cambiaría de velocidad con cada preset. Lo conservado pasa a ser la
+    // referencia del "*": cargar no marca el preset como modificado. Restaurar un proyecto no pasa por aquí
+    static inline std::atomic<bool> keepPlaySetup { false };
+    bool ignoreKeepPlaySetup = false; // render de pistas (Transport/StemRenderer.h): cada pista, con su preset completo
+    static bool isPlaySetup (const juce::String& id)
+    {
+        return id.startsWith ("arp") || id.startsWith ("seq") || id.startsWith ("chord") // "chordLearned" es propiedad, no parámetro
+            || id.startsWith ("stepNote") || id.startsWith ("stepOn") || id.startsWith ("stepTie");
+    }
+
 private:
     juce::Result loadInternal (int index)
     {
@@ -285,8 +298,11 @@ private:
         if (! target)
             return juce::Result::fail ("Cannot read preset file:\n" + preset.file.getFullPathName());
 
+        const auto keepPlay = keepPlaySetup.load() && ! ignoreKeepPlaySetup;
         for (auto* p : rangedParameters())
         {
+            if (keepPlay && isPlaySetup (p->getParameterID()))
+                continue;
             p->beginChangeGesture();
             p->setValueNotifyingHost ((*target)[p->getParameterID()]);
             p->endChangeGesture();
@@ -299,6 +315,8 @@ private:
         // Propiedades de texto (macros por frame, Dsp/FrameMacro.h): las del preset; si no las trae, vacías
         for (const auto* prop : textProperties())
         {
+            if (keepPlay && isPlaySetup (prop)) // el acorde aprendido
+                continue;
             juce::String value;
             if (preset.factory)
             {

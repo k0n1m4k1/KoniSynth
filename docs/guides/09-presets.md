@@ -17,6 +17,17 @@
 Categories: Init, Bass, Lead, Pad, Keys, Organ, Mallets, Brass, Woodwind, Strings, Guitar, Pluck, World, Sequence,
 Drums, FX, Cinematic, Hybrid, Video Games, Nature, Vocal, Vocoder.
 
+## Trying sounds with your own pattern
+
+Turn on **Keep ARP, SEQ and CHORD across presets**, under the ARP, SEQ and CHORD tiles. From then on, loading a preset
+changes the sound but not your arpeggiator, sequencer, chord or tempo, so you can step through sounds while your pattern
+keeps its notes and speed. While it is on:
+
+- choosing the same preset again discards the changes to the sound, not to the pattern;
+- **Save** and **Save As** store the pattern you hear with the preset.
+
+It is a global setting (off by default): it is not stored in presets or projects.
+
 ## The preset browser
 
 The magnifier in the top bar opens the **Presets** panel. It opens filtered to the current engine, with the current

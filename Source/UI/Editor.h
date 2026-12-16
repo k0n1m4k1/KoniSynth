@@ -1715,7 +1715,7 @@ private:
             body.addAndMakeVisible (playDock.macroTile);
             body.addChildComponent (playDock.layer);
             body.onResize = [this] { layoutFloatingKeyboard(); };
-            floatingKeyboard->setResizeLimits (400 + PlayDock::tilesWidth + PlayDock::macroWidth + 6, 110, 3000, 1000); // alto: capas SEQ + ARP (394 px) + teclado
+            floatingKeyboard->setResizeLimits (juce::jmax (ScaleBar::minWidth, 400 + PlayDock::tilesWidth + PlayDock::macroWidth + 6), 110, 3000, 1000); // alto: capas SEQ + ARP (394 px) + teclado
             body.setSize (body.getWidth() + PlayDock::tilesWidth + PlayDock::macroWidth + 6, body.getHeight());
             fitFloatingKeyboard();
         }

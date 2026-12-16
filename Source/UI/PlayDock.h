@@ -580,6 +580,7 @@ public:
     static constexpr int tileWidth = 108, tileGap = 0, wheelsGap = 6, wheelWidth = 30, wheelGap = 4;
     static constexpr int wheelsWidth = 2 * wheelWidth + wheelGap;
     static constexpr int stripTiles = PlayUi::macros; // ARP, SEQ y CHORD
+    static_assert (stripTiles * tileWidth + (stripTiles - 1) * tileGap + wheelsGap == ScaleBar::playColumn); // pie: Transpose bajo PITCH
     static constexpr int preferredWidth = stripTiles * tileWidth + (stripTiles - 1) * tileGap + wheelsGap + wheelsWidth;
 
     explicit PlayTileStrip (PlayModel& m) : pitch (m.koni, MidiLearn::wheelPitch), mod (m.koni, MidiLearn::wheelMod)

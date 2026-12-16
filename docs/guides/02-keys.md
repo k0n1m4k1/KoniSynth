@@ -21,6 +21,7 @@
 
 | Control | What it does | Range / default |
 |---|---|---|
+| **Keep ARP, SEQ and CHORD across presets** | On: loading another preset or engine leaves your arpeggiator, sequencer, chord (also the learned one) and tempo as they are; see [Presets](09-presets.md). A global setting, not saved in presets. | Off, On / Off |
 | **TRANSPOSE** | Shifts every note by semitones (- and + buttons). | -24 to +24 / 0 |
 | **KEY** | Root note of the scale. | C to B / C |
 | **SCALE** | Scale used by MODE. | Major, Minor, Harmonic Minor, Melodic Minor, Dorian, Phrygian, Lydian, Mixolydian, Locrian, Major Pentatonic, Minor Pentatonic, Blues, Whole Tone, Phrygian Dominant / Major |

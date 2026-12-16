@@ -1,11 +1,29 @@
 // Pie del teclado: Transpose, Key (raíz), Scale, Mode (Off / Round / Filter) y Rounding, como parámetros (preset,
 // automatización, menú de parámetro con MIDI Learn) y, a la derecha, las notas de la escala. Lo aplica Midi/ScaleQuantizer.h.
+// A la izquierda, bajo las baldosas ARP / SEQ / CHORD, el interruptor que las conserva al cambiar de preset (ajuste global).
 // Va siempre con el teclado: bajo él acoplado, plegado con él y en su ventana si flota (otra instancia, Editor.h). Se incluye desde KoniSynth.cpp (mismo TU)
 class ScaleBar : public juce::Component, private juce::Timer
 {
 public:
+    // Columna bajo las tres baldosas de PLAY: Transpose empieza donde la rueda PITCH (comprobado en UI/PlayDock.h)
+    static constexpr int playColumn = 330;
+    static constexpr int minWidth = playColumn + 834; // con los cinco controles de la escala enteros
+
     explicit ScaleBar (APVTS& st) : s (st)
     {
+        keep.setButtonText ("Keep ARP, SEQ and CHORD across presets");
+        keep.setTooltip ("On: loading another preset (or engine) changes the sound but leaves your arpeggiator, sequencer, chord and "
+                         "tempo settings as they are. Saving a preset stores the ones you hear.\n"
+                         "Off: each preset brings its own.\n"
+                         "It is a global setting, not part of the preset. Default: off.");
+        keep.setToggleState (PresetManager::keepPlaySetup.load(), juce::dontSendNotification);
+        keep.onClick = [this]
+        {
+            PresetManager::keepPlaySetup = keep.getToggleState();
+            if (auto config = openConfig())
+                config->setValue ("keepPlaySetup", keep.getToggleState());
+        };
+        addAndMakeVisible (keep);
         transpose.setSliderStyle (juce::Slider::IncDecButtons);
         transpose.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 40, 20);
         transpose.setIncDecButtonsMode (juce::Slider::incDecButtonsDraggable_Horizontal);
@@ -34,6 +52,7 @@ public:
         g.fillRoundedRectangle (r, 0.0f);
         g.setColour (Skin::c (0xff3a434d));
         g.drawRoundedRectangle (r.reduced (0.5f), 0.0f, 1.0f);
+        g.drawVerticalLine (playColumn - 3, 5.0f, r.getBottom() - 5.0f); // separa el interruptor de la escala
         // Notas de la escala (o "every note" con Mode Off), en su raíz
         const auto sounds = CommonControls::keysPickSounds (s); // Drum Machine y partes de ritmo: no se transpone ni se ajusta
         const auto on = ! sounds && (int) s.getRawParameterValue ("scaleMode")->load() != ScaleQuantizer::off;
@@ -56,6 +75,7 @@ public:
     void resized() override
     {
         auto r = getLocalBounds().reduced (6, 3);
+        keep.setBounds (r.removeFromLeft (playColumn - 6).withTrimmedRight (8));
         const auto put = [&r] (juce::Label& l, int labelW, juce::Component& c, int w)
         {
             l.setBounds (r.removeFromLeft (labelW));
@@ -90,6 +110,8 @@ private:
 
     void timerCallback() override
     {
+        // Otra instancia o el teclado flotante pueden haberlo cambiado
+        keep.setToggleState (PresetManager::keepPlaySetup.load(), juce::dontSendNotification);
         // Rounding solo actúa en Round; las notas de la derecha siguen a raíz, escala y modo
         const auto m = (int) s.getRawParameterValue ("scaleMode")->load();
         const auto sounds = CommonControls::keysPickSounds (s); // toda la barra descansa
@@ -117,6 +139,7 @@ public:
 private:
 
     APVTS& s;
+    juce::ToggleButton keep;
     juce::Slider transpose;
     juce::ComboBox root, type, mode, rounding;
     juce::Label transposeLabel { {}, "TRANSPOSE" }, rootLabel { {}, "KEY" }, typeLabel { {}, "SCALE" }, modeLabel { {}, "MODE" },

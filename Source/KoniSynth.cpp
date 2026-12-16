@@ -197,6 +197,8 @@ public:
         if (auto config = openConfig())
         {
             simdStatus().userEnabled = config->getBoolValue ("useAvx2", true);
+            PresetManager::keepPlaySetup = config->getBoolValue ("keepPlaySetup", false);
+            presetManager.ignoreKeepPlaySetup = offlineRender;
             if (! offlineRender && config->getBoolValue ("agentControl", false)) // desactivado por defecto
                 setAgentEnabled (true, false);
         }
