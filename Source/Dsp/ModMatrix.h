@@ -28,7 +28,7 @@ enum Source { srcNone = 0, srcLfo1, srcLfo2, srcFilterEnv, srcAmpEnv, srcVelocit
 // filtro, pulso, niveles del mezclador (Osc 1, 2, 3, ruido), salida (volumen, paneo), oscilador complejo y posiciones WT.
 // Osc 1 Pitch (1.1.0): solo Osc 1, sin arrastrar a Osc 2 y Osc 3 (el Poly-Mod del Prophet-5 / PRO-800: Osc 2 o la
 // envolvente de filtro -> Osc 1). Los índices anteriores se remapean (PresetManager::modDestinationFromFormat15)
-// AM Depth, Symmetry y Timbre Mod (1.1.0, formato 26, marca de proyecto complexDests): tras Timbre, en el orden del panel del
+// AM Depth, Symmetry y Timbre Mod (1.1.1, formato 26, marca de proyecto complexDests): tras Timbre, en el orden del panel del
 // oscilador complejo; las posiciones WT suben tres (PresetManager::modDestinationFromFormat25)
 enum Destination { dstNone = 0, dstPitch, dstOsc1Pitch, dstOsc2Pitch, dstOsc3Pitch, dstCutoff, dstResonance, dstDrive,
                    dstPulseWidth, dstOsc1Level, dstOsc2Level, dstOsc3Level, dstNoiseLevel, dstVolume, dstPan, dstFmIndex,
