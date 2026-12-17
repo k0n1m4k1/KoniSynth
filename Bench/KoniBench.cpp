@@ -157,6 +157,7 @@ int render (juce::AudioPluginInstance& plugin, int argc, char** argv)
     // --host-bpm=<BPM> [--host-ppq=<negra inicial>]: transporte de host reproduciendo desde el inicio del render (sin él, sin host)
     std::optional<double> hostBpm;
     double hostPpq = 0.0;
+    juce::AudioBuffer<float> input; // --input=<wav>: entrada de audio del plugin (moduladora del vocoder, entrada externa del Polivoks, clave del compresor)
     for (int a = 5; a < argc; ++a)
     {
         const juce::String arg = juce::String::fromUTF8 (argv[a]);
@@ -177,6 +178,21 @@ int render (juce::AudioPluginInstance& plugin, int argc, char** argv)
             hostBpm = arg.fromFirstOccurrenceOf ("=", false, false).getDoubleValue();
         else if (arg.startsWith ("--host-ppq="))
             hostPpq = arg.fromFirstOccurrenceOf ("=", false, false).getDoubleValue();
+        else if (arg.startsWith ("--input="))
+        {
+            // Debe tener la frecuencia de --rate (dado antes) o la de por defecto: no se remuestrea
+            juce::AudioFormatManager formats;
+            formats.registerBasicFormats();
+            const auto file = juce::File::getCurrentWorkingDirectory().getChildFile (arg.fromFirstOccurrenceOf ("=", false, false));
+            const std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+            if (reader == nullptr || ! juce::approximatelyEqual (reader->sampleRate, rate))
+            {
+                std::printf ("--input: no se puede leer %s a %.0f Hz\n", file.getFullPathName().toRawUTF8(), rate);
+                return 1;
+            }
+            input.setSize (2, (int) reader->lengthInSamples);
+            reader->read (&input, 0, input.getNumSamples(), 0, true, true); // mono: se copia a los dos canales
+        }
         else if (arg.startsWith ("--dump-state="))
             dumpState = juce::File::getCurrentWorkingDirectory().getChildFile (arg.fromFirstOccurrenceOf ("=", false, false));
         else if (arg.startsWith ("--load-state="))
@@ -326,6 +342,9 @@ int render (juce::AudioPluginInstance& plugin, int argc, char** argv)
                 midi.addEvent (e.message, at - pos);
         buffer.setSize (2, n, false, false, true);
         buffer.clear();
+        if (const auto m = std::min (n, input.getNumSamples() - pos); m > 0)
+            for (int c = 0; c < 2; ++c)
+                buffer.copyFrom (c, 0, input, c, pos, m);
         playHead.sample = pos;
         plugin.processBlock (buffer, midi);
         for (int c = 0; c < outChannels; ++c)
