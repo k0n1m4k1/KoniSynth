@@ -116,6 +116,8 @@ h2 { margin: 0 0 8px; font: 700 34px/1.15 var(--display); letter-spacing: -.02em
 
 /* Demos de audio: carrusel con una flecha a cada lado y momentos que se pueden pulsar. Las tarjetas comparten celda para que
    la altura no salte al cambiar; sin JavaScript (sin .live) salen una debajo de otra y sin flechas */
+.credit { margin: 0 0 22px; text-align: center; font: 500 19px/1.4 var(--display); color: var(--ink-soft); }
+.credit b { font-weight: 700; color: var(--gold-deep); }
 .demos { display: grid; gap: 24px; }
 .turn, .where { display: none; }
 .demos.live { grid-template-columns: 52px minmax(0, 1fr) 52px; gap: 12px 18px; align-items: center; }
