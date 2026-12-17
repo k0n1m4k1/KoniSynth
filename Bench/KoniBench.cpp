@@ -1715,11 +1715,16 @@ int tapTest()
         AudioTap data (48000.0);
         const auto cap = (juce::uint64) data.capacityFrames(), guard = (juce::uint64) 48000;
         std::atomic<bool> stop { false };
+        // El lector solo acepta una lectura si el escritor no avanza mientras copia: cuántas salen depende de cómo reparta el
+        // sistema los dos hilos. Por eso el escritor sigue hasta que haya bastantes (tope: 100 veces los bloques mínimos)
+        constexpr juce::int64 enough = 100;
+        constexpr int minBlocks = 40000, maxBlocks = 100 * minBlocks;
+        std::atomic<juce::int64> accepted { 0 };
         std::thread w ([&]
         {
             juce::AudioBuffer<float> b (2, 512);
             juce::uint64 frame = 0;
-            for (int k = 0; k < 40000; ++k)
+            for (int k = 0; k < minBlocks || (accepted <= enough && k < maxBlocks); ++k)
             {
                 for (int i = 0; i < 512; ++i)
                 {
@@ -1733,7 +1738,7 @@ int tapTest()
             }
             stop = true;
         });
-        juce::int64 reads = 0, accepted = 0, wrong = 0, oldEdgeAccepted = 0;
+        juce::int64 reads = 0, wrong = 0, oldEdgeAccepted = 0;
         while (! stop)
         {
             const auto end = data.framesWritten();
@@ -1752,8 +1757,8 @@ int tapTest()
             }
         }
         w.join();
-        check (accepted > 100 && wrong == 0 && oldEdgeAccepted == 0,
-               "lecturas en el borde antiguo a la vez que se escribe: " + juce::String (reads) + " pedidas, " + juce::String (accepted)
+        check (accepted > enough && wrong == 0 && oldEdgeAccepted == 0,
+               "lecturas en el borde antiguo a la vez que se escribe: " + juce::String (reads) + " pedidas, " + juce::String (accepted.load())
                + " devueltas, " + juce::String (wrong) + " muestras de otra posición; en escrito - capacidad: "
                + juce::String (oldEdgeAccepted) + " devueltas (debe ser 0: el escritor puede estar ahí)");
     }
