@@ -116,6 +116,7 @@ h2 { margin: 0 0 8px; font: 700 34px/1.15 var(--display); letter-spacing: -.02em
 
 /* Demos de audio: carrusel con una flecha a cada lado y momentos que se pueden pulsar. Las tarjetas comparten celda para que
    la altura no salte al cambiar; sin JavaScript (sin .live) salen una debajo de otra y sin flechas */
+#listen { margin-top: 24px; padding-bottom: 48px; background: #fff; box-shadow: 0 0 0 100vmax #fff; clip-path: inset(0 -100vmax); } /* franja blanca a todo el ancho */
 .credit { margin: 0 0 22px; text-align: center; font: 500 19px/1.4 var(--display); color: var(--ink-soft); }
 .credit b { font-weight: 700; color: var(--gold-deep); }
 .credit small { display: block; margin-top: 4px; font: 400 15px/1.5 var(--sans); }
@@ -124,13 +125,21 @@ h2 { margin: 0 0 8px; font: 700 34px/1.15 var(--display); letter-spacing: -.02em
 .turn, .where { display: none; }
 .demos.live { grid-template-columns: 52px minmax(0, 1fr) 52px; gap: 12px 18px; align-items: center; }
 .demos.live .demo { grid-column: 2; grid-row: 1; align-self: stretch; }
-.demos.live .demo.off { visibility: hidden; }
+/* Al cambiar, la tarjeta nueva entra deslizándose por el lado de la flecha y la anterior sale por el contrario */
+.demos.live { --step: 90px; }
+.demos.live .demo { animation: slide-in .45s cubic-bezier(.2, .7, .2, 1); }
+.demos.live .demo.off { visibility: hidden; opacity: 0; transform: translateX(calc(var(--dir, 0) * var(--step))); animation: none;
+  transition: transform .3s ease-in, opacity .25s ease-in, visibility 0s .3s; }
+@keyframes slide-in { from { opacity: 0; transform: translateX(calc(var(--dir, 0) * var(--step))); } }
 .demos.live .turn { display: grid; place-items: center; grid-row: 1; width: 52px; height: 52px; padding: 0 0 5px; cursor: pointer; border-radius: 50%;
   font: 400 34px/1 var(--display); color: var(--gold-deep); background: linear-gradient(var(--plate-top), var(--plate-bottom));
   border: 1px solid var(--line); box-shadow: var(--shadow); }
 .demos.live .turn.prev { grid-column: 1; }
 .demos.live .turn.next { grid-column: 3; }
-.turn:hover { border-color: var(--gold); color: var(--ink); }
+.demos.live .turn { transition: transform .15s ease, border-color .15s ease; }
+.turn:hover { border-color: var(--gold); color: var(--ink); transform: scale(1.08); }
+.turn:active { transform: scale(.94); }
+@media (prefers-reduced-motion: reduce) { .demos.live .demo, .demos.live .demo.off, .demos.live .turn { animation: none; transition: none; } }
 .turn:focus-visible { outline: 2px solid var(--gold-deep); outline-offset: 2px; }
 .demos.live .where { display: block; grid-column: 1 / -1; grid-row: 2; margin: 0; text-align: center; font: 600 13px/1.4 var(--mono); color: var(--gold-deep); }
 .demo { padding: 22px; border-radius: var(--radius); background: linear-gradient(var(--plate-top), var(--plate-bottom));
@@ -151,7 +160,7 @@ h2 { margin: 0 0 8px; font: 700 34px/1.15 var(--display); letter-spacing: -.02em
 .moments i { font-style: normal; color: var(--gold-deep); }
 @media (max-width: 960px) {
   .moments { columns: 1; }
-  .demos.live { grid-template-columns: 52px minmax(0, 1fr) 52px; gap: 14px 10px; }
+  .demos.live { grid-template-columns: 52px minmax(0, 1fr) 52px; gap: 14px 10px; --step: 24px; }
   .demos.live .demo { grid-column: 1 / -1; grid-row: 2; }
   .demos.live .demo.off { display: none; }
   .demos.live .where { grid-column: 2; grid-row: 1; }

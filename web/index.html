@@ -111,7 +111,7 @@
 
 <section class="wrap" id="listen">
   <p class="label">Listen</p>
-  <h2>Hear what it can do</h2>
+  <h2>Hear what you can do with KoniSynth and AI</h2>
   <p class="sub">Two original pieces where every sound comes from KoniSynth: no samples, no ROMs. Click a moment to jump to it, then
     open the preset named in gold and play it yourself.</p>
   <p class="credit">Composed and performed by <b>Claude Code</b> (almost) via MCP
@@ -478,14 +478,15 @@ document.querySelectorAll('.demo').forEach(function (d) {
 // Carrusel: una demo a la vista y una flecha a cada lado. Sin JavaScript se ven las dos, una debajo de otra
 (function () {
   var c = document.querySelector('.demos'), d = [].slice.call(c.querySelectorAll('.demo')), now = 0;
-  function show(n) {
-    now = (n + d.length) % d.length;
+  function show(n, dir) { // dir: 1 entra por la derecha, -1 por la izquierda, 0 sin desplazamiento (la primera vez)
+    var old = now; now = (n + d.length) % d.length;
+    d[now].style.setProperty('--dir', dir); if (old !== now) d[old].style.setProperty('--dir', -dir);
     d.forEach(function (x, k) { x.classList.toggle('off', k !== now); if (k !== now) x.querySelector('audio').pause(); });
     c.querySelector('.where').textContent = d[now].querySelector('h3').firstChild.textContent.trim() + ' \u00b7 ' + (now + 1) + ' / ' + d.length;
   }
-  c.querySelector('.prev').addEventListener('click', function () { show(now - 1); });
-  c.querySelector('.next').addEventListener('click', function () { show(now + 1); });
-  c.classList.add('live'); show(0);
+  c.querySelector('.prev').addEventListener('click', function () { show(now - 1, -1); });
+  c.querySelector('.next').addEventListener('click', function () { show(now + 1, 1); });
+  c.classList.add('live'); show(0, 0);
 })();
 </script>
 </body>
