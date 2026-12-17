@@ -114,7 +114,10 @@
   <h2>Hear what it can do</h2>
   <p class="sub">Two original pieces where every sound comes from KoniSynth: no samples, no ROMs. Click a moment to jump to it, then
     open the preset named in gold and play it yourself.</p>
-  <div class="demos">
+  <div class="demos" role="group" aria-roledescription="carousel" aria-label="Audio demos">
+    <button type="button" class="turn prev" aria-label="Previous demo">&#8249;</button>
+    <p class="where" aria-live="polite"></p>
+    <button type="button" class="turn next" aria-label="Next demo">&#8250;</button>
     <article class="demo">
       <h3>Cinematic <small>2:33 &middot; 80 BPM</small></h3>
       <p>From a bare string sound to a full arrangement, with the guitar amp and the plate reverb on their own.</p>
@@ -470,6 +473,18 @@ document.querySelectorAll('.demo').forEach(function (d) {
     b.forEach(function (x) { x.classList.toggle('on', x === now); if (x === now) x.setAttribute('aria-current', 'true'); else x.removeAttribute('aria-current'); });
   });
 });
+// Carrusel: una demo a la vista y una flecha a cada lado. Sin JavaScript se ven las dos, una debajo de otra
+(function () {
+  var c = document.querySelector('.demos'), d = [].slice.call(c.querySelectorAll('.demo')), now = 0;
+  function show(n) {
+    now = (n + d.length) % d.length;
+    d.forEach(function (x, k) { x.classList.toggle('off', k !== now); if (k !== now) x.querySelector('audio').pause(); });
+    c.querySelector('.where').textContent = d[now].querySelector('h3').firstChild.textContent.trim() + ' \u00b7 ' + (now + 1) + ' / ' + d.length;
+  }
+  c.querySelector('.prev').addEventListener('click', function () { show(now - 1); });
+  c.querySelector('.next').addEventListener('click', function () { show(now + 1); });
+  c.classList.add('live'); show(0);
+})();
 </script>
 </body>
 </html>
