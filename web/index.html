@@ -51,7 +51,7 @@
  "featureList": [
   "17 synthesizer engines",
   "8 drum machines with their original front panels",
-  "489 factory presets",
+  "473 factory presets",
   "VST3, CLAP, AU and standalone",
   "MIDI Learn and MPE",
   "Scala and MTS-ESP microtuning"
@@ -70,6 +70,7 @@
 <header class="bar"><div class="wrap">
   <a class="word" href="#">Koni<span>Synth</span><small>1.1.0</small></a>
   <nav aria-label="Main">
+    <a href="#listen">Listen</a>
     <a href="#principles">How it's made</a>
     <a href="#engines">Engines</a>
     <a href="#drums">Drums</a>
@@ -102,11 +103,53 @@
   <div class="stats">
     <div class="stat"><b>17</b><span>engines</span></div>
     <div class="stat"><b>8</b><span>drum machines</span></div>
-    <div class="stat"><b>489</b><span>factory presets</span></div>
+    <div class="stat"><b>473</b><span>factory presets</span></div>
     <div class="stat"><b>0&nbsp;ms</b><span>added latency by default</span></div>
     <div class="stat"><b>&minus;18</b><span>LUFS, one level for every preset</span></div>
   </div>
 </div>
+
+<section class="wrap" id="listen">
+  <p class="label">Listen</p>
+  <h2>Hear what it can do</h2>
+  <p class="sub">Two original pieces where every sound comes from KoniSynth: no samples, no ROMs. Click a moment to jump to it, then
+    open the preset named in gold and play it yourself.</p>
+  <div class="demos">
+    <article class="demo">
+      <h3>Cinematic <small>2:33 &middot; 80 BPM</small></h3>
+      <p>From a bare string sound to a full arrangement, with the guitar amp and the plate reverb on their own.</p>
+      <audio controls preload="none" src="audio/demo-cinematic.m4a" aria-label="Cinematic demo"></audio>
+      <ol class="moments">
+        <li><button type="button" data-t="0.00"><time>0:00</time><span><b>Dry strings</b>Three oscillators, no reverb. The filter opens slowly. <i>Low Velvet Strings</i></span></button></li>
+        <li><button type="button" data-t="12.00"><time>0:12</time><span><b>A whistle made by the filter</b>The ladder filter oscillates on its own and plays the tune. <i>Ladder Whistle</i></span></button></li>
+        <li><button type="button" data-t="24.00"><time>0:24</time><span><b>Expressive brass</b>Key pressure opens the sound; the pitch falls at the end of each phrase. <i>Blade Runner Brass, Taurus Pedal Bass</i></span></button></li>
+        <li><button type="button" data-t="48.00"><time>0:48</time><span><b>Groove</b>A moving sequence, fretless bass, electric piano and the TR-808. <i>Berlin Sequence, Fretless Bass, Suitcase Tine EP</i></span></button></li>
+        <li><button type="button" data-t="72.00"><time>1:12</time><span><b>Guitar through a clean amp</b>A plucked string into the Bassman model. <i>Personal Twang Guitar</i></span></button></li>
+        <li><button type="button" data-t="78.00"><time>1:18</time><span><b>The amp, driven</b>Two guitars through the JCM800, with a hard-sync lead. <i>Industrial Drive Guitar, Darkwave Razor Guitar, Odyssey Sync Lead</i></span></button></li>
+        <li><button type="button" data-t="84.00"><time>1:24</time><span><b>Full arrangement</b>Super Saw, choir, brass and an analog solo. <i>Trance Supersaw Pad, Choir Aah, Five-Voice Poly Brass, Model D Fusion Lead</i></span></button></li>
+        <li><button type="button" data-t="114.00"><time>1:54</time><span><b>Only the plate reverb</b>One hit, then nothing but the tail. <i>Analog Orchestra Hit</i></span></button></li>
+        <li><button type="button" data-t="120.00"><time>2:00</time><span><b>Solo cello and harp</b>The vibrato comes in late, as a player would do it. <i>Solo Cello Legato, Concert Harp</i></span></button></li>
+        <li><button type="button" data-t="132.00"><time>2:12</time><span><b>Theremin</b>The 1920 instrument answers the cello. <i>Etheric Theremin</i></span></button></li>
+      </ol>
+    </article>
+    <article class="demo">
+      <h3>Techno <small>1:22 &middot; 140 BPM</small></h3>
+      <p>A 909 kick before and after the tube amp, then strings, pad and Super Saw on top.</p>
+      <audio controls preload="none" src="audio/demo-techno.m4a" aria-label="Techno demo"></audio>
+      <ol class="moments">
+        <li><button type="button" data-t="0.00"><time>0:00</time><span><b>A clean 909 kick</b>The TR-909 bass drum on its own, straight from the circuit model.</span></button></li>
+        <li><button type="button" data-t="6.86"><time>0:06</time><span><b>The same kick through the tube amp</b>JCM800 model, 12AX7 tubes, 8x10 bass cabinet, treble down. An amplified bass joins it. <i>Mono Bass 101</i></span></button></li>
+        <li><button type="button" data-t="13.71"><time>0:13</time><span><b>Two Tri-Saw strings</b>The triangle-sawtooth wave of the Minimoog, in two lines. <i>Low Velvet Strings</i>, the high one edited</span></button></li>
+        <li><button type="button" data-t="20.57"><time>0:20</time><span><b>Pad in the plate reverb</b>A 7-second plate with 35 ms of pre-delay. <i>Dusk Chamber</i></span></button></li>
+        <li><button type="button" data-t="27.43"><time>0:27</time><span><b>Break</b>No kick: strings, pad and a rising filter.</span></button></li>
+        <li><button type="button" data-t="41.14"><time>0:41</time><span><b>Everything in</b>Super Saw plucks over the amplified kick and bass. <i>Trance Supersaw Pluck</i></span></button></li>
+        <li><button type="button" data-t="68.57"><time>1:08</time><span><b>Out</b>Back to the kick, and a last hit into the plate.</span></button></li>
+      </ol>
+    </article>
+  </div>
+  <p class="note">Each instrument was rendered with the plugin itself; some presets have edited settings. Outside KoniSynth there is only
+    mixing: levels, panning, the pumping of the techno piece, a short fade-out and a final limiter.</p>
+</section>
 
 <section class="wrap" id="principles">
   <p class="label">How it is made</p>
@@ -410,6 +453,23 @@
   }, { rootMargin: '-45% 0px -50% 0px' });
   Object.keys(links).forEach(function (id) { var s = document.getElementById(id); if (s) io.observe(s); });
 })();
+// Demos: cada momento salta a su segundo; solo suena una pieza a la vez y se marca el momento actual
+document.querySelectorAll('.demo').forEach(function (d) {
+  var a = d.querySelector('audio'), b = [].slice.call(d.querySelectorAll('button'));
+  b.forEach(function (x) {
+    x.addEventListener('click', function () {
+      var go = function () { a.currentTime = +x.dataset.t; };
+      if (a.readyState > 0) go(); else a.addEventListener('loadedmetadata', go, { once: true });
+      a.play().catch(function () {});
+    });
+  });
+  a.addEventListener('play', function () { document.querySelectorAll('.demo audio').forEach(function (o) { if (o !== a) o.pause(); }); });
+  a.addEventListener('timeupdate', function () {
+    var now = null;
+    b.forEach(function (x) { if (a.currentTime >= +x.dataset.t - 0.05) now = x; });
+    b.forEach(function (x) { x.classList.toggle('on', x === now); if (x === now) x.setAttribute('aria-current', 'true'); else x.removeAttribute('aria-current'); });
+  });
+});
 </script>
 </body>
 </html>
