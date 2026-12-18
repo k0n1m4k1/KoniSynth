@@ -112,8 +112,8 @@
 <section class="wrap" id="listen">
   <p class="label">Listen</p>
   <h2>Hear what you can do with KoniSynth and AI</h2>
-  <p class="sub">Two original pieces where every sound comes from KoniSynth: no samples, no ROMs. Click a moment to jump to it, then
-    open the preset named in gold and play it yourself.</p>
+  <p class="sub">Two demo pieces and a whole album where every sound comes from KoniSynth: no samples, no ROMs. In the demos, click a
+    moment to jump to it, then open the preset named in gold and play it yourself.</p>
   <p class="credit">Composed and performed by <b>Claude Code</b> (almost) via MCP
     <small>This time it used the command line. KoniSynth does speak MCP: <a href="https://github.com/k0n1m4k1/KoniSynth/tree/main/Agent/KoniSynth-mcp">connect your own AI agent</a> to play it, design sounds and record.</small></p>
   <div class="demos" role="group" aria-roledescription="carousel" aria-label="Audio demos">
@@ -154,6 +154,24 @@
   </div>
   <p class="note">Each instrument was rendered with the plugin itself; some presets have edited settings. Outside KoniSynth there is only
     mixing: levels, panning, the pumping of the techno piece, a short fade-out and a final limiter.</p>
+  <article class="album" id="future-songs">
+    <img src="img/future-songs.webp" width="240" height="240" loading="lazy" alt="Future Songs album cover: a hillside railway station at dusk, above a bay and a city of the future">
+    <div>
+      <h3>Future Songs <small>Album &middot; 18 songs</small></h3>
+      <p>A whole album made the same way: every instrument rendered by KoniSynth from the command line, then mixed and mastered in
+        Python. Bright, optimistic synth-pop, each song flowing into the next.</p>
+      <ol class="tracks">
+        <li>First Light</li><li>Signal</li><li>Glass Cities</li><li>Small Machines</li><li>Hello, Tomorrow</li>
+        <li>Black Velvet Circuit</li><li>Last Ferry, 3 AM</li><li>Night Shift</li><li>A Letter Before Morning</li>
+        <li>Me and Claude</li><li>Gravity Clock</li><li>Paper Satellites</li><li>Salt and Thorns</li>
+        <li>Instruments That Never Were</li><li>High Voltage Garden</li><li>Northern Reel</li><li>The Quiet Between Stars</li>
+        <li>Future Songs</li>
+      </ol>
+      <p class="sc"><a class="btn gold sc-load" href="https://soundcloud.com/k0n1m4k1/sets/future-songs"
+        data-src="https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Fplaylists%2F2347159176&amp;color=%23c28a12&amp;auto_play=true&amp;visual=false&amp;show_comments=false&amp;show_reposts=false">&#9654;&ensp;Play on SoundCloud</a>
+        <small>The player loads from SoundCloud only when you click it; SoundCloud may then set its own cookies.</small></p>
+    </div>
+  </article>
 </section>
 
 <section class="wrap" id="principles">
@@ -468,7 +486,11 @@ document.querySelectorAll('.demo').forEach(function (d) {
       a.play().catch(function () {});
     });
   });
-  a.addEventListener('play', function () { document.querySelectorAll('.demo audio').forEach(function (o) { if (o !== a) o.pause(); }); });
+  a.addEventListener('play', function () {
+    document.querySelectorAll('.demo audio').forEach(function (o) { if (o !== a) o.pause(); });
+    var sc = document.querySelector('.album iframe'); // el reproductor del disco, si ya se cargó, también se pausa
+    if (sc) sc.contentWindow.postMessage(JSON.stringify({ method: 'pause' }), 'https://w.soundcloud.com');
+  });
   a.addEventListener('timeupdate', function () {
     var now = null;
     b.forEach(function (x) { if (a.currentTime >= +x.dataset.t - 0.05) now = x; });
@@ -487,6 +509,21 @@ document.querySelectorAll('.demo').forEach(function (d) {
   c.querySelector('.prev').addEventListener('click', function () { show(now - 1, -1); });
   c.querySelector('.next').addEventListener('click', function () { show(now + 1, 1); });
   c.classList.add('live'); show(0, 0);
+})();
+// Disco: el reproductor de SoundCloud (y sus cookies) solo se carga al pulsar. Sin JavaScript, el botón abre SoundCloud
+(function () {
+  var b = document.querySelector('.sc-load');
+  if (!b) return;
+  b.addEventListener('click', function (e) {
+    e.preventDefault();
+    var f = document.createElement('iframe');
+    f.src = b.dataset.src; f.title = 'Future Songs on SoundCloud'; f.height = 450; f.allow = 'autoplay; encrypted-media';
+    f.setAttribute('loading', 'eager');
+    document.querySelectorAll('.demo audio').forEach(function (o) { o.pause(); });
+    var album = b.closest('.album');
+    album.classList.add('playing');
+    b.parentNode.replaceWith(f);
+  });
 })();
 </script>
 </body>
