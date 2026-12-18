@@ -1353,7 +1353,7 @@ private:
             a.extMod = 0.0;
             const auto& r = osc2 ? osc2Sample : osc3Sample;
             const auto* blockData = osc2 ? mix.osc2Sample : mix.osc3Sample;
-            if (blockData != nullptr && r.data == blockData)
+            if (blockData != nullptr && r.owner == blockData)
             {
                 const auto afterReset = syncs && t0 >= f;
                 // (con Keep Length, la posición del ancla: el modulador sigue la lectura sin cambio de tono)
@@ -2125,6 +2125,9 @@ private:
             edit.keepLength = e.keepLength->load() > 0.5f;
         }
 
+        // owner: lo publicado en el slot (DataSlot); data: lo que suena (owner, o la zona de un multimuestra). Las comprobaciones
+        // de cambio de sample se hacen con owner
+        const SampleData* owner = nullptr;
         const SampleData* data = nullptr;
         bool playing = false, loop = false;
         bool cut = false;      // terminó el fundido de Length: el sync de Osc 2 ya no lo reanuda
@@ -2139,26 +2142,41 @@ private:
         double fadeInLen = 0.0, fadeOutLen = 0.0; // rampas en muestras del fichero
         float cutFadeOut = 0.0f; // Fade Out con Length: muestras de salida antes del corte
 
-        // hz: frecuencia de la nota al pulsarla (la de Osc 2, con su afinación, para su sample)
-        void start (const SampleData* d, double hz, int root, float startFraction, float lengthMs, double hostSampleRate)
+        // hz: frecuencia de la nota al pulsarla (la de Osc 2, con su afinación, para su sample). note y velocity (0-127) eligen la
+        // zona de un multimuestra; su raíz sustituye a Root y su afinación y su ganancia se suman
+        void start (const SampleData* d, double hz, int root, float startFraction, float lengthMs, double hostSampleRate,
+                    int note = -1, int velocity = 100)
         {
+            owner = d;
             data = d;
             playing = data != nullptr;
             cut = false;
             if (! playing)
                 return;
 
+            float zoneGain = 1.0f;
+            double zoneCents = 0.0;
+            if (! d->zones.empty() && note >= 0)
+                if (const auto* z = d->zoneFor (note, velocity); z != nullptr && z->data != nullptr)
+                {
+                    data = z->data.get();
+                    root = z->root;
+                    zoneCents = z->cents;
+                    zoneGain = z->gain;
+                }
             hostRate = hostSampleRate;
             rootHz = juce::MidiMessage::getMidiNoteInHertz (juce::jlimit (0, 127, root));
             rateScale = 1.0;
-            if (edit.fineCents != 0.0f)
-                rateScale *= std::exp2 ((double) edit.fineCents / 1200.0);
+            if (edit.fineCents != 0.0f || zoneCents != 0.0)
+                rateScale *= std::exp2 (((double) edit.fineCents + zoneCents) / 1200.0);
             if (! edit.keytrack && hz > 0.0)
                 rateScale *= rootHz / hz;
             reversed = edit.reverse;
             dir = 1;
             const auto ratio = hz / rootHz * data->sampleRate / hostRate * rateScale;
-            levelIndex = juce::jlimit (0, SampleData::maxLevels - 1, (int) std::ceil (std::log2 (juce::jmax (1.0e-9, ratio * 1.06))));
+            // Nivel más fino con relación de lectura ratio / 2^L <= 1,06 (SampleData). Antes se multiplicaba por 1,06: a la altura
+            // de la raíz (ratio 1) se leía el nivel 1 y se perdía todo lo que hay por encima de fs/4 (medido: -9,8 dB a 18 kHz)
+            levelIndex = juce::jlimit (0, SampleData::maxLevels - 1, (int) std::ceil (std::log2 (juce::jmax (1.0e-9, ratio / 1.06))));
             loopStart = juce::jlimit (0.0, (double) data->length() - 2.0, startFraction * (double) data->length());
             pos = loopStart;
             cutoffSamples = lengthMs >= 0.5f ? (int) (0.001 * lengthMs * hostRate) : -1;
@@ -2167,7 +2185,7 @@ private:
             fadeInLen = 0.001 * edit.fadeInMs * data->sampleRate;
             fadeOutLen = 0.001 * edit.fadeOutMs * data->sampleRate;
             cutFadeOut = (float) (0.001 * edit.fadeOutMs * hostRate);
-            gain = 1.0f;
+            gain = zoneGain; // Normalize la sustituye
             if (edit.normalize)
             {
                 // La región que suena: de Start hasta Length (en tiempo del fichero), el final del bucle o el final del fichero.
@@ -2288,7 +2306,7 @@ private:
         // Muestra actual y avance; dt = f / fs_host de lo que suena (la nota, u Osc 2 con su afinación y deriva)
         float render (double dt, const SampleData* blockData)
         {
-            if (! playing || blockData != data)
+            if (! playing || blockData != owner)
             {
                 playing = false;
                 return 0.0f;
@@ -2323,7 +2341,7 @@ private:
             return cutoffSamples < 0 || over <= 0 ? 1.0f : juce::jmax (0.0f, 1.0f - (float) over / (float) fadeSamples);
         }
 
-        bool canRestart (const SampleData* blockData) const { return data != nullptr && blockData == data && ! cut; }
+        bool canRestart (const SampleData* blockData) const { return data != nullptr && blockData == owner && ! cut; }
 
         // Sync de Osc 2: vuelve a Start más lo recorrido desde el reinicio (phaseSinceReset = tiempo · f / fs_host)
         void restart (double phaseSinceReset, const SampleData* blockData)
@@ -2478,7 +2496,7 @@ private:
     {
         if (! (level > 0.0f && sync && wraps))
             return 0.0f;
-        const auto before = r.playing && r.data == blockData ? r.placeFrom (r.pos, r.dir, syncAt * dtOsc * r.data->sampleRate / r.rootHz * r.rateScale) : -1.0;
+        const auto before = r.playing && r.owner == blockData ? r.placeFrom (r.pos, r.dir, syncAt * dtOsc * r.data->sampleRate / r.rootHz * r.rateScale) : -1.0;
         const auto after = r.canRestart (blockData) ? r.valueAt (r.loopStart) : 0.0f;
         return r.fade() * (after - (before >= 0.0 ? r.valueAt (before) : 0.0f));
     }
@@ -2493,17 +2511,18 @@ private:
         sample.loop = params.sampleLoop->load() > 0.5f;
         osc2Sample.loop = params.osc2SampleLoop->load() > 0.5f;
         osc3Sample.loop = params.osc3SampleLoop->load() > 0.5f;
+        const auto vel127 = juce::jlimit (0, 127, juce::roundToInt (127.0f * noteVelocity)); // zona de un multimuestra
         sample.start (sampleSlot.current.load (std::memory_order_acquire), hz, (int) params.sampleRoot->load(),
-                      params.sampleStart->load(), params.sampleLength->load(), getSampleRate());
+                      params.sampleStart->load(), params.sampleLength->load(), getSampleRate(), note, vel127);
         // Osc 2: el nivel diezmado se elige con su afinación al pulsar (Oct, Semi y Fine). La deriva, el LFO 2 y la matriz lo
         // mueven después, como el vibrato a la fuente Sample: por encima del margen de +1 semitono el nivel no se cambia (aliasing)
         const auto osc2Ratio = std::exp2 ((double) params.osc2Octave->load()
                                           + ((double) params.osc2Semi->load() + (double) params.osc2Fine->load() / 100.0) / 12.0);
         osc2Sample.start (osc2SampleSlot.current.load (std::memory_order_acquire), hz * osc2Ratio, (int) params.osc2SampleRoot->load(),
-                          params.osc2SampleStart->load(), params.osc2SampleLength->load(), getSampleRate());
+                          params.osc2SampleStart->load(), params.osc2SampleLength->load(), getSampleRate(), note, vel127);
         // Osc 3, igual, con su relación (la de mix.subRatio)
         osc3Sample.start (osc3SampleSlot.current.load (std::memory_order_acquire), hz * osc3Ratio(), (int) params.osc3SampleRoot->load(),
-                          params.osc3SampleStart->load(), params.osc3SampleLength->load(), getSampleRate());
+                          params.osc3SampleStart->load(), params.osc3SampleLength->load(), getSampleRate(), note, vel127);
         // Con sync, el periodo del maestro reinicia el sample: Keep Length no aplica
         osc2Sample.keep = osc2Sample.keep && params.osc2Sync->load() <= 0.5f;
         osc3Sample.keep = osc3Sample.keep && params.osc3Sync->load() <= 0.5f;

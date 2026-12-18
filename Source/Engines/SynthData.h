@@ -101,14 +101,51 @@ struct SampleData
     std::vector<float> blockPeaks; // pico de cada bloque de 256 muestras del nivel 0 (buildLevels)
     std::vector<uint8_t> dpcm; // .dmc: los bytes originales, para que el motor 8-Bit/DPCM los toque sin recodificar
 
-    static std::unique_ptr<SampleData> fromFile (const juce::File& file, juce::String& error)
+    // Multimuestra (.sfz, .xpm de MPC: Import/SampleImport.h): zonas por rango de teclas y de velocidad, cada una con su sample,
+    // su raíz, su afinación y su ganancia. Vacío = un solo sample. Los niveles de este objeto son una copia de la zona más
+    // cercana a C4 (forma de onda en la UI, motores que leen un solo sample). Las zonas comparten un pico común: conservan el
+    // nivel relativo del original (capas de velocidad, registros), no se normaliza cada una
+    struct Zone
+    {
+        int loKey = 0, hiKey = 127, loVel = 0, hiVel = 127, root = 60;
+        double cents = 0.0;  // afinación de la zona (semitonos · 100 + cents)
+        float gain = 1.0f;   // lineal
+        std::shared_ptr<const SampleData> data;
+    };
+    std::vector<Zone> zones;
+
+    // Zona para una nota y una velocidad (0-127): la primera que contiene las dos; si ninguna contiene la tecla, la de tecla
+    // más cercana con esa velocidad (y si tampoco, la más cercana). nullptr sin zonas. Coste O(zonas), al pulsar
+    const Zone* zoneFor (int note, int velocity) const
+    {
+        const Zone* best = nullptr;
+        int bestCost = std::numeric_limits<int>::max();
+        for (const auto& z : zones)
+        {
+            const auto keyDistance = note < z.loKey ? z.loKey - note : note > z.hiKey ? note - z.hiKey : 0;
+            const auto velMiss = velocity < z.loVel || velocity > z.hiVel ? 1 : 0;
+            const auto cost = keyDistance * 2 + velMiss * 1000;
+            if (cost < bestCost)
+            {
+                bestCost = cost;
+                best = &z;
+                if (cost == 0)
+                    break;
+            }
+        }
+        return best;
+    }
+
+    // normalize = false: sin llevar el pico a 1 ni generar los niveles (las zonas de un multimuestra: finishZones)
+    static std::unique_ptr<SampleData> fromFile (const juce::File& file, juce::String& error, bool normalize = true)
     {
         juce::AudioFormatManager formats;
         formats.registerBasicFormats();
-        return fromReader (std::unique_ptr<juce::AudioFormatReader> (formats.createReaderFor (file)), file.getFileName(), error);
+        return fromReader (std::unique_ptr<juce::AudioFormatReader> (formats.createReaderFor (file)), file.getFileName(), error, normalize);
     }
 
-    static std::unique_ptr<SampleData> fromReader (std::unique_ptr<juce::AudioFormatReader> reader, const juce::String& fileName, juce::String& error)
+    static std::unique_ptr<SampleData> fromReader (std::unique_ptr<juce::AudioFormatReader> reader, const juce::String& fileName, juce::String& error,
+                                                   bool normalize = true)
     {
         if (reader == nullptr)
         {
@@ -141,18 +178,19 @@ struct SampleData
                 s += buffer.getSample (ch, i);
             mono[(size_t) i] = s / (float) channels;
         }
-        data->buildLevels();
+        if (normalize)
+            data->buildLevels();
         return data;
     }
 
-    // Normaliza el nivel 0 a pico 1 y genera los niveles diezmados
-    void buildLevels()
+    // Normaliza el nivel 0 a pico 1 (normalize) y genera los niveles diezmados
+    void buildLevels (bool normalize = true)
     {
         auto& mono = levels[0];
         float peak = 0.0f;
         for (const auto s : mono)
             peak = juce::jmax (peak, std::abs (s));
-        if (peak > 0.0f)
+        if (peak > 0.0f && normalize)
             for (auto& s : mono)
                 s /= peak;
 

@@ -1010,7 +1010,8 @@ static juce::String paramHelp (const juce::String& id)
                             "partials with a node there remain. The note sounds 1, 1.58, 2 or 2.32 octaves up." },
         { "sampleLevel", "Volume of the loaded sample in the mixer.\n"
                          "It goes through the filter and envelopes like an oscillator." },
-        { "sampleRoot", "The note at which the sample plays at its original pitch." },
+        { "sampleRoot", "The note at which the sample plays at its original pitch.\n"
+                       "A multisample instrument (.sfz, MPC .xpm) maps its own zones and root notes: Root is not used." },
         { "sampleStart", "Where sample playback starts." },
         { "sampleLength", "Cuts the sample after this time with a short fade (0 = full sample).\n"
                           "Short values give LA-style synthesis: a sampled attack transient over a synthesized "

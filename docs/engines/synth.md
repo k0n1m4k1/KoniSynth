@@ -91,12 +91,21 @@ a stereo file is mixed to mono)
 
 **Sample** (Edit Sample... opens the sample editor: waveform with a draggable Start, the end of Length and the loop zone;
 Loop, Level, Root, Start, Length and a **Load** button. The file chooser accepts WAV, AIFF, FLAC, OGG, SoundFont 2
-(.sf2), SNES BRR (.brr) and SNES APU snapshots (.spc); for .sf2 and .spc you choose one item inside the bank)
+(.sf2), SNES BRR (.brr), SNES APU snapshots (.spc) and multisample instruments (.sfz and MPC Keygroup programs, .xpm);
+for .sf2 and .spc you choose one item inside the bank)
+
+A multisample instrument plays a different file for each key and velocity zone, each one at its own root note, so a piano
+or a bass keeps its real timbre across the keyboard instead of being stretched from one note. From .sfz it reads sample,
+lokey, hikey, key, pitch_keycenter, lovel, hivel, tune, transpose, volume, loop_mode, loop_start and loop_end (with
+default_path and the inheritance of global, master and group); envelopes, filters and other opcodes are ignored, because
+the Synth has its own. From an MPC .xpm it reads the Keygroup program (key ranges, velocity layers, root notes, tuning and
+volume) and looks for the samples next to the .xpm. The zones keep their level relative to each other (velocity layers
+stay softer or louder). Up to 512 zones and 40 million samples in total; each file up to 60 s.
 
 | Control | What it does | Range / default |
 |---|---|---|
 | Level | Sample volume; it goes through the filter and envelopes like an oscillator. | 0-100 % / 0 % |
-| Root | Note at which the sample plays at its original pitch. | C-1 to G9 / C4 |
+| Root | Note at which the sample plays at its original pitch. Not used with a multisample instrument (each zone has its own). | C-1 to G9 / C4 |
 | Start | Playback start point. | 0-99 % / 0 % |
 | Length | Cuts the sample after this time with a short fade; short values give LA-style synthesis. | Full, up to 2000 ms / Full |
 | Loop | Loops from Start to the end while the note is held. | Off / On / Off |
