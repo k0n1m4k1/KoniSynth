@@ -41,8 +41,11 @@ static float polyBlep (double t, double dt)
 // mezclas del Prophet 5, 10 Saw+Pulse 1:1 (Juno-106): códigos 0, 1, 2, 2, 3, 6..11. Saw Down es la sierra con el signo
 // cambiado (waveSign): cada oscilador multiplica su salida (o su nivel) por él; sola suena igual, cuenta al mezclarse con
 // otro oscilador, con sync, en la FM / AM del Complex o como modulador
+// Opción 11, Super Saw (JP-8000): para el núcleo es la sierra (código 2); la voz la toca con siete carriles (SuperSaw abajo)
 enum Wave { sine, triangle, saw, square, triSaw = 6, sawPulse, sawTri, triPulse, sawTriPulse, sawPulseJuno };
-static int waveFromChoice (int choice) { return choice == 3 ? saw : choice == 4 ? square : choice >= 5 ? choice + 1 : choice; }
+constexpr int superSawChoice = 11;
+static bool isSuperSaw (int choice) { return choice == superSawChoice; }
+static int waveFromChoice (int choice) { return choice == 3 || choice == superSawChoice ? saw : choice == 4 ? square : choice >= 5 ? choice + 1 : choice; }
 static float waveSign (int choice) { return choice == 3 ? -1.0f : 1.0f; }
 static int osc2WaveFromChoice (int choice) { return waveFromChoice (choice); }
 static bool isMixWave (int wave) { return wave >= konisimd::kFirstMixWave && wave <= konisimd::kLastMixWave; }
@@ -116,6 +119,55 @@ static float nyquistGain (double dt)
         return 0.0f;
     return (float) (0.5 + 0.5 * std::cos (juce::MathConstants<double>::pi * (a - 0.45) / 0.05));
 }
+
+// Super Saw del Roland JP-8000 (1996): siete sierras, una central y seis desafinadas. Cifras de A. Szabo, "How to Emulate
+// the Super Saw" (KTH, 2010), comprobadas en el PDF:
+// - Relación de cada sierra con la central, 1 + offset·d (tabla 1, p. 9: medido a Do5 = 523,3572 Hz con Detune al máximo):
+//   -0,11002313, -0,06288439, -0,01952356, 0, +0,01991221, +0,06216538, +0,10745242. Asimétrica, como en el aparato
+// - d = curva del mando Detune (x = 0..1, 128 pasos / 127): polinomio de grado 11 ajustado a 17 medidas (p. 12); d(1) = 1, y
+//   d(0,5) ≈ 0,097: casi plano hasta la mitad, empinado desde 0,9. A 100 %, las extremas a -202 / +177 ct (calculado)
+// - Mix (x = 0..1, p. 15): central -0,55366·x + 0,99785; las seis, -0,73764·x² + 1,2841·x + 0,044372. La suma no se
+//   normaliza: el JP-8000 sube de nivel con Mix (con fases al azar, +3,6 dB de potencia a 100 % frente a 0 %, calculado)
+// - Fases al azar en cada nota y fijas mientras suena (p. 20-21); sierras sin limitar en banda en el original (el aliasing
+//   es parte de su sonido, p. 17); aquí con minBLEP, como todo el motor Synth (que no emula: personalidad propia)
+// - Pasa-altos tras la suma, en la fundamental de la central y siguiéndola (p. 17-19). El orden no consta en la tesis:
+//   1 polo [E] (refinable midiendo un JP-8000 grabado)
+struct SuperSaw
+{
+    static constexpr double offsets[7] { -0.11002313, -0.06288439, -0.01952356, 0.0, 0.01991221, 0.06216538, 0.10745242 };
+    static double detuneCurve (double x)
+    {
+        static constexpr double c[12] { 10028.7312891634, -50818.8652045924, 111363.4808729368, -138150.6761080548,
+                                        106649.6679158292, -53046.9642751875, 17019.9518580080, -3425.0836591318,
+                                        404.2703938388, -24.1878824391, 0.6717417634, 0.0030115596 };
+        x = juce::jlimit (0.0, 1.0, x);
+        double y = 0.0;
+        for (const auto k : c)
+            y = y * x + k; // Horner, de x^11 a x^0
+        return juce::jlimit (0.0, 1.0, y); // el ajuste da 0,003 en x = 0 y puede rozar el negativo cerca de 0
+    }
+    static float centreGain (float mix) { return -0.55366f * mix + 0.99785f; }
+    static float sideGain (float mix) { return -0.73764f * mix * mix + 1.2841f * mix + 0.044372f; }
+
+    // Pasa-altos de 1 polo en la fundamental (TPT: estable con la frecuencia cambiando en cada muestra), estéreo
+    struct Hpf
+    {
+        float sL = 0.0f, sR = 0.0f;
+        void reset() { sL = sR = 0.0f; }
+        // dt = f / fs de la sierra central
+        void process (double dt, float& l, float& r)
+        {
+            const auto g = (float) std::tan (juce::MathConstants<double>::pi * juce::jlimit (1.0e-6, 0.45, dt));
+            const auto G = g / (1.0f + g);
+            const auto vl = (l - sL) * G, vr = (r - sR) * G;
+            const auto lpL = vl + sL, lpR = vr + sR;
+            sL = lpL + vl;
+            sR = lpR + vr;
+            l -= lpL;
+            r -= lpR;
+        }
+    };
+};
 
 // Forma del triángulo analógico (mandos TriSym y TriRound por oscilador; solo la forma Triangle). Medido en dos Minimoog
 // Model D (YouTube CD89Mt1TRnU, 24:27, Do3 = 128,5 Hz): h2 -24/-27 dB y h4 -41/-42 dB (el ideal no tiene pares), h3 -22/-26 dB

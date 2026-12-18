@@ -28,9 +28,11 @@ enum Source { srcNone = 0, srcLfo1, srcLfo2, srcFilterEnv, srcAmpEnv, srcVelocit
 // filtro, pulso, niveles del mezclador (Osc 1, 2, 3, ruido), salida (volumen, paneo), oscilador complejo y posiciones WT.
 // Osc 1 Pitch (1.1.0): solo Osc 1, sin arrastrar a Osc 2 y Osc 3 (el Poly-Mod del Prophet-5 / PRO-800: Osc 2 o la
 // envolvente de filtro -> Osc 1). Los índices anteriores se remapean (PresetManager::modDestinationFromFormat15)
+// AM Depth, Symmetry y Timbre Mod (1.1.1, formato 26, marca de proyecto complexDests): tras Timbre, en el orden del panel del
+// oscilador complejo; las posiciones WT suben tres (PresetManager::modDestinationFromFormat25)
 enum Destination { dstNone = 0, dstPitch, dstOsc1Pitch, dstOsc2Pitch, dstOsc3Pitch, dstCutoff, dstResonance, dstDrive,
                    dstPulseWidth, dstOsc1Level, dstOsc2Level, dstOsc3Level, dstNoiseLevel, dstVolume, dstPan, dstFmIndex,
-                   dstTimbre, dstWtPosition, dstOsc2WtPosition, dstOsc3WtPosition,
+                   dstTimbre, dstAmDepth, dstSymmetry, dstTimbreMod, dstWtPosition, dstOsc2WtPosition, dstOsc3WtPosition,
                    numDestinations };
 
 inline const juce::StringArray& sourceNames()
@@ -44,7 +46,7 @@ inline const juce::StringArray& destinationNames()
 {
     static const juce::StringArray n { "None", "Pitch", "Osc 1 Pitch", "Osc 2 Pitch", "Osc 3 Pitch", "Cutoff", "Resonance", "Drive",
                                        "Pulse Width", "Osc 1 Level", "Osc 2 Level", "Osc 3 Level", "Noise Level", "Volume", "Pan",
-                                       "FM Index", "Timbre", "WT Position", "Osc 2 WT Position", "Osc 3 WT Position" };
+                                       "FM Index", "Timbre", "AM Depth", "Symmetry", "Timbre Mod", "WT Position", "Osc 2 WT Position", "Osc 3 WT Position" };
     return n;
 }
 
@@ -58,7 +60,7 @@ inline float destinationRange (int d)
         case dstResonance:                return 4.4f;  // k del ladder (rango completo de Reso)
         case dstPulseWidth:               return 0.45f; // ancho de pulso
         case dstFmIndex:                  return 5.0f;  // índice de FM
-        default:                          return 1.0f;  // niveles, volumen (relativo), pan, drive, timbre, posición
+        default:                          return 1.0f;  // niveles, volumen (relativo), pan, drive, timbre, AM, simetría, posición
     }
 }
 

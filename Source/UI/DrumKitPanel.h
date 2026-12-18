@@ -1914,9 +1914,16 @@ struct DkModel
     // de la interfaz, como en el aparato: modo, banco, grupo, patrón y pista elegidos, SHIFT. Con el ratón no se pueden
     // mantener dos teclas: SHIFT queda encendida hasta la tecla siguiente (o Mayúsculas + clic), y dos teclas de patrón a la
     // vez (bloque, OM p. 14) son clic en la primera y Ctrl + clic en la última
-    // 0 PATTERN PLAY, 1 TRACK PLAY, 2 PATTERN WRITE. Al encender, TRACK PLAY con la pista 1: las teclas tocan sus
-    // instrumentos (Manual Play) y START toca la demostración (OM p. 7)
+    // 0 PATTERN PLAY, 1 TRACK PLAY, 2 PATTERN WRITE, 3 TRACK WRITE (SHIFT + TRACK, OM p. 15). Al encender, TRACK PLAY con
+    // la pista 1: las teclas tocan sus instrumentos (Manual Play) y START toca la demostración (OM p. 7)
     int mode909 = 1;
+    bool tap909 = false;           // PATTERN WRITE MODE: TAP (SHIFT + BACK) o STEP (SHIFT + TEMPO; LED de TEMPO, Lemus §2)
+    bool guide909 = false;         // TAP WRITE: guía de Rim Shot en cada negra (CYCLE/GUIDE, OM p. 14)
+    int cursor909 = 1;             // TRACK WRITE: compás que se escribe (1 ... largo + 1: el de después del último)
+    int op909 = 0;                 // TRACK WRITE con SHIFT: COPY / INS / DEL (teclas 11 / 12 / 13; 0 ninguna) esperando ENTER
+    int copyFrom909 = 0;           // COPY de compases: primer compás ya entrado (0: aún no)
+    bool showAvail909 = false;     // AVAILABLE MEAS: el visor muestra los compases libres del banco (OM p. 17)
+    juce::uint32 fullUntil909 = 0; // memoria llena: el visor muestra 0 tras ENTER (OM p. 17; con un clic, 1 s [E])
     int bank909 = 0, group909 = 0; // banco (0 I, 1 II) y grupo de patrones (0-2) elegidos
     int sel909 = 1;                // patrón elegido (1-96)
     int track909 = 1;              // pista elegida (1-8: I-1 ... II-4)
@@ -1939,24 +1946,35 @@ struct DkModel
         if (n < 1) return "-";
         return juce::String (n <= 48 ? "I " : "II ") + juce::String ((n - 1) % 48 / 16 + 1) + "-" + juce::String ((n - 1) % 16 + 1);
     }
+    int trackLength909() const { return tracksView909.length[(size_t) (track909 - 1)]; }
+    // Patrón (1-96) del compás bar (1-...) de la pista elegida; 0 si no hay
+    int trackBar909 (int bar) const
+    {
+        if (bar < 1 || bar > trackLength909()) return 0;
+        return UserRhythms::Tr909Tracks::slotOf (track909 - 1, tracksView909.bars[(size_t) (track909 - 1)][(size_t) (bar - 1)]) + 1;
+    }
     // Patrón que se ve en las teclas y en la escala: el que suena o el elegido (TRACK PLAY parado: el del primer compás)
     int shown909() const
     {
         if (const auto playing = koni.get909Playing(); playing > 0 && running909()) return playing;
         if (mode909 == 1)
-        {
-            const auto t = (size_t) (track909 - 1);
-            if (tracksView909.length[t] > 0)
-                return UserRhythms::Tr909Tracks::slotOf (track909 - 1, tracksView909.bars[t][0]) + 1;
-        }
+            if (const auto n = trackBar909 (1); n > 0) return n;
         return sel909;
     }
-    // Visor MEAS/TEMPO: en TRACK PLAY, el compás (el que suena; parado, 1, o 0 si la pista está vacía: OM p. 18); si no, o
-    // con TEMPO, el tempo
+    // Visor MEAS/TEMPO: en TRACK PLAY, el compás (el que suena; parado, 1, o 0 si la pista está vacía: OM p. 18); en TRACK
+    // WRITE, el compás que se escribe (0 un momento tras ENTER con la memoria llena) o, con AVAILABLE MEAS, los compases
+    // libres del banco; si no, o con TEMPO, el tempo
     int display909() const
     {
         const auto tempo = juce::roundToInt (koni.apvts.getRawParameterValue ("drumTempo")->load());
-        if (mode909 != 1 || showTempo909) return tempo;
+        if (showTempo909 || (mode909 != 1 && mode909 != 3)) return tempo;
+        if (mode909 == 3)
+        {
+            if (showAvail909) return UserRhythms::Tr909Tracks::bankMeasures - tracksView909.used ((track909 - 1) / 4);
+            if (juce::Time::getMillisecondCounter() < fullUntil909) return 0;
+            if (shift909 && recall909 > 0) return recall909;
+            return cursor909;
+        }
         if (const auto bar = koni.get909Bar(); bar >= 0 && running909()) return bar + 1;
         if (shift909 && recall909 > 0) return recall909; // número de compás que se escribe
         if (recallBar909 > 0) return recallBar909;       // compás recuperado: STOP/CONT toca desde él
@@ -1980,7 +1998,9 @@ struct DkModel
         }
         else
         {
-            koni.set909Block (mode909 == 2 ? sel909 : (int) 0); // PATTERN WRITE: solo el patrón que se escribe, sin su cadena
+            // PATTERN WRITE: solo el patrón que se escribe, sin su cadena. TRACK WRITE: el patrón elegido para el compás (con su
+            // cadena o el bloque de dos teclas), que suena mientras se escribe (OM p. 16, A(4))
+            koni.set909Block (mode909 == 2 ? sel909 : mode909 == 3 && chainEnd909 > sel909 ? chainEnd909 : 0);
             DkLook::setChoice (koni.apvts, "d909Track", 0);
             DkLook::setChoice (koni.apvts, "d909Pattern", sel909);
         }
@@ -2020,25 +2040,48 @@ struct DkModel
             ++version;
             return;
         }
+        // TRACK WRITE: el grupo de los patrones que se escriben en la pista (sigue en TRACK WRITE, OM p. 15 (6))
+        if (mode909 == 3 && ! (shift || shift909))
+        {
+            group909 = g;
+            ++version;
+            return;
+        }
         const auto mode = shift || shift909 ? 2 : 0;
         if (mode909 != mode && running909()) stop909();
+        if (mode != 2) setTap909 (false);
         mode909 = mode;
         chainEnd909 = 0;
         group909 = g;
         shift909 = false;
         hold909 = 0;
+        op909 = 0;
         if (mode == 0) koni.set909Block (0);
         ++version;
     }
-    void track909Key (int n)
+    // TRACK n: TRACK PLAY de esa pista; con SHIFT, TRACK WRITE (OM p. 15 (3)), con el cursor en el compás 1
+    void track909Key (int n, bool shift = false)
     {
-        if (mode909 != 1 && running909()) stop909();
-        mode909 = 1;
+        const auto mode = shift || shift909 ? 3 : 1;
+        if (running909() && (mode == 3 || mode909 != 1)) stop909(); // TRACK PLAY en marcha: la pista nueva suena (más abajo)
+        setTap909 (false);
+        mode909 = mode;
         hold909 = 0;
         copy909 = false;
+        op909 = copyFrom909 = 0;
+        showAvail909 = false;
         track909 = bank909 * 4 + juce::jlimit (1, 4, n);
         stopped909 = 0;
         recallBar909 = 0;
+        if (mode == 3)
+        {
+            shift909 = false;
+            recall909 = 0;
+            chainEnd909 = 0;
+            setCursor909 (1);
+            ++version;
+            return;
+        }
         if (showTempo909) // TEMPO + TRACK n: la pista con su tempo guardado (OM p. 32); el mando TEMPO lo cambia después
         {
             showTempo909 = false;
@@ -2051,9 +2094,17 @@ struct DkModel
         shift909 = false;
     }
     // SHIFT + FWD (BANK I) / AVAILABLE MEAS (BANK II). Lo elegido pasa al banco nuevo; lo que suena sigue hasta la tecla
-    // siguiente. Sin SHIFT, esas teclas son de la edición de pistas (fase 4d)
+    // siguiente. Sin SHIFT, en TRACK WRITE: FWD, el compás siguiente (hasta el de después del último, OM p. 16); AVAILABLE
+    // MEAS, los compases libres del banco en el visor (en el aparato, mientras se mantiene; con el ratón, hasta otro clic)
     void bank909Key (int b, bool shift)
     {
+        if (mode909 == 3 && ! (shift || shift909) && ! copy909)
+        {
+            if (b == 0) setCursor909 (cursor909 + 1);
+            else showAvail909 = ! showAvail909;
+            ++version;
+            return;
+        }
         if (copy909) // COPY: banco del patrón de origen (sin SHIFT, OM p. 27)
         {
             copyBank909 = juce::jlimit (0, 1, b);
@@ -2067,8 +2118,83 @@ struct DkModel
         sel909 = bank909 * 48 + (sel909 - 1) % 48 + 1;
         track909 = bank909 * 4 + (track909 - 1) % 4 + 1;
         shift909 = false;
+        if (mode909 == 3) setCursor909 (1); // TRACK WRITE: la pista del banco nuevo, desde su compás 1
     }
-    void cycle909Key() { if (mode909 == 1) koni.set909Cycle (! koni.get909Cycle()); }
+    // CYCLE/GUIDE: CYCLE en TRACK PLAY; GUIDE en TAP WRITE (la guía de Rim Shot sí / no, OM p. 14 (6)). SHIFT: LAST MEAS,
+    // el último compás de la pista como número (con ENTER, el cursor va a él; con DEL, borra hasta el final; OM p. 15, 29)
+    void cycle909Key (bool shift = false)
+    {
+        if (shift || shift909)
+        {
+            if (mode909 == 3)
+            {
+                shift909 = true; // SHIFT sigue armada hasta ENTER
+                recall909 = juce::jmax (1, trackLength909());
+                ++version;
+            }
+            return;
+        }
+        if (mode909 == 2 && tap909)
+        {
+            guide909 = ! guide909;
+            koni.set909Guide (guide909);
+            ++version;
+            return;
+        }
+        if (mode909 == 1) koni.set909Cycle (! koni.get909Cycle());
+    }
+    // TEMPO: el tempo en el visor (TRACK PLAY / WRITE). SHIFT: PATTERN WRITE MODE STEP (en PATTERN WRITE parado)
+    void tempo909Key (bool shift)
+    {
+        if (shift || shift909)
+        {
+            shift909 = false;
+            if (mode909 == 2 && ! running909()) setTap909 (false);
+            ++version;
+            return;
+        }
+        showTempo909 = ! showTempo909;
+        ++version;
+    }
+    // BACK: en TRACK WRITE, el compás anterior (OM p. 16). SHIFT: PATTERN WRITE MODE TAP (en PATTERN WRITE parado; OM p. 14 (3))
+    void back909Key (bool shift)
+    {
+        if (shift || shift909)
+        {
+            shift909 = false;
+            if (mode909 == 2 && ! running909()) setTap909 (true);
+            ++version;
+            return;
+        }
+        if (mode909 == 3) setCursor909 (cursor909 - 1);
+        ++version;
+    }
+    void setTap909 (bool on)
+    {
+        tap909 = on;
+        if (! on && guide909)
+        {
+            guide909 = false;
+            koni.set909Guide (false);
+        }
+    }
+    // Cursor de TRACK WRITE (1 ... largo + 1); el patrón de ese compás queda elegido y, en marcha, suena al acabar el compás
+    // (en el aparato, "the indicator of the Rhythm currently selected will light up", OM p. 16, B.1)
+    void setCursor909 (int bar)
+    {
+        cursor909 = juce::jlimit (1, trackLength909() + 1, bar);
+        chainEnd909 = 0;
+        if (const auto n = trackBar909 (cursor909); n > 0)
+        {
+            sel909 = n;
+            group909 = (n - 1) % 48 / 16;
+            if (running909())
+            {
+                koni.set909Block (0);
+                DkLook::setChoice (koni.apvts, "d909Pattern", n);
+            }
+        }
+    }
 
     // LED de las teclas de paso: 2 vivo, 1 tenue, 0 apagado; -1 = las teclas muestran los pasos del instrumento elegido
     // (INSTRUMENT SELECT, o PATTERN WRITE en marcha). PATTERN PLAY y PATTERN WRITE parado: el patrón elegido (vivo) y el que
@@ -2088,8 +2214,9 @@ struct DkModel
             return running909() && playing > 0 && (playing - 1) % 16 == i ? 2 : 0;
         }
         if (writing909()) return -1;
+        if (mode909 == 3 && shift909 && op909 != 0) return i == op909 - 1 ? 2 : 0; // COPY / INS / DEL esperando ENTER
         const auto n = bank909 * 48 + group909 * 16 + i + 1;
-        if (n == sel909 || (mode909 == 2 && n == chainEnd909)) return 2; // con CHAIN, los dos extremos (las teclas mantenidas)
+        if (n == sel909 || (mode909 >= 2 && n == chainEnd909)) return 2; // con CHAIN o bloque, los dos extremos (las teclas mantenidas)
         return running909() && n == koni.get909Playing() ? 1 : 0;
     }
 
@@ -2206,6 +2333,7 @@ struct DkModel
             shift909 = false;
             if (what == 1) setLastStep909 (i + 1);
             else if (what == 2) setShuffleFlam909 (i);
+            else if (writing909() && tap909) eraseTap909 (i, shift); // TAP WRITE en marcha: borra ese instrumento (OM p. 14 (7))
             else clearPattern909 (group + i + 1);
             ++version;
             return;
@@ -2217,11 +2345,34 @@ struct DkModel
             ++version;
             return;
         }
-        // TRACK PLAY con SHIFT (la tecla del panel): número de compás con las leyendas 1-9, 0 de las teclas 1-10; ENTER lo
-        // recupera y STOP/CONT toca desde él (OM p. 18). SHIFT sigue encendida mientras se escribe
-        if (mode909 == 1 && shift909 && i < 10)
+        // TRACK PLAY / WRITE con SHIFT (la tecla del panel): número de compás con las leyendas 1-9, 0 de las teclas 1-10; ENTER
+        // lo recupera (TRACK PLAY: STOP/CONT toca desde él, OM p. 18; TRACK WRITE: el cursor va a él, OM p. 16). SHIFT sigue
+        // encendida mientras se escribe
+        if ((mode909 == 1 || mode909 == 3) && shift909 && i < 10)
         {
             recall909 = juce::jmin (999, recall909 * 10 + (i + 1) % 10);
+            ++version;
+            return;
+        }
+        // TRACK WRITE con SHIFT: 11 COPY, 12 INS, 13 DEL (OM p. 28-31), esperando el número y ENTER; 14-16, cinta (sin uso)
+        if (mode909 == 3 && (shift || shift909))
+        {
+            if (i >= 10 && i <= 12)
+            {
+                shift909 = true;
+                op909 = i + 1;
+                recall909 = copyFrom909 = 0;
+            }
+            else if (i >= 13)
+            {
+                shift909 = false;
+                op909 = 0;
+                if (notify) notify (i == 13 ? "SAVE" : i == 14 ? "VERIFY" : "LOAD", "The tape interface has no use in software: "
+                                    "the memory is saved in its files (rhythms/TR-909).");
+            }
+            else
+                shift909 = true; // Mayúsculas + clic en 1-10: SHIFT queda armada y la cifra cuenta
+            if (i < 10) recall909 = juce::jmin (999, recall909 * 10 + (i + 1) % 10);
             ++version;
             return;
         }
@@ -2247,10 +2398,28 @@ struct DkModel
         }
         if (writing909())
         {
-            writeStep909 (i);
+            if (tap909) tapWrite909 (i, shift);
+            else writeStep909 (i);
             return;
         }
         const auto n = group + i + 1;
+        if (mode909 == 3) // TRACK WRITE: el patrón del compás; Ctrl + clic en una tecla posterior del grupo, un bloque (OM p. 30)
+        {
+            if (blockEnd && n > sel909 && (n - 1) / 16 == (sel909 - 1) / 16)
+                chainEnd909 = n;
+            else
+            {
+                sel909 = n;
+                chainEnd909 = 0;
+            }
+            if (running909()) // suena lo elegido desde el compás siguiente (OM p. 16, A(4))
+            {
+                koni.set909Block (chainEnd909 > sel909 ? chainEnd909 : 0);
+                DkLook::setChoice (koni.apvts, "d909Pattern", sel909);
+            }
+            ++version;
+            return;
+        }
         if (mode909 == 2) // PATTERN WRITE parado: elige el patrón que se escribirá; Ctrl + clic, el final de una cadena (CHAIN)
         {
             if (blockEnd && n > sel909 && (n - 1) / 16 == (sel909 - 1) / 16)
@@ -2301,6 +2470,17 @@ struct DkModel
 
     void enter909()
     {
+        if (writing909() && tap909) // TAP WRITE: TOTAL ACCENT no se escribe así ("cannot be written in Tap Write mode", OM p. 25)
+        {
+            select909 = false;
+            return;
+        }
+        if (mode909 == 3)
+        {
+            enterTrack909();
+            ++version;
+            return;
+        }
         if (select909) // INSTRUMENT SELECT + ENTER: TOTAL ACCENT
         {
             accentLane = true;
@@ -2386,6 +2566,232 @@ struct DkModel
     int recall909 = 0;     // número de compás que se escribe con SHIFT (TRACK PLAY)
     int recallBar909 = 0;  // compás recuperado (1-...; 0 ninguno): STOP/CONT toca la pista desde él
 
+    //--------------------------------------------------------------------------
+    // TRACK WRITE (OM p. 15-17, 28-31; Lemus sequencer.md §4). La pista elegida en tracksView909; cada compás guarda un
+    // patrón de su banco (1-48). Los 896 compases del banco se reparten entre sus cuatro pistas
+
+    // ENTER en TRACK WRITE: con TEMPO, guarda el tempo (OM p. 32); con SHIFT, termina un número o una operación; si no,
+    // escribe el patrón elegido en el compás del cursor y pasa al siguiente (OM p. 15 (7), 16 A(5))
+    void enterTrack909()
+    {
+        if (showTempo909)
+        {
+            auto d = UserRhythms::Tr909Tracks::read();
+            d.tempo[(size_t) (track909 - 1)] = juce::jlimit (1, 300, juce::roundToInt (koni.apvts.getRawParameterValue ("drumTempo")->load()));
+            saveTracks909 (d);
+            showTempo909 = false;
+            return;
+        }
+        if (shift909)
+        {
+            enterShift909();
+            return;
+        }
+        writeBar909();
+    }
+
+    // Patrones (1-96) que entran con ENTER o INS: el bloque de dos teclas (Ctrl + clic, OM p. 30: "a series of the adjoining
+    // Rhythm Patterns"); un patrón de una cadena, la cadena entera desde su primero ("Chain used ... in Track Program mode just
+    // by selecting the Rhythm Pattern included", OM p. 28); si no, el patrón elegido
+    std::vector<int> entry909() const
+    {
+        auto first = sel909, last = chainEnd909 > sel909 ? chainEnd909 : sel909;
+        if (chainEnd909 <= sel909)
+        {
+            const auto groupStart = (sel909 - 1) / 16 * 16 + 1, groupEnd = groupStart + 15;
+            while (first > groupStart && isChained909 (first - 1)) --first;
+            while (last < groupEnd && isChained909 (last)) ++last;
+        }
+        std::vector<int> v;
+        for (int n = first; n <= last; ++n) v.push_back (n);
+        return v;
+    }
+    bool isChained909 (int n) const
+    {
+        const auto file = UserRhythms::slotFile (UserRhythms::Target::tr909, n - 1);
+        UserRhythms::Sections secs;
+        juce::String error;
+        return file.existsAsFile() && UserRhythms::readSections (file, secs, error) && secs.has[(size_t) UserRhythms::secA]
+               && secs.sec[(size_t) UserRhythms::secA].chained;
+    }
+    static juce::uint8 code909 (int pattern) { return (juce::uint8) ((pattern - 1) % 48 + 1); } // 1-96 -> 1-48 del banco
+
+    // Escribe lo elegido desde el compás del cursor: sustituye los compases que había ("without increasing the total measure
+    // number", OM p. 16) y añade los que pasan del final. Sin sitio en el banco no escribe nada y el visor marca 0 (OM p. 17)
+    void writeBar909()
+    {
+        auto d = UserRhythms::Tr909Tracks::read();
+        const auto t = (size_t) (track909 - 1);
+        auto& length = d.length[t];
+        const auto entry = entry909();
+        const auto at = juce::jlimit (1, length + 1, cursor909) - 1; // índice 0-...
+        const auto added = juce::jmax (0, at + (int) entry.size() - length);
+        if (added > UserRhythms::Tr909Tracks::bankMeasures - d.used ((int) t / 4))
+        {
+            fullUntil909 = juce::Time::getMillisecondCounter() + 1000;
+            return;
+        }
+        for (size_t k = 0; k < entry.size(); ++k)
+            d.bars[t][(size_t) at + k] = code909 (entry[k]);
+        length += added;
+        saveTracks909 (d);
+        cursor909 = at + (int) entry.size() + 1;
+        // El compás siguiente: el patrón que ya tenía queda elegido y suena; si está vacío, sigue lo elegido
+        if (const auto next = trackBar909 (cursor909); next > 0)
+            setCursor909 (cursor909);
+    }
+
+    // ENTER con SHIFT en TRACK WRITE (OM p. 16, 28-31; Lemus §4)
+    void enterShift909()
+    {
+        const auto number = recall909;
+        recall909 = 0;
+        if (op909 == 0) // SHIFT + número (o LAST MEAS) + ENTER: el cursor va a ese compás
+        {
+            shift909 = false;
+            if (number > 0) setCursor909 (number);
+            return;
+        }
+        if (running909()) // la edición de compases se hace parado (OM p. 31: "Be sure that Rhythm is not running")
+        {
+            op909 = copyFrom909 = 0;
+            shift909 = false;
+            if (notify) notify ("COPY / INS / DEL", "Stop the rhythm before copying, inserting or deleting bars.");
+            return;
+        }
+        auto d = UserRhythms::Tr909Tracks::read();
+        const auto t = (size_t) (track909 - 1);
+        auto& bars = d.bars[t];
+        auto& length = d.length[t];
+        const auto room = UserRhythms::Tr909Tracks::bankMeasures - d.used ((int) t / 4);
+        if (op909 == 13) // DEL: del compás del cursor hasta el número (sin número, solo ese; LAST MEAS, hasta el final; OM p. 29)
+        {
+            const auto first = cursor909, last = number > 0 ? juce::jmin (length, number) : cursor909;
+            if (first >= 1 && first <= length && last >= first)
+            {
+                const auto n = last - first + 1;
+                for (int k = first - 1; k + n < length; ++k) bars[(size_t) k] = bars[(size_t) (k + n)];
+                length -= n;
+            }
+        }
+        else if (op909 == 12) // INS: lo elegido antes del compás del cursor; tras el último, se añade (OM p. 30)
+        {
+            const auto entry = entry909();
+            const auto n = (int) entry.size();
+            if (n > room) { fullUntil909 = juce::Time::getMillisecondCounter() + 1000; op909 = 0; shift909 = false; return; }
+            const auto at = juce::jlimit (0, length, cursor909 - 1);
+            for (int k = length - 1; k >= at; --k) bars[(size_t) (k + n)] = bars[(size_t) k];
+            for (int k = 0; k < n; ++k) bars[(size_t) (at + k)] = code909 (entry[(size_t) k]);
+            length += n;
+        }
+        else if (op909 == 11) // COPY: primer compás + ENTER, último + ENTER; se inserta una copia en el cursor (OM p. 31)
+        {
+            if (copyFrom909 == 0)
+            {
+                copyFrom909 = juce::jmax (1, number);
+                return; // SHIFT sigue armada para el último
+            }
+            const auto first = copyFrom909;
+            copyFrom909 = 0;
+            // Un solo compás (sin el último) no se copia: así lo hace el firmware, aunque el manual lo describa (Lemus §4)
+            if (number > 0 && first <= length)
+            {
+                const auto last = juce::jlimit (first, length, number);
+                const auto n = last - first + 1;
+                const auto at = juce::jlimit (0, length, cursor909 - 1);
+                if (at > first - 1 && at < last) // destino dentro de lo copiado: imposible ("not possible to copy a series
+                {                                // of Rhythms into the middle of the series", OM p. 31)
+                    if (notify) notify ("COPY", "These bars cannot be copied there: the destination is inside the bars copied.");
+                }
+                else if (n > room) fullUntil909 = juce::Time::getMillisecondCounter() + 1000;
+                else
+                {
+                    std::vector<juce::uint8> src (bars.begin() + (first - 1), bars.begin() + last);
+                    for (int k = length - 1; k >= at; --k) bars[(size_t) (k + n)] = bars[(size_t) k];
+                    for (int k = 0; k < n; ++k) bars[(size_t) (at + k)] = src[(size_t) k];
+                    length += n;
+                }
+            }
+        }
+        op909 = 0;
+        shift909 = false;
+        saveTracks909 (d);
+        setCursor909 (cursor909);
+    }
+
+    void saveTracks909 (const UserRhythms::Tr909Tracks::Data& d)
+    {
+        if (! UserRhythms::Tr909Tracks::write (d))
+        {
+            if (notify) notify ("Could not save", "Could not write " + UserRhythms::Tr909Tracks::file().getFullPathName() + ".");
+            return;
+        }
+        tracksView909 = d;
+        koni.updateUserRhythms (UserRhythms::Target::tr909, true);
+    }
+
+    //--------------------------------------------------------------------------
+    // TAP WRITE (OM p. 14, 25; Lemus §2): con el patrón en marcha, la tecla suena y su instrumento se escribe en el paso más
+    // cercano ("It is not possible to write shorter timing than the one set with the Scale"); la tecla izquierda de BD, SD,
+    // los toms y CH con acento, la derecha sin él; RS, HC, OH, crash y ride, un solo nivel. TOTAL ACCENT no se escribe así
+
+    // Paso más cercano al momento del clic (paso en curso + fase dentro de él, redondeado)
+    int tapStep909() const
+    {
+        const auto n = numSteps();
+        if (led < 0 || n <= 0) return -1;
+        return (int) std::round ((double) led + koni.get909Phase()) % n;
+    }
+    static DrumSlot tapLane909 (int i, bool both)
+    {
+        using S = DrumSlot;
+        static constexpr S lanes[16] { S::BD, S::BD, S::SD, S::SD, S::LT, S::LT, S::MT, S::MT, S::HT, S::HT,
+                                       S::RS, S::CP, S::CH, S::CH, S::CY, S::RD };
+        return both && (i == 12 || i == 13) ? S::OH : lanes[(size_t) juce::jlimit (0, 15, i)];
+    }
+    // Tecla izquierda (con acento) de un instrumento con dos teclas: 1, 3, 5, 7, 9 y 13
+    static bool tapAccent909 (int i) { return (i < 10 && i % 2 == 0) || i == 12; }
+
+    void tapWrite909 (int i, bool both)
+    {
+        manualPlay909 (i, both);
+        const auto slot = tapLane909 (i, both);
+        lane = slot;
+        accentLane = false;
+        flam909 = false;
+        auto* r = writable();
+        const auto pos = tapStep909();
+        if (r == nullptr || pos < 0 || pos >= r->numSteps) return;
+        using S = DrumSlot;
+        const auto steps = (size_t) r->numSteps;
+        auto& l = r->lanes[(size_t) slot];
+        if (l.size() != steps) l.resize (steps, '.');
+        const auto oneLevel = slot == S::RS || slot == S::CP || slot == S::OH || slot == S::CY || slot == S::RD;
+        l[(size_t) pos] = ! oneLevel && tapAccent909 (i) ? 'X' : 'x';
+        if (slot == S::CH || slot == S::OH) // el charles guarda uno por paso
+            if (auto& other = r->lanes[(size_t) (slot == S::CH ? S::OH : S::CH)]; other.size() > (size_t) pos)
+                other[(size_t) pos] = '.';
+        save();
+    }
+
+    // CLEAR + tecla en TAP WRITE: borra ese instrumento del patrón. En el aparato se mantienen las dos mientras pasan los
+    // pasos; la izquierda borra sus golpes con acento y la derecha los normales (Lemus §2, "tap write CLEAR"). Con el ratón,
+    // un clic borra de una vez los de esa tecla; Mayúsculas + clic en la 13 o la 14, el charles abierto
+    void eraseTap909 (int i, bool both)
+    {
+        auto* r = writable();
+        if (r == nullptr) return;
+        using S = DrumSlot;
+        const auto slot = tapLane909 (i, both);
+        auto& l = r->lanes[(size_t) slot];
+        const auto oneLevel = slot == S::RS || slot == S::CP || slot == S::OH || slot == S::CY || slot == S::RD;
+        for (auto& c : l)
+            if (oneLevel ? c != '.' : (tapAccent909 (i) ? c == 'X' : c == 'x' || c == 'F'))
+                c = '.';
+        if (l.find_first_not_of ('.') == std::string::npos) l.clear();
+        save();
+    }
+
     // Paso i del instrumento elegido en PATTERN WRITE en marcha (OM p. 11, 25): BD, SD, toms y CH pasan de nada a normal
     // (LED tenue), a acento (vivo) y a nada; RS, HC, OH, crash y ride, sí / no. TOTAL ACCENT: sí / no en su fila. Flam: sí /
     // no; lo nuevo sustituye a lo que había (un golpe sin flam pasa a flam y al revés, OM p. 26). CH y OH comparten el campo
@@ -2462,7 +2868,8 @@ struct DkModel
     // dos valores en las teclas. CLEAR + tecla, en PATTERN WRITE parado (OM p. 9)
     void holdKey909 (int what)
     {
-        const auto allowed = what == 3 ? mode909 == 2 && ! running909() : writing909();
+        // CLEAR: PATTERN WRITE parado (borra un patrón) o TAP WRITE en marcha (borra un instrumento, OM p. 14 (7))
+        const auto allowed = what == 3 ? mode909 == 2 && (! running909() || tap909) : writing909();
         hold909 = allowed && hold909 != what ? what : 0;
         copy909 = false;
         ++version;
@@ -3569,7 +3976,10 @@ struct DkSteps : juce::Component, public juce::SettableTooltipClient
                         "to normal (dim LED) to accent (bright) to none; rim shot, hand clap, open hi-hat, crash and ride on / off. "
                         "INSTRUMENT SELECT, then a key, chooses the instrument (1-2 BD, 3-4 SD, 5-6 LT, 7-8 MT, 9-10 HT, 11 RS, 12 "
                         "HC, 13-14 CH, Shift + 13 or 14 OH, 15 crash, 16 ride; Shift on the keys of BD, SD or a tom: flam); "
-                        "INSTRUMENT SELECT, then ENTER: TOTAL ACCENT. While running, a LED runs along the keys.");
+                        "INSTRUMENT SELECT, then ENTER: TOTAL ACCENT. TAP WRITE running: a click plays the key and writes its "
+                        "instrument at the nearest step (left key with accent). TRACK WRITE: a click chooses the pattern for the "
+                        "measure (Ctrl + click on a later key: a block); with SHIFT, 1-9, 0 type a measure number and 11-13 are "
+                        "COPY, INS and DEL. While running, a LED runs along the keys.");
         else if (style == Style::keys808)
             setTooltip ("Step keys. MANUAL PLAY / COMPOSE: keys 1-12 choose a BASIC RHYTHM of the 808 memory (stopped, START/STOP "
                         "plays it; its LED flashes while stopped), keys 13-16 the INTRO/FILL IN. PLAY (rhythm track): the LED of "
@@ -4862,9 +5272,12 @@ struct Tr909Face : DkFace
         for (int n = 1; n <= 4; ++n)
             zone (193.58f + 12.0f * (float) (n - 1), 173.61f, 24, 24, "TRACK PLAY " + juce::String (n) + ": selects track " + juce::String (n)
                   + " of the bank (I or II) at its first measure; START plays it to its end (with CYCLE, again and again). "
-                    "In TRACK PLAY the step keys play their instrument (Manual Play). SHIFT + this key (TRACK WRITE) is not "
-                    "active yet.")
-                .onPress = [this, n] (const juce::MouseEvent&) { model.track909Key (n); };
+                    "In TRACK PLAY the step keys play their instrument (Manual Play). SHIFT + this key: TRACK WRITE of the "
+                    "track (its LED blinks): PATTERN 1-3 and a step key choose a pattern (Ctrl + click on a later key: a block), "
+                    "ENTER writes it in the measure on the display and goes to the next. FWD / BACK move along the measures; "
+                    "SHIFT + number + ENTER goes to a measure; SHIFT + DEL / INS / COPY edit them; AVAILABLE MEAS shows the "
+                    "measures left of the bank's 896. START plays the chosen pattern while you write.")
+                .onPress = [this, n] (const juce::MouseEvent& e) { model.track909Key (n, e.mods.isShiftDown()); };
         for (int gk = 0; gk < 3; ++gk)
             zone (247.41f + 12.0f * (float) gk, 173.61f, 24, 24, "PATTERN PLAY group " + juce::String (gk + 1) + ": the step keys then "
                   "choose one of its 16 patterns (click the first and Ctrl + click the last to play a block of them in turn). "
@@ -4876,25 +5289,38 @@ struct Tr909Face : DkFace
         zone (301.33f, 173.61f, 24, 24, "TEMPO (click: held until the next key): in TRACK PLAY, MEAS/TEMPO shows the tempo instead of "
                                         "the measure. Tempo memory: TEMPO, then ENTER stores the tempo in the selected track; TEMPO, "
                                         "then a TRACK key selects that track at its stored tempo (the TEMPO knob changes it again). "
-                                        "SHIFT + TEMPO (STEP write mode) is not active yet.")
-            .onPress = [this] (const juce::MouseEvent&) { model.showTempo909 = ! model.showTempo909; };
-        zone (313.33f, 173.61f, 24, 24, juce::String ("BACK: previous measure (SHIFT: TAP write mode).") + later).makeInert();
-        zone (325.33f, 173.61f, 24, 24, "FWD (SHIFT: BANK I). SHIFT + this key chooses bank I (its LED lights). FWD, the next measure "
-                                        "in track write, is not active yet.")
+                                        "SHIFT + TEMPO, in PATTERN WRITE stopped: STEP write mode (its LED lights in pattern write).")
+            .onPress = [this] (const juce::MouseEvent& e) { model.tempo909Key (e.mods.isShiftDown()); };
+        zone (313.33f, 173.61f, 24, 24, "BACK: in TRACK WRITE, the previous measure. SHIFT + BACK, in PATTERN WRITE stopped: TAP write "
+                                        "mode (its LED lights instead of TEMPO). Then START, and the step keys write their instrument "
+                                        "in real time at the nearest step: the left key of BD, SD, a tom or the closed hi-hat with "
+                                        "accent, the right one without (Shift + click on 13 or 14: open hi-hat). CYCLE/GUIDE plays a "
+                                        "rim shot on every beat; CLEAR + a key erases that instrument. TOTAL ACCENT is written in "
+                                        "step mode only.")
+            .onPress = [this] (const juce::MouseEvent& e) { model.back909Key (e.mods.isShiftDown()); };
+        zone (325.33f, 173.61f, 24, 24, "FWD: in TRACK WRITE, the next measure (up to the one after the last, where bars are added); "
+                                        "the pattern of that measure is selected and its key lights. SHIFT + this key: BANK I (its "
+                                        "LED lights).")
             .onPress = [this] (const juce::MouseEvent& e) { model.bank909Key (0, e.mods.isShiftDown()); };
-        zone (337.33f, 173.61f, 24, 24, "AVAILABLE MEAS (SHIFT: BANK II). SHIFT + this key chooses bank II (its LED lights). AVAILABLE "
-                                        "MEAS, the measures left of the bank's 896, is not active yet.")
+        zone (337.33f, 173.61f, 24, 24, "AVAILABLE MEAS: in TRACK WRITE, the display shows how many of the bank's 896 measures are "
+                                        "left (held on the TR-909; here until the next click). SHIFT + this key: BANK II (its LED "
+                                        "lights).")
             .onPress = [this] (const juce::MouseEvent& e) { model.bank909Key (1, e.mods.isShiftDown()); };
         zone (351.24f, 173.61f, 24, 24, "CYCLE: in TRACK PLAY, the track starts again at its end (LED lit); click again to stop at "
-                                        "the end. GUIDE (tap write) and LAST MEAS are not active yet.")
-            .onPress = [this] (const juce::MouseEvent&) { model.cycle909Key(); };
+                                        "the end. GUIDE: in TAP WRITE, a rim shot on every beat, louder on the first of the bar "
+                                        "(not written). SHIFT + this key: LAST MEAS, in TRACK WRITE the last measure as the number "
+                                        "(ENTER goes to it; after SHIFT + DEL, deletes up to the end).")
+            .onPress = [this] (const juce::MouseEvent& e) { model.cycle909Key (e.mods.isShiftDown()); };
         zone (363.24f, 173.61f, 24, 24, "TAPE SYNC (SHIFT: TEMPO MODE, internal / MIDI / DIN sync). No use in software: KoniSynth "
                                         "follows the host tempo and transport with Sync.").makeInert();
         auto& enter = zone (386.15f, 178.63f, bigW + 6.0f, bigH + 6.0f, "CARTRIDGE/ENTER. INSTRUMENT SELECT, then ENTER: the step keys "
                             "write TOTAL ACCENT. In COPY, ENTER copies the chosen source pattern over the selected one. TRACK PLAY: "
                             "TEMPO, then ENTER stores the tempo in the track; SHIFT, the measure number (keys 1-9, 0), then ENTER "
-                            "recalls that measure, and STOP/CONT plays the track from it. ENTER of track write is not built yet; the "
-                            "M-64C cartridge has no use in software.");
+                            "recalls that measure, and STOP/CONT plays the track from it. TRACK WRITE: ENTER writes the chosen "
+                            "pattern (a block, or the whole chain of a chained pattern) in the measure on the display and goes on; "
+                            "with SHIFT it ends a measure number or SHIFT + DEL (number or LAST MEAS), INS, COPY (first, ENTER, "
+                            "last, ENTER). The display shows 0 when the bank's memory is full. The M-64C cartridge has no use in "
+                            "software.");
         enter.onPress = [this] (const juce::MouseEvent&) { model.enter909(); };
 
         // Botones de función: en el aparato se mantienen pulsados con la tecla; con el ratón quedan a la espera de la tecla
@@ -4912,7 +5338,9 @@ struct Tr909Face : DkFace
                                        "key 9-16 the flam interval (longer towards 16)." + held)
             .onPress = [this] (const juce::MouseEvent&) { model.holdKey909 (2); };
         zone (60.69f, 224.94f, 24, 24, "CLEAR + step key (PATTERN WRITE, stopped): clears that pattern (every instrument, TOTAL "
-                                       "ACCENT, length, scale, shuffle and flam) at once, as on the TR-909, and selects it." + held)
+                                       "ACCENT, length, scale, shuffle and flam) at once, as on the TR-909, and selects it. In TAP "
+                                       "WRITE, running: CLEAR + an instrument's key erases it (the left key its accented hits, the "
+                                       "right key the normal ones)." + held)
             .onPress = [this] (const juce::MouseEvent&) { model.holdKey909 (3); };
         auto& instSelect = zone (45.65f, 243.00f, 24, 24, "INSTRUMENT SELECT: its LED lights; the next step key chooses the instrument "
                              "that the keys write (the boxes under the keys), ENTER chooses TOTAL ACCENT. Shift + click on one of "
@@ -4921,10 +5349,11 @@ struct Tr909Face : DkFace
         instSelect.onPress = [this] (const juce::MouseEvent&) { model.select909 = ! model.select909; };
         zone (60.69f, 243.00f, 24, 24, "SHIFT: second functions (orange boxes, and the white legends 0-9, COPY, INS, DEL, SAVE, "
                                        "VERIFY, LOAD under the keys). With the mouse it stays on until the next key (lit); "
-                                       "Shift + click on a key does the same. Active now: SHIFT + PATTERN 1-3 (PATTERN WRITE), "
-                                       "SHIFT + FWD / AVAILABLE MEAS (BANK I / II) and, in PATTERN WRITE, SHIFT + key 11 (COPY: "
-                                       "then BANK, PATTERN and a step key choose the source, and ENTER copies it over the "
-                                       "selected pattern).")
+                                       "Shift + click on a key does the same. SHIFT + PATTERN 1-3: PATTERN WRITE; SHIFT + TRACK "
+                                       "1-4: TRACK WRITE; SHIFT + TEMPO / BACK: STEP / TAP write mode; SHIFT + FWD / AVAILABLE "
+                                       "MEAS: BANK I / II. In PATTERN WRITE, SHIFT + key 11 (COPY: then BANK, PATTERN and a step "
+                                       "key choose the source, and ENTER copies it over the selected pattern). In the TRACK modes, "
+                                       "keys 1-9, 0 type a measure number for ENTER; in TRACK WRITE, keys 11-13 COPY, INS and DEL.")
             .onPress = [this] (const juce::MouseEvent&) { model.shift909 = ! model.shift909; model.recall909 = 0; };
 
         addSteps (DkSteps::Style::keys909, X (82.28f) - DkSteps::kp909 * 0.5f, Y (242.85f) - DkSteps::kh909 * 0.5f - 2.0f,
@@ -4998,7 +5427,8 @@ struct Tr909Face : DkFace
         int n = 1;
         for (const auto xm : { 193.58f, 205.58f, 217.58f, 229.58f })
         {
-            smallButton (g, xm, 173.61f, model.mode909 == 1 && (model.track909 - 1) % 4 == n - 1 ? 1 : 0, 1.0f);
+            const auto chosen = (model.track909 - 1) % 4 == n - 1;
+            smallButton (g, xm, 173.61f, chosen && (model.mode909 == 1 || (model.mode909 == 3 && Knob::blinkOn())) ? 1 : 0, 1.0f);
             text (g, X (xm), Y (181.5f) + 3, juce::String (n++), px (7), dark, true, 0);
         }
         n = 1;
@@ -5006,7 +5436,8 @@ struct Tr909Face : DkFace
         {
             // PATTERN PLAY: LED fijo; PATTERN WRITE: parpadea (OM p. 9); COPY: el grupo del origen, parpadeando
             const auto group = model.copy909 ? model.copyGroup909 : model.group909;
-            const auto on = model.mode909 != 1 && group == n - 1 && ((model.mode909 == 0 && ! model.copy909) || Knob::blinkOn());
+            const auto on = model.mode909 != 1 && group == n - 1
+                            && (((model.mode909 == 0 || model.mode909 == 3) && ! model.copy909) || Knob::blinkOn());
             smallButton (g, xm, 173.61f, on ? 1 : 0, 1.0f);
             text (g, X (xm), Y (181.5f) + 3, juce::String (n++), px (7), dark, true, 0);
         }
@@ -5018,9 +5449,13 @@ struct Tr909Face : DkFace
         for (const auto& k : memKeys)
         {
             const auto bank = model.copy909 ? model.copyBank909 : model.bank909; // COPY: el banco del origen
-            const auto lit = (k.x == 301.33f && model.showTempo909 && model.mode909 == 1) || (k.x == 325.33f && bank == 0)
-                          || (k.x == 337.33f && bank == 1) || (k.x == 351.24f && model.koni.get909Cycle());
-            const auto active = k.x != 313.33f && k.x != 363.24f;
+            // TEMPO: el tempo en el visor, o STEP en PATTERN WRITE; BACK: TAP en PATTERN WRITE (Lemus sequencer.md §2);
+            // CYCLE/GUIDE: la guía en TAP WRITE, si no CYCLE
+            const auto patternWrite = model.mode909 == 2, tapMode = patternWrite && model.tap909;
+            const auto lit = (k.x == 301.33f && ((model.showTempo909 && (model.mode909 == 1 || model.mode909 == 3)) || (patternWrite && ! model.tap909)))
+                          || (k.x == 313.33f && tapMode) || (k.x == 325.33f && bank == 0) || (k.x == 337.33f && bank == 1)
+                          || (k.x == 351.24f && (tapMode ? model.guide909 : model.koni.get909Cycle()));
+            const auto active = k.x != 363.24f;
             smallButton (g, k.x, 173.61f, lit ? 1 : 0, active ? 1.0f : 0.35f);
             if (k.top2 != nullptr)
             {
@@ -5075,7 +5510,7 @@ struct Tr909Face : DkFace
         smallButton (g, 60.69f, 206.89f, -1, writing ? 1.0f : 0.35f);                          // SCALE
         smallButton (g, 45.65f, 224.94f, model.hold909 == 2 ? 1 : -1, writing ? 1.0f : 0.35f);  // SHUFFLE/FLAM
         smallButton (g, 60.69f, 224.94f, model.hold909 == 3 ? 1 : -1,                           // CLEAR
-                     model.mode909 == 2 && ! model.running909() ? 1.0f : 0.35f);
+                     model.mode909 == 2 && (! model.running909() || model.tap909) ? 1.0f : 0.35f);
         smallButton (g, 45.65f, 243.00f, model.select909 ? 1 : 0, 1.0f); // INSTRUMENT SELECT: LED mientras espera la tecla
         smallButton (g, 60.69f, 243.00f, model.shift909 ? 1 : -1, 1.0f); // SHIFT (sin LED; encendida mientras queda pulsada con el ratón)
         const auto legend = [&] (float xm, float ym, const char* a, const char* b)
@@ -5224,12 +5659,14 @@ private:
     {
         romCount = model.koni.tr909RomCount();
         tempoShown = model.display909(); // MEAS/TEMPO: el compás en TRACK PLAY, si no el tempo
-        const auto blink = (model.mode909 == 2 || model.copy909) && Knob::blinkOn();
+        const auto blink = (model.mode909 == 2 || model.mode909 == 3 || model.copy909) && Knob::blinkOn();
         const auto state = (model.mode909 == 1 ? 1 : 0) | model.bank909 << 1 | model.group909 << 2 | (model.track909 - 1) << 4
                          | (model.koni.get909Cycle() ? 1 : 0) << 7 | (model.shift909 ? 1 : 0) << 8 | (model.showTempo909 ? 1 : 0) << 9
                          | (model.mode909 == 2 ? 1 : 0) << 10 | (blink ? 1 : 0) << 11 | model.hold909 << 12
                          | (model.copy909 ? 1 : 0) << 14 | model.copyGroup909 << 15 | model.copyBank909 << 17
-                         | (model.writing909() ? 1 : 0) << 18 | (model.running909() ? 1 : 0) << 19;
+                         | (model.writing909() ? 1 : 0) << 18 | (model.running909() ? 1 : 0) << 19
+                         | (model.mode909 == 3 ? 1 : 0) << 20 | (model.tap909 ? 1 : 0) << 21 | (model.guide909 ? 1 : 0) << 22
+                         | model.op909 << 23;
         return (juce::int64) romCount | (juce::int64) (model.select909 ? 1 : 0) << 2 | (juce::int64) (model.accentLane ? 1 : 0) << 3
              | (juce::int64) model.lane << 4 | (juce::int64) model.stepsPerBeat() << 10 | (juce::int64) tempoShown << 16
              | (juce::int64) state << 32;

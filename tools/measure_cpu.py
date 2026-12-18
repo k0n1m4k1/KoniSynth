@@ -11,9 +11,9 @@
 # Referencias: KoniBench sin plugin (carpeta vacía) y KoniBench con el plugin cargado sin render (modo "params").
 #
 # Uso: python tools/measure_cpu.py <KoniBench.exe> <KoniSynth.vst3> <salida.json> [--reps=5] [--long=60] [--short=1]
-#      [--only=<texto>]  (solo escenarios cuyo nombre lo contenga)  [--set=engines|maths|extra|variants]
+#      [--only=<texto>]  (solo escenarios cuyo nombre lo contenga)  [--set=engines|maths|extra|variants|synth]
 #      maths: modelos de Math Models; extra: Theremin, ANS y GUS con sonido real; variants: modelos con panel propio
-#      (8-Bit, OPL, Stylophone, Omnichord) y la PAiA 3750; fm1: M-VAVE FM-1 con el firmware de --fw=<.fwsc> (el usuario
+#      (8-Bit, OPL, Stylophone, Omnichord) y la PAiA 3750; synth: las opciones del Synth que más cuestan; fm1: M-VAVE FM-1 con el firmware de --fw=<.fwsc> (el usuario
 #      lo aporta; sin él el motor no arranca). En un export el FM-1 avanza la máquina en el hilo de audio, así que el tiempo
 #      de pared incluye la emulación; en tiempo real va en un hilo propio (Fm1.h, Worker)
 # Copiar antes los binarios a una carpeta propia si otra sesión puede recompilar build/.
@@ -88,6 +88,19 @@ def scenarios(which='engines', fw=None):
         s.append(('Synth Init | 8-note chord', ['Engine=KoniSynth'], lambda d: chord([48, 52, 55, 59, 60, 64, 67, 71], d)))
         for m in MATH_MODELS:
             s.append(('Math ' + m + ' | 8-note chord', ['Engine=KoniSynth', 'String Excite=' + m, '--param=stringLevel=1'],
+                      lambda d: chord([48, 52, 55, 59, 60, 64, 67, 71], d)))
+        return s
+    if which == 'synth':
+        # Opciones del Synth que cambian el coste, sobre Init y con acorde de 8 notas (parámetros por ID, en valor real)
+        saw, ss = ['wave=2'], ['wave=11']
+        cx = ['complexOn=1', 'fmIndex=2', 'timbre=0.5']
+        for n, ids in (('Init (sine)', []), ('Saw Up', saw), ('Saw Up, Voices 7', saw + ['unisonVoices=7']), ('Super Saw', ss),
+                       ('Super Saw in Osc 1, 2 and 3', ss + ['osc2Wave=11', 'osc2Level=1', 'osc3Wave=11', 'subLevel=1']),
+                       ('Complex (FM 2, Timbre 50 %)', saw + cx), ('Complex, Buchla 259', saw + cx + ['foldModel=1']),
+                       ('Complex, Voices 7', saw + cx + ['unisonVoices=7']),
+                       ('Complex, Voices 7, Per Voice', saw + cx + ['unisonVoices=7', 'foldPerVoice=1']),
+                       ('Saw Up, Ladder Balanced', saw + ['!filterQuality=1']), ('Saw Up, Ladder High Quality', saw + ['!filterQuality=2'])):
+            s.append(('Synth ' + n + ' | 8-note chord', ['Engine=KoniSynth'] + [('--prop=' + i[1:]) if i[0] == '!' else '--param=' + i for i in ids],
                       lambda d: chord([48, 52, 55, 59, 60, 64, 67, 71], d)))
         return s
     if which == 'extra':

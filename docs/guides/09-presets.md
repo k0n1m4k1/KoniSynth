@@ -17,6 +17,17 @@
 Categories: Init, Bass, Lead, Pad, Keys, Organ, Mallets, Brass, Woodwind, Strings, Guitar, Pluck, World, Sequence,
 Drums, FX, Cinematic, Hybrid, Video Games, Nature, Vocal, Vocoder.
 
+## Trying sounds with your own pattern
+
+Turn on **Keep ARP, SEQ and CHORD across presets**, under the ARP, SEQ and CHORD tiles. From then on, loading a preset
+changes the sound but not your arpeggiator, sequencer, chord or tempo, so you can step through sounds while your pattern
+keeps its notes and speed. While it is on:
+
+- choosing the same preset again discards the changes to the sound, not to the pattern;
+- **Save** and **Save As** store the pattern you hear with the preset.
+
+It is a global setting (off by default): it is not stored in presets or projects.
+
 ## The preset browser
 
 The magnifier in the top bar opens the **Presets** panel. It opens filtered to the current engine, with the current
@@ -34,7 +45,7 @@ name (with its year) or source (`factory`, `user`). Capitals and accents do not 
 - `808` finds the presets with a word starting with 808 (for example `808 Kit`);
 - `pad user` finds your own pads.
 
-The counter at the top right shows how many presets match, for example `16 of 489`. **Esc** clears the search; a second
+The counter at the top right shows how many presets match, for example `16 of 473`. **Esc** clears the search; a second
 Esc closes the browser.
 
 ### Filters

@@ -3109,6 +3109,7 @@ struct DrumMachine
                               : voice == (int) DrumVoice::CH909 ? Tr909::codeLin (accented ? Tr909::baseAccent : Tr909::baseNormal, ta)
                               : Tr909::code (rsHc || accented ? Tr909::baseAccent : Tr909::baseNormal, ta));
             };
+            const auto guide = guide909.load();
             clock.process (out.getNumSamples(), sampleRate, tempo, grid, swing, transport,
                 [&] (int sample, long long step)
                 {
@@ -3123,7 +3124,13 @@ struct DrumMachine
                     }
                     if (m909Pos == 0)
                         clock.swingBase = step; // cada compás empieza en par
-                    if (sec == nullptr || m909Ended)
+                    if (m909Ended)
+                        return;
+                    // Guía de TAP WRITE (CYCLE/GUIDE, OM p. 14): Rim Shot en cada negra, con el código 22 del DAC6 en la
+                    // primera del compás y 7 en las demás (firmware.md "Accent codes"); no se graba
+                    if (guide && m909Pos % juce::jmax (1, sec != nullptr ? sec->stepsPerBeat : 4) == 0 && numHits < (int) hits.size())
+                        hits[(size_t) numHits++] = { sample, (int) DrumVoice::RS909, m909Pos == 0 ? 22.0f : 7.0f };
+                    if (sec == nullptr)
                         return;
                     const auto pos = (size_t) m909Pos;
                     const auto ta = sec->totalAccent != nullptr && sec->totalAccent[pos] == 'X' ? ta909 : 0;
@@ -3166,6 +3173,8 @@ struct DrumMachine
                     ++k;
                 }
             }
+            phase909.store (clock.lastFired >= 0 ? (float) juce::jlimit (0.0, 1.0, clock.pos - (double) clock.lastFired) : 0.0f,
+                            std::memory_order_relaxed);
             std::stable_sort (hits.begin(), hits.begin() + numHits, [] (const Hit& x, const Hit& y) { return x.sample < y.sample; });
             m909Samples += out.getNumSamples();
         }
@@ -3864,7 +3873,8 @@ struct DrumMachine
     // siguiente sigue donde se paró), CYCLE y compás de arranque de TRACK PLAY. Audio -> mensajes: patrón que suena (1-96;
     // 0 nada), compás de la pista (-1 fuera de TRACK PLAY) y si la pista acabó
     std::atomic<int> block909 { 0 }, trackStart909 { 0 }, playing909 { 0 }, bar909 { -1 };
-    std::atomic<bool> cont909 { false }, cycle909 { false }, ended909 { false }, restart909 { false };
+    std::atomic<bool> cont909 { false }, cycle909 { false }, ended909 { false }, restart909 { false }, guide909 { false };
+    std::atomic<float> phase909 { 0.0f }; // fase dentro del paso en curso (0-1): TAP WRITE cuantiza al paso más cercano
     // TR-727, memoria (render): en marcha, pista acabada, paso dentro del compás (-1 = arranque), patrón en curso (0..63; -1
     // por elegir, -2 fin), rejilla del reloj, pista (0 = patrón), compás de la pista, cadena en curso (primer y último
     // patrón) y notas principales de flam pendientes

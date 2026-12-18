@@ -45,6 +45,9 @@ public:
         startTimerHz (30);
     }
 
+    // Las asas siguen al trazado al cambiar de tamaño: el temporizador solo las recoloca si cambia un valor
+    void resized() override { place(); }
+
     void paint (juce::Graphics& g) override
     {
         const Skin::ScreenScope screenScope; // display: sus colores también en el skin claro

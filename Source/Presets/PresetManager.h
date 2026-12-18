@@ -87,7 +87,9 @@ public:
     // a 59-66 (drumPatternFromFormat22)
     // 24 (1.1.0): el TR-707 en drumModel, en su orden (índice 5, antes del 727): el TR-727 pasa de 5 a 6 (drumModelFromFormat23)
     // 25 (1.1.0): la PAiA 3750 (1977) en drumModel, en su orden (índice 1): del CR-78 en adelante, +1 (drumModelFromFormat24)
-    static constexpr int formatVersion = 25;
+    // 26 (1.1.1): AM Depth, Symmetry y Timbre Mod en los destinos de la matriz, tras Timbre: las posiciones WT (17-19) suben tres
+    static constexpr int formatVersion = 26;
+    static int modDestinationFromFormat25 (int index) { return index >= 17 ? index + 3 : index; }
     static int styloModelFromFormat19 (int index) { return index >= 1 ? index + 1 : index; }
     static int drumPatternFromFormat20 (int index) { return index > 29 ? index + 4 : index; } // 0 = Off, 1-29 de fábrica
     static int drumPatternFromFormat21 (int index) { return index > 33 ? index + 13 : index; } // 0 = Off, 1-33 de fábrica
@@ -274,6 +276,19 @@ public:
 
     std::function<void (bool begin)> onBulkChange;
 
+    // "Keep ARP, SEQ and CHORD across presets" (pie del teclado, UI/ScaleBar.h): ajuste global (config.settings, clave
+    // keepPlaySetup; apagado por defecto), común a las instancias del proceso. Encendido, cargar un preset (menú, navegador,
+    // favoritos, motor, agente) no cambia el arpegiador, el secuenciador, Chord Memory ni el acorde aprendido. Arp BPM (Tempo)
+    // también se queda: si no, el patrón que suena cambiaría de velocidad con cada preset. Lo conservado pasa a ser la
+    // referencia del "*": cargar no marca el preset como modificado. Restaurar un proyecto no pasa por aquí
+    static inline std::atomic<bool> keepPlaySetup { false };
+    bool ignoreKeepPlaySetup = false; // render de pistas (Transport/StemRenderer.h): cada pista, con su preset completo
+    static bool isPlaySetup (const juce::String& id)
+    {
+        return id.startsWith ("arp") || id.startsWith ("seq") || id.startsWith ("chord") // "chordLearned" es propiedad, no parámetro
+            || id.startsWith ("stepNote") || id.startsWith ("stepOn") || id.startsWith ("stepTie");
+    }
+
 private:
     juce::Result loadInternal (int index)
     {
@@ -283,8 +298,11 @@ private:
         if (! target)
             return juce::Result::fail ("Cannot read preset file:\n" + preset.file.getFullPathName());
 
+        const auto keepPlay = keepPlaySetup.load() && ! ignoreKeepPlaySetup;
         for (auto* p : rangedParameters())
         {
+            if (keepPlay && isPlaySetup (p->getParameterID()))
+                continue;
             p->beginChangeGesture();
             p->setValueNotifyingHost ((*target)[p->getParameterID()]);
             p->endChangeGesture();
@@ -297,6 +315,8 @@ private:
         // Propiedades de texto (macros por frame, Dsp/FrameMacro.h): las del preset; si no las trae, vacías
         for (const auto* prop : textProperties())
         {
+            if (keepPlay && isPlaySetup (prop)) // el acorde aprendido
+                continue;
             juce::String value;
             if (preset.factory)
             {
@@ -838,6 +858,10 @@ private:
             for (int i = 1; i <= ModMatrix::numSlots; ++i)
                 if (const auto it = real.find ("mtxDst" + juce::String (i)); it != real.end())
                     it->second = (float) modDestinationFromFormat15 (juce::roundToInt (it->second));
+        if (from < 26) // 25 -> 26 (tras el paso anterior, que deja los índices del formato 16)
+            for (int i = 1; i <= ModMatrix::numSlots; ++i)
+                if (const auto it = real.find ("mtxDst" + juce::String (i)); it != real.end())
+                    it->second = (float) modDestinationFromFormat25 (juce::roundToInt (it->second));
         if (from < 15) // 14 -> 15: Osc 2 y Osc 3 delante de Noise en las fuentes de la matriz
             for (int i = 1; i <= ModMatrix::numSlots; ++i)
                 if (const auto it = real.find ("mtxSrc" + juce::String (i)); it != real.end())

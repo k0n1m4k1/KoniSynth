@@ -38,6 +38,7 @@ using APVTS = juce::AudioProcessorValueTreeState;
 
 #include "Dsp/OscillatorCore.h"
 #include "Dsp/MinBlep.h"
+#include "Dsp/Buchla259.h"
 #include "Dsp/AnalogEnvelope.h"
 #include "Dsp/VoiceSaturator.h"
 
@@ -197,6 +198,8 @@ public:
         if (auto config = openConfig())
         {
             simdStatus().userEnabled = config->getBoolValue ("useAvx2", true);
+            PresetManager::keepPlaySetup = config->getBoolValue ("keepPlaySetup", false);
+            presetManager.ignoreKeepPlaySetup = offlineRender;
             if (! offlineRender && config->getBoolValue ("agentControl", false)) // desactivado por defecto
                 setAgentEnabled (true, false);
         }
@@ -630,6 +633,8 @@ public:
     bool get909Cycle() const { return drumMachine.cycle909.load(); }
     void set909TrackStart (int bar) { drumMachine.trackStart909.store (bar); }
     int get909Playing() const { return drumMachine.playing909.load (std::memory_order_relaxed); }
+    void set909Guide (bool on) { drumMachine.guide909.store (on); } // TAP WRITE: guía de Rim Shot en cada negra
+    float get909Phase() const { return drumMachine.phase909.load (std::memory_order_relaxed); } // fase en el paso (0-1)
     // TR-727 (DrumMachine: cont727, playing727): STOP/CONT sigue donde se paró; patrón que suena (1-64; 0 nada)
     void drum727Continue() { drumMachine.cont727.store (true); }
     void drum727Restart() { drumMachine.restart727.store (true); } // START tras el final de una pista
@@ -801,6 +806,7 @@ public:
         equalizer.prepare (sampleRate);
         transient.prepare (sampleRate);
         compressor.prepare (sampleRate);
+        deEsser.prepare (sampleRate);
         limiter.prepare (sampleRate);
         ampSim.prepare (sampleRate, samplesPerBlock);
         setLatencySamples (currentLatency());
@@ -811,6 +817,8 @@ public:
         vocoder.prepare (sampleRate);
         formant.prepare (sampleRate);
         inputMono.assign ((size_t) juce::jmax (samplesPerBlock, 1), 0.0f);
+        inputLeft.assign ((size_t) juce::jmax (samplesPerBlock, 1), 0.0f);
+        inputRight.assign ((size_t) juce::jmax (samplesPerBlock, 1), 0.0f);
         lastInputGain = juce::Decibels::decibelsToGain (params.inputGain->load());
 
         echo.prepare ({ sampleRate, (juce::uint32) samplesPerBlock, (juce::uint32) getTotalNumOutputChannels() });
@@ -924,6 +932,11 @@ public:
         // (entrada y salida comparten buffer). Bloque mayor que el anunciado: se amplía (asignación excepcional).
         if ((int) inputMono.size() < numSamples)
             inputMono.resize ((size_t) numSamples);
+        if ((int) inputLeft.size() < numSamples) // Input Stereo: L y R por separado (asignación excepcional, como inputMono)
+        {
+            inputLeft.resize ((size_t) numSamples);
+            inputRight.resize ((size_t) numSamples);
+        }
         const auto numInputs = juce::jmin (getTotalNumInputChannels(), ioBuffer.getNumChannels());
         const auto inputGain = juce::Decibels::decibelsToGain (params.inputGain->load());
         float peakL = 0.0f, peakR = 0.0f;
@@ -934,6 +947,8 @@ public:
                 s += ioBuffer.getSample (ch, i);
             const auto g = lastInputGain + (inputGain - lastInputGain) * (float) i / (float) numSamples;
             inputMono[(size_t) i] = numInputs > 0 ? g * s / (float) numInputs : 0.0f;
+            inputLeft[(size_t) i] = numInputs > 0 ? g * ioBuffer.getSample (0, i) : 0.0f;
+            inputRight[(size_t) i] = numInputs > 1 ? g * ioBuffer.getSample (1, i) : inputLeft[(size_t) i];
             if (numInputs > 0)
             {
                 peakL = std::max (peakL, std::abs (g * ioBuffer.getSample (0, i)));
@@ -1531,9 +1546,13 @@ public:
         vocoderWasOn = vocoderOn;
 
         // Monitor: la entrada entra en la cadena de efectos (micro como fuente: válvula, echo, reverb, soporte...)
+        // Input Stereo: L a L y R a R; Mono (por defecto): la media en los dos canales
         if (const auto monitor = params.inputMonitor->load(); monitor > 0.0f)
+        {
+            const auto stereoIn = params.inputStereo->load() > 0.5f;
             for (int ch = 0; ch < numChannels; ++ch)
-                buffer.addFrom (ch, 0, inputMono.data(), numSamples, monitor);
+                buffer.addFrom (ch, 0, stereoIn ? (ch == 0 ? inputLeft.data() : inputRight.data()) : inputMono.data(), numSamples, monitor);
+        }
 
         // Cadena de efectos: los 6 grupos en el orden elegido (fxOrder; por defecto COLOR, AMP, DYNAMICS, MOD FX, ENSEMBLE,
         // SPACE, el de siempre). OUTPUT (soporte, Gain, Mono y limitador) va siempre al final, como el máster
@@ -1591,6 +1610,7 @@ public:
                     Eq::Settings es;
                     es.lowCut = params.eqLowCut->load(); es.highCut = params.eqHighCut->load();
                     es.lowFreq = params.eqLowFreq->load(); es.lowGain = params.eqLowGain->load();
+                    es.lowBell = params.eqLowBell->load() > 0.5f; es.lowQ = params.eqLowQ->load();
                     es.mid1Freq = params.eqMid1Freq->load(); es.mid1Gain = params.eqMid1Gain->load(); es.mid1Q = params.eqMid1Q->load();
                     es.mid2Freq = params.eqMid2Freq->load(); es.mid2Gain = params.eqMid2Gain->load(); es.mid2Q = params.eqMid2Q->load();
                     es.highFreq = params.eqHighFreq->load(); es.highGain = params.eqHighGain->load(); es.outputDb = params.eqOutput->load();
@@ -1632,6 +1652,19 @@ public:
                     transient.process (buffer, params.transAttack->load(), params.transSustain->load());
                 }
                 transWasOn = transOn;
+                // De-esser / banda dinámica: tras el transient, antes del compresor (Effects/Dynamics.h)
+                const auto deessOn = params.deessOn->load() > 0.5f;
+                if (deessOn)
+                {
+                    if (! deessWasOn) deEsser.reset();
+                    DeEsser::Settings ds;
+                    ds.freq = params.deessFreq->load(); ds.thresholdDb = params.deessThreshold->load();
+                    ds.rangeDb = params.deessRange->load(); ds.q = params.deessQ->load();
+                    deEsser.process (buffer, ds);
+                }
+                else
+                    deEsser.meterGr.store (0.0f, std::memory_order_relaxed);
+                deessWasOn = deessOn;
                 const auto compOn = params.compOn->load() > 0.5f;
                 if (compOn)
                 {
@@ -1872,6 +1905,33 @@ public:
         const auto g = gainLinearFromDb (params.gain->load()); // (en dB: Layout.h)
         buffer.applyGainRamp (0, numSamples, lastGain, g); // rampa por bloque: evita zipper noise
         lastGain = g;
+        // Mono Bass: paso alto Linkwitz-Riley de 4.º orden (dos Butterworth de 2.º orden, Q 0,7071) en el lado S = (L - R) / 2;
+        // el centro M = (L + R) / 2 intacto. Bajo la frecuencia, L = R. Coeficientes al cambiar la frecuencia (por bloque)
+        const auto monoBassOn = params.monoBass->load() > 0.5f && buffer.getNumChannels() >= 2;
+        if (monoBassOn)
+        {
+            const auto f = params.monoBassFreq->load();
+            if (! monoBassWasOn) monoBassZ = {};
+            if (f != monoBassFreqLast) { monoBassC = Eq::highPass (f, 0.70710678118654752, getSampleRate()); monoBassFreqLast = f; }
+            auto* l = buffer.getWritePointer (0);
+            auto* r = buffer.getWritePointer (1);
+            const auto& q = monoBassC;
+            for (int i = 0; i < numSamples; ++i)
+            {
+                const double m = 0.5 * ((double) l[i] + r[i]);
+                double v = 0.5 * ((double) l[i] - r[i]);
+                for (auto& z : monoBassZ)
+                {
+                    const auto y = q.b0 * v + z[0];
+                    z[0] = q.b1 * v - q.a1 * y + z[1];
+                    z[1] = q.b2 * v - q.a2 * y;
+                    v = y;
+                }
+                l[i] = (float) (m + v);
+                r[i] = (float) (m - v);
+            }
+        }
+        monoBassWasOn = monoBassOn;
         if (params.monoOut->load() > 0.5f && buffer.getNumChannels() >= 2)
         {
             auto* l = buffer.getWritePointer (0);
@@ -2066,6 +2126,7 @@ public:
             xml->setAttribute (ladderPolesAttribute, 1); // filterMode con LP 18 y LP 6; sin la marca, los índices del formato 13
             xml->setAttribute (oscModSourcesAttribute, 1); // fuentes de la matriz con Osc 2 / Osc 3; sin la marca, Noise = 12
             xml->setAttribute (osc1PitchDestAttribute, 1); // destinos de la matriz en su orden lógico; sin la marca, los del formato 15
+            xml->setAttribute (complexDestsAttribute, 1); // destinos AM Depth, Symmetry y Timbre Mod; sin la marca, WT Position = 17
             xml->setAttribute (layerMakeupAttribute, 1); // Level de Math Model y tablas con LayerMakeup; sin la marca, sin ella
             xml->setAttribute (styloS1Attribute, 1); // styloModel con el S-1 en el índice 1; sin la marca, Gen X-2 = 1
             xml->setAttribute (rhythms33Attribute, 1); // 33 ritmos de fábrica antes de User 1-8; sin la marca, 29
@@ -2099,6 +2160,7 @@ public:
     static constexpr const char* ladderPolesAttribute = "ladderPoles";
     static constexpr const char* oscModSourcesAttribute = "oscModSources";
     static constexpr const char* osc1PitchDestAttribute = "osc1PitchDest";
+    static constexpr const char* complexDestsAttribute = "complexDests";
     static constexpr const char* layerMakeupAttribute = "layerMakeup";
     static constexpr const char* styloS1Attribute = "styloS1";
     static constexpr const char* rhythms33Attribute = "rhythms33";
@@ -2463,6 +2525,11 @@ public:
                         if (auto* m = xml->getChildByAttribute ("id", "mtxDst" + juce::String (i)))
                             m->setAttribute ("value", PresetManager::modDestinationFromFormat15 (juce::roundToInt (m->getDoubleAttribute ("value"))));
                 xml->removeAttribute (osc1PitchDestAttribute);
+                if (xml->getIntAttribute (complexDestsAttribute, 0) != 1) // anteriores a AM Depth, Symmetry y Timbre Mod
+                    for (int i = 1; i <= ModMatrix::numSlots; ++i)
+                        if (auto* m = xml->getChildByAttribute ("id", "mtxDst" + juce::String (i)))
+                            m->setAttribute ("value", PresetManager::modDestinationFromFormat25 (juce::roundToInt (m->getDoubleAttribute ("value"))));
+                xml->removeAttribute (complexDestsAttribute);
                 if (xml->getIntAttribute (layerMakeupAttribute, 0) != 1) // anteriores a LayerMakeup: Level / compensación (suena igual)
                     PresetManager::layerMakeupFromFormat16 (
                         [&xml] (const char* id) { auto* m = xml->getChildByAttribute ("id", id); return m != nullptr ? (float) m->getDoubleAttribute ("value") : 0.0f; },
@@ -3204,6 +3271,8 @@ private:
         equalizer.reset();
         ampSim.reset();
         transient.reset();
+        deEsser.reset();
+        monoBassZ = {};
         compressor.reset();
         limiter.reset();
         vocoder.reset();
@@ -3465,11 +3534,17 @@ private:
 public:
     Compressor compressor; // público: el diálogo lee sus medidores
     Limiter limiter;
+    DeEsser deEsser; // público como el compresor: la UI puede leer su reducción
 private:
     TransientShaper transient;
     AmpSim ampSim;
     bool ampWasOn = false;
-    bool transWasOn = false, compWasOn = false, limWasOn = false;
+    bool transWasOn = false, compWasOn = false, limWasOn = false, deessWasOn = false;
+    // Mono Bass (OUTPUT): dos secciones de paso alto en el lado
+    Eq::Coeffs monoBassC;
+    std::array<std::array<double, 2>, 2> monoBassZ {};
+    float monoBassFreqLast = -1.0f;
+    bool monoBassWasOn = false;
     // Latencia total (muestras): sobremuestreo del ampli (encendido) + anticipación del limitador
     int currentLatency() const
     {
@@ -3530,6 +3605,7 @@ private:
     double phaserPhase = 0.0;
     std::array<float, 2> crushHeld {};
     std::vector<float> inputMono;
+    std::vector<float> inputLeft, inputRight; // la entrada por canal (Input Stereo), con Input Gain
     float lastInputGain = 1.0f;
     SampleSlot sampleSlot, osc2SampleSlot, osc3SampleSlot;
     SampleSlot dpcmSampleSlot, mdSampleSlot, snesSampleSlot, n64SampleSlot; // sample propio de cada motor de consola
@@ -4282,6 +4358,7 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/SettingsPanel.h"
 #include "UI/ControllerSetupPanel.h"
 #include "UI/MidiMappingsPanel.h"
+#include "UI/CommonControls.h" // qué controles comunes no actúan en cada motor (ScaleBar, PlayDock)
 #include "UI/ScaleBar.h"
 
 #include "UI/AgentCard.h"

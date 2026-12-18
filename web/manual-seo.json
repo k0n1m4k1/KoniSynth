@@ -1,0 +1,274 @@
+{
+ "index.html": {
+  "title": "KoniSynth manual: every synth, drum machine and sound chip",
+  "desc": "The KoniSynth manual: guides to the plugin window and a page for every engine, from the theremin and DX7 to the TR-808, NES, OPL and MT-32."
+ },
+ "guides/01-getting-started.html": {
+  "title": "Getting started with the KoniSynth synth plugin",
+  "desc": "A tour of the KoniSynth window from top to bottom: where things are, how to choose an engine and how to play it."
+ },
+ "guides/02-keys.html": {
+  "title": "On-screen keyboard, scale and wheels – KoniSynth",
+  "desc": "How to use the KEYS row in KoniSynth: the on-screen keyboard, the scale settings, and the pitch and mod wheels."
+ },
+ "guides/03-arp.html": {
+  "title": "Arpeggiator (ARP) guide – KoniSynth",
+  "desc": "How to use the KoniSynth arpeggiator, which plays the notes you hold one after another and works with every synth engine."
+ },
+ "guides/04-seq.html": {
+  "title": "32-step sequencer (SEQ) guide – KoniSynth",
+  "desc": "How to use the KoniSynth step sequencer: patterns of up to 32 steps, written as intervals and transposed by the key you hold."
+ },
+ "guides/05-chord.html": {
+  "title": "One-finger chords: the CHORD tile – KoniSynth",
+  "desc": "Play a whole chord with a single key in KoniSynth, the classic one-finger chord of 80s polysynths. It works with every engine, after the sequencer."
+ },
+ "guides/06-bpm-and-transport.html": {
+  "title": "BPM and transport guide – KoniSynth",
+  "desc": "How the BPM display and the transport buttons work in KoniSynth."
+ },
+ "guides/07-midi-learn.html": {
+  "title": "MIDI Learn and the control menu – KoniSynth",
+  "desc": "How to map a MIDI controller to KoniSynth with MIDI Learn, and what each item of the right-click menu of a control does."
+ },
+ "guides/08-midi-profiles.html": {
+  "title": "MIDI controller profiles and setup – KoniSynth",
+  "desc": "Set up your MIDI keyboard or controller in KoniSynth: MIDI settings, controller profiles and the Controller Setup window."
+ },
+ "guides/09-presets.html": {
+  "title": "Presets guide – KoniSynth",
+  "desc": "How to find, load and save presets in KoniSynth with the preset bar and the preset browser."
+ },
+ "guides/10-skins-and-options.html": {
+  "title": "Skins and options – KoniSynth",
+  "desc": "Change the look of KoniSynth with its skins and find out what the settings in Options do."
+ },
+ "guides/11-macros.html": {
+  "title": "Macros: one knob, many parameters – KoniSynth",
+  "desc": "Use the 8 macros in KoniSynth to move several parameters with one knob, each by the amount you choose. They work with every engine."
+ },
+ "guides/12-mixer-and-vocoder.html": {
+  "title": "Vocoder, mixer and audio input – KoniSynth",
+  "desc": "Play a microphone, a guitar or a DAW track through the KoniSynth effects, or make the synth talk with its vocoder."
+ },
+ "guides/13-blocks-and-windows.html": {
+  "title": "Effects chain, blocks and floating windows – KoniSynth",
+  "desc": "How the KoniSynth window is organised: the effect blocks, the keyboard and the pad, and what the tab of each block does."
+ },
+ "guides/14-minimaldaw.html": {
+  "title": "MinimalDAW: a light window for live playing – KoniSynth",
+  "desc": "MinimalDAW is a light KoniSynth window for the stage or a DAW: choose a sound, play it from a MIDI controller and save CPU."
+ },
+ "guides/15-effects.html": {
+  "title": "Synth effects guide: reverb, echo, chorus, amp – KoniSynth",
+  "desc": "What each synth effect does and which knob to turn first: reverb, echo, chorus, phaser, Leslie, guitar amp, compressor, tape and more, with presets to try."
+ },
+ "engines/synth.html": {
+  "title": "Free analog-style synth: ladder filter, MPE – KoniSynth",
+  "desc": "The Synth engine of KoniSynth: a free polyphonic synth with a Moog-style ladder filter, unison, wavetables, samples, physical models and MPE."
+ },
+ "engines/maths.html": {
+  "title": "Physical modelling synthesis formulas – KoniSynth",
+  "desc": "The Math Models of the KoniSynth Synth engine: physical and stochastic models computed for every note, with the formula and the waveform of each."
+ },
+ "engines/theremin.html": {
+  "title": "Free theremin plugin (VST3, CLAP) – KoniSynth",
+  "desc": "A free theremin plugin played from an XY pad or MIDI. It simulates the two radio-frequency oscillators, including how they lock near zero beat."
+ },
+ "engines/casio-vl1.html": {
+  "title": "Casio VL-1 (VL-Tone) plugin – KoniSynth",
+  "desc": "A free Casio VL-1 (VL-Tone, 1979) emulation for VST3 and CLAP: its sounds, the digits of the ADSR code, the rhythm box and the \"Da Da Da\" sound."
+ },
+ "engines/stylophone.html": {
+  "title": "Stylophone plugin: 1968, S-1 and Gen X-2 – KoniSynth",
+  "desc": "A free Dubreq Stylophone emulation for VST3 and CLAP: the 1968 original in its three versions, the S-1 reissue and an experimental Gen X-2."
+ },
+ "engines/omnichord.html": {
+  "title": "Suzuki Omnichord plugin: OM-27 and OM-84 – KoniSynth",
+  "desc": "A free Suzuki Omnichord emulation modelled from the service schematics: chord buttons, strum plate, auto bass and rhythms of the OM-27 and OM-84."
+ },
+ "engines/drum-machine.html": {
+  "title": "Drum machine plugin: TR-808, TR-909, CR-78 – KoniSynth",
+  "desc": "Eight vintage drum machines in one free plugin: Mini Pops 7, PAiA 3750, CR-78, TR-808, TR-606, TR-909, TR-707 and TR-727, each with its own panel."
+ },
+ "engines/fm-6op.html": {
+  "title": "Free Yamaha DX7 plugin, loads SysEx banks – KoniSynth",
+  "desc": "A free Yamaha DX7 emulation for VST3 and CLAP: 32 algorithms, the arithmetic of the original chip and its 12-bit DAC. Loads DX7 SysEx voices and banks."
+ },
+ "engines/chip-8bit.html": {
+  "title": "NES, Famicom and Game Boy chiptune plugin – KoniSynth",
+  "desc": "A free chiptune plugin that emulates the NES, Famicom, Game Boy and Game Boy Color sound chips at their own clocks, with VRC6, DPCM and frame macros."
+ },
+ "engines/polivoks.html": {
+  "title": "Polivoks plugin, the Soviet synthesizer – KoniSynth",
+  "desc": "A free emulation of the Formanta Polivoks (1982), the Soviet duophonic synth: two VCOs, a mixer that overdrives the filter, and two ADSR envelopes."
+ },
+ "engines/ans.html": {
+  "title": "ANS synthesizer plugin: draw the score – KoniSynth",
+  "desc": "A free emulation of the ANS, the photoelectronic synthesizer of Evgeny Murzin: 720 sine tones, 72 per octave, played from a score that you draw."
+ },
+ "engines/mega-drive.html": {
+  "title": "Sega Mega Drive / Genesis FM plugin – KoniSynth",
+  "desc": "A free Sega Mega Drive and Genesis sound plugin: YM2612 or YM3438 FM, the SN76489 PSG and the channel 6 DAC, modelled sample by sample."
+ },
+ "engines/snes.html": {
+  "title": "SNES sound plugin: BRR samples and echo – KoniSynth",
+  "desc": "A free Super Nintendo sound plugin: the S-DSP at 32 kHz with BRR samples, Gaussian interpolation, ADSR envelopes and the 8-tap FIR echo."
+ },
+ "engines/n64.html": {
+  "title": "Nintendo 64 sound plugin – KoniSynth",
+  "desc": "A free Nintendo 64 sound plugin: VADPCM-compressed samples, the RSP resampler, libultra envelopes and the reverb and chorus of its audio library."
+ },
+ "engines/opl.html": {
+  "title": "AdLib and Sound Blaster OPL2/OPL3 plugin – KoniSynth",
+  "desc": "A free plugin with five Yamaha FM chips: OPL, the OPL2 and OPL3 of the AdLib and Sound Blaster cards, the OPLL of the MSX and the Konami VRC7."
+ },
+ "engines/mt32.html": {
+  "title": "Roland MT-32 plugin (bring your own ROMs) – KoniSynth",
+  "desc": "A free Roland MT-32 and CM-32L plugin for late-80s PC game music, running the Munt emulator with its LCD and reverb. It needs your own ROM files."
+ },
+ "engines/gravis-ultrasound.html": {
+  "title": "Gravis UltraSound (GUS) plugin – KoniSynth",
+  "desc": "A free emulation of the Gravis UltraSound GF1 chip (Classic, MAX, Extreme): 32 sample voices and its card memory, playing your own patches."
+ },
+ "engines/drum-machine/mini-pops-7.html": {
+  "title": "Korg Mini Pops 7 plugin: Oxygène rhythms – KoniSynth",
+  "desc": "A free Korg Mini Pops 7 (1966) emulation: LC resonators, filtered noise and rhythms you combine with two buttons, the trick behind Oxygène."
+ },
+ "engines/drum-machine/paia-3750.html": {
+  "title": "PAiA 3750 Programmable Drum Set plugin – KoniSynth",
+  "desc": "A free emulation of the PAiA 3750 (1977), the kit-built drum machine with touch pads: its six circuits and its event sequencer."
+ },
+ "engines/drum-machine/cr-78.html": {
+  "title": "Roland CR-78 plugin with preset rhythms – KoniSynth",
+  "desc": "A free Roland CR-78 CompuRhythm (1978) emulation: analog voices, programmable rhythms and the preset rhythms transcribed from its owner's manual."
+ },
+ "engines/drum-machine/tr-808.html": {
+  "title": "Free Roland TR-808 plugin (VST3, CLAP) – KoniSynth",
+  "desc": "A free Roland TR-808 emulation: 16 analog sounds in 11 tracks, tuned from the service notes, with the 16-key step sequencer and its pattern memory."
+ },
+ "engines/drum-machine/tr-606.html": {
+  "title": "Roland TR-606 Drumatix plugin – KoniSynth",
+  "desc": "A free Roland TR-606 Drumatix (1981) emulation for VST3 and CLAP: seven analog voices with bridged-T resonators and a shared metal oscillator bank."
+ },
+ "engines/drum-machine/tr-909.html": {
+  "title": "Free Roland TR-909 plugin (VST3, CLAP) – KoniSynth",
+  "desc": "A free Roland TR-909 emulation: seven analog voices modelled from the schematic. The hi-hats, crash and ride play from your own ROM dumps."
+ },
+ "engines/drum-machine/tr-707.html": {
+  "title": "Roland TR-707 plugin (bring your own ROMs) – KoniSynth",
+  "desc": "A free Roland TR-707 (1985) emulation with its own front panel: 15 sampled sounds in 10 channels, played from your own ROM dumps."
+ },
+ "engines/drum-machine/tr-727.html": {
+  "title": "Roland TR-727 Latin percussion plugin – KoniSynth",
+  "desc": "A free Roland TR-727 (1985) emulation: 15 Latin percussion sounds in 10 channels with its pattern and track memory. It needs your own ROM dumps."
+ },
+ "engines/chip-8bit/nes-ntsc.html": {
+  "title": "NES sound chip plugin, Ricoh 2A03 (NTSC) – KoniSynth",
+  "desc": "Play the sound of the American and Japanese NES: the Ricoh 2A03 at its NTSC clock, with two pulses, triangle, noise and DMC. Free VST3 and CLAP.",
+  "h1": "NES NTSC sound chip (2A03, 1985)",
+  "lead": "This model runs at the NTSC clock. Arpeggio, vibrato, release and per-frame macros are applied once per video frame and rounded to the chip's integer registers, as in game music."
+ },
+ "engines/chip-8bit/nes-pal.html": {
+  "title": "NES PAL sound chip plugin, Ricoh 2A07 – KoniSynth",
+  "desc": "Play the sound of the European NES: the Ricoh 2A07 at its PAL clock and 50 Hz driver, with note tables computed to stay in tune. Free plugin.",
+  "h1": "NES PAL sound chip (2A07, 1986)",
+  "lead": "This model runs at the PAL clock. Arpeggio, vibrato, release and per-frame macros are applied once per video frame and rounded to the chip's integer registers, as in game music."
+ },
+ "engines/chip-8bit/famicom.html": {
+  "title": "Famicom sound plugin with Konami VRC6 – KoniSynth",
+  "desc": "Play the sound of the Japanese Famicom, with the Konami VRC6 cartridge that adds two pulses and a sawtooth. Free VST3 and CLAP plugin.",
+  "h1": "Famicom sound chip with VRC6 (2A03, 1983)",
+  "lead": "This model adds the expansion audio of the Japanese console. Arpeggio, vibrato, release and per-frame macros are applied once per video frame and rounded to the chip's integer registers, as in game music."
+ },
+ "engines/chip-8bit/game-boy.html": {
+  "title": "Game Boy sound chip plugin (DMG) – KoniSynth",
+  "desc": "Play the sound of the original 1989 Game Boy: two pulses, the 4-bit wave channel and noise, in stereo, through speaker or headphones. Free plugin.",
+  "h1": "Game Boy sound chip (DMG, 1989)",
+  "lead": "This model plays the four channels of the original Game Boy. Arpeggio, vibrato, release and per-frame macros are applied once per video frame and rounded to the chip's integer registers, as in game music."
+ },
+ "engines/chip-8bit/gb-color.html": {
+  "title": "Game Boy Color sound chip plugin (CGB) – KoniSynth",
+  "desc": "Play the sound of the 1998 Game Boy Color: the four Game Boy channels with the documented differences of the CGB chip. Free VST3 and CLAP plugin.",
+  "h1": "Game Boy Color sound chip (CGB, 1998)",
+  "lead": "This model lets you compare the Game Boy Color with the original Game Boy. Arpeggio, vibrato, release and per-frame macros are applied once per video frame and rounded to the chip's integer registers, as in game music."
+ },
+ "engines/chip-8bit/pal-unadapted.html": {
+  "title": "Why NTSC games sound flat on a PAL NES – KoniSynth",
+  "desc": "Hear an NTSC game on a PAL NES: the music plays 127.6 cents flat and at 50 Hz instead of 60. A free plugin model of that mismatch.",
+  "h1": "NES PAL Unadapted (1986)",
+  "lead": "This model reproduces a game whose music was not adjusted to the clock of the European console. Arpeggio, vibrato, release and per-frame macros are applied once per video frame and rounded to the chip's integer registers, as in game music."
+ },
+ "engines/opl/opl.html": {
+  "title": "Yamaha YM3526 (OPL) FM synth plugin – KoniSynth",
+  "desc": "Play the Yamaha YM3526 (1984), the first OPL chip: 9 two-operator FM voices, sine wave only, mono. Free VST3 and CLAP plugin.",
+  "h1": "Yamaha OPL (YM3526, 1984)",
+  "lead": "This model plays the YM3526, used in arcade boards and in the Commodore 64 Sound Expander. The controls, the playing tips and the factory presets are on the page of the OPL engine."
+ },
+ "engines/opl/opl2.html": {
+  "title": "AdLib sound plugin: Yamaha YM3812 (OPL2) – KoniSynth",
+  "desc": "Play the Yamaha YM3812 (OPL2) of the AdLib and Sound Blaster cards: 9 two-operator FM voices with four waveforms. Free VST3 and CLAP plugin.",
+  "h1": "Yamaha OPL2 (YM3812, 1985)",
+  "lead": "This model plays the chip of the AdLib and the Sound Blaster 1 and 2: 9 voices through the YM3014 floating-point DAC. The controls, the playing tips and the factory presets are on the page of the OPL engine."
+ },
+ "engines/opl/opl3.html": {
+  "title": "Sound Blaster 16 OPL3 plugin (YMF262) – KoniSynth",
+  "desc": "Play the Yamaha YMF262 (OPL3) of the Sound Blaster Pro 2 and 16: 18 FM voices, or 6 with four operators, eight waveforms and stereo. Free plugin.",
+  "h1": "Yamaha OPL3 (YMF262, 1990)",
+  "lead": "This model plays the stereo FM chip of the Sound Blaster Pro 2 and Sound Blaster 16. The controls, the playing tips and the factory presets are on the page of the OPL engine."
+ },
+ "engines/opl/opll.html": {
+  "title": "MSX and Master System FM plugin (YM2413) – KoniSynth",
+  "desc": "Play the Yamaha YM2413 (OPLL) of the MSX and the Japanese Master System: 15 ROM instruments and one of your own. Free VST3 and CLAP plugin.",
+  "h1": "Yamaha OPLL (YM2413, 1986)",
+  "lead": "This model plays the chip of MSX-MUSIC and of the Japanese Master System FM sound: 9 voices, with optional drums. The controls, the playing tips and the factory presets are on the page of the OPL engine."
+ },
+ "engines/opl/vrc7.html": {
+  "title": "Konami VRC7 plugin, the Lagrange Point chip – KoniSynth",
+  "desc": "Play the Konami VRC7, the FM chip inside the Famicom cartridge of Lagrange Point: 6 voices and 15 instruments of its own. Free plugin.",
+  "h1": "Konami VRC7 (1991)",
+  "lead": "This model plays the OPLL variant that Konami used in a Famicom cartridge. The controls, the playing tips and the factory presets are on the page of the OPL engine."
+ },
+ "engines/stylophone/1968.html": {
+  "title": "Dubreq Stylophone 1968 plugin – KoniSynth",
+  "desc": "A free emulation of the original 1968 Dubreq Stylophone: 20 metal keys, a single oscillator and vibrato, with its vintage tuning and speaker.",
+  "h1": "Dubreq Stylophone (1968)",
+  "lead": "This model covers the Standard, Bass and Treble versions, with the vintage tuning of the resistor chain. It is monophonic; the controls and the playing tips are on the page of the Stylophone engine."
+ },
+ "engines/stylophone/s-1.html": {
+  "title": "Stylophone S-1 plugin – KoniSynth",
+  "desc": "A free emulation of the Dubreq Stylophone S-1, the reissue of the pocket organ, measured from a line recording of a real unit. VST3 and CLAP.",
+  "h1": "Dubreq Stylophone S-1",
+  "lead": "This model was measured from a line-in recording of a real unit. It is monophonic; the controls and the playing tips are on the page of the Stylophone engine."
+ },
+ "engines/stylophone/gen-x-2.html": {
+  "title": "Stylophone Gen X-2 plugin (experimental) – KoniSynth",
+  "desc": "An experimental, free emulation of the Dubreq Stylophone Gen X-2: three oscillators, envelope, LFO, filter and delay. VST3 and CLAP.",
+  "h1": "Dubreq Stylophone Gen X-2 (experimental)",
+  "lead": "This model is experimental. It is monophonic; the controls and the playing tips are on the page of the Stylophone engine."
+ },
+ "engines/omnichord/om-27.html": {
+  "title": "Suzuki Omnichord OM-27 plugin – KoniSynth",
+  "desc": "A free emulation of the first Suzuki Omnichord, the OM-27 (1981): 27 chord buttons, a 12-channel strum plate, 6 rhythms and auto bass.",
+  "h1": "Suzuki Omnichord OM-27 (1981)",
+  "lead": "This model is the OM-27. It is modelled from the service schematics and checked against recordings; the controls, playing tips and presets are on the page of the Omnichord engine."
+ },
+ "engines/omnichord/om-84.html": {
+  "title": "Suzuki Omnichord OM-84 (System Two) plugin – KoniSynth",
+  "desc": "A free emulation of the Suzuki Omnichord OM-84 System Two (1984): 36 chord buttons in 12 keys, a 13-channel strum plate and 6 rhythms.",
+  "h1": "Suzuki Omnichord OM-84 System Two (1984)",
+  "lead": "This model is the OM-84, with chords in all 12 keys. It is modelled from the service schematics and checked against recordings; the controls, playing tips and presets are on the page of the Omnichord engine."
+ },
+ "specifications.html": {
+  "title": "Measured CPU, latency and fidelity – KoniSynth",
+  "desc": "The figures of every KoniSynth engine side by side, such as CPU load and latency, and the method used to measure them."
+ },
+ "user-rhythms.html": {
+  "title": "Make your own rhythms with MIDI files – KoniSynth",
+  "desc": "Write your own rhythms for the Drum Machine, Omnichord and Casio VL-1 in KoniSynth: 8 slots, each a standard MIDI file you can draw in the editor."
+ },
+ "midi-player.html": {
+  "title": "MIDI file player, play along and stems – KoniSynth",
+  "desc": "Play any MIDI file with vintage synths in KoniSynth, play one of its parts yourself and render its tracks to WAV files."
+ }
+}

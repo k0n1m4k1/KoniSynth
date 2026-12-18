@@ -114,6 +114,89 @@ section { padding: 64px 0 8px; }
 h2 { margin: 0 0 8px; font: 700 34px/1.15 var(--display); letter-spacing: -.02em; }
 .sub { margin: 0 0 28px; max-width: 70ch; color: var(--ink-soft); }
 
+/* Demos de audio: carrusel con una flecha a cada lado y momentos que se pueden pulsar. Las tarjetas comparten celda para que
+   la altura no salte al cambiar; sin JavaScript (sin .live) salen una debajo de otra y sin flechas */
+/* Franja a todo el ancho con el cielo nocturno y la Vía Láctea (img/milky-way.webp, generado por make_assets.py sky); el
+   pseudoelemento sale del ancho de .wrap hasta los bordes de la ventana (body recorta el desbordamiento horizontal) */
+#listen { position: relative; isolation: isolate; margin-top: 24px; padding-bottom: 56px; color: #ddd8e6; }
+#listen::before { content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: 50%; width: 100vw; margin-left: -50vw;
+  background: radial-gradient(ellipse at 50% 120%, rgba(255, 204, 77, .10), transparent 60%), #070a18 url(img/milky-way.webp) center / cover; }
+#listen .label { color: var(--gold-bright); }
+#listen h2 { color: #f7f2e7; }
+#listen .sub, #listen .credit { color: #c3bdd2; }
+#listen .credit b, #listen .credit a { color: var(--gold-bright); }
+#listen .note { color: #9a94ad; }
+#listen .demo, #listen .album { color: var(--ink); } /* las placas siguen siendo claras */
+#listen .demo, #listen .album, #listen .turn { box-shadow: 0 0 0 1px rgba(255, 204, 77, .12), 0 0 34px rgba(255, 204, 77, .10), 0 22px 50px rgba(0, 0, 0, .45); }
+.credit { margin: 0 0 22px; text-align: center; font: 500 19px/1.4 var(--display); color: var(--ink-soft); }
+.credit b { font-weight: 700; color: var(--gold-deep); }
+.credit small { display: block; margin-top: 4px; font: 400 15px/1.5 var(--sans); }
+.credit a { text-decoration: underline; text-underline-offset: 3px; }
+.demos { display: grid; gap: 24px; }
+.turn, .where { display: none; }
+.demos.live { grid-template-columns: 52px minmax(0, 1fr) 52px; gap: 12px 18px; align-items: center; }
+.demos.live .demo { grid-column: 2; grid-row: 1; align-self: stretch; }
+/* Al cambiar, la tarjeta nueva entra deslizándose por el lado de la flecha y la anterior sale por el contrario */
+.demos.live { --step: 90px; }
+.demos.live .demo { animation: slide-in .45s cubic-bezier(.2, .7, .2, 1); }
+.demos.live .demo.off { visibility: hidden; opacity: 0; transform: translateX(calc(var(--dir, 0) * var(--step))); animation: none;
+  transition: transform .3s ease-in, opacity .25s ease-in, visibility 0s .3s; }
+@keyframes slide-in { from { opacity: 0; transform: translateX(calc(var(--dir, 0) * var(--step))); } }
+.demos.live .turn { display: grid; place-items: center; grid-row: 1; width: 52px; height: 52px; padding: 0 0 5px; cursor: pointer; border-radius: 50%;
+  font: 400 34px/1 var(--display); color: var(--gold-deep); background: linear-gradient(var(--plate-top), var(--plate-bottom));
+  border: 1px solid var(--line); box-shadow: var(--shadow); }
+.demos.live .turn.prev { grid-column: 1; }
+.demos.live .turn.next { grid-column: 3; }
+.demos.live .turn { transition: transform .15s ease, border-color .15s ease; }
+.turn:hover { border-color: var(--gold); color: var(--ink); transform: scale(1.08); }
+.turn:active { transform: scale(.94); }
+@media (prefers-reduced-motion: reduce) { .demos.live .demo, .demos.live .demo.off, .demos.live .turn { animation: none; transition: none; } }
+.turn:focus-visible { outline: 2px solid var(--gold-deep); outline-offset: 2px; }
+.demos.live .where { display: block; grid-column: 1 / -1; grid-row: 2; margin: 0; text-align: center; font: 600 13px/1.4 var(--mono); color: var(--gold-bright); }
+.demo { padding: 22px; border-radius: var(--radius); background: linear-gradient(var(--plate-top), var(--plate-bottom));
+  border: 1px solid var(--line); box-shadow: var(--shadow); }
+.demo h3 { margin: 0; font: 650 22px/1.3 var(--display); display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.demo h3 small { font: 600 13px var(--mono); color: var(--gold-deep); white-space: nowrap; }
+.demo > p { margin: 6px 0 14px; font-size: 15px; color: var(--ink-soft); }
+.demo audio { display: block; width: 100%; }
+.moments { list-style: none; margin: 14px 0 0; padding: 0; columns: 2; column-gap: 28px; }
+.moments li { break-inside: avoid; border-bottom: 1px solid var(--line); }
+.moments button { display: grid; grid-template-columns: 48px 1fr; gap: 8px; width: 100%; padding: 9px 10px; text-align: left; cursor: pointer;
+  font: 400 14.5px/1.45 var(--sans); color: var(--ink-soft); background: none; border: 0; border-left: 3px solid transparent; }
+.moments button:hover { background: var(--gold-wash); }
+.moments button.on { background: var(--gold-wash); border-left-color: var(--gold); }
+.moments button:focus-visible { outline: 2px solid var(--gold-deep); outline-offset: -2px; }
+.moments time { font: 600 13.5px/1.55 var(--mono); color: var(--gold-deep); }
+.moments b { display: block; color: var(--ink); font-weight: 650; }
+.moments i { font-style: normal; color: var(--gold-deep); }
+/* Disco: portada, lista de canciones y botón que carga el reproductor de SoundCloud; al cargarlo, el reproductor
+   sustituye al botón y la lista se oculta (el reproductor ya la muestra) */
+.album { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 26px; margin-top: 30px; padding: 22px; border-radius: var(--radius);
+  background: linear-gradient(var(--plate-top), var(--plate-bottom)); border: 1px solid var(--line); box-shadow: var(--shadow); }
+.album img { display: block; width: 240px; height: 240px; border-radius: 8px; box-shadow: var(--shadow); }
+.album h3 { margin: 0; font: 650 22px/1.3 var(--display); display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.album h3 small { font: 600 13px var(--mono); color: var(--gold-deep); white-space: nowrap; }
+.album > div > p { margin: 6px 0 14px; font-size: 15px; color: var(--ink-soft); }
+.tracks { margin: 0 0 18px; padding-left: 26px; columns: 3; column-gap: 26px; font-size: 14px; line-height: 1.7; color: var(--ink-soft); }
+.tracks li { break-inside: avoid; }
+.tracks li::marker { font: 600 12.5px var(--mono); color: var(--gold-deep); }
+.album .sc { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.album .sc small { font-size: 13px; color: var(--ink-faint); }
+.album iframe { display: block; width: 100%; border: 0; border-radius: 6px; }
+.album.playing .tracks { display: none; }
+@media (max-width: 960px) {
+  .album { grid-template-columns: 1fr; }
+  .album img { width: 160px; height: 160px; }
+  .tracks { columns: 2; }
+}
+@media (max-width: 960px) {
+  .moments { columns: 1; }
+  .demos.live { grid-template-columns: 52px minmax(0, 1fr) 52px; gap: 14px 10px; --step: 24px; }
+  .demos.live .demo { grid-column: 1 / -1; grid-row: 2; }
+  .demos.live .demo.off { display: none; }
+  .demos.live .where { grid-column: 2; grid-row: 1; }
+}
+
 /* Principios */
 .pillars { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
 .pillar {
@@ -190,6 +273,22 @@ h2 { margin: 0 0 8px; font: 700 34px/1.15 var(--display); letter-spacing: -.02em
 }
 .fx small { display: block; margin-top: 6px; font: 400 12.5px/1.3 var(--sans); letter-spacing: 0; color: var(--ink-faint); }
 .arrow { color: var(--gold); font-size: 18px; }
+/* Tarjetas de detalle para producción: qué hace cada grupo, con cifras medidas */
+.fxgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 28px; }
+.fxcard { padding: 22px; border-radius: var(--radius); background: linear-gradient(var(--plate-top), var(--plate-bottom));
+  border: 1px solid var(--line); box-shadow: var(--shadow); }
+.fxcard h3 { margin: 0 0 6px; font: 650 18px/1.3 var(--display); }
+.fxcard p { margin: 0 0 10px; font-size: 14.5px; line-height: 1.55; color: var(--ink-soft); }
+.fxcard .spec { margin: 0; padding: 0; list-style: none; font: 500 12.5px/1.6 var(--mono); color: var(--ink-soft); }
+.fxcard .spec li { padding: 3px 0; border-top: 1px dashed var(--line); }
+.fxcard .spec b { color: var(--gold-deep); font-weight: 600; }
+.fxcard .measured { margin: 12px 0 0; padding: 8px 10px; font-size: 13px; line-height: 1.45; color: var(--ink-soft);
+  background: var(--gold-wash); border-left: 2px solid var(--gold); border-radius: 0 var(--radius) var(--radius) 0; }
+.fxcard .measured b { font: 700 10.5px var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--gold-deep); margin-right: 6px; }
+.recipes { margin-top: 26px; }
+.recipes h3 { margin: 0 0 10px; font: 650 18px/1.3 var(--display); }
+@media (max-width: 960px) { .fxgrid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 600px) { .fxgrid { grid-template-columns: 1fr; } }
 
 /* Secciones con captura y lista (MIDI / DAW, educación) */
 .feature-row { display: grid; grid-template-columns: 1.15fr 1fr; gap: 34px; align-items: start; }
@@ -271,3 +370,87 @@ footer a:hover { color: var(--gold-deep); }
   .card.feature { grid-column: auto; }
   .stats { grid-template-columns: 1fr 1fr; }
 }
+
+/* ===== Capa sci-fi / new age con la misma paleta (papel, tinta y oro). Todo lo de abajo es decorativo: quitar este bloque
+   devuelve el estilo anterior. Halos cálidos y una retícula de puntos en el papel, órbitas detrás del título, esquinas de
+   visor (HUD) en las placas, brillo en el oro y líneas de luz en la barra y el pie ===== */
+/* Chapa del casco de una nave: una sola imagen con transparencia (img/hull.webp, make_assets.py hull), sin teselar,
+   fija respecto a la ventana sobre el color del papel: el contenido pasa por delante del casco. Además,
+   metal cepillado en las placas y sombras por capas */
+:root {
+  --brushed: repeating-linear-gradient(0deg, rgba(255, 255, 255, .30) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(0deg, rgba(120, 95, 55, .035) 0 1px, transparent 1px 5px);
+  --shadow: 0 1px 0 rgba(255, 255, 255, .95) inset, 0 -1px 0 rgba(120, 95, 55, .12) inset, 0 1px 2px rgba(42, 38, 34, .16),
+    0 6px 14px -2px rgba(42, 38, 34, .14), 0 20px 38px -12px rgba(42, 38, 34, .26);
+}
+body { overflow-x: clip;
+  background:
+    radial-gradient(1100px 560px at 12% -8%, rgba(255, 204, 77, .16), transparent 62%),
+    radial-gradient(900px 520px at 96% 4%, rgba(194, 138, 18, .10), transparent 60%),
+    url(img/hull.webp) 50% 50% / cover fixed,
+    var(--paper); }
+.bar { background: var(--brushed), rgba(244, 239, 228, .92); }
+.stats { border: 0; border-radius: var(--radius); background: var(--brushed), linear-gradient(var(--plate-top), var(--plate-bottom));
+  box-shadow: var(--shadow); }
+.stat + .stat { border-left-color: rgba(120, 95, 55, .18); box-shadow: inset 1px 0 0 rgba(255, 255, 255, .85); }
+footer { background: url(img/hull.webp) 50% 50% / cover fixed, linear-gradient(var(--paper-deep), #e2d9c6); }
+/* Pantallas táctiles: iOS no admite fondos fijos y el casco se estiraría a toda la página; ahí va una vez, arriba */
+@media (hover: none) {
+  body { background-attachment: scroll; background-size: auto, auto, 100% auto, auto; background-repeat: no-repeat; }
+  footer { background-attachment: scroll; }
+}
+.bar { border-bottom-color: transparent; }
+.bar::after, footer::before { content: ""; position: absolute; left: 0; right: 0; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--gold) 25%, var(--gold-bright) 50%, var(--gold) 75%, transparent);
+  box-shadow: 0 0 10px rgba(255, 204, 77, .55); }
+.bar::after { bottom: 0; }
+footer { position: relative; border-top: 0; }
+footer::before { top: 0; }
+
+/* Portada: anillos concéntricos que se desvanecen y una órbita discontinua que gira muy despacio */
+.hero { position: relative; isolation: isolate; }
+.hero::before, .hero::after { content: ""; position: absolute; z-index: -1; left: 50%; border-radius: 50%; pointer-events: none; }
+.hero::before { top: -40px; width: 900px; height: 900px; margin-left: -450px;
+  background: repeating-radial-gradient(circle, transparent 0 69px, rgba(194, 138, 18, .16) 70px, transparent 71.5px);
+  mask-image: radial-gradient(circle, #000 18%, transparent 62%); -webkit-mask-image: radial-gradient(circle, #000 18%, transparent 62%); }
+.hero::after { top: 60px; width: 620px; height: 620px; margin-left: -310px; border: 1px dashed rgba(194, 138, 18, .35);
+  mask-image: linear-gradient(#000 45%, transparent 75%); -webkit-mask-image: linear-gradient(#000 45%, transparent 75%);
+  animation: orbit 240s linear infinite; }
+@keyframes orbit { to { transform: rotate(1turn); } }
+.hero h1 em { background: linear-gradient(100deg, #d99a17, var(--gold-bright) 48%, var(--gold) 80%); -webkit-background-clip: text;
+  background-clip: text; color: transparent; filter: drop-shadow(0 0 18px rgba(255, 204, 77, .35)); }
+.kicker { box-shadow: 0 0 0 4px rgba(255, 204, 77, .12), 0 0 22px rgba(255, 204, 77, .30); }
+.stat b { font-variant-numeric: tabular-nums; text-shadow: 0 0 18px rgba(255, 204, 77, .45); }
+.shot { box-shadow: 0 1px 0 #fff inset, 0 20px 60px rgba(42, 38, 34, .16), 0 0 0 4px rgba(194, 138, 18, .08), 0 0 70px rgba(255, 204, 77, .22); }
+
+/* Rótulos de sección como lecturas de un instrumento: rombo luminoso, letra monoespaciada y línea de luz */
+.label { font-family: var(--mono); letter-spacing: .24em; }
+.label::before { content: ""; width: 7px; height: 7px; flex: none; transform: rotate(45deg); border: 1px solid var(--gold);
+  background: var(--gold-bright); box-shadow: 0 0 8px rgba(255, 204, 77, .9); }
+
+/* Botones dorados con halo */
+.btn.gold { box-shadow: 0 1px 0 rgba(255, 255, 255, .6) inset, 0 2px 6px rgba(154, 107, 6, .25), 0 0 22px rgba(255, 204, 77, .35); }
+.btn.gold:hover { box-shadow: 0 1px 0 rgba(255, 255, 255, .6) inset, 0 2px 6px rgba(154, 107, 6, .25), 0 0 32px rgba(255, 204, 77, .6); }
+
+/* Esquinas de visor (HUD) en las placas; el tornillo de los pilares pasa a ser un piloto dorado */
+.demo, .album, .pillar, .card, .steps li, .os, .builton, .fxcard, .figshot, .shot { position: relative; }
+.demo, .album, .pillar, .card, .steps li, .os, .builton, .fxcard, .figshot, .shot, .fx, .btn, .turn {
+  background: var(--brushed), linear-gradient(var(--plate-top), var(--plate-bottom)); }
+.btn.gold { background: var(--brushed), linear-gradient(#ffd666, #e8ad2a); }
+.btn.gold:hover { background: var(--brushed), linear-gradient(#ffdc7a, #f0b73a); }
+.demo::after, .album::after, .pillar::after, .card::after, .steps li::after, .os::after, .builton::after, .fxcard::after,
+.figshot::after, .shot::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; opacity: .75;
+  --c: linear-gradient(var(--gold), var(--gold));
+  --r: radial-gradient(circle at 42% 40%, #fff 0 .8px, #e4d9c3 1.5px, rgba(120, 95, 55, .65) 2.6px, rgba(120, 95, 55, .2) 3.2px, transparent 3.6px); /* remache con volumen */
+  background: var(--r) 5px 5px / 10px 10px, var(--r) calc(100% - 5px) 5px / 10px 10px, var(--r) 5px calc(100% - 5px) / 10px 10px,
+    var(--r) calc(100% - 5px) calc(100% - 5px) / 10px 10px,
+    var(--c) 0 0 / 14px 1.5px, var(--c) 0 0 / 1.5px 14px, var(--c) 100% 0 / 14px 1.5px, var(--c) 100% 0 / 1.5px 14px,
+    var(--c) 0 100% / 14px 1.5px, var(--c) 0 100% / 1.5px 14px, var(--c) 100% 100% / 14px 1.5px, var(--c) 100% 100% / 1.5px 14px;
+  background-repeat: no-repeat; }
+.pillar::before { top: 12px; right: 12px; width: 6px; height: 6px; background: var(--gold-bright);
+  box-shadow: 0 0 0 1px rgba(194, 138, 18, .5), 0 0 10px rgba(255, 204, 77, .9); }
+.card:hover, .fxcard:hover { box-shadow: var(--shadow), 0 0 26px rgba(255, 204, 77, .30); }
+.fxcard { transition: box-shadow .2s ease; }
+.ticks li::before { box-shadow: 0 0 0 2px var(--gold-wash), 0 0 8px rgba(255, 204, 77, .8); }
+@media (prefers-reduced-motion: reduce) { .hero::after { animation: none; } }

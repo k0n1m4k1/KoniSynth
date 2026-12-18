@@ -66,7 +66,8 @@ recorded on it must be moved to **Drum Kit**.
 | Edit Rhythms... (header) | Opens the rhythm editor for your own rhythms, User 1-8 (see [User rhythms](../user-rhythms.md)). | - |
 | Pattern menu (header) | Pattern played by the machine, from the Rhythm Library. Off: play the kit from the keys only. Factory rhythms listed alphabetically, then User 1-8 (an empty user slot plays nothing). | Off + 58 rhythms + User 1-8 / Off |
 | + Pattern | A second pattern played at the same time, like holding two rhythm buttons on the Mini Pops 7. | Off + 58 rhythms + User 1-8 / Off |
-| Tempo | Pattern tempo. Follows the host tempo and position when the host is playing. | 30-300 BPM / 120 BPM |
+| Tempo | Pattern tempo. With Sync on, it follows the host tempo and position while the host is playing. | 30-300 BPM / 120 BPM |
+| Sync (switch in the header) | On: the rhythm follows the host tempo and position while the host plays. Off: it always runs at its own Tempo. | Off / On / **On** |
 | Swing | Delays every second 16th note. 0 = straight; 33 % = triplet feel. | 0-50 % / 0 % |
 
 Rhythm Library (shown alphabetically in the menus): Rock 1, Rock 2, Disco, Funk, Electro, Hip Hop, Synth Pop, Bossa Nova,

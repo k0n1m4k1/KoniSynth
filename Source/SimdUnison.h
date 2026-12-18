@@ -38,6 +38,7 @@ struct UnisonLanes
     alignas (32) float gainR[kLanes];
     alignas (32) double inc[kLanes]; // último incremento de fase de la portadora (con FM; con signo). Lo escribe el paso complejo
     alignas (32) double mod[kLanes]; // último valor de la moduladora (para escalar los saltos por la AM)
+    alignas (32) float out[kLanes];  // salida de cada carril antes de su ganancia (solo con ComplexArgs::laneOut)
 };
 
 struct ComplexArgs
@@ -53,6 +54,8 @@ struct ComplexArgs
     bool extWrapped = false;  // dio la vuelta (o lo reinició su propio sync) dentro de esta submuestra
     double extPhaseEnd = 0.0; // su fase al final de la submuestra: tras una vuelta, lo recorrido desde ella
     double modSign = 1.0;     // modulador interno con Saw Down: -1 (waveSign, Dsp/OscillatorCore.h)
+    double fixedDtM = 0.0;    // modulador interno a frecuencia fija (Fixed Hz): su incremento por submuestra; 0 = sigue a modRatio
+    bool laneOut = false;     // deja la salida de cada carril en UnisonLanes::out (plegado por voz)
 };
 
 // Una muestra del unísono (sin modo complejo): suma estéreo y avance de fases. Misma semántica que la ruta escalar.

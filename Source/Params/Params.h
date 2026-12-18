@@ -8,7 +8,7 @@ struct Params
     explicit Params (APVTS& s)
     {
         auto get = [&s] (const juce::String& id) { return s.getRawParameterValue (id); };
-        gain = get ("outputGain"); monoOut = get ("monoOut");
+        gain = get ("outputGain"); monoOut = get ("monoOut"); monoBass = get ("monoBass"); monoBassFreq = get ("monoBassFreq");
         mpeOn = get ("mpeOn"); mpeBendRange = get ("mpeBendRange");
         voiceAssign = get ("voiceAssign"); oscPhase = get ("oscPhase"); voiceTolerance = get ("voiceTolerance");
         vcaClick = get ("vcaClick"); vcaLeak = get ("vcaLeak");
@@ -67,6 +67,9 @@ struct Params
         osc3TriSym = get ("osc3TriSym"); osc3TriRound = get ("osc3TriRound");
         osc2UnisonVoices = get ("osc2UnisonVoices"); osc2UnisonDetune = get ("osc2UnisonDetune"); osc2UnisonSpread = get ("osc2UnisonSpread");
         osc3UnisonVoices = get ("osc3UnisonVoices"); osc3UnisonDetune = get ("osc3UnisonDetune"); osc3UnisonSpread = get ("osc3UnisonSpread");
+        superSawDetune = get ("superSawDetune"); superSawMix = get ("superSawMix");
+        osc2SuperSawDetune = get ("osc2SuperSawDetune"); osc2SuperSawMix = get ("osc2SuperSawMix");
+        osc3SuperSawDetune = get ("osc3SuperSawDetune"); osc3SuperSawMix = get ("osc3SuperSawMix");
         noiseLevel = get ("noiseLevel"); noiseColor = get ("noiseColor");
         noiseTone = get ("noiseTone"); noiseBand = get ("noiseBand"); noiseWidth = get ("noiseWidth");
         noiseAttack = get ("noiseAttack"); noiseDecay = get ("noiseDecay"); noisePath = get ("noisePath");
@@ -75,7 +78,7 @@ struct Params
         wtLevel = get ("wtLevel"); wtTable = get ("wtTable"); wtPosition = get ("wtPosition");
         stringLevel = get ("stringLevel"); stringDecay = get ("stringDecay"); stringBright = get ("stringBright"); stringPick = get ("stringPick");
         sampleLevel = get ("sampleLevel"); sampleLength = get ("sampleLength"); sampleRoot = get ("sampleRoot"); sampleStart = get ("sampleStart"); sampleLoop = get ("sampleLoop");
-        inputGain = get ("inputGain"); inputMonitor = get ("inputMonitor");
+        inputGain = get ("inputGain"); inputMonitor = get ("inputMonitor"); inputStereo = get ("inputStereo");
         vocoderOn = get ("vocoderOn"); vocoderBank = get ("vocoderBank"); vocoderMix = get ("vocoderMix");
         vocoderAttack = get ("vocoderAttack"); vocoderRelease = get ("vocoderRelease"); vocoderFormant = get ("vocoderFormant");
         vocoderSibilance = get ("vocoderSibilance");
@@ -89,6 +92,8 @@ struct Params
         tubeOn = get ("tubeOn"); tubeDrive = get ("tubeDrive"); tubeBias = get ("tubeBias");
         eqOn = get ("eqOn"); eqLowCut = get ("eqLowCut"); eqLowCutSlope = get ("eqLowCutSlope"); eqLowFreq = get ("eqLowFreq"); eqLowGain = get ("eqLowGain"); eqMid1Freq = get ("eqMid1Freq"); eqMid1Gain = get ("eqMid1Gain"); eqMid1Q = get ("eqMid1Q"); eqMid2Freq = get ("eqMid2Freq"); eqMid2Gain = get ("eqMid2Gain"); eqMid2Q = get ("eqMid2Q"); eqHighFreq = get ("eqHighFreq"); eqHighGain = get ("eqHighGain"); eqHighCut = get ("eqHighCut"); eqHighCutSlope = get ("eqHighCutSlope"); eqOutput = get ("eqOutput");
         { const char* ids[6] = { "eqLowCutOn", "eqLowOn", "eqMid1On", "eqMid2On", "eqHighOn", "eqHighCutOn" }; for (size_t b = 0; b < 6; ++b) eqBandOn[b] = get (ids[b]); }
+        eqLowBell = get ("eqLowBell"); eqLowQ = get ("eqLowQ");
+        deessOn = get ("deessOn"); deessFreq = get ("deessFreq"); deessThreshold = get ("deessThreshold"); deessRange = get ("deessRange"); deessQ = get ("deessQ");
         transOn = get ("transOn"); transAttack = get ("transAttack"); transSustain = get ("transSustain"); compOn = get ("compOn"); compMode = get ("compMode"); compThreshold = get ("compThreshold"); compRatio = get ("compRatio"); compAttack = get ("compAttack"); compRelease = get ("compRelease"); compKnee = get ("compKnee"); compMakeup = get ("compMakeup"); compMix = get ("compMix"); compScHpf = get ("compScHpf"); compSource = get ("compSource"); limOn = get ("limOn"); limCeiling = get ("limCeiling"); limRelease = get ("limRelease"); limLookahead = get ("limLookahead");
         ampOn = get ("ampOn"); ampModel = get ("ampModel"); ampGain = get ("ampGain"); ampBass = get ("ampBass"); ampMid = get ("ampMid"); ampTreble = get ("ampTreble"); ampPresence = get ("ampPresence"); ampMaster = get ("ampMaster"); ampSag = get ("ampSag"); ampValve = get ("ampValve"); ampOutput = get ("ampOutput"); cabType = get ("cabType"); cabMix = get ("cabMix");
         phaserOn = get ("phaserOn"); phaserRate = get ("phaserRate"); phaserDepth = get ("phaserDepth");
@@ -255,6 +260,7 @@ struct Params
         reverbWidth = get ("reverbWidth"); reverbFreeze = get ("reverbFreeze");
         complexOn = get ("complexOn"); modWave = get ("modWave"); modRatio = get ("modRatio"); fmIndex = get ("fmIndex");
         amDepth = get ("amDepth"); timbre = get ("timbre"); symmetry = get ("symmetry"); timbreMod = get ("timbreMod"); modLp = get ("modLp");
+        modPhase = get ("modPhase"); modFixed = get ("modFixed"); modFixedHz = get ("modFixedHz"); foldModel = get ("foldModel"); foldPerVoice = get ("foldPerVoice");
         modSync = get ("modSync"); complexModSource = get ("complexModSource");
         osc2SampleRoot = get ("osc2SampleRoot"); osc2SampleStart = get ("osc2SampleStart"); osc2SampleLoop = get ("osc2SampleLoop"); osc2SampleLength = get ("osc2SampleLength");
         dpcmSampleStart = get ("dpcmSampleStart"); dpcmSampleLength = get ("dpcmSampleLength");
@@ -406,7 +412,7 @@ struct Params
     std::atomic<float> *keyTranspose {}, *scaleMode {}, *scaleRoot {}, *scaleType {}, *scaleRound {};
     std::atomic<float> *chordOn {}, *chordType {}, *chordInversion {}, *chordOctave {}, *chordIntoArp {};
     std::atomic<float> *arpOn {}, *arpMode {}, *arpRate {}, *arpOctaves {}, *arpGate {}, *arpLatch {}, *arpBpm {}, *arpOneShot {};
-    std::atomic<float> *monoOut {}, *mdOutput {}, *snesOutput {}, *chipOutput {};
+    std::atomic<float> *monoOut {}, *monoBass {}, *monoBassFreq {}, *inputStereo {}, *eqLowBell {}, *eqLowQ {}, *deessOn {}, *deessFreq {}, *deessThreshold {}, *deessRange {}, *deessQ {}, *mdOutput {}, *snesOutput {}, *chipOutput {};
     std::atomic<float> *osc1Mute {}, *wtMute {}, *sampleMute {}, *stringMute {}, *osc2Mute {}, *osc3Mute {}, *noiseMute {};
     // Fuentes del mezclador del Synth (Solo, medidores, tira SIGNAL). Las cuatro últimas, la familia de Osc 2 y Osc 3 (formato 8)
     enum SourceIndex { srcOsc1 = 0, srcWavetable, srcSample, srcString, srcOsc2, srcOsc3, srcNoise,
@@ -426,6 +432,7 @@ struct Params
                        *osc3WtLevel {}, *osc3SampleLevel {}, *osc3WtMute {}, *osc3SampleMute {}, *osc2WtPosition {}, *osc2WtTable {}, *osc3Wave {}, *osc3Semi {}, *osc3Fine {},
                        *osc1TriSym {}, *osc1TriRound {}, *osc2TriSym {}, *osc2TriRound {}, *osc3TriSym {}, *osc3TriRound {},
                        *osc2UnisonVoices {}, *osc2UnisonDetune {}, *osc2UnisonSpread {}, *osc3UnisonVoices {}, *osc3UnisonDetune {}, *osc3UnisonSpread {},
+                       *superSawDetune {}, *superSawMix {}, *osc2SuperSawDetune {}, *osc2SuperSawMix {}, *osc3SuperSawDetune {}, *osc3SuperSawMix {},
                        *wtLevel {}, *wtTable {}, *wtPosition {},
                        *stringLevel {}, *stringDecay {}, *stringBright {}, *stringPick {},
                        *sampleLevel {}, *sampleLength {}, *sampleRoot {}, *sampleStart {}, *sampleLoop {}, *inputGain {}, *inputMonitor {},
@@ -473,7 +480,7 @@ struct Params
                        *reverbDecay {}, *reverbPredelay {}, *reverbDiffusion {}, *reverbDamp {}, *reverbTone {},
                        *reverbMod {}, *reverbWidth {}, *reverbFreeze {},
                        *complexOn {}, *modWave {}, *modRatio {}, *fmIndex {}, *amDepth {}, *timbre {}, *symmetry {},
-                       *timbreMod {}, *modLp {}, *modSync {}, *complexModSource {}, *osc2SampleRoot {}, *osc2SampleStart {}, *osc2SampleLoop {}, *osc2SampleLength {},
+                       *timbreMod {}, *modLp {}, *modPhase {}, *modFixed {}, *modFixedHz {}, *foldModel {}, *foldPerVoice {}, *modSync {}, *complexModSource {}, *osc2SampleRoot {}, *osc2SampleStart {}, *osc2SampleLoop {}, *osc2SampleLength {},
                        *dpcmSampleStart {}, *dpcmSampleLength {}, *mdSampleRoot {}, *mdSampleStart {}, *mdSampleLoop {}, *mdSampleLength {},
                        *snesSampleRoot {}, *snesSampleStart {}, *snesSampleLoop {}, *snesSampleLength {},
                        *n64SampleRoot {}, *n64SampleStart {}, *n64SampleLoop {}, *n64SampleLength {},

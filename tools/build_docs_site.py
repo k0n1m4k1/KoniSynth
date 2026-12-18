@@ -18,12 +18,17 @@
 # La versión sale de KONI_VERSION_LABEL en CMakeLists.txt.
 # Uso: python tools/build_docs_site.py [carpeta de salida]   (por defecto docs/site)
 #      python tools/build_docs_site.py --pages <carpeta>    web completa de konisynth.es (GitHub Pages): la portada de web/
-#      en la raíz (sin make_assets.py) y el manual en <carpeta>/manual
-import html, os, re, shutil, sys
+#      en la raíz (sin make_assets.py) y el manual en <carpeta>/manual, con las capturas en WebP (web/manual-img, las
+#      genera web/make_assets.py) y sitemap.xml con todas las páginas
+# Título y descripción de cada página para los buscadores: web/manual-seo.json (opcionales: h1, título visible, y lead,
+# primer párrafo). Una página nueva necesita su entrada: la generación falla si falta o sobra alguna.
+import html, json, os, re, shutil, struct, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCS = os.path.join(ROOT, 'docs')
 REPO_URL = 'https://github.com/k0n1m4k1/KoniSynth/blob/main/'
+SITE = 'https://konisynth.es/'
+WEB = os.path.join(ROOT, 'web')
 
 # Orden del selector Engine. (fichero, título en el menú)
 ENGINES = [('synth', 'Synth'), ('theremin', 'Theremin'), ('casio-vl1', 'Casio VL-1'), ('stylophone', 'Stylophone'),
@@ -258,16 +263,70 @@ def split_variants(name, text):
     return text[:s] + '\n' + body + '\n' + text[e:], out
 
 
-def page(title, body, nav, depth, ver, prev=None, nxt=None, crumb=''):
+def page_url(path):
+    """Ruta publicada de una página del manual (la portada, sin index.html)."""
+    return 'manual/' + ('' if path == 'index.html' else path)
+
+
+def page(seo, path, trail, image, body, nav, depth, ver, prev=None, nxt=None):
+    """seo: entrada de manual-seo.json; trail: [(nombre, URL absoluta, enlace relativo)] desde la portada de la web hasta
+    esta página (migas de pan); image: (URL, ancho, alto) de la imagen para redes sociales."""
     up = '../' * depth
     pager = '<div class="pager"><span>%s</span><span>%s</span></div>' % (
         '&larr; <a href="%s">%s</a>' % prev if prev else '', '<a href="%s">%s</a> &rarr;' % nxt if nxt else '')
     foot = '<footer>KoniSynth %s manual. Generated from the Markdown files in docs/.</footer>' % html.escape(ver)
-    return ('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">'
-            '<meta name="viewport" content="width=device-width,initial-scale=1">'
-            '<title>%s - KoniSynth %s manual</title><link rel="stylesheet" href="%sstyle.css"></head>'
-            '<body><div class="wrap">%s<main>%s%s%s%s</main></div></body></html>\n') % (
-        html.escape(title), html.escape(ver), up, nav, crumb, body, pager, foot)
+    crumb = '<p class="crumb">%s &rsaquo;</p>' % ' &rsaquo; '.join('<a href="%s">%s</a>' % (r, html.escape(n)) for n, _, r in trail[:-1])
+    ld = {'@context': 'https://schema.org', '@type': 'BreadcrumbList', 'itemListElement': [
+        {'@type': 'ListItem', 'position': i, 'name': n, 'item': u} for i, (n, u, _) in enumerate(trail, 1)]}
+    t, d, u = html.escape(seo['title']), html.escape(seo['desc']), SITE + page_url(path)
+    head = '\n'.join([
+        '<!DOCTYPE html>', '<html lang="en"><head><meta charset="utf-8">',
+        '<meta name="viewport" content="width=device-width,initial-scale=1">',
+        '<title>%s</title>' % t, '<meta name="description" content="%s">' % d, '<link rel="canonical" href="%s">' % u,
+        '<meta name="robots" content="index, follow, max-image-preview:large">',
+        '<meta property="og:type" content="article">', '<meta property="og:site_name" content="KoniSynth">',
+        '<meta property="og:url" content="%s">' % u, '<meta property="og:title" content="%s">' % t,
+        '<meta property="og:description" content="%s">' % d, '<meta property="og:image" content="%s">' % image[0],
+        '<meta property="og:image:width" content="%d">' % image[1], '<meta property="og:image:height" content="%d">' % image[2],
+        '<meta name="twitter:card" content="summary_large_image">',
+        '<link rel="icon" type="image/png" sizes="32x32" href="%simg/favicon-32.png">' % SITE,
+        '<script type="application/ld+json">%s</script>' % json.dumps(ld, ensure_ascii=False),
+        '<link rel="stylesheet" href="%sstyle.css"></head>' % up, ''])
+    return head + '<body><div class="wrap">%s<main>%s%s%s%s</main></div></body></html>\n' % (nav, crumb, body, pager, foot)
+
+
+def image_size(path):
+    """(ancho, alto) de un PNG; None si no lo es (los SVG se quedan sin medidas)."""
+    with open(path, 'rb') as f:
+        h = f.read(24)
+    return struct.unpack('>II', h[16:24]) if h[:8] == b'\x89PNG\r\n\x1a\n' else None
+
+
+def optimize_images(body, depth, webp):
+    """Medidas en cada imagen (el texto no salta al cargar) y, en la web publicada, su copia WebP."""
+    def fix(m):
+        src = m.group(1)
+        rel = src[3 * depth:]  # sin los ../: relativa a la carpeta del manual
+        if not rel.startswith('images/'):
+            return m.group(0)
+        size = image_size(os.path.join(DOCS, rel))
+        if webp and os.path.exists(os.path.join(WEB, 'manual-img', os.path.splitext(rel[7:])[0] + '.webp')):
+            src = os.path.splitext(src)[0] + '.webp'
+        return '<img src="%s"%s' % (src, ' width="%d" height="%d"' % size if size else '')
+    return re.sub(r'<img src="([^"]+)"', fix, body)
+
+
+def related(p, parent, pages, seo, up):
+    """Final de la página de un modelo: enlaces a las secciones de su motor y a los demás modelos."""
+    name, url = parent['title'].split(' (')[0], up + parent['path']
+    links = ['<a href="%s">%s manual</a>' % (url, html.escape(name))]
+    for title in ('Controls', 'Playing it', 'Factory presets'):
+        if re.search(r'(?m)^## %s\s*$' % title, parent['md']):
+            links.append('<a href="%s#%s">%s</a>' % (url, slug(title), title))
+    others = [q for q in pages if q['kind'] == 'sub' and q['parent'] == p['parent'] and q is not p]
+    return '<h2 id="related">More about the %s engine</h2><p>%s</p><ul>%s</ul>' % (
+        html.escape(name), ' &middot; '.join(links),
+        ''.join('<li><a href="%s%s">%s</a></li>' % (up, q['path'], html.escape(seo[q['path']].get('h1', q['title']))) for q in others))
 
 
 def first_image(md):
@@ -275,12 +334,16 @@ def first_image(md):
     return m.group(1) if m else ''
 
 
-def build(out):
+def build(out, webp=False):
     ver = version()
+    with open(os.path.join(WEB, 'manual-seo.json'), encoding='utf-8') as f:
+        seo = json.load(f)
     if os.path.isdir(out):
         shutil.rmtree(out)
     os.makedirs(out)
     shutil.copytree(os.path.join(DOCS, 'images'), os.path.join(out, 'images'))
+    if webp:
+        shutil.copytree(os.path.join(WEB, 'manual-img'), os.path.join(out, 'images'), dirs_exist_ok=True)
     with open(os.path.join(out, 'style.css'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(CSS.lstrip())
 
@@ -318,6 +381,8 @@ def build(out):
         os.makedirs(os.path.dirname(os.path.join(out, p['path'])) or out, exist_ok=True)
 
     published = {p['path'] for p in pages}
+    if published != set(seo):
+        sys.exit('web/manual-seo.json no cuadra con las páginas del manual: %s' % sorted(published ^ set(seo)))
     # Destinos de anclas que ahora son páginas propias: "engines/<motor>.html#<ancla>" -> página
     moved = {}
     for p in pages:
@@ -367,13 +432,14 @@ def build(out):
             return '../' * depth + target + ('#' + anchor if anchor else '')
 
         conv = Converter(link)
-        crumb = ''
+        meta, up = seo[p['path']], '../' * depth
+        trail = [('KoniSynth', SITE, SITE), ('Manual', SITE + page_url('index.html'), up + 'index.html')]
         if p['kind'] == 'index':
             cards = []
             for q in pages:
                 if q['kind'] in ('engine', 'sub'):
                     img = first_image(q['md'])
-                    shot = '<img src="%s" alt="">' % link(img, q['src'], 0) if img else ''
+                    shot = '<img src="%s" alt="" loading="lazy">' % link(img, q['src'], 0) if img else ''
                     sub = '<span class="sub">%s</span>' % html.escape(q['parent'].split(' (')[0]) if q['kind'] == 'sub' else ''
                     cards.append('<a href="%s">%s%s%s</a>' % (q['path'], shot, html.escape(q.get('nav', q['title'])), sub))
             first_guide = next((q for q in pages if q['kind'] == 'guide'), None)
@@ -405,24 +471,41 @@ def build(out):
                     rest = rest[m.end():]
             if p['kind'] in ('sub', 'annex'):
                 parent = next(q for q in pages if q['kind'] == 'engine' and q['title'] == p['parent'])
-                crumb = '<p class="crumb"><a href="%s%s">%s</a> &rsaquo;</p>' % ('../' * depth, parent['path'], html.escape(parent['title']))
-            body = conv.convert(title_line) + hero + chosen + conv.convert(rest)
+                trail.append((parent['title'], SITE + page_url(parent['path']), up + parent['path']))
+            h1 = conv.convert(title_line)
+            if 'h1' in meta:  # título completo, con el mismo id (las anclas no cambian)
+                h1 = re.sub(r'>.*</h1>', lambda m: '>%s</h1>' % html.escape(meta['h1']), h1)
+            lead = '<p>%s</p>' % html.escape(meta['lead'], quote=False) if 'lead' in meta else ''
+            # El lead va tras el primer párrafo del .md, que es el que describe el modelo
+            text = conv.convert(rest).replace('</p>', '</p>' + lead, 1) if lead else conv.convert(rest)
+            body = h1 + hero + chosen + text + (related(p, parent, pages, seo, up) if p['kind'] == 'sub' else '')
+            trail.append((meta.get('h1', p['title']), SITE + page_url(p['path']), ''))
+        shot = first_image(p['md'])
+        shot = link(shot, src, 0) if shot else ''
+        size = image_size(os.path.join(DOCS, shot)) if shot else None
+        image = (SITE + 'manual/' + shot,) + size if size else (SITE + 'img/og-image.jpg', 1200, 630)
         prev = nxt = None
         if k > 0:
             q = pages[k - 1]; prev = ('../' * depth + q['path'], q.get('nav', q['title']))
         if k + 1 < len(pages):
             q = pages[k + 1]; nxt = ('../' * depth + q['path'], q.get('nav', q['title']))
         with open(os.path.join(out, p['path']), 'w', encoding='utf-8', newline='\n') as f:
-            f.write(page(p['title'], body, nav_for(p['path'], depth), depth, ver, prev, nxt, crumb))
+            f.write(page(meta, p['path'], trail, image, optimize_images(body, depth, webp), nav_for(p['path'], depth), depth, ver,
+                         prev, nxt))
     print('%d páginas en %s (versión %s)' % (len(pages), out, ver))
+    return [page_url(p['path']) for p in pages]
 
 
 def build_pages(out):
     if os.path.isdir(out):
         shutil.rmtree(out)
-    web = os.path.join(ROOT, 'web')
-    shutil.copytree(web, out, ignore=shutil.ignore_patterns('make_assets.py', '__pycache__'))
-    build(os.path.join(out, 'manual'))
+    shutil.copytree(WEB, out, ignore=shutil.ignore_patterns('make_assets.py', '__pycache__', 'manual-img', 'manual-seo.json'))
+    urls = [''] + build(os.path.join(out, 'manual'), webp=True)
+    urls += sorted(f for f in os.listdir(WEB) if f.endswith('.html') and f != 'index.html')
+    with open(os.path.join(out, 'sitemap.xml'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n')
+        f.writelines('  <url><loc>%s%s</loc></url>\n' % (SITE, u) for u in urls)
+        f.write('</urlset>\n')
     print('portada de web/ en %s' % out)
 
 

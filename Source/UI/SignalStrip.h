@@ -165,7 +165,7 @@ public:
             {
                 juce::String t = it.tip;
                 if (it.muteSource >= 0)
-                    t << " LED: lit while it plays (amber = Solo); click it to mute, Ctrl+click to solo.";
+                    t << " LED: lit while it plays, with its level above 0 (amber = Solo, M = muted). Click it to turn the source off (M) or on again, at any level; Ctrl+click to solo.";
                 else if (it.ledToggle.isNotEmpty())
                     t << " Click the LED to turn it on or off.";
                 if (it.action == controls || it.action == pickSource) t << " Click the name: go to its module; double-click: its controls here.";
@@ -187,6 +187,7 @@ private:
         int led = -1;             // -1 sin LED, 0 apagado, 1 encendido, 2 solo (ámbar)
         juce::String ledToggle;   // interruptor que conmuta el LED
         int muteSource = -1;      // Synth: fuente cuyo Mute conmuta el LED (Ctrl: Solo)
+        bool muted = false;       // con Mute: una "M" en el sitio del LED y el nombre atenuado, como en las pestañas
         int action = none;
         int source = -1;          // Synth: Params::SourceIndex (pickSource)
         juce::String anchor;      // controls: mando cuya sección se muestra; fxBlock: nombre del bloque
@@ -586,14 +587,16 @@ private:
                 default:                    return false;
             }
         };
-        // LED de una fuente: el Mute (encendido = no silenciada); con Solo, ámbar la del Solo y apagadas las demás; apagado si
-        // la capa está vacía
+        // LED de una fuente, la regla de las pestañas (SourceTabs::sounding): encendido si suena, con nivel > 0 y sin Mute; con
+        // Solo, ámbar la del Solo y apagadas las demás; apagado si la capa está vacía. El clic conmuta el Mute con cualquier
+        // nivel: a nivel 0 el LED sigue apagado y lo que se ve es la "M"
         const auto source = [&] (int k, const juce::String& tipText, int stack = -1)
         {
             Item i; i.text = stack >= 0 ? stackNames[k] : names[k]; i.action = pickSource; i.source = k; i.levels.add (levels[k]);
             i.muteSource = k; i.tip = tipText; i.stack = stack; i.small = stack >= 0;
             const auto isEmpty = empty (k);
-            i.led = isEmpty ? 0 : solo >= 0 ? (solo == k ? 2 : 0) : (value (mutes[k]) < 0.5f ? 1 : 0);
+            i.muted = value (mutes[k]) > 0.5f;
+            i.led = isEmpty ? 0 : solo >= 0 ? (solo == k ? 2 : 0) : (! i.muted && value (levels[k]) > 0.0f ? 1 : 0);
             if (isEmpty)
                 i.tip << (k == Params::srcString ? " Off: no model chosen (None)."
                           : k == Params::srcSample || k == Params::srcOsc2Sample || k == Params::srcOsc3Sample ? " Off: no sample loaded."
@@ -932,7 +935,7 @@ private:
 
         juce::String sig;
         for (const auto& it : v)
-            sig << (int) it.type << it.text << '|' << it.led << '|' << it.levels.joinIntoString (",") << '|' << (int) it.carrier
+            sig << (int) it.type << it.text << '|' << it.led << (int) it.muted << '|' << it.levels.joinIntoString (",") << '|' << (int) it.carrier
                 << (int) it.focused << '|' << it.chip.toString() << ';';
         sig << modsText << selectedSource;
         if (! force && sig == signature)
@@ -1054,7 +1057,17 @@ private:
             g.drawText ("IN", juce::Rectangle<float> (x0 + 14.0f, bottom.getY(), inW + 2.0f, bottom.getHeight()), juce::Justification::centredLeft);
             return;
         }
-        if (it.led >= 0)
+        if (it.muted && it.led != 2) // la "M" de las pestañas, en el sitio del LED (la del Solo suena aunque tenga Mute)
+        {
+            const auto tag = juce::Rectangle<float> (13.0f, 13.0f).withCentre ({ b.getX() + 10.0f, b.getCentreY() });
+            g.setColour (Skin::c (0xffc8a020).withAlpha (0.85f));
+            g.fillRect (tag);
+            g.setColour (juce::Colours::black);
+            g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
+            g.drawText ("M", tag, juce::Justification::centred, false);
+            textArea = b.withTrimmedLeft (18.0f);
+        }
+        else if (it.led >= 0)
         {
             const auto d = 9.0f;
             const auto l = juce::Rectangle<float> (d, d).withCentre ({ b.getX() + 10.0f, b.getCentreY() });
@@ -1073,7 +1086,7 @@ private:
             textArea = b.withTrimmedLeft (18.0f);
         }
         g.setFont (juce::FontOptions (it.small ? 12.5f : 14.0f));
-        g.setColour (Skin::white().withAlpha (0.9f));
+        g.setColour (Skin::white().withAlpha (it.muted && it.led != 2 ? 0.45f : 0.9f));
         g.drawFittedText (it.text, textArea.toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
     }
 

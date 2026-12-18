@@ -859,17 +859,25 @@ static juce::String paramHelp (const juce::String& id)
                   "than saw, with a bit more edge than triangle.\n"
                   "Saw+Pulse, Saw+Tri, Tri+Pulse, Saw+Tri+Pulse: waveforms switched on together in one Prophet-5 "
                   "oscillator, mixed in its proportions (the pulse follows Pulse Width).\n"
-                  "Saw+Pulse (Juno): the Juno-106 saw and pulse together, at equal level." },
+                  "Saw+Pulse (Juno): the Juno-106 saw and pulse together, at equal level.\n"
+                  "Super Saw (JP-8000): seven saws detuned as on the Roland JP-8000, with a high-pass at the note: "
+                  "the trance lead and pad. SS Detune and SS Mix shape it; it uses its own seven copies, so the "
+                  "unison Voices and Detune knobs rest (Spread still opens it in stereo)." },
         { "attack", "How long the sound takes to reach full volume when you press a key." },
         { "decay", "How long the volume takes to fall from its peak to the Sustain level." },
         { "sustain", "Volume while you hold the key." },
         { "release", "How long the sound takes to fade out after you release the key." },
-        { "drift", "Analog instability: slow random detuning, like a vintage synth warming up." },
+        { "drift", "Analog instability: slow random detuning, like a vintage synth warming up.\n"
+                   "Subtle on a single note with one oscillator (a few cents). Easy to hear when two sounds beat "
+                   "together: two oscillators at the same pitch, octaves and chords.\n"
+                   "In the Synth it also makes the notes differ a little: filter cutoff (up to +/-10 % at full Drift) "
+                   "and, with Osc Phase on Auto, a random starting phase at any value above 0 %.\n"
+                   "Default: 20 %." },
         { "osc1Level", "Volume of Oscillator 1 in the mixer." },
         { "pulseWidth", "Changes the tone of the square wave: 50 % sounds hollow, extreme values sound thin and "
                         "nasal.\n"
-                        "Also the pulse in the Saw+Pulse, Tri+Pulse and Saw+Tri+Pulse waveforms of Osc 1, Osc 2 and "
-                        "the modulator." },
+                        "Also the pulse in the Saw+Pulse, Tri+Pulse and Saw+Tri+Pulse waveforms of Osc 1 and Osc 2. "
+                        "The modulator of the complex oscillator stays at 50 %." },
         { "pwmDepth", "Adds motion and body to the square wave and the pulse mixes: LFO 1 moves the pulse width "
                       "(PWM).\n"
                       "It is the attenuator of the LFO 1 -> PWM cable in Mod Patch (0 % = no cable)." },
@@ -877,6 +885,7 @@ static juce::String paramHelp (const juce::String& id)
                       "Tri-Saw: the Minimoog triangle-sawtooth.\n"
                       "Saw+Pulse, Saw+Tri, Tri+Pulse, Saw+Tri+Pulse (Prophet 5): Prophet-5 waveform mixes.\n"
                       "Saw+Pulse 1:1 (Juno-106): the Juno-106 mix (see Wave).\n"
+                      "Super Saw (JP-8000): seven detuned saws (see Wave), with SS Detune and SS Mix.\n"
                       "Its own wavetable and sample play alongside, at their own levels (WT Lvl, Smp Lvl)." },
         { "osc2WtPosition", "Where in the wavetable of Osc 2 the sound is taken from (its Wavetable tab). Heard with "
                             "its Level." },
@@ -903,6 +912,7 @@ static juce::String paramHelp (const juce::String& id)
                       "Tri-Saw: the Minimoog triangle-sawtooth.\n"
                       "The Saw/Tri/Pulse mixes are the Prophet-5 and Juno-106 ones (see Wave), with the pulse at 50 "
                       "%.\n"
+                      "Super Saw (JP-8000): seven detuned saws (see Wave), with SS Detune and SS Mix.\n"
                       "Its own wavetable and sample play alongside, at their own levels (WT Lvl, Smp Lvl). Sync works "
                       "with all of them." },
         { "osc3Sync", "Hard-syncs oscillator 3 to oscillator 1. Raise its tuning for the metallic sync sound.\n"
@@ -967,6 +977,21 @@ static juce::String paramHelp (const juce::String& id)
         { "osc3UnisonDetune", "How far apart the Oscillator 3 unison copies are tuned, in cents.\n"
                               "Spread evenly from -Detune to +Detune." },
         { "osc3UnisonSpread", "How wide the Oscillator 3 unison copies spread in stereo." },
+        { "superSawDetune", "Super Saw waveform: how far apart its seven saws are tuned, with the JP-8000 curve: gentle "
+                            "up to the middle, then steeper, and very wide at the top (about -2 / +1.8 semitones for the "
+                            "outer saws at 100 %).\n"
+                            "Default: 50 %." },
+        { "superSawMix", "Super Saw waveform: level of the six detuned saws against the centre one, with the JP-8000 "
+                         "curves (the centre saw gets quieter as the others come up, and the whole gets louder).\n"
+                         "Default: 50 %." },
+        { "osc2SuperSawDetune", "Super Saw waveform of Oscillator 2: how far apart its seven saws are tuned (see Osc 1 SS "
+                                "Detune).\nDefault: 50 %." },
+        { "osc2SuperSawMix", "Super Saw waveform of Oscillator 2: level of the six detuned saws against the centre one "
+                             "(see Osc 1 SS Mix).\nDefault: 50 %." },
+        { "osc3SuperSawDetune", "Super Saw waveform of Oscillator 3: how far apart its seven saws are tuned (see Osc 1 SS "
+                                "Detune).\nDefault: 50 %." },
+        { "osc3SuperSawMix", "Super Saw waveform of Oscillator 3: level of the six detuned saws against the centre one "
+                             "(see Osc 1 SS Mix).\nDefault: 50 %." },
         { "noiseLevel", "Volume of the noise in the mixer: wind, percussion, breath." },
         { "noiseColor", "The character of the noise. All except velvet play at the same level as white.\n"
                         "White: bright hiss. Pink: darker, like rain.\n"
@@ -1029,7 +1054,8 @@ static juce::String paramHelp (const juce::String& id)
                             "partials with a node there remain. The note sounds 1, 1.58, 2 or 2.32 octaves up." },
         { "sampleLevel", "Volume of the loaded sample in the mixer.\n"
                          "It goes through the filter and envelopes like an oscillator." },
-        { "sampleRoot", "The note at which the sample plays at its original pitch." },
+        { "sampleRoot", "The note at which the sample plays at its original pitch.\n"
+                       "A multisample instrument (.sfz, MPC .xpm) maps its own zones and root notes: Root is not used." },
         { "sampleStart", "Where sample playback starts." },
         { "sampleLength", "Cuts the sample after this time with a short fade (0 = full sample).\n"
                           "Short values give LA-style synthesis: a sampled attack transient over a synthesized "
@@ -1093,6 +1119,9 @@ static juce::String paramHelp (const juce::String& id)
                               "Full = up to the 4081-byte limit, about 1 s." },
         { "inputGain", "Level of the audio input (mic or line). Raise it if your mic is quiet." },
         { "inputMonitor", "Sends the input into the effects chain: your voice or instrument with echo, reverb, tape..." },
+        { "inputStereo", "How the input reaches the effects (Monitor).\n"
+                         "Mono: left and right averaged, both sides (default; a mic on one channel sounds centred).\n"
+                         "Stereo: left to left, right to right, to process a stereo instrument or a mix." },
         { "vocoderOn", "Turns the vocoder on: your voice (input) shapes the synth sound. Play notes while you speak." },
         { "vocoderBank", "How many bands the vocoder uses: more bands = clearer words.\n"
                          "VP-330: 10 bands (Roland). 16 bands: EMS style. 32: the most intelligible." },
@@ -1365,6 +1394,17 @@ static juce::String paramHelp (const juce::String& id)
         { "compSource", "What drives the compressor.\n"
                         "Off: the synth itself (Internal).\n"
                         "Audio In: the audio input. Ducking: a voice or a kick lowers the synth." },
+        { "deessOn", "De-esser / dynamic EQ band: cuts a band only when it gets too loud.\n"
+                     "Tames sibilance, harsh cymbals and peaks in 2.5-8 kHz without dulling the sound the rest of the "
+                     "time. After the transient shaper, before the compressor. Off by default." },
+        { "deessFreq", "Centre of the band that is watched and cut. Sibilance: 5-8 kHz. Harshness: 2.5-5 kHz. Default 6 kHz." },
+        { "deessThreshold", "Band level where the cut starts: above it the band is brought back towards the threshold.\n"
+                            "Lower = acts more often. Default -30 dB." },
+        { "deessRange", "Maximum cut, in dB. 0 = does nothing. Default 6 dB." },
+        { "deessQ", "Width of the band. Low Q = wide (an octave or more); high Q = narrow. Default 1.4 (about an octave)." },
+        { "monoBass", "Keeps the bass in the centre: below Mono Bass Freq, left and right become one.\n"
+                      "Above it the stereo image is unchanged. Clubs and phone speakers play the low end in mono. Off by default." },
+        { "monoBassFreq", "Below this frequency the sound is mono (Linkwitz-Riley, 24 dB/oct, on the side signal). Default 120 Hz." },
         { "limOn", "Turns the output limiter on: the sample peaks never exceed the ceiling.\n"
                    "It is the very last stage, after Gain and Mono." },
         { "limCeiling", "The highest peak the output can reach. -0.3 dB leaves a little room for converters.\n"
@@ -1382,6 +1422,10 @@ static juce::String paramHelp (const juce::String& id)
                            "235, 516 and 1098 Hz). 12: gentle. 24: standard. 48: brick-wall." },
         { "eqLowFreq", "Where the bass band starts (low shelf corner frequency)." },
         { "eqLowGain", "More or less bass (low shelf): weight and body of the sound." },
+        { "eqLowBell", "Shape of the Low band.\n"
+                       "Shelf: lifts or cuts everything below the frequency (default).\n"
+                       "Bell: only around the frequency, with Low Q. Use it for sub-bass bumps below 80 Hz (a kick's boom)." },
+        { "eqLowQ", "Width of the Low band when it is a Bell. Low Q = wide, high Q = narrow. Default 1.0." },
         { "eqMid1Freq", "Centre frequency of mid band 1.\n"
                         "Typical: 200-800 Hz for body or mud, a scoop around 500 Hz for metal." },
         { "eqMid1Gain", "Boosts or cuts mid band 1." },
@@ -1741,7 +1785,31 @@ static juce::String paramHelp (const juce::String& id)
         { "complexOn", "Turns the complex oscillator (Buchla 259 style) on for oscillator 1." },
         { "modWave", "Shape of the modulator oscillator.\n"
                      "Tri-Saw: the Minimoog triangle-sawtooth. The Saw/Tri/Pulse mixes: see Wave." },
-        { "modRatio", "Modulator/main frequency ratio: whole numbers = harmonic, others = bell-like." },
+        { "modRatio", "Modulator/main frequency ratio: whole numbers = harmonic, others = bell-like.\n"
+                      "The knob catches on the simple ratios (0.5, 1, 1.5, 2, 3...). Hold Shift while dragging for the values in "
+                      "between." },
+        { "modFixed", "Fixed Hz: the internal modulator keeps one frequency in Hz on every key, instead of following the note.\n"
+                      "High = a metallic or vocal colour that does not move with the note. Low = a slow modulation of AM/Ring and "
+                      "T.Mod. The Ratio knob becomes Mod Hz.\n"
+                      "Default: Off." },
+        { "modFixedHz", "Frequency of the internal modulator with Fixed Hz on. Pitch bend, vibrato and Drift do not move it.\n"
+                        "Default: 220 Hz." },
+        { "modPhase", "Where Osc 1 starts in its cycle when a note begins, with the modulator starting at 0.\n"
+                      "Any angle makes every note sound alike, and the angle itself changes the timbre (most at whole-number "
+                      "ratios).\n"
+                      "Free: Osc 1 starts where Osc Phase says; with Drift above 0 that is a random point, so with a whole-number Ratio "
+                      "each note has its own timbre and level.\n"
+                      "One voice only: with unison, or with Mod Sync, it has no effect.\n"
+                      "Default: Free (fully down)." },
+        { "foldModel", "The wavefolder that Timbre drives.\n"
+                       "Sine: smooth, FM-like.\n"
+                       "Buchla 259: the circuit of the 1970 original, five folding stages in parallel with its fixed 1.3 kHz tone "
+                       "filter. Darker, with corners.\n"
+                       "Default: Sine." },
+        { "foldPerVoice", "With unison or Super Saw, folds each voice on its own instead of their sum.\n"
+                          "Off: the voices fold together and grind against each other. On: a clean stack of folded tones, and T.Mod "
+                          "follows the modulator of each voice. Uses more CPU.\n"
+                          "Default: Off." },
         { "fmIndex", "FM amount: more = richer, more metallic timbre." },
         { "amDepth", "Amplitude modulation. At 100 % it is ring modulation (robot or bell sound)." },
         { "timbre", "Wavefolding: progressively adds harmonics." },

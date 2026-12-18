@@ -153,9 +153,11 @@ int render (juce::AudioPluginInstance& plugin, int argc, char** argv)
     // (osc2SamplePath, el de Osc 2 en modo Sample) y --prop=<nombre>=<valor>
     std::vector<std::pair<juce::String, juce::String>> props;
     juce::File dumpState; // --dump-state=<fichero>: estado del plugin (tras parámetros y propiedades) en el formato de filterState del standalone
+    juce::File loadState; // --load-state=<fichero.xml>: estado de partida en XML (p. ej. un proyecto de una versión anterior), antes de las propiedades
     // --host-bpm=<BPM> [--host-ppq=<negra inicial>]: transporte de host reproduciendo desde el inicio del render (sin él, sin host)
     std::optional<double> hostBpm;
     double hostPpq = 0.0;
+    juce::AudioBuffer<float> input; // --input=<wav>: entrada de audio del plugin (moduladora del vocoder, entrada externa del Polivoks, clave del compresor)
     for (int a = 5; a < argc; ++a)
     {
         const juce::String arg = juce::String::fromUTF8 (argv[a]);
@@ -176,8 +178,25 @@ int render (juce::AudioPluginInstance& plugin, int argc, char** argv)
             hostBpm = arg.fromFirstOccurrenceOf ("=", false, false).getDoubleValue();
         else if (arg.startsWith ("--host-ppq="))
             hostPpq = arg.fromFirstOccurrenceOf ("=", false, false).getDoubleValue();
+        else if (arg.startsWith ("--input="))
+        {
+            // Debe tener la frecuencia de --rate (dado antes) o la de por defecto: no se remuestrea
+            juce::AudioFormatManager formats;
+            formats.registerBasicFormats();
+            const auto file = juce::File::getCurrentWorkingDirectory().getChildFile (arg.fromFirstOccurrenceOf ("=", false, false));
+            const std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+            if (reader == nullptr || ! juce::approximatelyEqual (reader->sampleRate, rate))
+            {
+                std::printf ("--input: no se puede leer %s a %.0f Hz\n", file.getFullPathName().toRawUTF8(), rate);
+                return 1;
+            }
+            input.setSize (2, (int) reader->lengthInSamples);
+            reader->read (&input, 0, input.getNumSamples(), 0, true, true); // mono: se copia a los dos canales
+        }
         else if (arg.startsWith ("--dump-state="))
             dumpState = juce::File::getCurrentWorkingDirectory().getChildFile (arg.fromFirstOccurrenceOf ("=", false, false));
+        else if (arg.startsWith ("--load-state="))
+            loadState = juce::File::getCurrentWorkingDirectory().getChildFile (arg.fromFirstOccurrenceOf ("=", false, false));
         else if (arg.startsWith ("--param=")) // parámetro por su ID y valor real (como en los presets de fábrica)
             props.push_back ({ "param:" + arg.fromFirstOccurrenceOf ("=", false, false).upToFirstOccurrenceOf ("=", false, false),
                                arg.fromFirstOccurrenceOf ("=", false, false).fromFirstOccurrenceOf ("=", false, false) });
@@ -212,7 +231,7 @@ int render (juce::AudioPluginInstance& plugin, int argc, char** argv)
         }
     }
 
-    if (! props.empty())
+    if (! props.empty() || loadState != juce::File())
     {
         juce::MemoryBlock state;
         plugin.getStateInformation (state);
@@ -225,6 +244,13 @@ int render (juce::AudioPluginInstance& plugin, int argc, char** argv)
             if (auto xml = juce::AudioProcessor::getXmlFromBinary (inner.getData(), (int) inner.getSize()))
             {
                 const auto oldLength = 9 + (size_t) juce::ByteOrder::littleEndianInt (static_cast<const char*> (inner.getData()) + 4);
+                if (loadState != juce::File())
+                {
+                    if (auto loaded = juce::parseXML (loadState))
+                        xml = std::move (loaded);
+                    else
+                        std::printf ("  [aviso] --load-state: no es un XML legible\n");
+                }
                 for (const auto& [name, value] : props)
                 {
                     if (name.startsWith ("learn:"))
@@ -316,6 +342,9 @@ int render (juce::AudioPluginInstance& plugin, int argc, char** argv)
                 midi.addEvent (e.message, at - pos);
         buffer.setSize (2, n, false, false, true);
         buffer.clear();
+        if (const auto m = std::min (n, input.getNumSamples() - pos); m > 0)
+            for (int c = 0; c < 2; ++c)
+                buffer.copyFrom (c, 0, input, c, pos, m);
         playHead.sample = pos;
         plugin.processBlock (buffer, midi);
         for (int c = 0; c < outChannels; ++c)
@@ -1705,11 +1734,16 @@ int tapTest()
         AudioTap data (48000.0);
         const auto cap = (juce::uint64) data.capacityFrames(), guard = (juce::uint64) 48000;
         std::atomic<bool> stop { false };
+        // El lector solo acepta una lectura si el escritor no avanza mientras copia: cuántas salen depende de cómo reparta el
+        // sistema los dos hilos. Por eso el escritor sigue hasta que haya bastantes (tope: 100 veces los bloques mínimos)
+        constexpr juce::int64 enough = 100;
+        constexpr int minBlocks = 40000, maxBlocks = 100 * minBlocks;
+        std::atomic<juce::int64> accepted { 0 };
         std::thread w ([&]
         {
             juce::AudioBuffer<float> b (2, 512);
             juce::uint64 frame = 0;
-            for (int k = 0; k < 40000; ++k)
+            for (int k = 0; k < minBlocks || (accepted <= enough && k < maxBlocks); ++k)
             {
                 for (int i = 0; i < 512; ++i)
                 {
@@ -1723,7 +1757,7 @@ int tapTest()
             }
             stop = true;
         });
-        juce::int64 reads = 0, accepted = 0, wrong = 0, oldEdgeAccepted = 0;
+        juce::int64 reads = 0, wrong = 0, oldEdgeAccepted = 0;
         while (! stop)
         {
             const auto end = data.framesWritten();
@@ -1742,8 +1776,8 @@ int tapTest()
             }
         }
         w.join();
-        check (accepted > 100 && wrong == 0 && oldEdgeAccepted == 0,
-               "lecturas en el borde antiguo a la vez que se escribe: " + juce::String (reads) + " pedidas, " + juce::String (accepted)
+        check (accepted > enough && wrong == 0 && oldEdgeAccepted == 0,
+               "lecturas en el borde antiguo a la vez que se escribe: " + juce::String (reads) + " pedidas, " + juce::String (accepted.load())
                + " devueltas, " + juce::String (wrong) + " muestras de otra posición; en escrito - capacidad: "
                + juce::String (oldEdgeAccepted) + " devueltas (debe ser 0: el escritor puede estar ahí)");
     }

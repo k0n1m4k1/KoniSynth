@@ -56,11 +56,13 @@ and loading the app state and the same main menu (see [Skins and Options](10-ski
 
 The **SIGNAL** strip shows the path of the sound in the current engine, from the sources to the output: the LED of
 each chip switches that module on or off, its name scrolls to its controls (double-click opens them) and the small bar
-under it is its level (drag or use the wheel; double-click resets it). The first chip, **SIGNAL / IN**, opens the mixer
+under it is its level (drag or use the wheel; double-click resets it). The LED of a sound source is lit only while it
+plays: it goes off at level 0 and when the source is muted (**M** next to its name); Ctrl-click the LED to solo it. The first chip, **SIGNAL / IN**, opens the mixer
 (see [Mixer, audio input and vocoder](12-mixer-and-vocoder.md)).
 
 Under it is the **ENGINE** area with the panel of the instrument, then the effect blocks (COLOR, AMPLIFIER, DYNAMICS,
-MOD FX, ENSEMBLE, SPACE, MEDIA FX, OUTPUT). Each block has a vertical tab on its left:
+MOD FX, ENSEMBLE, SPACE, MEDIA FX, OUTPUT). Each block has a vertical tab on its left (what
+each effect does: [Effects](15-effects.md)):
 
 - click the tab to fold or unfold the block; folded blocks move to a bar at the bottom of the window, and a click there
   brings them back;
