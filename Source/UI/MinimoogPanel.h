@@ -14,7 +14,7 @@
 //   Model D (1978): balancines azules y rojos, solo las cifras pares, ruedas blancas estriadas, caoba oscura.
 //   Model C (prototipo de 1970, foto de EMEAPP): balancines azules, contornos RISE / FALL TIME, sin A-440 (un jack).
 // Marcas solo en texto, sin logotipos. Recuadros discontinuos: lo que no está en el aparato (DRIFT, OUTPUT FEEDBACK y el
-// A-440 del Model C). PHONES VOLUME, sin función (no hay salida de auriculares propia): dibujado y atenuado.
+// A-440 del Model C). PHONES VOLUME (no hay salida de auriculares propia) mueve el mismo VOLUME de salida.
 
 namespace MmLook
 {
@@ -267,6 +267,8 @@ public:
         add ("mmVolume", K::knob, 2215, 140, 42);
         add ("mmMainOn", K::rocker, 2365, 140, 0);
         add ("mmA440", K::rocker, 2215, 305, 0);
+        // PHONES VOLUME: no hay salida de auriculares propia; mueve el mismo VOLUME de salida (los dos mandos van juntos)
+        add ("mmVolume", K::knob, 2215, 470, 42);
         // Controlador de la mano izquierda y lo añadido (coordenadas de diseño, banda inferior): designBand = true
         const auto band = [&] (const char* id, K k, float x, float y, float r)
         {
@@ -477,17 +479,6 @@ public:
         }
         T (2222, 408, 15, v.vol);
         scale (2215, 470, 42, s010, t10);
-        {
-            // PHONES VOLUME sin función: perilla dibujada y atenuada
-            const auto c = P (2215, 470);
-            const auto R = 42.0f * kPx * s;
-            g.setColour (juce::Colour (0xff101010));
-            g.fillEllipse (juce::Rectangle<float> (2.0f * R, 2.0f * R).withCentre (c));
-            g.setColour (juce::Colour (0xff5a5a58));
-            g.fillEllipse (juce::Rectangle<float> (1.28f * R, 1.28f * R).withCentre (c));
-            g.setColour (juce::Colours::black.withAlpha (0.45f));
-            g.fillRect (juce::Rectangle<float> (P (2140, 418), P (2290, 560)));
-        }
         T (2365, 408, 15, "PHONES");
         {
             const auto c = P (2365, 470);
