@@ -47,8 +47,10 @@ static juce::String engineDisplayName (int k, const juce::StringArray& choices)
         { 14, "Roland MT-32 (1987)" },
         { 15, "Gravis UltraSound (1992)" },
         { 13, "Yamaha OPL (1984)" }, // el primero de la familia, el YM3526 (Layout.h, oplModel)
-        { 16, "M-VAVE FM-1 (2026)" },
-        { 17, "Moog Minimoog Model D (1970)" } }; // primeras unidades de serie, n.º 1001 (cada modelo lleva su año en mmModel) // presentado a mediados de junio de 2026 (Synth Anatomy, MATRIXSYNTH 27-06-2026)
+        { 16, "M-VAVE FM-1 (2026)" }, // presentado a mediados de junio de 2026 (Synth Anatomy, MATRIXSYNTH 27-06-2026)
+        // Los dos primeros modelos, ambos de 1970: el prototipo Model C y las primeras unidades de serie del Model D (n.º 1001).
+        // El Model D 1978 (placa D) lleva su año en su opción de mmModel, como los chips de OPL o los kits de Drum Machine
+        { 17, "Moog Minimoog Model C/D (1970)" } };
     if (const auto it = shown.find (k); it != shown.end())
         return it->second;
     return juce::isPositiveAndBelow (k, choices.size()) ? choices[k] : juce::String ("?");
