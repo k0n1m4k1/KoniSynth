@@ -116,7 +116,18 @@ h2 { margin: 0 0 8px; font: 700 34px/1.15 var(--display); letter-spacing: -.02em
 
 /* Demos de audio: carrusel con una flecha a cada lado y momentos que se pueden pulsar. Las tarjetas comparten celda para que
    la altura no salte al cambiar; sin JavaScript (sin .live) salen una debajo de otra y sin flechas */
-#listen { margin-top: 24px; padding-bottom: 48px; background: #fff; box-shadow: 0 0 0 100vmax #fff; clip-path: inset(0 -100vmax); } /* franja blanca a todo el ancho */
+/* Franja a todo el ancho con el cielo nocturno y la Vía Láctea (img/milky-way.webp, generado por make_assets.py sky); el
+   pseudoelemento sale del ancho de .wrap hasta los bordes de la ventana (body recorta el desbordamiento horizontal) */
+#listen { position: relative; isolation: isolate; margin-top: 24px; padding-bottom: 56px; color: #ddd8e6; }
+#listen::before { content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: 50%; width: 100vw; margin-left: -50vw;
+  background: radial-gradient(ellipse at 50% 120%, rgba(255, 204, 77, .10), transparent 60%), #070a18 url(img/milky-way.webp) center / cover; }
+#listen .label { color: var(--gold-bright); }
+#listen h2 { color: #f7f2e7; }
+#listen .sub, #listen .credit { color: #c3bdd2; }
+#listen .credit b, #listen .credit a { color: var(--gold-bright); }
+#listen .note { color: #9a94ad; }
+#listen .demo, #listen .album { color: var(--ink); } /* las placas siguen siendo claras */
+#listen .demo, #listen .album, #listen .turn { box-shadow: 0 0 0 1px rgba(255, 204, 77, .12), 0 0 34px rgba(255, 204, 77, .10), 0 22px 50px rgba(0, 0, 0, .45); }
 .credit { margin: 0 0 22px; text-align: center; font: 500 19px/1.4 var(--display); color: var(--ink-soft); }
 .credit b { font-weight: 700; color: var(--gold-deep); }
 .credit small { display: block; margin-top: 4px; font: 400 15px/1.5 var(--sans); }
@@ -141,7 +152,7 @@ h2 { margin: 0 0 8px; font: 700 34px/1.15 var(--display); letter-spacing: -.02em
 .turn:active { transform: scale(.94); }
 @media (prefers-reduced-motion: reduce) { .demos.live .demo, .demos.live .demo.off, .demos.live .turn { animation: none; transition: none; } }
 .turn:focus-visible { outline: 2px solid var(--gold-deep); outline-offset: 2px; }
-.demos.live .where { display: block; grid-column: 1 / -1; grid-row: 2; margin: 0; text-align: center; font: 600 13px/1.4 var(--mono); color: var(--gold-deep); }
+.demos.live .where { display: block; grid-column: 1 / -1; grid-row: 2; margin: 0; text-align: center; font: 600 13px/1.4 var(--mono); color: var(--gold-bright); }
 .demo { padding: 22px; border-radius: var(--radius); background: linear-gradient(var(--plate-top), var(--plate-bottom));
   border: 1px solid var(--line); box-shadow: var(--shadow); }
 .demo h3 { margin: 0; font: 650 22px/1.3 var(--display); display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
@@ -343,3 +354,87 @@ footer a:hover { color: var(--gold-deep); }
   .card.feature { grid-column: auto; }
   .stats { grid-template-columns: 1fr 1fr; }
 }
+
+/* ===== Capa sci-fi / new age con la misma paleta (papel, tinta y oro). Todo lo de abajo es decorativo: quitar este bloque
+   devuelve el estilo anterior. Halos cálidos y una retícula de puntos en el papel, órbitas detrás del título, esquinas de
+   visor (HUD) en las placas, brillo en el oro y líneas de luz en la barra y el pie ===== */
+/* Chapa del casco de una nave: una sola imagen con transparencia (img/hull.webp, make_assets.py hull), sin teselar,
+   fija respecto a la ventana sobre el color del papel: el contenido pasa por delante del casco. Además,
+   metal cepillado en las placas y sombras por capas */
+:root {
+  --brushed: repeating-linear-gradient(0deg, rgba(255, 255, 255, .30) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(0deg, rgba(120, 95, 55, .035) 0 1px, transparent 1px 5px);
+  --shadow: 0 1px 0 rgba(255, 255, 255, .95) inset, 0 -1px 0 rgba(120, 95, 55, .12) inset, 0 1px 2px rgba(42, 38, 34, .16),
+    0 6px 14px -2px rgba(42, 38, 34, .14), 0 20px 38px -12px rgba(42, 38, 34, .26);
+}
+body { overflow-x: clip;
+  background:
+    radial-gradient(1100px 560px at 12% -8%, rgba(255, 204, 77, .16), transparent 62%),
+    radial-gradient(900px 520px at 96% 4%, rgba(194, 138, 18, .10), transparent 60%),
+    url(img/hull.webp) 50% 50% / cover fixed,
+    var(--paper); }
+.bar { background: var(--brushed), rgba(244, 239, 228, .92); }
+.stats { border: 0; border-radius: var(--radius); background: var(--brushed), linear-gradient(var(--plate-top), var(--plate-bottom));
+  box-shadow: var(--shadow); }
+.stat + .stat { border-left-color: rgba(120, 95, 55, .18); box-shadow: inset 1px 0 0 rgba(255, 255, 255, .85); }
+footer { background: url(img/hull.webp) 50% 50% / cover fixed, linear-gradient(var(--paper-deep), #e2d9c6); }
+/* Pantallas táctiles: iOS no admite fondos fijos y el casco se estiraría a toda la página; ahí va una vez, arriba */
+@media (hover: none) {
+  body { background-attachment: scroll; background-size: auto, auto, 100% auto, auto; background-repeat: no-repeat; }
+  footer { background-attachment: scroll; }
+}
+.bar { border-bottom-color: transparent; }
+.bar::after, footer::before { content: ""; position: absolute; left: 0; right: 0; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--gold) 25%, var(--gold-bright) 50%, var(--gold) 75%, transparent);
+  box-shadow: 0 0 10px rgba(255, 204, 77, .55); }
+.bar::after { bottom: 0; }
+footer { position: relative; border-top: 0; }
+footer::before { top: 0; }
+
+/* Portada: anillos concéntricos que se desvanecen y una órbita discontinua que gira muy despacio */
+.hero { position: relative; isolation: isolate; }
+.hero::before, .hero::after { content: ""; position: absolute; z-index: -1; left: 50%; border-radius: 50%; pointer-events: none; }
+.hero::before { top: -40px; width: 900px; height: 900px; margin-left: -450px;
+  background: repeating-radial-gradient(circle, transparent 0 69px, rgba(194, 138, 18, .16) 70px, transparent 71.5px);
+  mask-image: radial-gradient(circle, #000 18%, transparent 62%); -webkit-mask-image: radial-gradient(circle, #000 18%, transparent 62%); }
+.hero::after { top: 60px; width: 620px; height: 620px; margin-left: -310px; border: 1px dashed rgba(194, 138, 18, .35);
+  mask-image: linear-gradient(#000 45%, transparent 75%); -webkit-mask-image: linear-gradient(#000 45%, transparent 75%);
+  animation: orbit 240s linear infinite; }
+@keyframes orbit { to { transform: rotate(1turn); } }
+.hero h1 em { background: linear-gradient(100deg, #d99a17, var(--gold-bright) 48%, var(--gold) 80%); -webkit-background-clip: text;
+  background-clip: text; color: transparent; filter: drop-shadow(0 0 18px rgba(255, 204, 77, .35)); }
+.kicker { box-shadow: 0 0 0 4px rgba(255, 204, 77, .12), 0 0 22px rgba(255, 204, 77, .30); }
+.stat b { font-variant-numeric: tabular-nums; text-shadow: 0 0 18px rgba(255, 204, 77, .45); }
+.shot { box-shadow: 0 1px 0 #fff inset, 0 20px 60px rgba(42, 38, 34, .16), 0 0 0 4px rgba(194, 138, 18, .08), 0 0 70px rgba(255, 204, 77, .22); }
+
+/* Rótulos de sección como lecturas de un instrumento: rombo luminoso, letra monoespaciada y línea de luz */
+.label { font-family: var(--mono); letter-spacing: .24em; }
+.label::before { content: ""; width: 7px; height: 7px; flex: none; transform: rotate(45deg); border: 1px solid var(--gold);
+  background: var(--gold-bright); box-shadow: 0 0 8px rgba(255, 204, 77, .9); }
+
+/* Botones dorados con halo */
+.btn.gold { box-shadow: 0 1px 0 rgba(255, 255, 255, .6) inset, 0 2px 6px rgba(154, 107, 6, .25), 0 0 22px rgba(255, 204, 77, .35); }
+.btn.gold:hover { box-shadow: 0 1px 0 rgba(255, 255, 255, .6) inset, 0 2px 6px rgba(154, 107, 6, .25), 0 0 32px rgba(255, 204, 77, .6); }
+
+/* Esquinas de visor (HUD) en las placas; el tornillo de los pilares pasa a ser un piloto dorado */
+.demo, .album, .pillar, .card, .steps li, .os, .builton, .fxcard, .figshot, .shot { position: relative; }
+.demo, .album, .pillar, .card, .steps li, .os, .builton, .fxcard, .figshot, .shot, .fx, .btn, .turn {
+  background: var(--brushed), linear-gradient(var(--plate-top), var(--plate-bottom)); }
+.btn.gold { background: var(--brushed), linear-gradient(#ffd666, #e8ad2a); }
+.btn.gold:hover { background: var(--brushed), linear-gradient(#ffdc7a, #f0b73a); }
+.demo::after, .album::after, .pillar::after, .card::after, .steps li::after, .os::after, .builton::after, .fxcard::after,
+.figshot::after, .shot::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; opacity: .75;
+  --c: linear-gradient(var(--gold), var(--gold));
+  --r: radial-gradient(circle at 42% 40%, #fff 0 .8px, #e4d9c3 1.5px, rgba(120, 95, 55, .65) 2.6px, rgba(120, 95, 55, .2) 3.2px, transparent 3.6px); /* remache con volumen */
+  background: var(--r) 5px 5px / 10px 10px, var(--r) calc(100% - 5px) 5px / 10px 10px, var(--r) 5px calc(100% - 5px) / 10px 10px,
+    var(--r) calc(100% - 5px) calc(100% - 5px) / 10px 10px,
+    var(--c) 0 0 / 14px 1.5px, var(--c) 0 0 / 1.5px 14px, var(--c) 100% 0 / 14px 1.5px, var(--c) 100% 0 / 1.5px 14px,
+    var(--c) 0 100% / 14px 1.5px, var(--c) 0 100% / 1.5px 14px, var(--c) 100% 100% / 14px 1.5px, var(--c) 100% 100% / 1.5px 14px;
+  background-repeat: no-repeat; }
+.pillar::before { top: 12px; right: 12px; width: 6px; height: 6px; background: var(--gold-bright);
+  box-shadow: 0 0 0 1px rgba(194, 138, 18, .5), 0 0 10px rgba(255, 204, 77, .9); }
+.card:hover, .fxcard:hover { box-shadow: var(--shadow), 0 0 26px rgba(255, 204, 77, .30); }
+.fxcard { transition: box-shadow .2s ease; }
+.ticks li::before { box-shadow: 0 0 0 2px var(--gold-wash), 0 0 8px rgba(255, 204, 77, .8); }
+@media (prefers-reduced-motion: reduce) { .hero::after { animation: none; } }
