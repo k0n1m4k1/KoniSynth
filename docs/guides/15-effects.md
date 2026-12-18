@@ -24,6 +24,7 @@ want to hear it. You don't need to know anything about mixing to follow it.
 | Able to say "ah" and "oh" | [Formant](#formant-filter) | COLOR |
 | Brighter, darker, less muddy | [Equalizer](#equalizer) | COLOR |
 | Punchier, or softer at the start | [Transient](#transient-shaper) | DYNAMICS |
+| Less hissy on "s" and "t", less harsh in the highs | [De-esser](#de-esser) | DYNAMICS |
 | More even, with every note at a similar level | [Compressor](#compressor) | DYNAMICS |
 | Old and worn, like a cassette | [Media](#media-cassette-vinyl-and-tape) | MEDIA FX |
 
@@ -112,14 +113,14 @@ For fine work, click the curve or **EQ Bands...** and you get a full parametric 
 In that window:
 
 - Drag a point to change its frequency and gain.
-- Use the mouse wheel over points **1** or **2** to make the band wider or narrower (Q).
+- Use the mouse wheel over points **1** or **2** (or **L**, when it is a bell) to make the band wider or narrower (Q).
 - Double-click a point to bring it back to 0 dB.
 - Each band has its own switch, so you can compare with and without it.
 
 | Band | What it is for | Frequency / default |
 |---|---|---|
 | **Low Cut** | Removes rumble below a frequency. Off at 20 Hz. | 20 Hz-1 kHz / 20 Hz |
-| **Low** | More or less bass. | 30-600 Hz / 100 Hz |
+| **Low** | More or less bass. A shelf by default; **Shape** turns it into a bell with its own **Q**, to work on one zone (the boom of a kick at 60 Hz, the body of a bass at 120 Hz) without moving the deep sub. | 30-600 Hz / 100 Hz, Shelf, Q 1 |
 | **Mid 1** | Body and mud, usually between 200 and 800 Hz. The **Mid** knob of the panel. | 80 Hz-4 kHz / 400 Hz |
 | **Mid 2** | Presence and attack, usually between 1 and 5 kHz. | 300 Hz-12 kHz / 2.5 kHz |
 | **High** | Air and brightness. | 1-18 kHz / 8 kHz |
@@ -161,7 +162,7 @@ Distortion and chords don't always get along. If a chord turns to mush, lower **
 
 Hear it in: **Personal Twang Guitar** (Bassman, almost clean), **Darkwave Razor Guitar**, **Industrial Drive Guitar**.
 
-## DYNAMICS: transient shaper, compressor and sidechain
+## DYNAMICS: transient shaper, de-esser, compressor and sidechain
 
 ![DYNAMICS block: transient shaper, sidechain and compressor with its curve and needle meter](../images/guides/fx-dynamics.png)
 
@@ -176,6 +177,23 @@ It changes the start and the tail of each note separately. Turn **Attack** up an
 | **Sustain** | Up: longer tails. Down: shorter and drier notes. | -100 to +100 % / 0 % |
 
 Try it with the [Drum Machine](../engines/drum-machine.md): Attack +40 %, Sustain -30 %.
+
+### De-esser
+
+A band that turns itself down only when it gets loud. Set **Freq** on the harsh zone ("s" of a voice around 5-8 kHz, a
+crash, a fizzy lead) and lower **Thresh** until it reacts: only the peaks of that band go down, by up to **Range** dB,
+and the rest of the sound stays as it was. Both channels go down together, so the stereo image does not move. It adds no
+latency.
+
+| Control | What it does | Range / default |
+|---|---|---|
+| **Freq** | Centre of the band that is watched and turned down. | 1-16 kHz / 6 kHz |
+| **Thresh** | Level of the band from which it starts to act. | -60 to 0 dB / -30 dB |
+| **Range** | The most it can turn the band down. | 0-24 dB / 6 dB |
+| **Q** | Width of the band: high is narrow, low is wide. | 0.5-6 / 1.4 |
+
+With a wide band (Q 0.7) and a low frequency it also works as a dynamic EQ: for example, at 250 Hz it tames a boomy
+note of a bass without thinning the others.
 
 ### Compressor
 
@@ -380,6 +398,10 @@ Hear it in: **Cassette Memories**, **Dusty Vinyl**, **Underwater Pad**.
 **Gain** (-30 to +24 dB) is the final volume. **Mono** joins both sides, which is useful to check that a wide sound survives on a phone
 or a club system.
 
+**Bass Mono** keeps only the bass in mono: below **Mono Freq** (40-300 Hz, 120 Hz by default) both sides become the same,
+and above it the stereo width is untouched. A wide bass or pad then hits as hard on a club system or a vinyl cut as in
+headphones. The crossover is a 4th-order Linkwitz-Riley: the mono and stereo parts add back flat, with no dip.
+
 The **Limiter** is a safety net. No peak goes over **Ceiling**, so you can play hard without digital clipping.
 
 | Control | What it does | Range / default |
@@ -407,7 +429,8 @@ These settings come from factory presets, so you can open the preset and compare
 each. The Limiter adds 1, 2 or 5 ms only if you choose a lookahead. The rest add nothing, and your DAW compensates what there is.
 
 **Can I use the effects with my voice or my guitar?** Yes. Connect the audio input and raise **Monitor** in the
-[Mixer](12-mixer-and-vocoder.md).
+[Mixer](12-mixer-and-vocoder.md). With **Stereo** on, a stereo input keeps its left and right sides; off, both are
+mixed to mono.
 
 **Why does my sound have an effect I didn't switch on?** The preset brings it. In the SIGNAL strip, each
 group of effects has an LED that lights when one of them is on: go to that block and click **On** to switch the effect off.

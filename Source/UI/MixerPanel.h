@@ -232,6 +232,13 @@ private:
                 addAndMakeVisible (monitor);
                 addAndMakeVisible (monitorLabel);
                 addAndMakeVisible (monitorValue);
+                // Input Stereo: la entrada a los efectos en estéreo (L a L, R a R) o mono (la media, por defecto)
+                stereo.setButtonText ("Stereo");
+                stereo.setClickingTogglesState (true);
+                stereo.setTooltip (paramTooltip (apvts, "inputStereo"));
+                stereoAttachment = std::make_unique<APVTS::ButtonAttachment> (apvts, "inputStereo", stereo);
+                stereoMenu = std::make_unique<ParamMenu> (apvts, "inputStereo", stereo);
+                addAndMakeVisible (stereo);
             }
             if (muteId != nullptr)
             {
@@ -293,9 +300,10 @@ private:
             }
             if (monitor.isVisible())
             {
-                monitorLabel.setBounds (controls.removeFromTop (14));
-                monitorValue.setBounds (controls.removeFromBottom (14));
-                monitor.setBounds (controls.withSizeKeepingCentre (40, 40));
+                monitorLabel.setBounds (controls.removeFromTop (13));
+                stereo.setBounds (controls.removeFromBottom (15).reduced (4, 1));
+                monitorValue.setBounds (controls.removeFromBottom (12));
+                monitor.setBounds (controls.withSizeKeepingCentre (32, 32));
             }
             if (meterRight.isVisible())
             {
@@ -324,6 +332,9 @@ private:
         static constexpr int controlsH = 72;   // zona de mandos bajo el fader, la misma en todas las tiras
         std::unique_ptr<APVTS::SliderAttachment> monitorAttachment;
         std::unique_ptr<ParamMenu> monitorMenu;
+        juce::TextButton stereo;  // Input: Input Stereo
+        std::unique_ptr<APVTS::ButtonAttachment> stereoAttachment;
+        std::unique_ptr<ParamMenu> stereoMenu;
     };
 
     // Tiras [from, to] de un grupo (el orden de defs los deja contiguos)

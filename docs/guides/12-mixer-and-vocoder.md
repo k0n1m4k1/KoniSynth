@@ -31,6 +31,7 @@ With most engines the Mixer has two strips, **Input** and **Master**:
 | **Input** fader | Gain of the audio input, in dB. It sets how loud the input reaches the vocoder, the Polivoks input, the compressor's sidechain key and Monitor. | -12 to +36 dB / 0 dB |
 | Input meters (L, R) | Peak level of the input after the fader. | -60 to 0 dBFS |
 | **Monitor** | Sends the dry input into the effects chain: your voice or instrument with echo, reverb, tape... 0 % = not heard. | 0-100 % / 0 % |
+| **Stereo** | Monitor in stereo: left input to the left, right to the right. Off, both sides are mixed to mono (the vocoder, the Polivoks input and the sidechain always use that mono mix). | Off / On / Off |
 | **Vocoder...** | Opens the Vocoder dialog (below). | - |
 | **Master** fader | Output volume at the very end of the chain (the **Gain** of OUTPUT). Presets use it to set their level, so it is saved with the preset. | -30 to +24 dB / 0 dB |
 | Master meters (L, R) | Peak level of the final output. | -60 to 0 dBFS |

@@ -88,6 +88,60 @@ private:
 // independientes. Filtro paso alto Butterworth de 12 dB/oct en la cadena lateral (SC HPF; 20 Hz = apagado): los graves no
 // bombean. Llave externa: la entrada de audio (ducking: la voz o un bombo agachan el sintetizador). Mix = compresión
 // en paralelo (seco + comprimido). Latencia 0.
+// De-esser / banda dinámica (DYNAMICS, tras el transient y antes del compresor). Banda de paso de ganancia 0 dB en el
+// centro (RBJ "constant 0 dB peak gain", Q del mando) por canal: BP_c(x). Detector enlazado: pico de max(|BP_L|, |BP_R|)
+// con ataque 0,5 ms y caída 60 ms. Reducción r = min(Range, max(0, nivel - Threshold)) dB (lleva la banda al umbral,
+// tope Range); g = 10^(-r/20). Salida y = x - (1 - g)·BP(x): como |BP| = 1 en el centro, ahí la ganancia es exactamente g, y
+// la forma es la de una campana de corte con esa Q (fuera de la banda BP → 0 e y → x). g = 1 deja la señal bit a bit
+// igual. Detector común a los dos canales: la imagen estéreo no se mueve. Latencia 0. Coste: 2 biquads + 1 exp por muestra.
+struct DeEsser
+{
+    struct Settings { double freq = 6000, thresholdDb = -30, rangeDb = 6, q = 1.4; };
+
+    void prepare (double sr) { fs = sr; reset(); }
+    void reset() { z = {}; env = 0.0; }
+
+    void process (juce::AudioBuffer<float>& b, const Settings& s)
+    {
+        const auto chans = juce::jmin (2, b.getNumChannels()), n = b.getNumSamples();
+        // Coeficientes (una vez por bloque: los mandos se mueven despacio frente a 32-512 muestras)
+        const auto w = juce::MathConstants<double>::twoPi * juce::jlimit (20.0, 0.45 * fs, s.freq) / fs;
+        const auto alpha = std::sin (w) / (2.0 * juce::jmax (0.1, s.q)), c = std::cos (w), a0 = 1.0 + alpha;
+        const double b0 = alpha / a0, b2 = -alpha / a0, a1 = -2.0 * c / a0, a2 = (1.0 - alpha) / a0; // b1 = 0
+        const auto att = std::exp (-1.0 / (0.0005 * fs)), rel = std::exp (-1.0 / (0.060 * fs));
+        const auto thr = s.thresholdDb, range = juce::jmax (0.0, s.rangeDb);
+        float grMax = 0.0f;
+        for (int i = 0; i < n; ++i)
+        {
+            double bp[2] {}, peak = 0.0;
+            for (int ch = 0; ch < chans; ++ch)
+            {
+                const double x = b.getSample (ch, i);
+                auto& st = z[(size_t) ch];
+                const auto y = b0 * x + st[0];
+                st[0] = -a1 * y + st[1];
+                st[1] = b2 * x - a2 * y;
+                bp[ch] = y;
+                peak = juce::jmax (peak, std::abs (y));
+            }
+            env = peak > env ? att * env + (1.0 - att) * peak : rel * env + (1.0 - rel) * peak;
+            const auto levelDb = 20.0 * std::log10 (env + 1.0e-12);
+            const auto r = juce::jmin (range, juce::jmax (0.0, levelDb - thr));
+            if (r <= 0.0) continue;
+            const auto k = 1.0 - std::pow (10.0, -r / 20.0);
+            for (int ch = 0; ch < chans; ++ch)
+                b.setSample (ch, i, (float) (b.getSample (ch, i) - k * bp[ch]));
+            grMax = juce::jmax (grMax, (float) r);
+        }
+        meterGr.store (grMax, std::memory_order_relaxed);
+    }
+
+    std::atomic<float> meterGr { 0.0f }; // reducción máxima del bloque (dB), para la UI
+private:
+    double fs = 48000.0, env = 0.0;
+    std::array<std::array<double, 2>, 2> z {};
+};
+
 struct Compressor
 {
     enum Mode { vca = 0, opto, fet };

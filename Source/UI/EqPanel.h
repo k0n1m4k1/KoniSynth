@@ -183,7 +183,8 @@ public:
             return juce::Component::mouseWheelMove (e, w);
         if (compact) return;
         const auto n = nodeAt (e.position);
-        auto* q = n == 3 ? apvts.getParameter ("eqMid1Q") : n == 4 ? apvts.getParameter ("eqMid2Q") : nullptr;
+        auto* q = n == 3 ? apvts.getParameter ("eqMid1Q") : n == 4 ? apvts.getParameter ("eqMid2Q")
+                : n == 2 && raw ("eqLowBell") > 0.5f ? apvts.getParameter ("eqLowQ") : nullptr; // L: Q solo en campana
         if (q == nullptr || w.deltaY == 0.0f) return;
         q->beginChangeGesture();
         q->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, q->getValue() + (w.deltaY > 0 ? 0.03f : -0.03f)));
@@ -219,7 +220,7 @@ private:
     {
         Eq::Settings s;
         s.lowCut = raw ("eqLowCut"); s.highCut = raw ("eqHighCut");
-        s.lowFreq = raw ("eqLowFreq"); s.lowGain = raw ("eqLowGain");
+        s.lowFreq = raw ("eqLowFreq"); s.lowGain = raw ("eqLowGain"); s.lowBell = raw ("eqLowBell") > 0.5f; s.lowQ = raw ("eqLowQ");
         s.mid1Freq = raw ("eqMid1Freq"); s.mid1Gain = raw ("eqMid1Gain"); s.mid1Q = raw ("eqMid1Q");
         s.mid2Freq = raw ("eqMid2Freq"); s.mid2Gain = raw ("eqMid2Gain"); s.mid2Q = raw ("eqMid2Q");
         s.highFreq = raw ("eqHighFreq"); s.highGain = raw ("eqHighGain"); s.outputDb = raw ("eqOutput");
@@ -275,7 +276,7 @@ private:
         double h = 0;
         for (const auto* id : { "eqOn", "eqLowCut", "eqHighCut", "eqLowFreq", "eqLowGain", "eqMid1Freq", "eqMid1Gain", "eqMid1Q",
                                 "eqMid2Freq", "eqMid2Gain", "eqMid2Q", "eqHighFreq", "eqHighGain", "eqOutput", "eqLowCutSlope", "eqHighCutSlope",
-                                "eqLowCutOn", "eqLowOn", "eqMid1On", "eqMid2On", "eqHighOn", "eqHighCutOn" })
+                                "eqLowCutOn", "eqLowOn", "eqMid1On", "eqMid2On", "eqHighOn", "eqHighCutOn", "eqLowBell", "eqLowQ" })
             h = h * 1.0001 + raw (id);
         h = h * 1.0001 + sampleRate(); // otra frecuencia de muestreo: otra curva
         if (h != lastHash) { lastHash = h; repaint(); }
@@ -302,13 +303,14 @@ public:
         curve.rate = [&p] { return p.getSampleRate(); };
         addAndMakeVisible (spectrum);
         addAndMakeVisible (curve);
-        hint.setText ("Drag the nodes (C = cuts, L / 1 / 2 / H = bands); mouse wheel on 1 or 2 = Q; double-click = 0 dB.",
+        hint.setText ("Drag the nodes (C = cuts, L / 1 / 2 / H = bands); mouse wheel on 1, 2 or a Bell L = Q; double-click = 0 dB.",
                       juce::dontSendNotification);
         hint.setColour (juce::Label::textColourId, Skin::white().withAlpha (0.6f));
         addAndMakeVisible (hint);
         // Interruptor de cada etapa en su cabecera: bypass sin perder los ajustes
         lowCut.withToggle (s, "eqLowCutOn").withCombo (s, "eqLowCutSlope").withKnob (s, "eqLowCut", "Freq");
-        low.withToggle (s, "eqLowOn").withKnob (s, "eqLowFreq", "Freq").withKnob (s, "eqLowGain", "Gain");
+        low.withToggle (s, "eqLowOn").withKnob (s, "eqLowFreq", "Freq").withKnob (s, "eqLowGain", "Gain")
+           .withKnob (s, "eqLowBell", "Shape").withKnob (s, "eqLowQ", "Q");
         mid1.withToggle (s, "eqMid1On").withKnob (s, "eqMid1Freq", "Freq").withKnob (s, "eqMid1Gain", "Gain").withKnob (s, "eqMid1Q", "Q");
         mid2.withToggle (s, "eqMid2On").withKnob (s, "eqMid2Freq", "Freq").withKnob (s, "eqMid2Gain", "Gain").withKnob (s, "eqMid2Q", "Q");
         high.withToggle (s, "eqHighOn").withKnob (s, "eqHighFreq", "Freq").withKnob (s, "eqHighGain", "Gain");

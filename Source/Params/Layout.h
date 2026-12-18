@@ -136,6 +136,10 @@ static APVTS::ParameterLayout createLayout()
                 { return text.containsIgnoreCase ("inf") ? gainDbMin : jlimit (gainDbMin, gainDbMax, text.retainCharacters ("+-.0123456789").getFloatValue()); })));
     // Suma a mono al final de la cadena (comprobar la compatibilidad mono de la mezcla)
     l.add (std::make_unique<AudioParameterBool>  (ParameterID { "monoOut", 1 }, "Mono Output", false));
+    // Graves en mono (OUTPUT, antes de Mono y del limitador): paso alto Linkwitz-Riley de 4.º orden en el lado (L - R) / 2.
+    // Por debajo de la frecuencia el sonido queda en el centro; por encima, el estéreo no cambia de nivel. Apagado por defecto
+    l.add (std::make_unique<AudioParameterBool>  (ParameterID { "monoBass", 1 }, "Mono Bass", false));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "monoBassFreq", 1 }, "Mono Bass Freq", skewed (40.0f, 300.0f, 120.0f), 120.0f, freq));
     // Mute de las fuentes del Synth (pestañas Osc 1 / Wavetable / Sample / String): apagados por defecto, los presets no cambian
     l.add (std::make_unique<AudioParameterBool>  (ParameterID { "osc1Mute", 1 },   "Osc1 Mute", false));
     l.add (std::make_unique<AudioParameterBool>  (ParameterID { "wtMute", 1 },     "Wavetable Mute", false));
@@ -290,6 +294,10 @@ static APVTS::ParameterLayout createLayout()
     // Entrada de audio (micro/línea): ganancia, monitor (a la cadena de efectos) y vocoder de canales
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "inputGain", 1 },    "Input Gain", NormalisableRange<float> (-12.0f, 36.0f), 0.0f, decibels));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "inputMonitor", 1 }, "Input Monitor", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
+    // Monitor en estéreo: L a L y R a R (procesar una mezcla o un instrumento estéreo). Mono por defecto: la media de los
+    // canales, como siempre (un micro en un solo canal de una entrada estéreo suena en los dos lados). Vocoder, Polivoks y la
+    // llave del compresor siguen usando la media
+    l.add (std::make_unique<AudioParameterBool>   (ParameterID { "inputStereo", 1 },  "Input Stereo", false, twoModes ("Mono", "Stereo")));
     l.add (std::make_unique<AudioParameterBool>   (ParameterID { "vocoderOn", 1 },    "Vocoder On", false));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "vocoderBank", 1 },  "Vocoder Bank", StringArray { "VP-330 10", "16 Band", "32 Band" }, 1));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "vocoderMix", 1 },   "Vocoder Mix", NormalisableRange<float> (0.0f, 1.0f), 1.0f, percent));
@@ -779,6 +787,10 @@ static APVTS::ParameterLayout createLayout()
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "eqLowCutSlope", 1 },  "EQ Low Cut Slope", slopes, 1));
         l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "eqLowFreq", 1 },      "EQ Low Freq", skewed (30.0f, 600.0f, 120.0f), 100.0f, freq));
         l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "eqLowGain", 1 },      "EQ Low Gain", gainRange, 0.0f, decibels));
+        // Forma de la banda Low: estante (por defecto, los presets no cambian) o campana con su Q, para los subgraves (30-600 Hz;
+        // Mid 1 empieza en 80 Hz). Parámetros nuevos en vez de ampliar el rango de Mid 1: las automatizaciones guardan el normalizado
+        l.add (std::make_unique<AudioParameterBool>   (ParameterID { "eqLowBell", 1 },      "EQ Low Shape", false, twoModes ("Shelf", "Bell")));
+        l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "eqLowQ", 1 },         "EQ Low Q", skewed (0.3f, 10.0f, 1.5f), 1.0f, q));
         l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "eqMid1Freq", 1 },     "EQ Mid 1 Freq", skewed (80.0f, 4000.0f, 500.0f), 400.0f, freq));
         l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "eqMid1Gain", 1 },     "EQ Mid 1 Gain", gainRange, 0.0f, decibels));
         l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "eqMid1Q", 1 },        "EQ Mid 1 Q", skewed (0.3f, 10.0f, 1.5f), 1.0f, q));
@@ -825,6 +837,14 @@ static APVTS::ParameterLayout createLayout()
         l.add (std::make_unique<AudioParameterBool>   (ParameterID { "transOn", 1 },       "Transient On", false));
         l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "transAttack", 1 },   "Transient Attack", NormalisableRange<float> (-1.0f, 1.0f), 0.0f, percent));
         l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "transSustain", 1 },  "Transient Sustain", NormalisableRange<float> (-1.0f, 1.0f), 0.0f, percent));
+        // De-esser / banda dinámica (Effects/Dynamics.h): campana que solo baja cuando la banda pasa del umbral (sibilantes,
+        // platos ásperos, picos de 2,5-8 kHz). Tras el transient y antes del compresor
+        l.add (std::make_unique<AudioParameterBool>   (ParameterID { "deessOn", 1 },        "De-esser On", false));
+        l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "deessFreq", 1 },      "De-esser Freq", skewed (1000.0f, 16000.0f, 5000.0f), 6000.0f, freq));
+        l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "deessThreshold", 1 }, "De-esser Threshold", NormalisableRange<float> (-60.0f, 0.0f), -30.0f, decibels));
+        l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "deessRange", 1 },     "De-esser Range", NormalisableRange<float> (0.0f, 24.0f), 6.0f, decibels));
+        l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "deessQ", 1 },         "De-esser Q", skewed (0.5f, 6.0f, 1.5f), 1.4f,
+            parsing (AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return "Q " + String (v, 2); }))));
         l.add (std::make_unique<AudioParameterBool>   (ParameterID { "compOn", 1 },        "Comp On", false));
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "compMode", 1 },      "Comp Mode", StringArray { "VCA", "Opto", "FET" }, 0));
         l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "compThreshold", 1 }, "Comp Threshold", NormalisableRange<float> (-60.0f, 0.0f), -18.0f, decibels));

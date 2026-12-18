@@ -1611,6 +1611,13 @@ inline void glyph (juce::Graphics& g, const juce::String& kind, juce::Point<floa
         p.startNewSubPath (P (2, 13)); p.lineTo (P (12, 13)); p.lineTo (P (14, 1));
         p.quadraticTo (P (18, 11), P (30, 12)); p.lineTo (P (52, 13));
     }
+    else if (kind == "deess") // banda dinámica: recta con una campana de corte y su flecha hacia abajo
+    {
+        p.startNewSubPath (P (2, 4)); p.lineTo (P (16, 4)); p.quadraticTo (P (26, 4), P (28, 12)); p.quadraticTo (P (30, 4), P (40, 4));
+        p.lineTo (P (52, 4));
+        faint.startNewSubPath (P (44, 7)); faint.lineTo (P (44, 13)); faint.startNewSubPath (P (42, 11)); faint.lineTo (P (44, 13));
+        faint.lineTo (P (46, 11));
+    }
     else if (kind == "key")
     {
         p.addEllipse (X + 7.0f, Y + 2.0f, 10.0f, 10.0f);

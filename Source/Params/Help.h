@@ -1075,6 +1075,9 @@ static juce::String paramHelp (const juce::String& id)
                               "Full = up to the 4081-byte limit, about 1 s." },
         { "inputGain", "Level of the audio input (mic or line). Raise it if your mic is quiet." },
         { "inputMonitor", "Sends the input into the effects chain: your voice or instrument with echo, reverb, tape..." },
+        { "inputStereo", "How the input reaches the effects (Monitor).\n"
+                         "Mono: left and right averaged, both sides (default; a mic on one channel sounds centred).\n"
+                         "Stereo: left to left, right to right, to process a stereo instrument or a mix." },
         { "vocoderOn", "Turns the vocoder on: your voice (input) shapes the synth sound. Play notes while you speak." },
         { "vocoderBank", "How many bands the vocoder uses: more bands = clearer words.\n"
                          "VP-330: 10 bands (Roland). 16 bands: EMS style. 32: the most intelligible." },
@@ -1347,6 +1350,17 @@ static juce::String paramHelp (const juce::String& id)
         { "compSource", "What drives the compressor.\n"
                         "Off: the synth itself (Internal).\n"
                         "Audio In: the audio input. Ducking: a voice or a kick lowers the synth." },
+        { "deessOn", "De-esser / dynamic EQ band: cuts a band only when it gets too loud.\n"
+                     "Tames sibilance, harsh cymbals and peaks in 2.5-8 kHz without dulling the sound the rest of the "
+                     "time. After the transient shaper, before the compressor. Off by default." },
+        { "deessFreq", "Centre of the band that is watched and cut. Sibilance: 5-8 kHz. Harshness: 2.5-5 kHz. Default 6 kHz." },
+        { "deessThreshold", "Band level where the cut starts: above it the band is brought back towards the threshold.\n"
+                            "Lower = acts more often. Default -30 dB." },
+        { "deessRange", "Maximum cut, in dB. 0 = does nothing. Default 6 dB." },
+        { "deessQ", "Width of the band. Low Q = wide (an octave or more); high Q = narrow. Default 1.4 (about an octave)." },
+        { "monoBass", "Keeps the bass in the centre: below Mono Bass Freq, left and right become one.\n"
+                      "Above it the stereo image is unchanged. Clubs and phone speakers play the low end in mono. Off by default." },
+        { "monoBassFreq", "Below this frequency the sound is mono (Linkwitz-Riley, 24 dB/oct, on the side signal). Default 120 Hz." },
         { "limOn", "Turns the output limiter on: the sample peaks never exceed the ceiling.\n"
                    "It is the very last stage, after Gain and Mono." },
         { "limCeiling", "The highest peak the output can reach. -0.3 dB leaves a little room for converters.\n"
@@ -1364,6 +1378,10 @@ static juce::String paramHelp (const juce::String& id)
                            "235, 516 and 1098 Hz). 12: gentle. 24: standard. 48: brick-wall." },
         { "eqLowFreq", "Where the bass band starts (low shelf corner frequency)." },
         { "eqLowGain", "More or less bass (low shelf): weight and body of the sound." },
+        { "eqLowBell", "Shape of the Low band.\n"
+                       "Shelf: lifts or cuts everything below the frequency (default).\n"
+                       "Bell: only around the frequency, with Low Q. Use it for sub-bass bumps below 80 Hz (a kick's boom)." },
+        { "eqLowQ", "Width of the Low band when it is a Bell. Low Q = wide, high Q = narrow. Default 1.0." },
         { "eqMid1Freq", "Centre frequency of mid band 1.\n"
                         "Typical: 200-800 Hz for body or mud, a scoop around 500 Hz for metal." },
         { "eqMid1Gain", "Boosts or cuts mid band 1." },

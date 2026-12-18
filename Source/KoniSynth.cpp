@@ -794,6 +794,7 @@ public:
         equalizer.prepare (sampleRate);
         transient.prepare (sampleRate);
         compressor.prepare (sampleRate);
+        deEsser.prepare (sampleRate);
         limiter.prepare (sampleRate);
         ampSim.prepare (sampleRate, samplesPerBlock);
         setLatencySamples (currentLatency());
@@ -804,6 +805,8 @@ public:
         vocoder.prepare (sampleRate);
         formant.prepare (sampleRate);
         inputMono.assign ((size_t) juce::jmax (samplesPerBlock, 1), 0.0f);
+        inputLeft.assign ((size_t) juce::jmax (samplesPerBlock, 1), 0.0f);
+        inputRight.assign ((size_t) juce::jmax (samplesPerBlock, 1), 0.0f);
         lastInputGain = juce::Decibels::decibelsToGain (params.inputGain->load());
 
         echo.prepare ({ sampleRate, (juce::uint32) samplesPerBlock, (juce::uint32) getTotalNumOutputChannels() });
@@ -917,6 +920,11 @@ public:
         // (entrada y salida comparten buffer). Bloque mayor que el anunciado: se amplía (asignación excepcional).
         if ((int) inputMono.size() < numSamples)
             inputMono.resize ((size_t) numSamples);
+        if ((int) inputLeft.size() < numSamples) // Input Stereo: L y R por separado (asignación excepcional, como inputMono)
+        {
+            inputLeft.resize ((size_t) numSamples);
+            inputRight.resize ((size_t) numSamples);
+        }
         const auto numInputs = juce::jmin (getTotalNumInputChannels(), ioBuffer.getNumChannels());
         const auto inputGain = juce::Decibels::decibelsToGain (params.inputGain->load());
         float peakL = 0.0f, peakR = 0.0f;
@@ -927,6 +935,8 @@ public:
                 s += ioBuffer.getSample (ch, i);
             const auto g = lastInputGain + (inputGain - lastInputGain) * (float) i / (float) numSamples;
             inputMono[(size_t) i] = numInputs > 0 ? g * s / (float) numInputs : 0.0f;
+            inputLeft[(size_t) i] = numInputs > 0 ? g * ioBuffer.getSample (0, i) : 0.0f;
+            inputRight[(size_t) i] = numInputs > 1 ? g * ioBuffer.getSample (1, i) : inputLeft[(size_t) i];
             if (numInputs > 0)
             {
                 peakL = std::max (peakL, std::abs (g * ioBuffer.getSample (0, i)));
@@ -1513,9 +1523,13 @@ public:
         vocoderWasOn = vocoderOn;
 
         // Monitor: la entrada entra en la cadena de efectos (micro como fuente: válvula, echo, reverb, soporte...)
+        // Input Stereo: L a L y R a R; Mono (por defecto): la media en los dos canales
         if (const auto monitor = params.inputMonitor->load(); monitor > 0.0f)
+        {
+            const auto stereoIn = params.inputStereo->load() > 0.5f;
             for (int ch = 0; ch < numChannels; ++ch)
-                buffer.addFrom (ch, 0, inputMono.data(), numSamples, monitor);
+                buffer.addFrom (ch, 0, stereoIn ? (ch == 0 ? inputLeft.data() : inputRight.data()) : inputMono.data(), numSamples, monitor);
+        }
 
         // Cadena de efectos: los 6 grupos en el orden elegido (fxOrder; por defecto COLOR, AMP, DYNAMICS, MOD FX, ENSEMBLE,
         // SPACE, el de siempre). OUTPUT (soporte, Gain, Mono y limitador) va siempre al final, como el máster
@@ -1573,6 +1587,7 @@ public:
                     Eq::Settings es;
                     es.lowCut = params.eqLowCut->load(); es.highCut = params.eqHighCut->load();
                     es.lowFreq = params.eqLowFreq->load(); es.lowGain = params.eqLowGain->load();
+                    es.lowBell = params.eqLowBell->load() > 0.5f; es.lowQ = params.eqLowQ->load();
                     es.mid1Freq = params.eqMid1Freq->load(); es.mid1Gain = params.eqMid1Gain->load(); es.mid1Q = params.eqMid1Q->load();
                     es.mid2Freq = params.eqMid2Freq->load(); es.mid2Gain = params.eqMid2Gain->load(); es.mid2Q = params.eqMid2Q->load();
                     es.highFreq = params.eqHighFreq->load(); es.highGain = params.eqHighGain->load(); es.outputDb = params.eqOutput->load();
@@ -1614,6 +1629,19 @@ public:
                     transient.process (buffer, params.transAttack->load(), params.transSustain->load());
                 }
                 transWasOn = transOn;
+                // De-esser / banda dinámica: tras el transient, antes del compresor (Effects/Dynamics.h)
+                const auto deessOn = params.deessOn->load() > 0.5f;
+                if (deessOn)
+                {
+                    if (! deessWasOn) deEsser.reset();
+                    DeEsser::Settings ds;
+                    ds.freq = params.deessFreq->load(); ds.thresholdDb = params.deessThreshold->load();
+                    ds.rangeDb = params.deessRange->load(); ds.q = params.deessQ->load();
+                    deEsser.process (buffer, ds);
+                }
+                else
+                    deEsser.meterGr.store (0.0f, std::memory_order_relaxed);
+                deessWasOn = deessOn;
                 const auto compOn = params.compOn->load() > 0.5f;
                 if (compOn)
                 {
@@ -1854,6 +1882,33 @@ public:
         const auto g = gainLinearFromDb (params.gain->load()); // (en dB: Layout.h)
         buffer.applyGainRamp (0, numSamples, lastGain, g); // rampa por bloque: evita zipper noise
         lastGain = g;
+        // Mono Bass: paso alto Linkwitz-Riley de 4.º orden (dos Butterworth de 2.º orden, Q 0,7071) en el lado S = (L - R) / 2;
+        // el centro M = (L + R) / 2 intacto. Bajo la frecuencia, L = R. Coeficientes al cambiar la frecuencia (por bloque)
+        const auto monoBassOn = params.monoBass->load() > 0.5f && buffer.getNumChannels() >= 2;
+        if (monoBassOn)
+        {
+            const auto f = params.monoBassFreq->load();
+            if (! monoBassWasOn) monoBassZ = {};
+            if (f != monoBassFreqLast) { monoBassC = Eq::highPass (f, 0.70710678118654752, getSampleRate()); monoBassFreqLast = f; }
+            auto* l = buffer.getWritePointer (0);
+            auto* r = buffer.getWritePointer (1);
+            const auto& q = monoBassC;
+            for (int i = 0; i < numSamples; ++i)
+            {
+                const double m = 0.5 * ((double) l[i] + r[i]);
+                double v = 0.5 * ((double) l[i] - r[i]);
+                for (auto& z : monoBassZ)
+                {
+                    const auto y = q.b0 * v + z[0];
+                    z[0] = q.b1 * v - q.a1 * y + z[1];
+                    z[1] = q.b2 * v - q.a2 * y;
+                    v = y;
+                }
+                l[i] = (float) (m + v);
+                r[i] = (float) (m - v);
+            }
+        }
+        monoBassWasOn = monoBassOn;
         if (params.monoOut->load() > 0.5f && buffer.getNumChannels() >= 2)
         {
             auto* l = buffer.getWritePointer (0);
@@ -3192,6 +3247,8 @@ private:
         equalizer.reset();
         ampSim.reset();
         transient.reset();
+        deEsser.reset();
+        monoBassZ = {};
         compressor.reset();
         limiter.reset();
         vocoder.reset();
@@ -3452,11 +3509,17 @@ private:
 public:
     Compressor compressor; // público: el diálogo lee sus medidores
     Limiter limiter;
+    DeEsser deEsser; // público como el compresor: la UI puede leer su reducción
 private:
     TransientShaper transient;
     AmpSim ampSim;
     bool ampWasOn = false;
-    bool transWasOn = false, compWasOn = false, limWasOn = false;
+    bool transWasOn = false, compWasOn = false, limWasOn = false, deessWasOn = false;
+    // Mono Bass (OUTPUT): dos secciones de paso alto en el lado
+    Eq::Coeffs monoBassC;
+    std::array<std::array<double, 2>, 2> monoBassZ {};
+    float monoBassFreqLast = -1.0f;
+    bool monoBassWasOn = false;
     // Latencia total (muestras): sobremuestreo del ampli (encendido) + anticipación del limitador
     int currentLatency() const
     {
@@ -3517,6 +3580,7 @@ private:
     double phaserPhase = 0.0;
     std::array<float, 2> crushHeld {};
     std::vector<float> inputMono;
+    std::vector<float> inputLeft, inputRight; // la entrada por canal (Input Stereo), con Input Gain
     float lastInputGain = 1.0f;
     SampleSlot sampleSlot, osc2SampleSlot, osc3SampleSlot;
     SampleSlot dpcmSampleSlot, mdSampleSlot, snesSampleSlot, n64SampleSlot; // sample propio de cada motor de consola

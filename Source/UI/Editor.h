@@ -776,6 +776,10 @@ public:
         // interruptor (apagado: el propio sonido; Audio In: la entrada de audio, ducking) y el paso alto del detector
         transSection.withToggle (s, "transOn").withKnob (s, "transAttack", "Attack").withKnob (s, "transSustain", "Sustain")
                     .withSideBody (transView, fxScreenWidth).withControlRows (2).withControlUnit (72);
+        // De-esser / banda dinámica: tras el transient, antes del compresor (en el rack, a su derecha)
+        deessSection.withToggle (s, "deessOn")
+                    .withKnob (s, "deessFreq", "Freq").withKnob (s, "deessThreshold", "Thresh")
+                    .withKnob (s, "deessRange", "Range").withKnob (s, "deessQ", "Q").withControlRows (2).withControlUnit (72);
         sidechainSection.withExtraToggle (s, "compSource", "Audio In").withKnob (s, "compScHpf", "SC HPF")
                         .withSideBody (scHpfView, fxScreenWidth); // respuesta del paso alto del detector y la llave
         compSection.withToggle (s, "compOn").withCombo (s, "compMode")
@@ -819,6 +823,7 @@ public:
         // Omnichord y VL-1 tienen el suyo (también en su sección); el resto, el tempo interno (arpegiador, secuenciador, eco y
         // LFO sincronizados). Hay una perilla por reloj y updateInert deja visible solo la del motor elegido
         master.withKnob (s, "outputGain", "Gain").withKnob (s, "monoOut", "Mono")
+              .withKnob (s, "monoBass", "Bass Mono").withKnob (s, "monoBassFreq", "Mono Freq")
               .withKnob (s, "arpBpm", "Tempo").withKnob (s, "drumTempo", "Tempo").withKnob (s, "omniTempo", "Tempo")
               .withKnob (s, "vl1Tempo", "Tempo");
 
@@ -828,12 +833,12 @@ public:
         ringTimer.startTimerHz (30);
 
         for (auto* c : { &master, &lfo, &lfoPatchSection, &echo, &ambient, &tube, &eqSection, &crushSection, &phaserSection, &lfo2Section, &formantSection, &chorusSection, &mediaSection, &controllerSection, &flangerSection, &fshiftSection, &leslieSection, &springSection,
-                         &transSection, &sidechainSection, &compSection, &limiterSection, &meterSection, &ampSection })
+                         &transSection, &deessSection, &sidechainSection, &compSection, &limiterSection, &meterSection, &ampSection })
             rows.addAndMakeVisible (*c);
         // Glifo de cada módulo de efectos en la banda del título (FxDeco::glyph, Widgets.h): dibujo de línea fina de lo que es
         for (const auto& [sec, kind] : std::initializer_list<std::pair<Section*, const char*>> {
                  { &crushSection, "bits" }, { &formantSection, "formant" }, { &tube, "valve" }, { &eqSection, "eqsl" },
-                 { &ampSection, "valve2" }, { &transSection, "spike" }, { &sidechainSection, "key" }, { &compSection, "needle" },
+                 { &ampSection, "valve2" }, { &transSection, "spike" }, { &deessSection, "deess" }, { &sidechainSection, "key" }, { &compSection, "needle" },
                  { &phaserSection, "phase" }, { &flangerSection, "comb" }, { &fshiftSection, "shift" }, { &chorusSection, "chorus" },
                  { &leslieSection, "rotor" }, { &echo, "reels" }, { &ambient, "plate" }, { &springSection, "coil" },
                  { &mediaSection, "cassette" }, { &master, "fader" }, { &limiterSection, "brick" }, { &meterSection, "meters" },
@@ -2692,7 +2697,7 @@ private:
             { "COLOR", "foldColor", "Effects - color: crush, formant filter, tube and parametric equalizer.", { &crushSection, &formantSection, &tube, &eqSection }, true, nullptr, true },
             { "AMPLIFIER", "foldAmp", "Effects - tube amplifier and speaker cabinet (built-in or your impulse response, with Load IR...).", { &ampSection }, true, nullptr, true },
             // En el orden del procesado (case fxDynamics): transient y, con la llave (sidechain) justo antes, el compresor
-            { "DYNAMICS", "foldDynamics", "Effects - dynamics: transient shaper, then the compressor with its sidechain key.", { &transSection, &sidechainSection, &compSection }, true, nullptr, true },
+            { "DYNAMICS", "foldDynamics", "Effects - dynamics: transient shaper, de-esser, then the compressor with its sidechain key.", { &transSection, &deessSection, &sidechainSection, &compSection }, true, nullptr, true },
             { "MOD FX", "foldModFx", "Effects - modulation: phaser, flanger and frequency shifter.", { &phaserSection, &flangerSection, &fshiftSection }, true, nullptr, true },
             { "ENSEMBLE", "foldEnsemble", "Effects - ensemble: chorus and Leslie.", { &chorusSection, &leslieSection }, true, nullptr, true },
             { "SPACE", "foldSpace", "Effects - space: echo (tape or BBD), plate reverb and spring reverb.", { &echo, &ambient, &springSection }, true, nullptr, true },
@@ -3552,7 +3557,8 @@ private:
             case 0: return { half (crushSection, tube),
                              half (formantSection, eqSection) };
             case 1: return { full (ampSection) };
-            case 2: return { half (transSection, sidechainSection), full (compSection) };
+            // Transient y De-esser lado a lado arriba (en el orden del audio), la llave debajo y el compresor a todo el alto
+            case 2: return { RackColumn { { &transSection, &deessSection }, { &sidechainSection }, false, 0.5f }, full (compSection) };
             case 3: return { half (phaserSection, flangerSection), full (fshiftSection) };
             case 4: return { half (chorusSection, leslieSection) };
             case 5: return { full (echo), full (ambient), full (springSection) };
@@ -4663,7 +4669,7 @@ private:
             mdSection { "Sega Mega Drive" }, snesSection { "Nintendo SNES" },
             n64Section { "Nintendo 64" }, oplSection { "Yamaha OPL" }, mt32Section { "Roland MT-32" }, gusSection { "Gravis UltraSound" }, fm1Section { "M-VAVE FM-1" },
             flangerSection { "Flanger" }, fshiftSection { "Freq Shifter" }, leslieSection { "Leslie" }, springSection { "Spring Reverb" }, eqSection { "Equalizer" },
-            transSection { "Transient" }, sidechainSection { "Sidechain" }, compSection { "Compressor" }, limiterSection { "Limiter" },
+            transSection { "Transient" }, deessSection { "De-esser" }, sidechainSection { "Sidechain" }, compSection { "Compressor" }, limiterSection { "Limiter" },
             ampSection { "Amplifier" }, waveSection { "Wave" };
     Section drumKitSection { "Drum Machine" }; // Drum Machine con panel de kit (TR-808, CR-78, Mini Pops 7): ver drumKitPanelShown
     std::unique_ptr<PanelDialog> panel;

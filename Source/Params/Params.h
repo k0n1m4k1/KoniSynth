@@ -8,7 +8,7 @@ struct Params
     explicit Params (APVTS& s)
     {
         auto get = [&s] (const juce::String& id) { return s.getRawParameterValue (id); };
-        gain = get ("outputGain"); monoOut = get ("monoOut");
+        gain = get ("outputGain"); monoOut = get ("monoOut"); monoBass = get ("monoBass"); monoBassFreq = get ("monoBassFreq");
         mpeOn = get ("mpeOn"); mpeBendRange = get ("mpeBendRange");
         voiceAssign = get ("voiceAssign"); oscPhase = get ("oscPhase"); voiceTolerance = get ("voiceTolerance");
         vcaClick = get ("vcaClick"); vcaLeak = get ("vcaLeak");
@@ -78,7 +78,7 @@ struct Params
         wtLevel = get ("wtLevel"); wtTable = get ("wtTable"); wtPosition = get ("wtPosition");
         stringLevel = get ("stringLevel"); stringDecay = get ("stringDecay"); stringBright = get ("stringBright"); stringPick = get ("stringPick");
         sampleLevel = get ("sampleLevel"); sampleLength = get ("sampleLength"); sampleRoot = get ("sampleRoot"); sampleStart = get ("sampleStart"); sampleLoop = get ("sampleLoop");
-        inputGain = get ("inputGain"); inputMonitor = get ("inputMonitor");
+        inputGain = get ("inputGain"); inputMonitor = get ("inputMonitor"); inputStereo = get ("inputStereo");
         vocoderOn = get ("vocoderOn"); vocoderBank = get ("vocoderBank"); vocoderMix = get ("vocoderMix");
         vocoderAttack = get ("vocoderAttack"); vocoderRelease = get ("vocoderRelease"); vocoderFormant = get ("vocoderFormant");
         vocoderSibilance = get ("vocoderSibilance");
@@ -92,6 +92,8 @@ struct Params
         tubeOn = get ("tubeOn"); tubeDrive = get ("tubeDrive"); tubeBias = get ("tubeBias");
         eqOn = get ("eqOn"); eqLowCut = get ("eqLowCut"); eqLowCutSlope = get ("eqLowCutSlope"); eqLowFreq = get ("eqLowFreq"); eqLowGain = get ("eqLowGain"); eqMid1Freq = get ("eqMid1Freq"); eqMid1Gain = get ("eqMid1Gain"); eqMid1Q = get ("eqMid1Q"); eqMid2Freq = get ("eqMid2Freq"); eqMid2Gain = get ("eqMid2Gain"); eqMid2Q = get ("eqMid2Q"); eqHighFreq = get ("eqHighFreq"); eqHighGain = get ("eqHighGain"); eqHighCut = get ("eqHighCut"); eqHighCutSlope = get ("eqHighCutSlope"); eqOutput = get ("eqOutput");
         { const char* ids[6] = { "eqLowCutOn", "eqLowOn", "eqMid1On", "eqMid2On", "eqHighOn", "eqHighCutOn" }; for (size_t b = 0; b < 6; ++b) eqBandOn[b] = get (ids[b]); }
+        eqLowBell = get ("eqLowBell"); eqLowQ = get ("eqLowQ");
+        deessOn = get ("deessOn"); deessFreq = get ("deessFreq"); deessThreshold = get ("deessThreshold"); deessRange = get ("deessRange"); deessQ = get ("deessQ");
         transOn = get ("transOn"); transAttack = get ("transAttack"); transSustain = get ("transSustain"); compOn = get ("compOn"); compMode = get ("compMode"); compThreshold = get ("compThreshold"); compRatio = get ("compRatio"); compAttack = get ("compAttack"); compRelease = get ("compRelease"); compKnee = get ("compKnee"); compMakeup = get ("compMakeup"); compMix = get ("compMix"); compScHpf = get ("compScHpf"); compSource = get ("compSource"); limOn = get ("limOn"); limCeiling = get ("limCeiling"); limRelease = get ("limRelease"); limLookahead = get ("limLookahead");
         ampOn = get ("ampOn"); ampModel = get ("ampModel"); ampGain = get ("ampGain"); ampBass = get ("ampBass"); ampMid = get ("ampMid"); ampTreble = get ("ampTreble"); ampPresence = get ("ampPresence"); ampMaster = get ("ampMaster"); ampSag = get ("ampSag"); ampValve = get ("ampValve"); ampOutput = get ("ampOutput"); cabType = get ("cabType"); cabMix = get ("cabMix");
         phaserOn = get ("phaserOn"); phaserRate = get ("phaserRate"); phaserDepth = get ("phaserDepth");
@@ -401,7 +403,7 @@ struct Params
     std::atomic<float> *keyTranspose {}, *scaleMode {}, *scaleRoot {}, *scaleType {}, *scaleRound {};
     std::atomic<float> *chordOn {}, *chordType {}, *chordInversion {}, *chordOctave {}, *chordIntoArp {};
     std::atomic<float> *arpOn {}, *arpMode {}, *arpRate {}, *arpOctaves {}, *arpGate {}, *arpLatch {}, *arpBpm {}, *arpOneShot {};
-    std::atomic<float> *monoOut {}, *mdOutput {}, *snesOutput {}, *chipOutput {};
+    std::atomic<float> *monoOut {}, *monoBass {}, *monoBassFreq {}, *inputStereo {}, *eqLowBell {}, *eqLowQ {}, *deessOn {}, *deessFreq {}, *deessThreshold {}, *deessRange {}, *deessQ {}, *mdOutput {}, *snesOutput {}, *chipOutput {};
     std::atomic<float> *osc1Mute {}, *wtMute {}, *sampleMute {}, *stringMute {}, *osc2Mute {}, *osc3Mute {}, *noiseMute {};
     // Fuentes del mezclador del Synth (Solo, medidores, tira SIGNAL). Las cuatro últimas, la familia de Osc 2 y Osc 3 (formato 8)
     enum SourceIndex { srcOsc1 = 0, srcWavetable, srcSample, srcString, srcOsc2, srcOsc3, srcNoise,
