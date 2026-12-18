@@ -330,15 +330,92 @@
 <section class="wrap" id="effects">
   <p class="label">Effects</p>
   <h2>A full effects chain after every engine</h2>
-  <p class="sub">Seven groups you can fold, reorder or float in their own window.</p>
+  <p class="sub">Seven groups you can fold, reorder or float in their own window, plus the output stage. They are built for mixing,
+    not only for colour. Only three things add latency: the oversampled tube and amp, and the optional lookahead of the
+    limiter. All of them report it to the host, so your tracks stay aligned. The figures below were measured on the plugin itself.</p>
   <div class="chain">
-    <div class="fx">COLOR<small>bit crusher, formant, tube, EQ</small></div><span class="arrow">&rarr;</span>
-    <div class="fx">AMPLIFIER<small>amp and cabinet, or your IR</small></div><span class="arrow">&rarr;</span>
-    <div class="fx">DYNAMICS<small>transient shaper, compressor</small></div><span class="arrow">&rarr;</span>
+    <div class="fx">COLOR<small>bit crusher, formant, tube, 6-band EQ</small></div><span class="arrow">&rarr;</span>
+    <div class="fx">AMPLIFIER<small>six amps, cabinet or your IR</small></div><span class="arrow">&rarr;</span>
+    <div class="fx">DYNAMICS<small>transient, de-esser, compressor, sidechain</small></div><span class="arrow">&rarr;</span>
     <div class="fx">MOD FX<small>phaser, flanger, frequency shifter</small></div><span class="arrow">&rarr;</span>
     <div class="fx">ENSEMBLE<small>chorus, Leslie</small></div><span class="arrow">&rarr;</span>
-    <div class="fx">SPACE<small>tape echo, plate and spring reverb</small></div><span class="arrow">&rarr;</span>
-    <div class="fx">MEDIA FX<small>cassette, vinyl, reel tape, underwater</small></div>
+    <div class="fx">SPACE<small>tape and BBD echo, plate, spring</small></div><span class="arrow">&rarr;</span>
+    <div class="fx">MEDIA FX<small>cassette, vinyl, reel tape, underwater</small></div><span class="arrow">&rarr;</span>
+    <div class="fx">OUTPUT<small>bass mono, mono check, limiter</small></div>
+  </div>
+  <div class="fxgrid">
+    <article class="fxcard">
+      <h3>Parametric EQ over the live spectrum</h3>
+      <p>Amp-style Bass, Mid and Treble on the panel; a full parametric window with every band on its own switch for A/B.</p>
+      <ul class="spec">
+        <li><b>Low / High Cut</b> 6, 12, 24 or 48 dB/oct</li>
+        <li><b>Low</b> shelf or bell with its own Q, 30-600 Hz</li>
+        <li><b>Mid 1 / Mid 2</b> 80 Hz-4 kHz / 300 Hz-12 kHz</li>
+      </ul>
+      <p class="measured"><b>Measured</b>Low as a bell, +6 dB at 200 Hz: the sub at 40 Hz moves only +0.07 dB. Shape the kick's boom
+        without touching the sub.</p>
+    </article>
+    <article class="fxcard">
+      <h3>Compressor with three characters</h3>
+      <p>VCA is clean and precise, Opto smooth with a soft knee, FET fast and aggressive. Parallel compression with Mix.</p>
+      <ul class="spec">
+        <li><b>Attack</b> 0.02-200 ms &middot; <b>Release</b> 10-3000 ms</li>
+        <li><b>Ratio</b> 1:1-20:1 &middot; <b>Knee</b> 0-24 dB</li>
+        <li><b>Sidechain</b> from the audio input, HPF 20-500 Hz</li>
+      </ul>
+      <p class="measured"><b>Tip</b>Send a kick to the input for real ducking, and raise SC HPF so bass notes don't trigger it.
+        The transient shaper next to it needs no threshold.</p>
+    </article>
+    <article class="fxcard">
+      <h3>De-esser and dynamic EQ</h3>
+      <p>A band that turns itself down only when it gets loud. Both channels move together, so the stereo image stays put. No
+        latency.</p>
+      <ul class="spec">
+        <li><b>Freq</b> 1-16 kHz &middot; <b>Q</b> 0.5-6</li>
+        <li><b>Thresh</b> &minus;60 to 0 dB &middot; <b>Range</b> up to 24 dB</li>
+      </ul>
+      <p class="measured"><b>Measured</b>Range 6 dB at 6 kHz: the band drops &minus;6.00 dB on loud peaks, 500 Hz stays at 0.00 dB. Wide and
+        low (Q 0.7 at 250 Hz), it tames one boomy bass note.</p>
+    </article>
+    <article class="fxcard">
+      <h3>Low end that translates</h3>
+      <p>Bass Mono keeps everything below the crossover in mono and leaves the width above it untouched, for club systems and vinyl
+        cuts. Mono checks the whole mix in one click.</p>
+      <ul class="spec">
+        <li><b>Crossover</b> 40-300 Hz, 4th-order Linkwitz-Riley</li>
+        <li><b>Limiter</b> ceiling &minus;12 to 0 dB, lookahead Off / 1 / 2 / 5 ms</li>
+      </ul>
+      <p class="measured"><b>Measured</b>At the default 120 Hz the side signal is &minus;30.7 dB at 50 Hz and &minus;0.002 dB at 1 kHz; the two
+        bands add back flat.</p>
+    </article>
+    <article class="fxcard">
+      <h3>Amp circuits, not presets</h3>
+      <p>Bassman 59, Twin 69, JCM800, Mark, SLO-100 and VL501, each with the tone stack of the original, where the knobs interact as
+        in the real circuit.</p>
+      <ul class="spec">
+        <li><b>Valve</b> Classic curve or a Koren 12AX7 model</li>
+        <li><b>Sag, Presence, Master</b> power-stage feel</li>
+        <li><b>Cabinet</b> 1x12, 2x12, 4x12, 1x15, 8x10 or your IR (WAV, AIFF, FLAC, up to 3 s)</li>
+      </ul>
+    </article>
+    <article class="fxcard">
+      <h3>Space with control, and any audio in</h3>
+      <p>Plate from 0.2 to 30 s with predelay, damping, modulation and Freeze; tape and BBD echo synced to the tempo, dotted and
+        triplet values included. Route a stereo track of your DAW into the plugin, turn on Monitor and Stereo, and the
+        whole chain works as an insert.</p>
+      <p class="measured"><b>Measured</b>A stereo input through the chain with every effect off comes back with a residual of
+        &minus;129 dB: the chain is transparent until you use it.</p>
+    </article>
+  </div>
+  <div class="recipes">
+    <h3>Settings heard in the demos above</h3>
+    <ul class="ticks">
+      <li><b>Kick through an amp.</b> A TR-909 kick into the JCM800 model, 12AX7 valves, 8x10 bass cabinet and the treble down
+        (Techno, 0:06).</li>
+      <li><b>A plate for pads.</b> 7 s of decay with 35 ms of predelay keeps the attack in front and the tail behind (Techno, 0:20).</li>
+      <li><b>Clean and driven guitars.</b> A plucked string into the Bassman almost clean, then two guitars through the JCM800
+        (Cinematic, 1:12 and 1:18).</li>
+    </ul>
   </div>
 </section>
 
