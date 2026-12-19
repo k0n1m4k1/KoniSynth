@@ -35,7 +35,7 @@ ENGINES = [('synth', 'Synth'), ('theremin', 'Theremin'), ('casio-vl1', 'Casio VL
            ('omnichord', 'Omnichord'), ('drum-machine', 'Drum Machine'), ('fm-6op', 'Yamaha DX7 (FM 6-Op)'),
            ('chip-8bit', '8-Bit/DPCM'), ('polivoks', 'Polivoks'), ('ans', 'ANS'), ('mega-drive', 'Mega Drive'),
            ('snes', 'SNES'), ('n64', 'N64'), ('opl', 'OPL (AdLib / Sound Blaster)'), ('mt32', 'Roland MT-32'),
-           ('gravis-ultrasound', 'Gravis UltraSound')]
+           ('gravis-ultrasound', 'Gravis UltraSound'), ('minimoog', 'Moog Minimoog Model C/D')]
 # Anexos: páginas que cuelgan de un motor sin ser motor
 ANNEXES = {'synth': [('maths', 'Math Models (annex)')]}
 # Máquinas de la Drum Machine (cada una con su .md en docs/engines/drum-machine/): (fichero, título corto)

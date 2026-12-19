@@ -7,7 +7,7 @@
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#installation)
 [![Formats](https://img.shields.io/badge/formats-VST3%20%7C%20CLAP%20%7C%20AU%20%7C%20standalone-lightgrey)](#installation)
 
-**Version 1.1.1** · by **@k0n1m4k1** 🇪🇸 · GNU AGPLv3
+**Version 1.2.0** · by **@k0n1m4k1** 🇪🇸 · GNU AGPLv3
 
 **[Website](https://konisynth.es)** · **[Manual](https://konisynth.es/manual/)** ·
 **[Download](https://github.com/k0n1m4k1/KoniSynth/releases)** · [Specifications](docs/specifications.md)
@@ -15,9 +15,9 @@
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/k0n1m4k1-konisynth-knlbk4?v=1c9d31871080c40a85dd776478b0d476)](https://m8ven.ai/mcp/k0n1m4k1-konisynth-knlbk4?s=readme)
 
-**Open-source synth lab with circuit- and firmware-accurate emulations of the Stylophone, Yamaha DX7, Casio VL-1,
+**Open-source synth lab with circuit- and firmware-accurate emulations of the Moog Minimoog Model D, Stylophone, Yamaha DX7, Casio VL-1,
 Polivoks, Nintendo NES and Game Boy chips, Suzuki Omnichord, Sega Mega Drive (YM2612 and YM3438 FM), Roland
-TR-606/TR-707/TR-808/TR-909, M-VAVE FM-1 and others.** Seventeen engines spanning a century of electronic instruments,
+TR-606/TR-707/TR-808/TR-909, M-VAVE FM-1 and others.** Eighteen engines spanning a century of electronic instruments,
 from the 1920 theremin to a 2026 FM synth, in one free plugin: **VST3**, **CLAP** and **standalone**, on **Windows**
 and **Linux**, and on **macOS** with an **Audio Unit** for Logic Pro: see [macOS](#macos).
 
@@ -45,16 +45,18 @@ Each engine opens its own panel, laid out like the original front panel:
 
 | | |
 |---|---|
-| ![Polivoks](docs/images/engines/polivoks.png) | ![Yamaha DX7](docs/images/engines/fm-6op.png) |
-| **Polivoks** (1982), the Soviet synthesizer | **Yamaha DX7** (1983), six-operator FM |
-| ![Casio VL-1](docs/images/engines/casio-vl1.png) | ![Suzuki Omnichord](docs/images/engines/omnichord.png) |
-| **Casio VL-1** (1979), sounds, ADSR digits and rhythms | **Suzuki Omnichord**, chord buttons and strum plate |
-| ![Roland TR-606](docs/images/engines/drum-machine-tr-606.png) | ![Roland TR-808](docs/images/engines/drum-machine-tr-808.png) |
-| **Roland TR-606** (1981) | **Roland TR-808** (1980) |
-| ![Roland TR-909](docs/images/engines/drum-machine-tr-909.png) | ![SNES](docs/images/engines/snes.png) |
-| **Roland TR-909** (1983) | **SNES** S-DSP: BRR samples and echo |
-| ![Yamaha OPL3](docs/images/engines/opl-opl3.png) | ![Roland MT-32](docs/images/engines/mt32.png) |
-| **Yamaha OPL3** (1990), here in 4-operator mode | **Roland MT-32** (1987), through Munt with your ROMs |
+| ![Moog Minimoog Model D](docs/images/engines/minimoog.png) | ![Polivoks](docs/images/engines/polivoks.png) |
+| **Moog Minimoog Model D** (1970), three oscillators into the ladder filter | **Polivoks** (1982), the Soviet synthesizer |
+| ![Yamaha DX7](docs/images/engines/fm-6op.png) | ![Casio VL-1](docs/images/engines/casio-vl1.png) |
+| **Yamaha DX7** (1983), six-operator FM | **Casio VL-1** (1979), sounds, ADSR digits and rhythms |
+| ![Suzuki Omnichord](docs/images/engines/omnichord.png) | ![Roland TR-606](docs/images/engines/drum-machine-tr-606.png) |
+| **Suzuki Omnichord**, chord buttons and strum plate | **Roland TR-606** (1981) |
+| ![Roland TR-808](docs/images/engines/drum-machine-tr-808.png) | ![Roland TR-909](docs/images/engines/drum-machine-tr-909.png) |
+| **Roland TR-808** (1980) | **Roland TR-909** (1983) |
+| ![SNES](docs/images/engines/snes.png) | ![Yamaha OPL3](docs/images/engines/opl-opl3.png) |
+| **SNES** S-DSP: BRR samples and echo | **Yamaha OPL3** (1990), here in 4-operator mode |
+| ![Roland MT-32](docs/images/engines/mt32.png) |  |
+| **Roland MT-32** (1987), through Munt with your ROMs |  |
 
 | Engine | What it is | Manual |
 |---|---|---|
@@ -67,6 +69,7 @@ Each engine opens its own panel, laid out like the original front panel:
 | Yamaha DX7 (FM 6-Op) | Six-operator FM with the OPS chip arithmetic: 32 algorithms, pitch envelope, firmware pitch bend, display; loads DX7 SysEx banks | [fm-6op.md](docs/engines/fm-6op.md) |
 | 8-Bit/DPCM | 2A03 (NTSC/PAL), Famicom with VRC6, Game Boy / Color, with frame macros | [chip-8bit.md](docs/engines/chip-8bit.md) |
 | Polivoks | The Soviet Polivoks synthesizer | [polivoks.md](docs/engines/polivoks.md) |
+| Moog Minimoog Model C/D | The Minimoog from the service manual's schematics: Model D (1970), Model D (1978) and the 1970 Model C prototype; three oscillators, mixer overdrive, transistor ladder, the 44 patch sheets of the reissue's manual | [minimoog.md](docs/engines/minimoog.md) |
 | ANS | The photoelectronic ANS synthesizer: draw the score | [ans.md](docs/engines/ans.md) |
 | Mega Drive | YM2612 / YM3438 FM + SN76489 PSG + DAC | [mega-drive.md](docs/engines/mega-drive.md) |
 | SNES | S-DSP: BRR samples, Gaussian interpolation, echo with FIR | [snes.md](docs/engines/snes.md) |

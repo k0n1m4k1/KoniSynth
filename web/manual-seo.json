@@ -131,6 +131,10 @@
   "title": "Gravis UltraSound (GUS) plugin – KoniSynth",
   "desc": "A free emulation of the Gravis UltraSound GF1 chip (Classic, MAX, Extreme): 32 sample voices and its card memory, playing your own patches."
  },
+ "engines/minimoog.html": {
+  "title": "Minimoog Model D plugin, free and circuit-accurate – KoniSynth",
+  "desc": "A free emulation of the Moog Minimoog (1970 and 1978 boards, plus the Model C prototype): three oscillators, a mixer that overdrives the ladder filter, and the 44 patch sheets."
+ },
  "engines/drum-machine/mini-pops-7.html": {
   "title": "Korg Mini Pops 7 plugin: Oxygène rhythms – KoniSynth",
   "desc": "A free Korg Mini Pops 7 (1966) emulation: LC resonators, filtered noise and rhythms you combine with two buttons, the trick behind Oxygène."
