@@ -233,12 +233,27 @@ private:
             // Cada palabra buscada debe ser el principio de alguna palabra ("nes" encuentra NES, no SNES ni Machines)
             juce::StringArray words;
             words.addTokens (fold (p.name + " " + p.category + " " + engineName (p.engine) + (p.factory ? " factory" : " user")), " ()/-_.,", "");
+            auto all = true;
             for (const auto& t : tokens)
             {
                 bool found = false;
                 for (const auto& w : words)
                     if (w.startsWith (t)) { found = true; break; }
-                if (! found) return false;
+                if (! found) { all = false; break; }
+            }
+            // Si no: la búsqueda sin espacios, desde el principio de una palabra del texto sin separadores ("super saw" encuentra
+            // Supersaw y "supersaw", Super Saw; "nes" sigue sin encontrar SNES). Coste: ~10 palabras por preset y tecla
+            if (! all)
+            {
+                const auto joined = tokens.joinIntoString ({});
+                const auto text = words.joinIntoString ({});
+                int at = 0;
+                for (const auto& w : words)
+                {
+                    if (text.substring (at).startsWith (joined)) { all = true; break; }
+                    at += w.length();
+                }
+                if (! all) return false;
             }
         }
         return true;
