@@ -7,15 +7,15 @@
 | Item | What it does |
 |---|---|
 | Magnifier | Opens the preset browser. |
-| Category menu | "All" or one category: the preset menu and the arrows only show presets of that category. |
+| Category menu | "All", "User" (only your own presets) or one category: the preset menu and the arrows only show those presets. |
 | Preset menu | The presets of the current engine: factory presets first, then your own, marked `(U)`. A `*` after the name means it has unsaved changes; choosing the same preset again discards them. |
 | ◀ ▶ | Previous / next preset (they wrap around and respect the category). |
 | Save (disk) | Saves the changes of a user preset. Greyed out for factory presets: use Save As. |
 | Save As (disk with +) | Asks for a name and a category. An existing name asks before overwriting. |
 | Rename (pencil), Delete (bin) | Only for user presets. Delete asks for confirmation and cannot be undone. |
 
-Categories: Init, Bass, Lead, Pad, Keys, Organ, Mallets, Brass, Woodwind, Strings, Guitar, Pluck, World, Sequence,
-Rhythm, Drums, FX, Cinematic, Hybrid, Video Games, Nature, Vocal, Vocoder.
+Categories: Init, then in alphabetical order Bass, Brass, Cinematic, Drums, FX, Guitar, Hybrid, Keys, Lead, Mallets,
+Nature, Organ, Pad, Pluck, Rhythm, Sequence, Strings, Video Games, Vocal, Vocoder, Woodwind, World.
 
 ## Trying sounds with your own pattern
 

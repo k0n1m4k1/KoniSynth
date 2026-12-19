@@ -38,11 +38,13 @@ struct FactoryPreset
 // no como índice: el orden de la lista solo decide el de los menús y se puede insertar en medio.
 // Rhythm (1.2.1): presets en los que un ritmo suena solo (VL-1, Omnichord, kits con patrón), de cualquier motor; los kits
 // para tocar desde el teclado siguen en Drums
+// Orden (1.2.1): Init primero (el punto de partida) y el resto alfabético, en el selector de la barra de presets, en el
+// navegador y en los demás menús que siguen esta lista. Una categoría nueva va en su sitio alfabético
 static const juce::StringArray& presetCategories()
 {
-    static const juce::StringArray list { "Init", "Bass", "Lead", "Pad", "Keys", "Organ", "Mallets", "Brass", "Woodwind",
-                                          "Strings", "Guitar", "Pluck", "World", "Sequence", "Rhythm", "Drums", "FX",
-                                          "Cinematic", "Hybrid", "Video Games", "Nature", "Vocal", "Vocoder" };
+    static const juce::StringArray list { "Init", "Bass", "Brass", "Cinematic", "Drums", "FX", "Guitar", "Hybrid", "Keys",
+                                          "Lead", "Mallets", "Nature", "Organ", "Pad", "Pluck", "Rhythm", "Sequence",
+                                          "Strings", "Video Games", "Vocal", "Vocoder", "Woodwind", "World" };
     return list;
 }
 

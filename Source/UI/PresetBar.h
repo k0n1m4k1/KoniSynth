@@ -27,11 +27,13 @@ public:
         combo.setTooltip ("Presets of the current engine: factory sounds and your own, grouped by category. A \"*\" after the "
                           "name means unsaved changes; choosing the same preset again discards them. Presets of every engine: "
                           "the preset browser (magnifier).");
+        // Filtro: All, User (solo los presets de usuario, de cualquier categoría) y las categorías (Init y el resto alfabético)
         filterCombo.addItem ("All", 1);
+        filterCombo.addItem ("User", kUserFilterId);
         for (int i = 0; i < presetCategories().size(); ++i)
             filterCombo.addItem (presetCategories()[i], i + 2);
         filterCombo.setSelectedId (1, juce::dontSendNotification);
-        filterCombo.setTooltip ("Show only presets of one category (Bass, Lead, Pad, Drums...).");
+        filterCombo.setTooltip ("Show only your own presets (User) or the presets of one category (Bass, Lead, Pad, Drums...).");
         filterCombo.onChange = [this] { rebuild(); };
         saveButton.setTooltip ("Save: overwrite the current user preset with the current settings.");
         saveAsButton.setTooltip ("Save As: save the current settings as a new user preset.");
@@ -110,7 +112,8 @@ private:
         // presetCategories): primero los de fábrica y después los de usuario, que llevan "(U)" tras el nombre. El filtro de
         // categoría deja una
         shownEngine = presets.currentEngine();
-        const auto filter = filterCombo.getSelectedId() <= 1 ? juce::String() : filterCombo.getText();
+        const auto userOnly = filterCombo.getSelectedId() == kUserFilterId;
+        const auto filter = filterCombo.getSelectedId() <= 1 || userOnly ? juce::String() : filterCombo.getText();
         const auto& list = presets.getPresets();
         for (const auto& category : presetCategories())
         {
@@ -119,6 +122,8 @@ private:
             bool heading = false;
             for (const auto factory : { true, false })
             {
+                if (userOnly && factory)
+                    continue;
                 // Orden alfabético dentro de cada grupo (natural: "Pad 2" antes que "Pad 10"); el id sigue siendo el índice
                 std::vector<size_t> group;
                 for (size_t i = 0; i < list.size(); ++i)
@@ -273,6 +278,7 @@ private:
     PresetManager& presets;
     const bool saving;
     juce::ComboBox filterCombo, combo;
+    static constexpr int kUserFilterId = 1000; // "User" en filterCombo (las categorías usan 2..n + 1)
 public:
     // Botones de icono (dibujados con Path): disquete, disquete con +, lápiz, papelera; flechas curvas de deshacer y
     // rehacer (también en la barra superior del editor)
