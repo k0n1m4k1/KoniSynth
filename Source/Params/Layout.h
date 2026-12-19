@@ -1384,7 +1384,7 @@ static APVTS::ParameterLayout createLayout()
             { return (v > 0.0f ? "+" : "") + String (v, 1) + " dB"; }))));
     // VCA analógico (motor Synth): feedthrough del control ("click"/thump) y fuga con el VCA cerrado (bleed). Off por defecto
     // Feedback (1.1.0): la salida de la voz tras el VCA vuelve al mezclador, como el truco del Minimoog (auriculares ->
-    // External In). 0 = apagado (por defecto)
+    // External In). 0 = apagado (por defecto). Ley del preamplificador del Minimoog desde el formato 27 (Synth.h)
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "voiceFeedback", 1 }, "Voice Feedback", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "vcaClick", 1 },      "VCA Click", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "vcaLeak", 1 },       "VCA Leak", NormalisableRange<float> (-100.0f, -30.0f), -100.0f,
@@ -1497,6 +1497,15 @@ static APVTS::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "osc3Fine", 1 }, "Osc3 Fine", NormalisableRange<float> (-50.0f, 50.0f), 0.0f,
                                                    parsing (AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (v, 1) + " ct"; }))));
 
+    // Ancho de pulso propio de Osc 2 y Osc 3 (formato 27): antes Osc 2 usaba pulseWidth (el de Osc 1) y Osc 3 iba siempre al
+    // 50 %. Los presets y estados anteriores copian pulseWidth en osc2PulseWidth (suenan igual); osc3PulseWidth, 50 %
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "osc2PulseWidth", 1 }, "Osc2 Pulse Width", NormalisableRange<float> (0.05f, 0.95f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "osc3PulseWidth", 1 }, "Osc3 Pulse Width", NormalisableRange<float> (0.05f, 0.95f), 0.5f, percent));
+    // Osc 3 sin teclado y en registro bajo (formato 27), como OSC 3 CONTROL y el rango LO del Minimoog: Fixed = tono fijo
+    // respecto a C4 (Oct, Semi y Fine lo mueven; no sigue a la nota ni al glide); Low = 4 octavas abajo (LFO audible y
+    // modulador lento). Por defecto, el de siempre
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "osc3Keyboard", 1 }, "Osc3 Keyboard", StringArray { "Track", "Fixed" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "osc3Range", 1 },    "Osc3 Range",    StringArray { "Audio", "Low" }, 0));
     // Forma del triángulo por oscilador (Dsp/OscillatorCore.h, shapeTriangle): asimetría (armónicos pares) y redondeo de las
     // puntas (impares más bajos). 0 % = triángulo ideal de siempre; Sym 50-60 % y Round 0-20 % = el medido en dos Minimoog Model D a través del filtro
     // (su etapa tanh ya redondea las puntas; con el filtro apagado, Round 30-50 %)

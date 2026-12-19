@@ -2139,6 +2139,7 @@ public:
             xml->setAttribute (rhythms58Attribute, 1); // y los 12 latinos del 727 detrás; sin la marca, User 1 = 47
             xml->setAttribute (tr707Attribute, 1);     // drumModel con el TR-707 en el 5 (el 727, en el 6); sin la marca, 727 = 5
             xml->setAttribute (paiaAttribute, 1);      // drumModel con la PAiA 3750 en el 1; sin la marca, un índice menos desde el 1
+            xml->setAttribute (format27Attribute, 1);  // ancho propio de Osc 2 y Feedback con la ley del preamplificador (formato 27)
             // PAiA 3750: SAVE y SCORE; con SAVE en ON, su memoria (256 bytes en hexadecimal) va con el proyecto, como la pila que
             // la mantiene en el aparato. Con SAVE en off se pierde al cerrar, como al apagarlo (MANUAL-NOTES.md §3.1)
             {
@@ -2173,6 +2174,7 @@ public:
     static constexpr const char* rhythms58Attribute = "rhythms58";
     static constexpr const char* tr707Attribute = "drumModel707";
     static constexpr const char* paiaAttribute = "drumModelPaia";
+    static constexpr const char* format27Attribute = "osc2PwFeedback";
     //==============================================================================
     // MIDI learn: destino <-> id estable (parámetro por su ID, "action:<id>", "fm1:...") y asignaciones <-> XML / texto.
     // Un MAP lleva param (destino), src ("cc74", "cc1+33", "bend", "nrpn1234"; sin src, el cc de antes de 1.1.0) y engine
@@ -2567,6 +2569,22 @@ public:
                     if (auto* m = xml->getChildByAttribute ("id", "drumModel"))
                         m->setAttribute ("value", PresetManager::drumModelFromFormat24 (juce::roundToInt (m->getDoubleAttribute ("value"))));
                 xml->removeAttribute (paiaAttribute);
+                // Estados anteriores al formato 27: Osc 2 usaba pulseWidth (se copia a osc2PulseWidth) y el Feedback tenía la ley
+                // de ganancia lineal (la misma ganancia en pequeña señal con la ley actual; PresetManager::migrateFormat26)
+                if (xml->getIntAttribute (format27Attribute, 0) != 1)
+                {
+                    const auto param = [&xml] (const juce::String& id) { return xml->getChildByAttribute ("id", id); };
+                    PresetManager::migrateFormat26 (
+                        [&param] (const juce::String& id, float def) { const auto* m = param (id); return m != nullptr ? (float) m->getDoubleAttribute ("value") : def; },
+                        [&param, &xml] (const juce::String& id, float v)
+                        {
+                            auto* m = param (id);
+                            if (m == nullptr) { m = xml->createNewChildElement ("PARAM"); m->setAttribute ("id", id); }
+                            m->setAttribute ("value", (double) v);
+                        },
+                        param ("osc2PulseWidth") != nullptr);
+                }
+                xml->removeAttribute (format27Attribute);
                 // Estados anteriores a pvRangeMode (sin ese PARAM): con DETUNE o ENV AMOUNT fuera del rango original, Extended
                 if (xml->getChildByAttribute ("id", "pvRangeMode") == nullptr)
                     PresetManager::polivoksRangeFromFormat17 (

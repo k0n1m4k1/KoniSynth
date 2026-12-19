@@ -148,7 +148,19 @@ public:
     // 24 (1.1.0): el TR-707 en drumModel, en su orden (índice 5, antes del 727): el TR-727 pasa de 5 a 6 (drumModelFromFormat23)
     // 25 (1.1.0): la PAiA 3750 (1977) en drumModel, en su orden (índice 1): del CR-78 en adelante, +1 (drumModelFromFormat24)
     // 26 (1.1.1): AM Depth, Symmetry y Timbre Mod en los destinos de la matriz, tras Timbre: las posiciones WT (17-19) suben tres
-    static constexpr int formatVersion = 26;
+    // 27 (1.2.1): ancho de pulso propio de Osc 2 (osc2PulseWidth = pulseWidth, el que usaba) y Feedback con la ley del
+    // preamplificador del Minimoog (feedbackFromFormat26: la misma ganancia en pequeña señal)
+    static constexpr int formatVersion = 27;
+    // Feedback del formato 26 (ganancia x, tope 1) -> ley actual 27,6·audioTaper(x') (Synth.h): x' = log81(1 + 80·x/27,6)
+    static float feedbackFromFormat26 (float x) { return x > 0.0f ? (float) (std::log1p (80.0 * x / 27.6) / std::log (81.0)) : 0.0f; }
+    // Formato 26 -> 27 sobre valores reales (presets y estados de proyecto): get (id, defecto) y set (id, valor)
+    template <typename Get, typename Set>
+    static void migrateFormat26 (Get&& get, Set&& set, bool hasOsc2Pw)
+    {
+        if (! hasOsc2Pw)
+            set ("osc2PulseWidth", get ("pulseWidth", 0.5f));
+        set ("voiceFeedback", feedbackFromFormat26 (get ("voiceFeedback", 0.0f)));
+    }
     static int modDestinationFromFormat25 (int index) { return index >= 17 ? index + 3 : index; }
     static int styloModelFromFormat19 (int index) { return index >= 1 ? index + 1 : index; }
     static int drumPatternFromFormat20 (int index) { return index > 29 ? index + 4 : index; } // 0 = Off, 1-29 de fábrica
@@ -1092,6 +1104,9 @@ private:
             for (int i = 1; i <= ModMatrix::numSlots; ++i)
                 if (const auto it = real.find ("mtxDst" + juce::String (i)); it != real.end())
                     it->second = (float) modDestinationFromFormat15 (juce::roundToInt (it->second));
+        if (from < 27) // 26 -> 27: ancho de Osc 2 y ley del Feedback
+            migrateFormat26 ([&real] (const juce::String& id, float def) { const auto it = real.find (id); return it != real.end() ? it->second : def; },
+                             [&real] (const juce::String& id, float v) { real[id] = v; }, real.count ("osc2PulseWidth") != 0);
         if (from < 26) // 25 -> 26 (tras el paso anterior, que deja los índices del formato 16)
             for (int i = 1; i <= ModMatrix::numSlots; ++i)
                 if (const auto it = real.find ("mtxDst" + juce::String (i)); it != real.end())

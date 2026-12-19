@@ -213,7 +213,11 @@ public:
         // Osc 2 y Osc 3: el oscilador; su Wavetable y su Sample (fuentes propias desde el formato 8), en sus pestañas como las de
         // Osc 1 (Wavetable, después Sample), con su desplegable de tabla y su editor
         // Módulo vertical: 3 filas de 3 perillas; la tercera columna, su unísono (Voices, Detune, Spread) en el recuadro UNISON
+        // Edit... (formato 27): lo que no cabe en el módulo de 3×3, en un diálogo: el ancho de pulso de Osc 2; el de Osc 3, su
+        // teclado (Track / Fixed, como OSC 3 CONTROL del Minimoog) y su registro (Audio / Low, como el rango LO)
         osc2Section.withCombo (s, "osc2Wave")
+                   .withHeaderButton ("Edit...", "Oscillator 2 options: its own pulse width.",
+                                      paramDialog ("Osc 2", [] (ParamPanel& p, APVTS& st) { p.add ("Pulse").withKnob (st, "osc2PulseWidth", "PW"); }))
                    .withKnob (s, "osc2Level", "Level").withKnob (s, "osc2Semi", "Semi").withKnob (s, "osc2UnisonVoices", "Voices")
                    .withKnob (s, "osc2Octave", "Oct").withKnob (s, "osc2Fine", "Fine").withKnob (s, "osc2UnisonDetune", "Detune")
                    .withKnob (s, "osc2TriSym", "Tri Sym").withAlternate (s, "osc2SuperSawDetune", "SS Detune")
@@ -221,6 +225,13 @@ public:
                    .withUnisonFrame ({ "osc2UnisonVoices", "osc2UnisonDetune", "osc2UnisonSpread" })
                    .withControlRows (3);
         osc3Section.withCombo (s, "osc3Wave") // mismo orden que Osc 2 (las perillas con el mismo nombre, en el mismo sitio)
+                   .withHeaderButton ("Edit...", "Oscillator 3 options: its own pulse width, Keyboard (Track or Fixed pitch, "
+                                      "like OSC 3 CONTROL on a Minimoog) and Range (Audio or Low, four octaves down).",
+                                      paramDialog ("Osc 3", [] (ParamPanel& p, APVTS& st)
+                                          {
+                                              p.add ("Pulse").withKnob (st, "osc3PulseWidth", "PW");
+                                              p.add ("Pitch").withKnob (st, "osc3Keyboard", "Keyboard").withKnob (st, "osc3Range", "Range");
+                                          }))
                    .withKnob (s, "subLevel", "Level").withKnob (s, "osc3Semi", "Semi").withKnob (s, "osc3UnisonVoices", "Voices")
                    .withKnob (s, "osc3Octave", "Oct").withKnob (s, "osc3Fine", "Fine").withKnob (s, "osc3UnisonDetune", "Detune")
                    .withKnob (s, "osc3TriSym", "Tri Sym").withAlternate (s, "osc3SuperSawDetune", "SS Detune")
@@ -2186,10 +2197,17 @@ private:
         const auto wt3 = v ("osc3WtLevel") > 0.0f || modSrc == 6, smp3 = v ("osc3SampleLevel") > 0.0f || modSrc == 7;
         const auto family2 = osc2Sounds || wt2 || smp2, family3 = osc3Sounds || wt3 || smp3;
         // El modulador interno del Complex no cuenta: su pulso va siempre al 50 % (Synth.h, complexSample)
-        const auto pwUsed = (waveUsesPw (waveFromChoice ((int) v ("wave"))) && osc1Sounds)
-                         || (waveUsesPw (osc2Wave) && osc2Sounds);
-        dim (osc.knobFor ("pulseWidth"), ! pwUsed);
-        dim (osc.knobFor ("pwmDepth"), ! pwUsed);
+        // Ancho propio por oscilador (formato 27): PW del panel, solo Osc 1; PWM mueve el de Osc 1 y el de Osc 2
+        const auto pw1Used = waveUsesPw (waveFromChoice ((int) v ("wave"))) && osc1Sounds;
+        const auto pw2Used = waveUsesPw (osc2Wave) && osc2Sounds;
+        const auto pw3Used = waveUsesPw (osc2WaveFromChoice ((int) v ("osc3Wave"))) && osc3Sounds;
+        dim (osc.knobFor ("pulseWidth"), ! pw1Used);
+        dim (osc.knobFor ("pwmDepth"), ! pw1Used && ! pw2Used);
+        if (paramPanel != nullptr)
+        {
+            dim (paramPanel->knobFor ("osc2PulseWidth"), ! pw2Used);
+            dim (paramPanel->knobFor ("osc3PulseWidth"), ! pw3Used);
+        }
         // Super Saw: sus siete sierras sustituyen al unísono (Voices y Detune descansan; Spread la abre en estéreo)
         const auto ss1 = isSuperSaw ((int) v ("wave")), ss2 = isSuperSaw ((int) v ("osc2Wave")), ss3 = isSuperSaw ((int) v ("osc3Wave"));
         const auto unison = v ("unisonVoices") > 1.5f && ! ss1;

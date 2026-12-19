@@ -429,6 +429,12 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         const auto vcaHpfCoef = 1.0f - juce::MathConstants<float>::twoPi * 10.0f / (float) sampleRate;
         // Saturación por voz (Dsp/VoiceSaturator.h): ganancia y compensación interpoladas a lo largo del bloque (sin escalones)
         const auto fbGain = params.voiceFeedback->load(); // Feedback (salida -> mezclador)
+        // Ley del preamplificador externo del Minimoog (formato 27): ganancia en pequeña señal 27,6·audioTaper(Feedback),
+        // con audioTaper(x) = (81^x - 1)/80 (Layout.h:93). 27,6 = 2 · 101 (ganancia del preamplificador, Minimoog.h:122) ·
+        // 470/33470/0,0514 (resistencia al nodo, en unidades de 2VT) · 1/2 (la toma del Synth es 2·y·env y la salida del
+        // Minimoog y·env con VOLUME a 10). Recorte suave en ±4,64: los ±8,5 V del preamplificador en la escala del mezclador
+        // del Synth (un oscilador a nivel 1 = 0,956 osciladores del Minimoog a 10): unas 5 veces un oscilador, como el real
+        const auto fbDrive = 27.6f * (std::pow (81.0f, fbGain) - 1.0f) / 80.0f;
         const auto satDriveDb = params.voiceSatDrive->load();
         const auto satMode = (int) params.voiceSatMode->load();
         const auto satOn = satDriveDb >= 0.05f || satWet > 0.0f;
@@ -524,6 +530,8 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         const auto noiseGate = unmuted (Params::srcNoise, params.noiseMute);
         mix.osc1Level  = params.osc1Level->load() * osc1Gate;
         mix.pulseWidth = params.pulseWidth->load();
+        mix.osc2Pw     = params.osc2PulseWidth->load(); // formato 27: ancho propio de Osc 2 y Osc 3
+        mix.osc3Pw     = params.osc3PulseWidth->load();
         mix.osc1Tri.set (params.osc1TriSym->load(), params.osc1TriRound->load());
         mix.osc2Tri.set (params.osc2TriSym->load(), params.osc2TriRound->load());
         mix.osc3Tri.set (params.osc3TriSym->load(), params.osc3TriRound->load());
@@ -537,6 +545,7 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         mix.osc2Sync   = params.osc2Sync->load() > 0.5f;
         mix.subLevel   = params.subLevel->load() * osc3Gate;
         mix.subRatio   = osc3Ratio();
+        const auto osc3Fixed = params.osc3Keyboard->load() > 0.5f; // formato 27: Osc 3 sin teclado
         // Mismos códigos que Osc 2 (opciones 0..9 = waveFromChoice, bit a bit; 10 Wavetable, 11 Sample)
         mix.subWave    = osc2WaveFromChoice ((int) params.osc3Wave->load());
         mix.subSign    = waveSign ((int) params.osc3Wave->load());
@@ -689,6 +698,7 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
             // Seguimiento de teclado del filtro con el glide: la tensión de teclado ya deslizada mueve también el corte, como
             // en el Minimoog (Minimoog.h:560). Antes el corte saltaba a la nota nueva al pulsar y el tono llegaba después
             const auto glideFilterOct = filterKeyPerSemi * glideSemis;
+            const auto glideNow = glideSemis; // Osc 3 Fixed lo descuenta
             glideSemis *= glideCoef;
             pitchEnvValue *= pitchEnvCoef;
 
@@ -772,9 +782,9 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
                 // como el Osc 3 del Minimoog. Sin la forma del triángulo (TriSym/TriRound; tiene estado y ya la avanza el audio)
                 if (matrix.uses[ModMatrix::srcOsc2])
                     src[ModMatrix::srcOsc2] = mix.osc2Sign * oscillator (mix.osc2Wave, osc2Phase, lastDt2,
-                                                                         juce::jlimit (0.05f, 0.95f, mix.pulseWidth), true);
+                                                                         juce::jlimit (0.05f, 0.95f, mix.osc2Pw), true);
                 if (matrix.uses[ModMatrix::srcOsc3])
-                    src[ModMatrix::srcOsc3] = mix.subSign * oscillator (mix.subWave, subPhase, lastDt * lastSubRatio, 0.5f, true);
+                    src[ModMatrix::srcOsc3] = mix.subSign * oscillator (mix.subWave, subPhase, lastDt * lastSubRatio, mix.osc3Pw, true);
                 matrix.compute (src, mtx);
                 lastMtx = mtx;
                 lastSrc = src;
@@ -815,7 +825,10 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
             float left = 0.0f, right = 0.0f;
 
             // PWM desde el LFO (cualquier destino): ancho ±pwmDepth alrededor de Pulse Width, acotado a 5–95 %
-            const auto pw = juce::jlimit (0.05f, 0.95f, mix.pulseWidth + mix.pwmDepth * lfoValue + pwmFromLfo2 + mtx[ModMatrix::dstPulseWidth]);
+            // La misma modulación mueve el ancho de Osc 2 alrededor del suyo (osc2PulseWidth); Osc 3, sin modulación
+            const auto pwMod = mix.pwmDepth * lfoValue + pwmFromLfo2 + mtx[ModMatrix::dstPulseWidth];
+            const auto pw = juce::jlimit (0.05f, 0.95f, mix.pulseWidth + pwMod);
+            const auto pw2 = juce::jlimit (0.05f, 0.95f, mix.osc2Pw + pwMod);
             complex.pw = pw;
             if (matrix.targets[ModMatrix::dstFmIndex]) complex.fmIndex = fmIndexBase + mtx[ModMatrix::dstFmIndex];
             if (matrix.targets[ModMatrix::dstTimbre])  complex.timbre = juce::jlimit (0.0f, 1.0f, timbreBase + mtx[ModMatrix::dstTimbre]);
@@ -834,13 +847,16 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
             // Osc 3 desde la matriz, solo en esta muestra (se restauran tras renderMonoSources): afinación y posición WT. Antes del
             // Complex, que lo lee como modulador (externalModulator usa mix.subRatio y mix.osc3WtPos)
             const auto savedSubRatio = mix.subRatio;
+            // Osc 3 Fixed: relación respecto a C4 en lugar de a la nota (sin su glide); la rueda, la deriva y la matriz siguen
+            const auto baseSub = osc3Fixed ? savedSubRatio * 261.6256 / (frequency * std::exp2 ((double) glideNow / 12.0)) : savedSubRatio;
+            mix.subRatio = baseSub;
             const auto savedOsc3WtPos = mix.osc3WtPos;
             // Deriva propia de Osc 3 (además de seguir a Osc 1, como Osc 2)
             const auto osc3Drift = drift > 0.0f ? std::exp2 ((osc3StaticCents + drift * osc3DriftCents) / 1200.0) : 1.0;
             if (drift > 0.0f)
-                mix.subRatio = savedSubRatio * osc3Drift;
+                mix.subRatio = baseSub * osc3Drift;
             if (matrix.targets[ModMatrix::dstOsc3Pitch])
-                mix.subRatio = savedSubRatio * osc3Drift * std::exp2 (mtx[ModMatrix::dstOsc3Pitch] / 12.0);
+                mix.subRatio = baseSub * osc3Drift * std::exp2 (mtx[ModMatrix::dstOsc3Pitch] / 12.0);
             if (osc1Mul != 1.0)
                 mix.subRatio /= osc1Mul; // Osc 3 no sigue a Osc 1 Pitch
             if (matrix.targets[ModMatrix::dstOsc3WtPosition])
@@ -871,7 +887,7 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
                     args.laneOut = foldEach;
                     if (externalMod)
                     {
-                        externalModulator (sub, dt, osc2Mul, pw, args);
+                        externalModulator (sub, dt, osc2Mul, pw2, args);
                         if (complex.modLpCoef > 0.0) // Mod LP sobre el modulador externo (un solo valor para todos los carriles)
                         {
                             modLpExt += complex.modLpCoef * (args.extMod - modLpExt);
@@ -1011,7 +1027,7 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
             if (matrix.targets[ModMatrix::dstNoiseLevel]) mix.noiseLevel = juce::jlimit (0.0f, 1.0f, savedNoiseLevel + mtx[ModMatrix::dstNoiseLevel]) * noiseGate;
             noisePostSample = 0.0f;
             float uniL = 0.0f, uniR = 0.0f; // unísono de Osc 2 / Osc 3 (estéreo; 0 con 1 copia)
-            auto monoSources = renderMonoSources (dt, pw, osc2Mul, keepOscPhases, uniL, uniR);
+            auto monoSources = renderMonoSources (dt, pw2, osc2Mul, keepOscPhases, uniL, uniR);
             noiseModReady = false; // sin usar (Noise a 0 o renderMonoSources sin trabajo): la muestra siguiente calcula otra
             mix.osc2Level = savedOsc2Level;
             mix.subLevel = savedSubLevel;
@@ -1041,19 +1057,16 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
                 left = params.paraBusL[pk];
                 right = params.paraBusR[pk];
             }
-            // Feedback: la salida de la muestra anterior (tras el VCA, sin paneo) vuelve al mezclador. Toma con recorte suave
-            // (tanh: la entrada del mezclador se satura y el lazo queda acotado también sin filtro) y paso alto de 10 Hz en la
-            // toma (supuesto: acoplo en alterna de la entrada externa; sin él la continua de la saturación se acumularía).
-            // Ganancia 1 al 100 %: la toma va sin el nivel de la voz (0,2 · velocidad), solo con la envolvente y la modulación de
-            // volumen, así que el lazo llega a 1 con el filtro a ganancia 1 (filtro apagado) a cualquier velocidad (el Minimoog no
-            // tiene velocidad; antes, con la toma tras el nivel, a velocidad 64 el efecto era la mitad): ahí lo acota el recorte
-            // de la toma, como el mezclador saturado del Minimoog. Sube el nivel y
-            // comprime, como el truco real (medido; scratchpad/feedback_measure.py). Probado antes: ganancia 8 (+14 dB hasta 0 dBFS
-            // sin filtro) y suma normalizada (perdía hasta 7 dB y oscurecía con el ladder, cuya ganancia de vuelta es < 1)
+            // Feedback: la salida de la muestra anterior (tras el VCA, sin paneo) vuelve al mezclador por el preamplificador
+            // (fbDrive y su recorte, abajo en la toma) y un paso alto de 10 Hz en la toma (supuesto: acoplo en alterna de la
+            // entrada externa; sin él la continua de la saturación se acumularía). La toma va sin el nivel de la voz (0,2 ·
+            // velocidad), solo con la envolvente y la modulación de volumen: el Minimoog no tiene velocidad. Hasta el formato 26
+            // la ley era Feedback · tanh(toma), tope 1 (un oscilador): no llegaba al truco real (el EXT del Minimoog, unas 5
+            // veces); los presets y estados anteriores se migran con la misma ganancia en pequeña señal (PresetManager.h)
             if (fbGain > 0.0f)
             {
-                left  += fbGain * fbL;
-                right += fbGain * fbR;
+                left  += fbL;
+                right += fbR;
             }
 
             if (satOn && satPre && ! toBus) // saturación de esta voz antes del filtro (Pre-filter): el filtro suaviza lo que añade
@@ -1180,8 +1193,8 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
                 const auto tapL = left * tapGain, tapR = right * tapGain;
                 fbHpYL = tapL - fbHpXL + vcaHpfCoef * fbHpYL; fbHpXL = tapL;
                 fbHpYR = tapR - fbHpXR + vcaHpfCoef * fbHpYR; fbHpXR = tapR;
-                fbL = std::tanh (fbHpYL);
-                fbR = std::tanh (fbHpYR);
+                fbL = 4.64f * std::tanh (fbDrive * fbHpYL / 4.64f);
+                fbR = 4.64f * std::tanh (fbDrive * fbHpYR / 4.64f);
             }
 
             auto panL = voicePanL, panR = voicePanR;
@@ -1375,7 +1388,7 @@ private:
             }
         }
         else if (member == 0)
-            a.extMod = (osc2 ? mix.osc2Sign : mix.subSign) * oscillator (wave, p0, a.extDtM, osc2 ? pw : 0.5f, true);
+            a.extMod = (osc2 ? mix.osc2Sign : mix.subSign) * oscillator (wave, p0, a.extDtM, osc2 ? pw : mix.osc3Pw, true);
         else
         {
             const auto* table = osc2 ? mix.osc2Table : mix.osc3Table;
@@ -1494,7 +1507,7 @@ private:
 
     struct MixParams
     {
-        float osc1Level = 1.0f, pulseWidth = 0.5f, pwmDepth = 0.0f, osc2Level = 0.0f, subLevel = 0.0f, noiseLevel = 0.0f;
+        float osc1Level = 1.0f, pulseWidth = 0.5f, osc2Pw = 0.5f, osc3Pw = 0.5f, pwmDepth = 0.0f, osc2Level = 0.0f, subLevel = 0.0f, noiseLevel = 0.0f;
         int osc2Wave = saw, subWave = square; // subWave: forma de Osc 3 (códigos de osc2WaveFromChoice, como osc2Wave)
         float osc2Sign = 1.0f, subSign = 1.0f; // Saw Down: -1 (en el nivel: la forma y sus saltos minBLEP)
         double osc2Ratio = 1.0, subRatio = 0.5;
@@ -1591,14 +1604,14 @@ private:
         if (mix.osc2SampleOn)
             out += tapSource (Params::srcOsc2Sample, mix.osc2SmpLevel * osc2Sample.render (dt2, mix.osc2Sample));
 
-        // Osc 3: mismas formas que Osc 2 (la cuadrada va siempre al 50 %: no sigue al mando PW, como el Sub), y su familia
+        // Osc 3: mismas formas que Osc 2, con su ancho de pulso propio (osc3PulseWidth, sin modulación), y su familia
         const auto dt3 = dt * mix.subRatio;
         if (mix.subLevel > 0.0f && numUnison3 > 1)
-            unisonLanesStep (osc3Lanes, numUnison3, mix.subWave, mix.osc3Tri, dt, dt3, 0.5f, lvl3, mix.osc3Sync, Params::srcOsc3, uniL, uniR,
+            unisonLanesStep (osc3Lanes, numUnison3, mix.subWave, mix.osc3Tri, dt, dt3, mix.osc3Pw, lvl3, mix.osc3Sync, Params::srcOsc3, uniL, uniR,
                              ss3 ? &ssHpf3 : nullptr);
         else if (mix.subLevel > 0.0f)
         {
-            const auto s = oscillator (mix.subWave, subPhase, dt3, 0.5f, false);
+            const auto s = oscillator (mix.subWave, subPhase, dt3, mix.osc3Pw, false);
             out += tapSource (Params::srcOsc3, lvl3 * (mix.osc3Tri.active && mix.subWave == triangle ? mix.osc3Tri (s) : s));
         }
         if (mix.osc3WtLevel > 0.0f && mix.osc3Table != nullptr)
@@ -1634,7 +1647,7 @@ private:
             // Osc 3: igual. Sin sync, syncedStep es el segment (0, 1) de siempre (bit a bit)
             if (mix.subLevel > 0.0f && numUnison3 == 1)
                 MinBlep::syncedStep (monoBlep, mix.subWave, subPhase, dt3, mix.osc3Sync && syncWraps,
-                                     syncWraps ? (1.0 - syncPhase) / dt : 1.0, 0.5, lvl3, lvl3);
+                                     syncWraps ? (1.0 - syncPhase) / dt : 1.0, mix.osc3Pw, lvl3, lvl3);
             if (mix.osc3WtLevel > 0.0f && mix.osc3Table != nullptr && mix.osc3Sync && syncWraps)
                 tableSyncJump (*mix.osc3Table, subPhase, dt, dt3, mix.osc3WtPos, wtLvl3);
             if (osc3SampleJump != 0.0f)
@@ -2531,7 +2544,7 @@ private:
         osc2Sample.start (osc2SampleSlot.current.load (std::memory_order_acquire), hz * osc2Ratio, (int) params.osc2SampleRoot->load(),
                           params.osc2SampleStart->load(), params.osc2SampleLength->load(), getSampleRate(), note, vel127);
         // Osc 3, igual, con su relación (la de mix.subRatio)
-        osc3Sample.start (osc3SampleSlot.current.load (std::memory_order_acquire), hz * osc3Ratio(), (int) params.osc3SampleRoot->load(),
+        osc3Sample.start (osc3SampleSlot.current.load (std::memory_order_acquire), (params.osc3Keyboard->load() > 0.5f ? 261.6256 : hz) * osc3Ratio(), (int) params.osc3SampleRoot->load(),
                           params.osc3SampleStart->load(), params.osc3SampleLength->load(), getSampleRate(), note, vel127);
         // Con sync, el periodo del maestro reinicia el sample: Keep Length no aplica
         osc2Sample.keep = osc2Sample.keep && params.osc2Sync->load() <= 0.5f;
@@ -2539,10 +2552,10 @@ private:
     }
 
     // Relación de Osc 3 con Osc 1: 2^oct · 2^((semi + fine/100)/12). 2^oct es exacto y el producto por una potencia de 2 también:
-    // con Semi y Fine a 0 da 0,5 (Oct -1, el sub de siempre) o 0,25 bit a bit
+    // con Semi y Fine a 0 da 0,5 (Oct -1, el sub de siempre) o 0,25 bit a bit. Range Low: 4 octavas abajo (exacto, 1/16)
     double osc3Ratio() const
     {
-        return std::exp2 ((double) params.osc3Octave->load())
+        return std::exp2 ((double) params.osc3Octave->load() - (params.osc3Range->load() > 0.5f ? 4.0 : 0.0))
              * std::exp2 (((double) params.osc3Semi->load() + (double) params.osc3Fine->load() / 100.0) / 12.0);
     }
 

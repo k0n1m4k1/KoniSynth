@@ -900,7 +900,8 @@ static juce::String paramHelp (const juce::String& id)
         { "osc1Level", "Volume of Oscillator 1 in the mixer." },
         { "pulseWidth", "Changes the tone of the square wave: 50 % sounds hollow, extreme values sound thin and "
                         "nasal.\n"
-                        "Also the pulse in the Saw+Pulse, Tri+Pulse and Saw+Tri+Pulse waveforms of Osc 1 and Osc 2. "
+                        "Oscillator 1 only (Osc 2 and Osc 3 have their own, in their Edit... dialogs). Also the pulse in "
+                        "the Saw+Pulse, Tri+Pulse and Saw+Tri+Pulse waveforms. "
                         "The modulator of the complex oscillator stays at 50 %." },
         { "pwmDepth", "Adds motion and body to the square wave and the pulse mixes: LFO 1 moves the pulse width "
                       "(PWM).\n"
@@ -958,6 +959,21 @@ static juce::String paramHelp (const juce::String& id)
                             "If the file has its own loop, it uses that." },
         { "osc3Semi", "Moves Oscillator 3 by semitones (7 = fifth, 12 = octave), -12 to +12." },
         { "osc3Fine", "Detunes Oscillator 3 slightly, in cents, -50 to +50." },
+        { "osc2PulseWidth", "Pulse width of Oscillator 2: 50 % sounds hollow, extreme values sound thin and nasal. "
+                            "Square wave and the pulse in the Saw+Pulse, Tri+Pulse and Saw+Tri+Pulse waveforms. PWM, "
+                            "LFO 2 and the matrix Pulse Width destination move it too.\n"
+                            "Default: 50 %." },
+        { "osc3PulseWidth", "Pulse width of Oscillator 3: 50 % sounds hollow, extreme values sound thin and nasal. "
+                            "Square wave and the pulse in the Saw+Pulse, Tri+Pulse and Saw+Tri+Pulse waveforms. Not "
+                            "modulated.\n"
+                            "Default: 50 %." },
+        { "osc3Keyboard", "Track: Oscillator 3 follows the keyboard like the others. Fixed: it stays on one pitch, "
+                          "set from C4 with Oct, Semi and Fine, whatever key you play, and does not glide (like OSC 3 "
+                          "CONTROL off on a Minimoog): a drone, or a steady modulator in the matrix.\n"
+                          "Default: Track." },
+        { "osc3Range", "Low moves Oscillator 3 four octaves down, like the LO range of a Minimoog: with Fixed it "
+                       "becomes a slow audible pulse or a modulator for the matrix (Osc 3 source), about 2-30 Hz.\n"
+                       "Default: Audio." },
         { "osc1TriSym", "Makes the Oscillator 1 triangle slightly lopsided, like an analog one: adds even harmonics. "
                         "Triangle waveform only.\n"
                         "About 50-60 % matches a Minimoog Model D.\n"
@@ -1729,7 +1745,8 @@ static juce::String paramHelp (const juce::String& id)
                            "trick of patching the headphone out into External In. It follows the amp envelope, not "
                            "the velocity.\n"
                            "Easiest to hear on a sustained low note with the filter partly closed: louder, fatter and "
-                           "more compressed.\n"
+                           "more compressed. The law is that of the Minimoog external input preamp: about 30 % is a "
+                           "gentle thickening, 70-100 % drives the mixer hard.\n"
                            "Default: 0 % (off)." },
         { "vcaClick", "Adds a thump at each note, strongest with fast attacks (analog VCA control feedthrough).\n"
                       "The amp envelope leaks into the audio and the output coupling turns it into a thump. 4 %: "
