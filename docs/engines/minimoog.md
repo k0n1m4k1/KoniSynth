@@ -39,7 +39,7 @@ How the controls work:
 - **Rockers**: click to switch.
 - Right-click any control for MIDI Learn, Set value and Reset.
 
-Dashed boxes mark what is not on the instrument: **DRIFT**, **OUTPUT FEEDBACK** and, on the Model C, the A-440 switch.
+Dashed boxes mark what is not on the instrument: **DRIFT**, **OUTPUT FEEDBACK**, **POLY** with **VOICES** and, on the Model C, the A-440 switch.
 
 ### CONTROLLERS
 
@@ -101,10 +101,12 @@ The Model C calls the times RISE and FALL; they work the same.
 | DECAY switch | On: notes fade with each contour's DECAY when you let go. Off: they stop in about 15 ms. | Off / On / Off |
 | DRIFT | Not on the original. Slow oscillator drift: about 4 cents on the 1970 board, 1.5 cents on the 1978 board (estimated). 0 % removes it. | 0-100 % / 100 % |
 | OUTPUT FEEDBACK | Not on the original panel. Feeds the output back into the EXTERNAL INPUT, as players did with a cable from the output jack (the 2022 reissue does it with no cable plugged in). Turn up EXTERNAL INPUT VOLUME for anything from extra weight to heavy overdrive. | Off / On / Off |
+| POLY | Not on the original, which is monophonic. Plays several notes at once, each a full voice with its own three oscillators, filter and contours on the same panel settings. Glide works per voice, from the last note that voice played. A new note beyond VOICES takes a released voice, else the oldest. | Off / On / Off |
+| VOICES | How many notes POLY plays at once (dimmed without POLY). The default, 6, is the voice count of Moog's own polyphonic, the Memorymoog (1982). The voices are summed as in an analog mixer: one note sounds as in Mono, dense chords are rounded off softly instead of clipping. | 2-8 / 6 |
 
 ## Playing it
 
-- **Monophonic, lowest-note priority:** with several keys held, the lowest one sounds, as the original's resistor chain
+- **Monophonic, lowest-note priority** (with POLY off): with several keys held, the lowest one sounds, as the original's resistor chain
   gives the voltage of the lowest key.
 - **Single trigger:** the contours restart only when every key has been released. Playing legato changes the pitch
   without a new attack; detach the notes to retrigger.

@@ -17,16 +17,23 @@
 // Unidades: los osciladores en unidades de 1,75 V (sierra y triángulo ±1, rectángulo 0 / -2); la entrada de la escalera en
 // unidades de 2·VT (51,4 mV a 25 °C), donde el par diferencial Q29/Q30 da tanh(x - k·y) (Stinchcombe 2008, ec. 7).
 // Sin sobremuestreo ni latencia (principio 6): la no linealidad de la escalera se calcula a la frecuencia del proyecto.
+// Poly (mmPoly, apagado por defecto; el aparato es monofónico): hasta kMaxVoices voces completas (struct Voice: 3 osciladores,
+// escalera, contornos, glide y deriva propios) con los mismos mandos; ruido, entrada externa, A-440 y VOLUME, comunes. En Mono
+// suena solo la voz 0, con las mismas operaciones en el mismo orden que antes de Poly (render idéntico).
 // [E] = estimación: el dato no está en las fuentes (cada una dice su supuesto).
 
 struct MinimoogEngine
 {
-    // Aleatoriedad reproducible (Dsp/RandomClock.h): deriva, ruido y tolerancias del 1 % de la placa de 1970
+    // Aleatoriedad reproducible (Dsp/RandomClock.h): deriva, ruido y tolerancias del 1 % de la placa de 1970. La voz 0 toma
+    // las suyas de rng, como antes de Poly (en Mono la secuencia de ruido y deriva no cambia); las voces de Poly, de otro
+    // generador con la misma semilla
     void reseed (juce::int64 seed)
     {
         rng.setSeed (seed);
-        for (auto& s : tolerance)
-            s = 1.0 + 0.01 * (2.0 * rng.nextDouble() - 1.0); // resistencias del 1 % de cada sumador (placa antigua) [E: uniforme]
+        juce::Random polyRng (seed ^ 0x504f4c59); // "POLY"
+        for (size_t v = 0; v < tolerance.size(); ++v)
+            for (auto& s : tolerance[v])
+                s = 1.0 + 0.01 * (2.0 * (v == 0 ? rng : polyRng).nextDouble() - 1.0); // resistencias del 1 % (placa antigua) [E: uniforme]
     }
 
     void prepare (double sr)
@@ -70,14 +77,8 @@ struct MinimoogEngine
     void reset()
     {
         numHeld = 0;
-        gate = false;
-        phase = {};
-        drift = {};
-        osc3Mod = 0.0;
-        glideNote = -1.0;
-        fEnv = {}; lEnv = {};
-        ladder.reset();
-        hp1 = hp2 = hpIn1 = hpIn2 = 0.0;
+        for (auto& v : voices)
+            v.reset();
         pinkX = pinkY = {};
         redY = 0.0;
         a440Phase = 0.0;
@@ -134,6 +135,46 @@ private:
         double level = 0.0;  // 1 = pico (5 V)
     };
 
+    // Una voz: lo que en el aparato es único (osciladores, escalera, contornos, glide) y en Poly se repite por voz
+    struct Voice
+    {
+        std::array<double, 3> phase {}, drift {};
+        double osc3Mod = 0.0, keyNote = 60.0, glideNote = -1.0;
+        bool gate = false, wasGate = false;
+        int note = -1;          // Poly: tecla que la ocupa (-1 ninguna)
+        juce::uint32 age = 0;   // Poly: orden de llegada (se roba la más antigua)
+        Env fEnv, lEnv;
+        Ladder ladder;
+        double hp1 = 0.0, hp2 = 0.0, hpIn1 = 0.0, hpIn2 = 0.0;
+
+        void reset()
+        {
+            gate = wasGate = false;
+            note = -1;
+            phase = {};
+            drift = {};
+            osc3Mod = 0.0;
+            glideNote = -1.0;
+            fEnv = {}; lEnv = {};
+            ladder.reset();
+            hp1 = hp2 = hpIn1 = hpIn2 = 0.0;
+        }
+        bool active() const { return gate || wasGate || lEnv.stage != 0; }
+    };
+    static constexpr int kMaxVoices = 8; // tope de mmVoices
+
+    // Bus de Poly [E: supuesto de diseño, como el del VL-1]: las voces se suman como en el mezclador de un polifónico analógico,
+    // lineal hasta kBusKnee y por encima una rodilla tanh hacia kBusLimit, sin escalón (pendiente 1 en la rodilla). Una voz
+    // con los mandos por defecto da 0,49 unidades de pico (medido: -4,2 dBFS a la salida, con VOLUME 8 y el nivel fijo de
+    // +4 dB): rodilla en unas 2 voces y tope en unas 4, la regla del VL-1 (2 y 4 veces el pico de una nota)
+    static constexpr double kBusKnee = 1.0, kBusLimit = 2.0;
+    static double polyBus (double y)
+    {
+        const auto a = std::abs (y);
+        if (a <= kBusKnee) return y;
+        return std::copysign (kBusKnee + (kBusLimit - kBusKnee) * std::tanh ((a - kBusKnee) / (kBusLimit - kBusKnee)), y);
+    }
+
     // Lo que depende de los mandos, una vez por trozo
     struct Controls
     {
@@ -162,6 +203,27 @@ private:
     void readControls (const Params& p)
     {
         const auto sr = sampleRate;
+        // Poly: al cambiar de modo, las notas que suenan se sueltan con su caída (sin corte seco) y ya no reciben teclas
+        if (const auto poly = p.mmPoly->load() > 0.5f; poly != polyOn)
+        {
+            polyOn = poly;
+            numHeld = 0;
+            for (auto& v : voices)
+            {
+                v.gate = false;
+                v.note = -1;
+            }
+        }
+        // Voices: las que usa Poly; al bajarlo, las que sobran se sueltan y terminan su caída
+        if (const auto n = polyOn ? juce::jlimit (2, kMaxVoices, (int) p.mmVoices->load()) : 1; n != activeVoices)
+        {
+            for (auto k = (size_t) n; k < voices.size(); ++k)
+            {
+                voices[k].gate = false;
+                voices[k].note = -1;
+            }
+            activeVoices = n;
+        }
         c.model = juce::jlimit (0, 2, (int) p.mmModel->load());
         c.old = c.model < 2;
         static constexpr double rangeOct[6] = { -4.0, -2.0, -1.0, 0.0, 1.0, 2.0 }; // LO, 32', 16', 8', 4', 2'
@@ -229,6 +291,11 @@ private:
 
     void handleMidi (const juce::MidiMessage& m)
     {
+        if (polyOn)
+        {
+            polyMidi (m);
+            return;
+        }
         if (m.isNoteOn())
         {
             if (numHeld < (int) held.size())
@@ -244,6 +311,56 @@ private:
         else if (m.isAllNotesOff() || m.isAllSoundOff())
         {
             numHeld = 0;
+            if (m.isAllSoundOff()) reset();
+        }
+    }
+
+    // Poly: una voz por tecla. Tecla ya sonando: esa misma voz; si no, una voz en silencio; si no hay, la soltada más antigua
+    // y, si todas están pulsadas, la más antigua (robo: su contorno vuelve a atacar desde el nivel en que esté). Solo las
+    // activeVoices primeras
+    void polyMidi (const juce::MidiMessage& m)
+    {
+        if (m.isNoteOn())
+        {
+            const auto note = m.getNoteNumber();
+            Voice* target = nullptr;
+            for (int k = 0; k < activeVoices && target == nullptr; ++k)
+                if (voices[(size_t) k].gate && voices[(size_t) k].note == note) target = &voices[(size_t) k];
+            if (target != nullptr)
+                return;
+            for (int k = 0; k < activeVoices && target == nullptr; ++k)
+                if (! voices[(size_t) k].active()) target = &voices[(size_t) k];
+            if (target == nullptr)
+                for (const auto released : { true, false })
+                {
+                    for (int k = 0; k < activeVoices; ++k)
+                    {
+                        auto& v = voices[(size_t) k];
+                        if ((! released || ! v.gate) && (target == nullptr || v.age < target->age)) target = &v;
+                    }
+                    if (target != nullptr) break;
+                }
+            target->note = note;
+            target->gate = true;
+            target->wasGate = false; // flanco de disparo: los contornos atacan desde su nivel actual
+            target->age = ++ageCounter;
+        }
+        else if (m.isNoteOff())
+        {
+            for (auto& v : voices)
+                if (v.gate && v.note == m.getNoteNumber())
+                {
+                    v.gate = false;
+                    v.note = -1;
+                }
+        }
+        else if (m.isAllNotesOff() || m.isAllSoundOff())
+        {
+            for (auto& v : voices)
+            {
+                v.gate = false;
+                v.note = -1;
+            }
             if (m.isAllSoundOff()) reset();
         }
     }
@@ -313,94 +430,51 @@ private:
 
     double sample (const Params& p, double input)
     {
-        // Teclado: prioridad de la más grave (la cadena de resistencias fija la tensión de la tecla más baja) y disparo único
-        // (el bus de disparo sigue alto mientras quede una tecla: los contornos se rearman al soltarlas todas). Sin teclas, el
-        // muestreo y retención conserva la última tensión
-        const auto wasGate = gate;
-        gate = numHeld > 0;
-        if (gate)
+        // Teclado (Mono): prioridad de la más grave (la cadena de resistencias fija la tensión de la tecla más baja) y disparo
+        // único (el bus de disparo sigue alto mientras quede una tecla: los contornos se rearman al soltarlas todas). Sin
+        // teclas, el muestreo y retención conserva la última tensión. Poly: cada voz, su tecla (polyMidi)
+        // Afinación del proyecto (Scala / MTS-ESP): la nota pasa a una "nota virtual" con su desviación, antes del glide
+        if (! polyOn)
         {
-            int lo = 128;
-            for (int k = 0; k < numHeld; ++k) lo = std::min (lo, held[(size_t) k]);
-            // Afinación del proyecto (Scala / MTS-ESP): la nota pasa a una "nota virtual" con su desviación, antes del glide
-            keyNote = lo + 12.0 * std::log2 (KoniTuning::ratio (lo));
+            auto& v = voices[0];
+            v.gate = numHeld > 0;
+            if (v.gate)
+            {
+                int lo = 128;
+                for (int k = 0; k < numHeld; ++k) lo = std::min (lo, held[(size_t) k]);
+                v.keyNote = lo + 12.0 * std::log2 (KoniTuning::ratio (lo));
+            }
         }
-        if (gate && ! wasGate)
-            fEnv.stage = lEnv.stage = 1; // desde el nivel en que esté (el condensador no se descarga al redisparar)
-        if (! gate && wasGate)
-            for (auto* e : { &fEnv, &lEnv })
-                if (e->stage != 0) e->stage = 3;
-        // Glide (C6 1 µF por el mando GLIDE): RC exponencial sobre la tensión del teclado, igual al subir y al bajar (placa
-        // antigua: un solo FET; la D tiene dos FET, subida y bajada, con valores iguales en el esquema)
-        if (glideNote < 0.0) glideNote = keyNote;
-        glideNote += c.glideCoef * (keyNote - glideNote);
+        else
+            for (auto& v : voices)
+                if (v.gate)
+                    v.keyNote = v.note + 12.0 * std::log2 (KoniTuning::ratio (v.note));
 
-        // Fuentes de modulación: Osc 3 (su valor de la muestra anterior) y ruido rosa (con WHITE elegido) o rojo (con PINK),
-        // mezclados por MODULATION MIX (0 = Osc 3, 10 = ruido; panorámica lineal [E]) y escalados por la rueda MOD
+        // Ruido común a todas las voces: fuente de modulación rosa (con WHITE elegido) o rojo (con PINK) y ruido de audio
         const auto white = 2.0 * rng.nextDouble() - 1.0;
         const auto pink = pinkStep (white), red = redStep (white);
         const auto noiseMod = c.pink ? red * redModGain : pink * pinkModGain;
-        const auto modAmount = c.wheel * ((1.0 - c.modMix) * osc3Mod + c.modMix * noiseMod);
-        const auto oscModOct = c.oscMod ? modAmount * kOscModSt / 12.0 : 0.0;
-
-        // Osciladores. CV en octavas respecto a A4 = 440 Hz con 8'; LO es 32' menos 2 oct (con Osc 3 libre y FREQUENCY al
-        // mínimo da clics cada 2-5 s, SM:L3191-3205)
         const auto bendSt = (double) p.pitchBend.load();
-        double mix = 0.0;
-        for (int o = 0; o < 3; ++o)
-        {
-            drift[(size_t) o] += driftCoef * ((2.0 * rng.nextDouble() - 1.0) - drift[(size_t) o]);
-            const auto free3 = o == 2 && ! c.osc3Kbd;
-            // Placa antigua: cada oscilador suma TUNE, rueda y modulación con sus propias resistencias (1 %): tolerance
-            const auto tol = c.old ? tolerance[(size_t) o] : 1.0;
-            // Osc 3 sin teclado: queda en 0 V (la tecla más grave, F1 a 8'); en la placa antigua pierde también la rueda y la
-            // modulación (SM §2.13); en la D las conserva (sumador común)
-            const auto note = free3 ? 29.0 : glideNote;
-            const auto perOsc = (free3 && c.old) ? c.tuneSt / 12.0 : tol * ((c.tuneSt + bendSt) / 12.0 + oscModOct);
-            const auto cv = (note - 69.0) / 12.0 + c.rangeOct[(size_t) o] + c.freqSt[(size_t) o] / 12.0 + perOsc
-                          + c.driftOct * driftNorm * drift[(size_t) o];
-            const auto dt = std::min (0.49, 440.0 * std::exp2 (cv) / sampleRate);
-            double mod = 0.0;
-            const auto v = wave (o, phase[(size_t) o], dt, o == 2 ? &mod : nullptr);
-            phase[(size_t) o] += dt;
-            phase[(size_t) o] -= std::floor (phase[(size_t) o]);
-            if (o == 2) osc3Mod = mod; // el interruptor de audio de Osc 3 no afecta a la modulación (OM:L500-501)
-            if (c.on[(size_t) o])
-                mix += v * c.vol[(size_t) o];
-        }
-        // Ruido de audio: blanco o rosa
-        if (c.noiseOn)
-            mix += (c.pink ? pink : white) * kNoiseVolts * std::sqrt (3.0) * c.noise;
-        // Entrada externa: la del proyecto o, con Output Feedback, la propia salida (el cable de la salida a EXT. INPUT)
+        // Entrada externa (común): la del proyecto o, con Output Feedback, la propia salida (el cable de la salida a EXT. INPUT)
+        double ext = 0.0;
         {
             auto pre = kPreGain * c.ext * (c.feedback ? lastOut : input);
             pre = kPreRail * std::tanh (pre / kPreRail);
             if (std::abs (pre) > kOverload) overloadHold = 0.1 * sampleRate; // retención de la lámpara (CR14) [E: 0,1 s]
             else if (overloadHold > 0.0) overloadHold -= 1.0;
             if (c.extOn)
-                mix += pre * kNode / kSeries / kTwoVt;
+                ext = pre * kNode / kSeries / kTwoVt;
         }
 
-        // Ruido propio de la entrada de la escalera (par Q29/Q30): sin él, una escalera ideal sin señal no autooscila nunca. Unos
-        // nV/√Hz en 20 kHz dan del orden de 1 µV = 2e-5 · 2VT [E]: a -94 dB de un oscilador a 10, inaudible
-        mix += 2.0e-5 * white;
-
-        // Contornos
-        envStep (fEnv, c.fAttack, c.fDecay, c.fSustain);
-        envStep (lEnv, c.lAttack, c.lDecay, c.lSustain);
-
-        // Corte en octavas: mando + teclado (desde la tecla más grave, 0 V) + contorno + modulación
-        const auto modFilter = c.filterMod ? modAmount * kFilterModOct : 0.0;
-        const auto fc = std::clamp (440.0 * std::exp2 (c.cutoffOct + c.track * (glideNote - 29.0) / 12.0 + c.contour * fEnv.level + modFilter),
-                                    5.0, 0.45 * sampleRate);
-        const auto g = (float) std::tan (juce::MathConstants<double>::pi * fc / sampleRate);
-        // Escalera: par de entrada Q29/Q30 = tanh(x - k·y4) y cuatro etapas (Ladder, Dsp: TPT/ZDF de Zavalishin)
-        const auto y = (double) ladder.process ((float) mix, g, (float) c.k, Ladder::lp24);
-        // Amplificador de recuperación con sus dos paso altos de 15,4 Hz
-        hp1 = hpCoef * (hp1 + y - hpIn1);   hpIn1 = y;
-        hp2 = hpCoef * (hp2 + hp1 - hpIn2); hpIn2 = hp1;
-        // VCA: lineal con el contorno de volumen (par de transconductancia Q15/Q16 con la corriente de Q18)
-        auto v = hp2 * std::max (0.0, lEnv.level) * kOutVolts;
+        // Mono: la voz 0 siempre (como antes de Poly); el resto solo mientras acaba su caída tras pasar de Poly a Mono.
+        // Poly: las voces con nota o en caída, sumadas por el bus
+        double out = 0.0;
+        for (int k = 0; k < kMaxVoices; ++k)
+            if ((k == 0 && ! polyOn) || voices[(size_t) k].active())
+                out += voiceSample (voices[(size_t) k], k, white, pink, noiseMod, bendSt, ext);
+        if (polyOn)
+            out = polyBus (out);
+        auto v = out;
         // A-440: oscilador de puente de Wien, seno de 440 Hz a -8 dB (SM:L2797-2811) respecto a la salida típica de 0,5 V [E],
         // inyectado en el VCA: suena sin tocar ninguna tecla
         if (c.a440)
@@ -413,15 +487,93 @@ private:
         return v;
     }
 
+    // Una voz, hasta la salida de su VCA
+    double voiceSample (Voice& vc, int index, double white, double pink, double noiseMod, double bendSt, double ext)
+    {
+        const auto wasGate = vc.wasGate;
+        vc.wasGate = vc.gate;
+        if (vc.gate && ! wasGate)
+            vc.fEnv.stage = vc.lEnv.stage = 1; // desde el nivel en que esté (el condensador no se descarga al redisparar)
+        if (! vc.gate && wasGate)
+            for (auto* e : { &vc.fEnv, &vc.lEnv })
+                if (e->stage != 0) e->stage = 3;
+        // Glide (C6 1 µF por el mando GLIDE): RC exponencial sobre la tensión del teclado, igual al subir y al bajar (placa
+        // antigua: un solo FET; la D tiene dos FET, subida y bajada, con valores iguales en el esquema)
+        if (vc.glideNote < 0.0) vc.glideNote = vc.keyNote;
+        vc.glideNote += c.glideCoef * (vc.keyNote - vc.glideNote);
+        const auto glideNote = vc.glideNote;
+
+        // Fuentes de modulación: Osc 3 (su valor de la muestra anterior) y el ruido, mezclados por MODULATION MIX (0 = Osc 3,
+        // 10 = ruido; panorámica lineal [E]) y escalados por la rueda MOD
+        const auto modAmount = c.wheel * ((1.0 - c.modMix) * vc.osc3Mod + c.modMix * noiseMod);
+        const auto oscModOct = c.oscMod ? modAmount * kOscModSt / 12.0 : 0.0;
+
+        // Osciladores. CV en octavas respecto a A4 = 440 Hz con 8'; LO es 32' menos 2 oct (con Osc 3 libre y FREQUENCY al
+        // mínimo da clics cada 2-5 s, SM:L3191-3205)
+        auto& phase = vc.phase;
+        auto& drift = vc.drift;
+        double mix = 0.0;
+        for (int o = 0; o < 3; ++o)
+        {
+            drift[(size_t) o] += driftCoef * ((2.0 * rng.nextDouble() - 1.0) - drift[(size_t) o]);
+            const auto free3 = o == 2 && ! c.osc3Kbd;
+            // Placa antigua: cada oscilador suma TUNE, rueda y modulación con sus propias resistencias (1 %): tolerance
+            const auto tol = c.old ? tolerance[(size_t) index][(size_t) o] : 1.0;
+            // Osc 3 sin teclado: queda en 0 V (la tecla más grave, F1 a 8'); en la placa antigua pierde también la rueda y la
+            // modulación (SM §2.13); en la D las conserva (sumador común)
+            const auto note = free3 ? 29.0 : glideNote;
+            const auto perOsc = (free3 && c.old) ? c.tuneSt / 12.0 : tol * ((c.tuneSt + bendSt) / 12.0 + oscModOct);
+            const auto cv = (note - 69.0) / 12.0 + c.rangeOct[(size_t) o] + c.freqSt[(size_t) o] / 12.0 + perOsc
+                          + c.driftOct * driftNorm * drift[(size_t) o];
+            const auto dt = std::min (0.49, 440.0 * std::exp2 (cv) / sampleRate);
+            double mod = 0.0;
+            const auto v = wave (o, phase[(size_t) o], dt, o == 2 ? &mod : nullptr);
+            phase[(size_t) o] += dt;
+            phase[(size_t) o] -= std::floor (phase[(size_t) o]);
+            if (o == 2) vc.osc3Mod = mod; // el interruptor de audio de Osc 3 no afecta a la modulación (OM:L500-501)
+            if (c.on[(size_t) o])
+                mix += v * c.vol[(size_t) o];
+        }
+        // Ruido de audio: blanco o rosa
+        if (c.noiseOn)
+            mix += (c.pink ? pink : white) * kNoiseVolts * std::sqrt (3.0) * c.noise;
+        // Entrada externa (calculada una vez para todas las voces en sample)
+        if (c.extOn)
+            mix += ext;
+
+        // Ruido propio de la entrada de la escalera (par Q29/Q30): sin él, una escalera ideal sin señal no autooscila nunca. Unos
+        // nV/√Hz en 20 kHz dan del orden de 1 µV = 2e-5 · 2VT [E]: a -94 dB de un oscilador a 10, inaudible
+        mix += 2.0e-5 * white;
+
+        // Contornos
+        auto& fEnv = vc.fEnv;
+        auto& lEnv = vc.lEnv;
+        envStep (fEnv, c.fAttack, c.fDecay, c.fSustain);
+        envStep (lEnv, c.lAttack, c.lDecay, c.lSustain);
+
+        // Corte en octavas: mando + teclado (desde la tecla más grave, 0 V) + contorno + modulación
+        const auto modFilter = c.filterMod ? modAmount * kFilterModOct : 0.0;
+        const auto fc = std::clamp (440.0 * std::exp2 (c.cutoffOct + c.track * (glideNote - 29.0) / 12.0 + c.contour * fEnv.level + modFilter),
+                                    5.0, 0.45 * sampleRate);
+        const auto g = (float) std::tan (juce::MathConstants<double>::pi * fc / sampleRate);
+        // Escalera: par de entrada Q29/Q30 = tanh(x - k·y4) y cuatro etapas (Ladder, Dsp: TPT/ZDF de Zavalishin)
+        const auto y = (double) vc.ladder.process ((float) mix, g, (float) c.k, Ladder::lp24);
+        // Amplificador de recuperación con sus dos paso altos de 15,4 Hz
+        vc.hp1 = hpCoef * (vc.hp1 + y - vc.hpIn1);      vc.hpIn1 = y;
+        vc.hp2 = hpCoef * (vc.hp2 + vc.hp1 - vc.hpIn2); vc.hpIn2 = vc.hp1;
+        // VCA: lineal con el contorno de volumen (par de transconductancia Q15/Q16 con la corriente de Q18)
+        return vc.hp2 * std::max (0.0, lEnv.level) * kOutVolts;
+    }
+
     double sampleRate = 44100.0;
-    std::array<double, 3> phase {}, drift {}, tolerance { 1.0, 1.0, 1.0 };
-    double osc3Mod = 0.0, keyNote = 60.0, glideNote = -1.0;
+    std::array<Voice, kMaxVoices> voices {};
+    std::array<std::array<double, 3>, kMaxVoices> tolerance = [] { std::array<std::array<double, 3>, kMaxVoices> t {}; for (auto& v : t) v.fill (1.0); return t; }();
+    bool polyOn = false;
+    int activeVoices = 1;        // voces en uso: 1 en Mono; en Poly, mmVoices
+    juce::uint32 ageCounter = 0;
     std::array<int, 16> held {};
     int numHeld = 0;
-    bool gate = false;
-    Env fEnv, lEnv;
-    Ladder ladder;
-    double hpCoef = 0.0, hp1 = 0.0, hp2 = 0.0, hpIn1 = 0.0, hpIn2 = 0.0;
+    double hpCoef = 0.0;
     std::array<double, 3> pinkB {};
     std::array<double, 2> pinkA {}, pinkX {}, pinkY {};
     double redCoef = 0.0, redY = 0.0, pinkModGain = 1.0, redModGain = 1.0;

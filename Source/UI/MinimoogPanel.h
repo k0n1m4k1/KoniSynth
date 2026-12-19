@@ -280,6 +280,9 @@ public:
         band ("mmDecayOn", K::rocker, 140, 466, 0);
         band ("mmFeedback", K::rocker, 590, 460, 0);
         band ("mmDrift", K::knob, 510, 456, 15);
+        // Poly y sus voces (apagado por defecto): a la derecha de lo añadido, en el hueco hasta la insignia
+        band ("mmPoly", K::rocker, 680, 466, 0);
+        voicesCtl = band ("mmVoices", K::knob, 760, 456, 15);
 
         applyModel();
         startTimerHz (30);
@@ -541,11 +544,13 @@ public:
         };
         wheel (222, 0.5f + 0.5f * wheelPitch, "PITCH");
         wheel (276, wheelMod, "MOD.");
-        // Lo añadido: DRIFT y OUTPUT FEEDBACK (la salida a EXTERNAL INPUT, el cable de los músicos)
-        dashed (g, band (340, by + 4, 300, bh - 8));
+        // Lo añadido: DRIFT, OUTPUT FEEDBACK (la salida a EXTERNAL INPUT, el cable de los músicos), POLY y VOICES
+        dashed (g, band (340, by + 4, 470, bh - 8));
         bandText ("NOT ON THE ORIGINAL", 352, by + 18, 9, MmLook::addition, false);
         bandText ("DRIFT", 510, by + 66, 9);
         bandText ("OUTPUT", 590, by + 24, 9); bandText ("FEEDBACK", 590, by + 54, 9);
+        bandText ("POLY", 680, by + 16, 9); bandText ("ON", 710, by + 46, 8);
+        bandText ("VOICES", 760, by + 66, 9);
         // Listón con la insignia (marca en texto, sin logotipo)
         g.setColour (juce::Colour (0xff101010));
         g.fillRoundedRectangle (band (1260, by + 8, 180, bh - 16), 3.0f * s);
@@ -644,6 +649,9 @@ private:
         if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada
         for (auto& c : controls)
             c->refresh();
+        // VOICES solo actúa con POLY: atenuado al 35 % en Mono, como los mandos sin efecto
+        if (voicesCtl != nullptr)
+            voicesCtl->setAlpha (koni.apvts.getRawParameterValue ("mmPoly")->load() > 0.5f ? 1.0f : 0.35f);
         if ((int) koni.apvts.getRawParameterValue ("mmModel")->load() != model)
             applyModel();
         const auto ov = koni.getMinimoogOverload() > 0.5f;
@@ -664,6 +672,7 @@ private:
     KoniSynthProcessor& koni;
     std::vector<std::unique_ptr<MmControl>> controls;
     std::vector<Place> places;
+    MmControl* voicesCtl = nullptr; // VOICES: se atenúa sin POLY
     float sx = 1.0f, sy = 1.0f, s = 1.0f, wheelPitch = 0.0f, wheelMod = 0.0f;
     int model = 1;
     bool overload = false;

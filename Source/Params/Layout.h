@@ -1739,6 +1739,10 @@ static APVTS::ParameterLayout createLayout()
         // Lo que no está en el panel: la salida devuelta a EXTERNAL INPUT (el cable del truco de la realimentación) y la deriva
         l.add (std::make_unique<AudioParameterBool>  (ParameterID { "mmFeedback", 1 }, "Minimoog Output Feedback", false));
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { "mmDrift", 1 }, "Minimoog Drift", NormalisableRange<float> (0.0f, 1.0f), 1.0f, percent));
+        // Poly (1.2.1, apagado por defecto): varias voces completas, cada una con sus 3 osciladores, filtro y contornos. El
+        // Model D es monofónico; 6 voces por defecto, las del Memorymoog (Moog, 1982: 6 voces de 3 osciladores)
+        l.add (std::make_unique<AudioParameterBool>  (ParameterID { "mmPoly", 1 }, "Minimoog Poly", false, twoModes ("Mono", "Poly")));
+        l.add (std::make_unique<AudioParameterInt>   (ParameterID { "mmVoices", 1 }, "Minimoog Voices", 2, 8, 6));
     }
     return l;
 }

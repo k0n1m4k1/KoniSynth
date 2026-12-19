@@ -162,7 +162,7 @@ struct Params
         mmNoiseColor = get ("mmNoiseColor"); mmFilterMod = get ("mmFilterMod"); mmKbd1 = get ("mmKbd1"); mmKbd2 = get ("mmKbd2"); mmCutoff = get ("mmCutoff"); mmEmphasis = get ("mmEmphasis");
         mmContour = get ("mmContour"); mmFAttack = get ("mmFAttack"); mmFDecay = get ("mmFDecay"); mmFSustain = get ("mmFSustain"); mmLAttack = get ("mmLAttack"); mmLDecay = get ("mmLDecay");
         mmLSustain = get ("mmLSustain"); mmVolume = get ("mmVolume"); mmMainOn = get ("mmMainOn"); mmA440 = get ("mmA440"); mmGlideOn = get ("mmGlideOn"); mmDecayOn = get ("mmDecayOn");
-        mmFeedback = get ("mmFeedback"); mmDrift = get ("mmDrift");
+        mmFeedback = get ("mmFeedback"); mmDrift = get ("mmDrift"); mmPoly = get ("mmPoly"); mmVoices = get ("mmVoices");
         ansScore = get ("ansScore"); ansSpeed = get ("ansSpeed"); ansHold = get ("ansHold"); ansEmulsion = get ("ansEmulsion");
         for (int b = 0; b < 20; ++b) ansReg[(size_t) b] = get ("ansReg" + juce::String (b + 1));
         flangerOn = get ("flangerOn"); flangerRate = get ("flangerRate"); flangerRange = get ("flangerRange"); flangerColor = get ("flangerColor");
@@ -469,7 +469,7 @@ struct Params
                        *mmFreq3 {}, *mmWave3 {}, *mmVol3 {}, *mmOn3 {}, *mmExt {}, *mmExtOn {}, *mmNoise {}, *mmNoiseOn {},
                        *mmNoiseColor {}, *mmFilterMod {}, *mmKbd1 {}, *mmKbd2 {}, *mmCutoff {}, *mmEmphasis {}, *mmContour {}, *mmFAttack {},
                        *mmFDecay {}, *mmFSustain {}, *mmLAttack {}, *mmLDecay {}, *mmLSustain {}, *mmVolume {}, *mmMainOn {}, *mmA440 {},
-                       *mmGlideOn {}, *mmDecayOn {}, *mmFeedback {}, *mmDrift {},
+                       *mmGlideOn {}, *mmDecayOn {}, *mmFeedback {}, *mmDrift {}, *mmPoly {}, *mmVoices {},
                        *ansScore {}, *ansSpeed {}, *ansHold {}, *ansEmulsion {},
                        *flangerOn {}, *flangerRate {}, *flangerRange {}, *flangerColor {}, *flangerMatrix {}, *flangerMix {},
                        *fshiftOn {}, *fshiftHz {}, *fshiftBalance {}, *fshiftMix {},

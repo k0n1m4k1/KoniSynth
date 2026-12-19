@@ -216,6 +216,15 @@ static juce::String paramHelp (const juce::String& id)
         { "mmGlideOn", "GLIDE switch on the left-hand controller: turns the GLIDE knob on. Default: off." },
         { "mmDecayOn", "DECAY switch on the left-hand controller. On: notes fade with each contour's DECAY time when you let go. Off: they stop in about 15 ms. Default: off." },
         { "mmFeedback", "Not on the original panel. Feeds the output back into the EXTERNAL INPUT, as players did with a cable from the output jack. Turn up EXTERNAL INPUT VOLUME for anything from extra weight to heavy overdrive. Default: off." },
+        { "mmPoly", "Not on the original, which is monophonic. Poly plays several notes at once: each is a full voice with "
+                    "its own three oscillators, filter and contours, all on the same panel settings.\n"
+                    "Set how many with Voices. Glide works per voice, from the last note that voice played.\n"
+                    "Default: Off (Mono, as the Minimoog: low-note priority and single trigger)." },
+        { "mmVoices", "How many notes Poly plays at once, 2 to 8. Only with Poly on. Default 6, as Moog's own "
+                      "polyphonic, the Memorymoog (1982).\n"
+                      "A new note beyond that takes over a released voice, else the oldest.\n"
+                      "The voices are summed as in an analog mixer: one note sounds as in Mono, and dense chords are "
+                      "rounded off softly instead of clipping." },
         { "mmDrift", "Not on the original panel. How much the oscillators drift (an estimate: about 1.5 cents on the 1978 board, 4 cents on the 1970 one). 0 %: none. Default: 100 %." },
         { "ansScore", "The music the ANS plays: the score drawn on its glass plate.\n"
                       "Choose a factory score, or User to draw your own on the plate in the ANS block." },
