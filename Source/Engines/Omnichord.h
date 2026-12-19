@@ -49,8 +49,8 @@ struct Omnichord
         reset();
     }
 
-    // PANIC (silencio total): el ritmo queda parado hasta la siguiente nota
-    void stopRhythm() { rhythmStopped = true; }
+    // PANIC (silencio total): el ritmo queda parado hasta la siguiente nota u otra elección de ritmo (hilo de audio)
+    void stopRhythm() { rhythmStopped = true; stopRhythmSel = -100; }
 
     void reset()
     {
@@ -103,6 +103,16 @@ struct Omnichord
                     break;
                 }
         const auto newRhythm = (int) p.omniRhythm->load() - 1; // 0 = Off
+        if (rhythmStopped) // otra elección de ritmo (botones, menú, preset) también lo arranca, desde el principio
+        {
+            if (stopRhythmSel == -100)
+                stopRhythmSel = newRhythm;
+            else if (newRhythm != stopRhythmSel)
+            {
+                rhythmStopped = false;
+                clock.restart();
+            }
+        }
         if (newRhythm != rhythm)
         {
             rhythm = newRhythm;
@@ -658,7 +668,8 @@ private:
     juce::Random noise { 1 };
     int rhythm = -2, split = 60, harpOctave = 0, lastZone = -1;
     bool rhythmRunning = false, autoBass = true, memory = false, latched = false;
-    bool rhythmStopped = false; // PANIC: sin ritmo hasta la siguiente nota
+    bool rhythmStopped = false; // PANIC: sin ritmo hasta la siguiente nota u otra elección de ritmo
+    int stopRhythmSel = -100;   // ritmo elegido al parar por PANIC (-100: por leer en el primer bloque)
     std::atomic<long long> stepCount { -1 };
     // Botones de acorde: el de cada tecla MIDI (columna * 3 + fila, -1 ninguno), filas pulsadas por columna (bit 0 MAJOR,
     // 1 MINOR, 2 7TH) y marcas de orden de pulsación (columna más reciente; fila más reciente en el OM-27)

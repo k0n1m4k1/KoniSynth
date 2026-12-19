@@ -1717,7 +1717,14 @@ struct DkModel
     bool listRunning() const { return patternParam (0) > 0 || patternParam (1) > 0; }
     // Lo que suena, para el botón Play/Stop del lateral. 606 y 808: su memoria o pista (panel) o la lista del lateral
     // (Pattern / + Pattern). CR-78: lo dice el motor (sus teclas de ritmo no son la lista, y su START/STOP para sin quitarlas)
+    // Parado por PANIC (botón, CC 120 o el agente), el ritmo elegido no suena: Play enseña "Play" y lo reanuda (startStop).
+    // El CR-78 ya lo dice su motor (is78Running)
     bool running() const
+    {
+        if (koni.getDrumKit() != kitCR78 && koni.isDrumRhythmStopped()) return false;
+        return selectionPlays();
+    }
+    bool selectionPlays() const
     {
         if (kit606Shown()) return running606() || listRunning();
         if (kit909Shown()) return running909() || listRunning();
@@ -1740,6 +1747,11 @@ struct DkModel
     // START / STOP: parar = Pattern y + Pattern a Off (se guardan); arrancar = los guardados
     void startStop()
     {
+        if (koni.getDrumKit() != kitCR78 && koni.isDrumRhythmStopped() && selectionPlays())
+        {
+            koni.resumeDrumRhythm(); // lo elegido, otra vez desde el principio
+            return;
+        }
         if (kit606Shown()) // 606: para lo que suene (memoria o lista); parado, arranca lo último que sonó (al principio, la memoria)
         {
             if (running606())

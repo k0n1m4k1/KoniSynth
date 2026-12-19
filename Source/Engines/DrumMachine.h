@@ -2426,8 +2426,8 @@ struct DrumMachine
     void prepare (double sr) { sampleRate = sr; kit.prepare (sr); reset(); }
     void reseed (juce::int64 seed) { kit.reseed (seed); }
     void reset() { kit.reset(); clock.restart(); paiaNext = 0.0; pattern = pattern2 = -2; m808Running = m78Running = m606Running = m909Running = m727Running = false; numFlam909 = numFlam727 = 0; ledStep.store (-1, std::memory_order_relaxed); }
-    // PANIC (silencio total): el ritmo queda parado hasta la siguiente nota
-    void stopRhythm() { rhythmStopped = true; }
+    // PANIC (silencio total): el ritmo queda parado hasta la siguiente nota, otra elección de ritmo o Play (hilo de audio)
+    void stopRhythm() { rhythmStopped = true; stopSelTaken = false; resumeRhythm.store (false); }
 
     // TR-909: ROM de charles y platillos que aporta el usuario (KoniSynth::rebuildTr909Roms las lee y las publica aquí)
     DataSlot<Tr909Roms> rom909;
@@ -2711,6 +2711,29 @@ struct DrumMachine
         // PAiA 3750: su secuenciador (en marcha o programando) calla la lista de ritmos, como las memorias de los demás
         const auto modePaia = kitIndex == kitPaia && runPaia (out.getNumSamples(), (double) p.drumTempo->load(), accent, hits, numHits);
         const auto memoryMode = mode808 || mode606 || mode909 || mode727 || modePaia; // la lista de ritmos (Pattern, + Pattern) calla
+        // Parado por PANIC: vuelve, desde el principio, si se elige otra cosa (ritmo de la lista, memoria o pista, teclas del
+        // CR-78, kit; también al cargar un preset) o con Play del lateral (resumeRhythm). Antes solo volvía con una nota MIDI:
+        // con un CC 120 del controlador, elegir ritmos con el ratón no hacía nada
+        if (rhythmStopped)
+        {
+            const auto raw = [] (const std::atomic<float>* a) { return a != nullptr ? juce::roundToInt (a->load()) : 0; };
+            const std::array<int, 13> sel { kitIndex, raw (p.drumPattern), raw (p.drumPattern2), basic808,
+                                            kitIndex == kit808 ? raw (p.d808Track) : 0, pattern606, track606, pattern909, track909,
+                                            pattern727, track727, kitIndex == kitCR78 ? raw (p.cr78Row1) : 0,
+                                            kitIndex == kitCR78 ? raw (p.cr78Row2) : 0 };
+            if (! stopSelTaken)
+            {
+                stopSel = sel;
+                stopSelTaken = true;
+            }
+            if (sel != stopSel || resumeRhythm.exchange (false))
+            {
+                rhythmStopped = false;
+                clock.restart();
+            }
+        }
+        else
+            resumeRhythm.store (false); // Play con el ritmo en marcha: no queda pendiente para un PANIC posterior
         const std::array<const RhythmPattern*, 2> active { memoryMode ? nullptr : patternAt (pattern, userBank),
                                                            memoryMode ? nullptr : patternAt (pattern2, userBank) };
         std::array<unsigned, 2> ownSkips {};
@@ -3394,7 +3417,13 @@ struct DrumMachine
         {
             hold78.store (false);
             const auto out78 = pick78 (p.cr78FadeOut); // 0 LONG, 1 SHORT, 2 OFF (orden de la palanca)
-            if (! m78Running || stopped78)
+            if (rhythmStopped) // parado por PANIC: START arranca, desde el principio
+            {
+                rhythmStopped = false;
+                clock.restart();
+                stopped78 = false;
+            }
+            else if (! m78Running || stopped78)
                 stopped78 = false;
             else if (out78 < 2 && fade78 >= 0) // FADE OUT: baja y luego para (SN PDF p. 11 punto 5, p. 13)
             {
@@ -3406,6 +3435,7 @@ struct DrumMachine
         }
         const auto any78 = row1 > 0 || row2 > 0 || anyPattern || tamb78 > 0.0f || guiro78 > 0.0f || metal78 > 0.0f;
         const auto mode78 = is78 && any78 && ! stopped78 && ! rhythmStopped;
+        rhythmStoppedShown.store (rhythmStopped, std::memory_order_relaxed); // ya no cambia en este bloque
         running78.store (mode78, std::memory_order_relaxed); // la UI: el botón Play/Stop sigue lo que suena
         if (! mode78)
         {
@@ -3819,7 +3849,11 @@ struct DrumMachine
     DrumKit kit;
     StepClock clock;
     int pattern = -2, pattern2 = -2;
-    bool rhythmStopped = false; // PANIC: sin ritmo hasta la siguiente nota
+    bool rhythmStopped = false; // PANIC: sin ritmo hasta la siguiente nota, otra elección de ritmo o Play
+    // Lo elegido al parar por PANIC (kit, lista, memorias y teclas del CR-78); si cambia, el ritmo vuelve. stopSelTaken:
+    // ya se leyó en el primer bloque tras el PANIC
+    std::array<int, 13> stopSel {};
+    bool stopSelTaken = false;
     // TR-808, memoria: BASIC RHYTHM que suena (0 = no), patrón del banco en curso (-1 = por elegir), paso dentro del
     // compás (-1 = arranque), compases contados para AUTO FILL IN (la intro no cuenta) y última variación (0 A, 1 B)
     // TR-808, memoria: secuenciador en marcha, patrón del banco en curso (-1 = por elegir, -2 = compás vacío), paso dentro del
@@ -3912,4 +3946,7 @@ public:
     std::atomic<bool> startStop78 { false }, manual78 { false }, hold78 { false };
     std::atomic<int> beat78 { -1 };
     std::atomic<bool> running78 { false }; // CR-78 sonando (con ritmo elegido y sin START/STOP en parada)
+    // Ritmo parado por PANIC (botón, CC 120 All Sound Off o el agente). Mensajes -> audio: Play del lateral lo reanuda.
+    // Audio -> mensajes: si está parado, para que Play enseñe "Play" aunque haya un ritmo elegido
+    std::atomic<bool> resumeRhythm { false }, rhythmStoppedShown { false };
 };

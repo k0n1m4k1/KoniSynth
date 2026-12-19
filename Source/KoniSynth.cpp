@@ -580,6 +580,9 @@ public:
     // COMPOSE de la 808 (DrumMachine: composeArm...): armar antes de arrancar, recoger los compases grabados
     // CR-78: START/STOP (con FADE OUT, baja y luego para), tecla MANUAL de la variación y tiempo del compás (LED de TEMPO)
     void cr78StartStop() { drumMachine.startStop78.store (true); }
+    // Ritmo de la Drum Machine parado por PANIC (botón, CC 120 o el agente) y su reanudación con Play (hilo de mensajes)
+    bool isDrumRhythmStopped() const { return drumMachine.rhythmStoppedShown.load (std::memory_order_relaxed); }
+    void resumeDrumRhythm() { drumMachine.resumeRhythm.store (true); }
     void cr78SelectStopped() { drumMachine.hold78.store (true); } // tecla de ritmo con el CR-78 parado: elige sin arrancar
     void cr78Manual() { drumMachine.manual78.store (true); }
     int get78Beat() const { return drumMachine.beat78.load (std::memory_order_relaxed); }
@@ -3228,7 +3231,9 @@ private:
     // soporte, oversampling y theremin). Hilo de audio.
     // PANIC: silencio total desde este bloque. Todos los motores y efectos vuelven a reposo (sus reset ya se usan en este
     // hilo al cambiar de motor o encender un efecto), el transporte se pone en pausa, se descartan las notas del agente y los
-    // ritmos que suenan solos (Drum Machine, Omnichord, ANS con Hold) quedan parados hasta la siguiente nota. Lo que se toca
+    // ritmos que suenan solos (Drum Machine, Omnichord, ANS con Hold) quedan parados hasta la siguiente nota (Drum Machine y
+    // Omnichord: también hasta que se elige otro ritmo, o Play; solo el motor activo: otro motor no los deja parados para
+    // cuando se elijan). Lo que se toca
     // con un control mantenido (Theremin, monitor de entrada) vuelve a sonar en cuanto llega su señal
     void panic()
     {
@@ -3238,10 +3243,13 @@ private:
         theremin.reset();
         vl1.reset();
         stylophone.reset();
+        const auto engineNow = (int) params.engine->load();
         omnichord.reset();
-        omnichord.stopRhythm();
+        if (engineNow == 4)
+            omnichord.stopRhythm();
         drumMachine.reset();
-        drumMachine.stopRhythm();
+        if (engineNow == 5)
+            drumMachine.stopRhythm();
         fmEngine.reset();
         chipEngine.reset();
         polivoks.reset();
