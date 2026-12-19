@@ -4,12 +4,14 @@
 
 //==============================================================================
 // Navegador de presets (botón de lupa de la barra de presets): búsqueda en vivo (sin mayúsculas ni acentos; todas las
-// palabras deben aparecer en nombre, categoría o motor), filtros con recuento (origen / favoritos, categoría y motor:
+// palabras deben aparecer en nombre, categoría, motor o etiquetas), filtros con recuento (origen / favoritos, motor,
+// categoría y etiqueta:
 // cada recuento cuenta lo que quedaría al elegirlo con los demás filtros), tabla ordenable y favoritos con la estrella.
 // Elegir una fila (clic o flechas) carga el preset para escucharlo; doble clic o Intro lo carga y cierra.
 // Favoritos con orden propio (las teclas 1-9 cargan los nueve primeros, cuyo número se ve junto a la estrella): con la
 // tabla ordenada por la columna ★ se reordenan arrastrando; en cualquier orden, con el menú del clic derecho o Alt+flechas.
 // Import... / Export...: presets de usuario sueltos (.xml) o en banco (.zip); con un nombre ya existente, Replace / Skip / Cancel.
+// Clic derecho en una fila: Edit... (nombre, categoría y etiquetas; de fábrica, solo las etiquetas: openPresetEditor).
 class PresetBrowser : public juce::Component, public juce::DragAndDropContainer, private juce::DragAndDropTarget,
                       private juce::TableListBoxModel
 {
@@ -23,7 +25,7 @@ public:
         presets.refresh();
 
         // Ejemplo que encuentra por el motor: "sega" solo está en "Sega Mega Drive (1988)" (los 4 bajos de fábrica son "MD ... Bass")
-        search.setTextToShowWhenEmpty ("Search: start of words in name, category or engine (e.g. bass sega)", Skin::white().withAlpha (0.4f));
+        search.setTextToShowWhenEmpty ("Search: start of words in name, category, engine or tags (e.g. bass sega)", Skin::white().withAlpha (0.4f));
         search.setFont (juce::FontOptions (18.0f));
         search.onTextChange = [this] { refilter(); };
         search.onReturnKey = [this] { if (! visible.empty()) { if (table.getSelectedRow() < 0) table.selectRow (0); close(); } };
@@ -43,6 +45,7 @@ public:
         h.addColumn ("Name", colName, 360, 140, 700, juce::TableHeaderComponent::defaultFlags);
         h.addColumn ("Category", colCategory, 150);
         h.addColumn ("Engine", colEngine, 270);
+        h.addColumn ("Tags", colTags, 200);
         h.addColumn ("Source", colSource, 95);
         h.setStretchToFitActive (true);
         h.setSortColumnId (colCategory, true);
@@ -109,7 +112,7 @@ public:
     }
 
 private:
-    enum { colFav = 1, colName, colCategory, colEngine, colSource };
+    enum { colFav = 1, colName, colCategory, colEngine, colSource, colTags };
 
     static juce::String defaultHint()
     {
@@ -118,9 +121,12 @@ private:
     }
 
     //==========================================================================
-    // Filtros: tres grupos de selección única. Fila = cabecera o elemento con su valor
+    // Filtros: cuatro grupos de selección única. Fila = cabecera o elemento con su valor. Engine, Category y Tags abren
+    // plegados (1.2.1, decisión del autor: guiar hacia la búsqueda); clic en la cabecera los despliega o pliega. Plegado, la
+    // cabecera dice el valor elegido (el navegador abre filtrado por el motor cargado)
     struct FilterRow { int group; juce::String value, label; bool heading; };
-    enum { groupSource = 0, groupCategory, groupEngine };
+    enum { groupSource = 0, groupCategory, groupEngine, groupTag };
+    std::array<bool, 4> collapsed { false, true, true, true };
 
     struct FilterModel : juce::ListBoxModel
     {
@@ -132,9 +138,19 @@ private:
             const auto& f = owner->filterRows[(size_t) row];
             if (f.heading)
             {
+                // Triángulo (plegado / desplegado), nombre del grupo y, si hay filtro, su valor
+                const auto folded = owner->collapsed[(size_t) f.group];
+                juce::Path tri;
+                const auto cy = (float) h - 9.0f;
+                if (folded) tri.addTriangle (8.0f, cy - 5.0f, 8.0f, cy + 5.0f, 15.0f, cy);
+                else        tri.addTriangle (7.0f, cy - 3.5f, 17.0f, cy - 3.5f, 12.0f, cy + 3.5f);
                 g.setColour (Skin::c (0xff42a2c8));
+                g.fillPath (tri);
                 g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
-                g.drawText (f.label.toUpperCase(), 8, 0, w - 16, h, juce::Justification::bottomLeft);
+                auto text = f.label.toUpperCase();
+                if (const auto& sel = owner->selection[(size_t) f.group]; sel.isNotEmpty())
+                    text << ":  " << owner->filterLabel (f.group, sel);
+                g.drawText (text, 22, 0, w - 30, h, juce::Justification::bottomLeft, true);
                 return;
             }
             const auto selected = owner->selection[(size_t) f.group] == f.value;
@@ -160,8 +176,15 @@ private:
         }
         void listBoxItemClicked (int row, const juce::MouseEvent&) override
         {
-            if (row < 0 || row >= getNumRows() || owner->filterRows[(size_t) row].heading) return;
+            if (row < 0 || row >= getNumRows()) return;
             const auto& f = owner->filterRows[(size_t) row];
+            if (f.heading) // plegar / desplegar el grupo
+            {
+                const auto group = (size_t) f.group;
+                owner->collapsed[group] = ! owner->collapsed[group];
+                owner->refilter();
+                return;
+            }
             owner->selection[(size_t) f.group] = f.value;
             if (f.value == "fav") // los favoritos se ven en su orden (el de las teclas 1-9)
                 owner->table.getHeader().setSortColumnId (colFav, true); // avisa a sortOrderChanged, que vuelve a filtrar
@@ -228,11 +251,13 @@ private:
         }
         if (skipGroup != groupCategory && selection[groupCategory].isNotEmpty() && p.category != selection[groupCategory]) return false;
         if (skipGroup != groupEngine && selection[groupEngine].isNotEmpty() && juce::String (p.engine) != selection[groupEngine]) return false;
+        if (skipGroup != groupTag && selection[groupTag].isNotEmpty() && ! p.tags.contains (selection[groupTag])) return false;
         if (! tokens.isEmpty())
         {
             // Cada palabra buscada debe ser el principio de alguna palabra ("nes" encuentra NES, no SNES ni Machines)
             juce::StringArray words;
-            words.addTokens (fold (p.name + " " + p.category + " " + engineName (p.engine) + (p.factory ? " factory" : " user")), " ()/-_.,", "");
+            words.addTokens (fold (p.name + " " + p.category + " " + engineName (p.engine) + " " + p.tags.joinIntoString (" ")
+                                   + (p.factory ? " factory" : " user")), " ()/-_.,", "");
             auto all = true;
             for (const auto& t : tokens)
             {
@@ -273,6 +298,7 @@ private:
                     n += value.isEmpty() || (value == "fav" && presets.isFavorite (i)) || (value == "factory" && p.factory) || (value == "user" && ! p.factory);
                     break;
                 case groupCategory: n += value.isEmpty() || p.category == value; break;
+                case groupTag:      n += value.isEmpty() || p.tags.contains (value); break;
                 default:            n += value.isEmpty() || juce::String (p.engine) == value; break;
             }
         }
@@ -282,25 +308,41 @@ private:
     void buildFilterRows()
     {
         filterRows.clear();
-        filterRows.push_back ({ groupSource, {}, "Source", true });
-        filterRows.push_back ({ groupSource, {}, "All", false });
-        filterRows.push_back ({ groupSource, "fav", juce::String::fromUTF8 ("\xe2\x98\x85 Favorites"), false });
-        filterRows.push_back ({ groupSource, "factory", "Factory", false });
-        filterRows.push_back ({ groupSource, "user", "User", false });
-        // Engine antes que Category: es el filtro con el que abre (el motor cargado) y queda a la vista sin desplazar
-        filterRows.push_back ({ groupEngine, {}, "Engine", true });
-        filterRows.push_back ({ groupEngine, {}, "Any", false });
-        for (int e = 0; e < engineNames.size(); ++e)
-            filterRows.push_back ({ groupEngine, juce::String (e), engineName (e), false });
-        filterRows.push_back ({ groupCategory, {}, "Category", true });
-        filterRows.push_back ({ groupCategory, {}, "Any", false });
-        for (const auto& c : presetCategories())
-            filterRows.push_back ({ groupCategory, c, c, false });
+        // Cabecera y, si el grupo está desplegado, sus elementos
+        const auto group = [this] (int g, const juce::String& title, const std::vector<std::pair<juce::String, juce::String>>& items)
+        {
+            filterRows.push_back ({ g, {}, title, true });
+            if (collapsed[(size_t) g]) return;
+            for (const auto& [value, label] : items)
+                filterRows.push_back ({ g, value, label, false });
+        };
+        group (groupSource, "Source", { { {}, "All" }, { "fav", juce::String::fromUTF8 ("\xe2\x98\x85 Favorites") },
+                                        { "factory", "Factory" }, { "user", "User" } });
+        // Engine antes que Category: es el filtro con el que abre (el motor cargado)
+        std::vector<std::pair<juce::String, juce::String>> engines { { {}, "Any" } }, categories { { {}, "Any" } }, tags { { {}, "Any" } };
+        for (int e = 0; e < engineNames.size(); ++e) engines.push_back ({ juce::String (e), engineName (e) });
+        for (const auto& c : presetCategories()) categories.push_back ({ c, c });
+        for (const auto& t : presets.allTags()) tags.push_back ({ t, t }); // predefinidas y propias (PresetManager::allTags)
+        group (groupEngine, "Engine", engines);
+        group (groupCategory, "Category", categories);
+        group (groupTag, "Tags", tags);
+    }
+
+    // Texto del valor elegido en un grupo (cabecera plegada)
+    juce::String filterLabel (int group, const juce::String& value) const
+    {
+        if (group == groupEngine) return engineName (value.getIntValue());
+        if (value == "fav") return "Favorites";
+        if (value == "factory") return "Factory";
+        if (value == "user") return "User";
+        return value;
     }
 
     void refilter()
     {
-        if (filterRows.empty()) buildFilterRows();
+        buildFilterRows(); // la lista de etiquetas cambia al editar (~90 filas: trivial)
+        if (selection[groupTag].isNotEmpty() && ! presets.allTags().contains (selection[groupTag]))
+            selection[groupTag] = {}; // etiqueta renombrada o borrada
         tokens.clear();
         tokens.addTokens (fold (search.getText()), " ", "");
         tokens.removeEmptyStrings();
@@ -339,6 +381,7 @@ private:
             {
                 case colName:   c = pa.name.compareNatural (pb.name); break;
                 case colEngine: c = pa.engine - pb.engine; break;
+                case colTags:   c = pa.tags.joinIntoString (", ").compareNatural (pb.tags.joinIntoString (", ")); break;
                 case colSource: c = (int) pb.factory - (int) pa.factory; break;
                 case colFav: // por posición; los que no son favoritos, detrás (en ambos sentidos, por categoría)
                 {
@@ -403,6 +446,11 @@ private:
             case colName:     g.drawText (p.displayName(), 4, 0, w - 8, h, juce::Justification::centredLeft, true); break;
             case colCategory: g.drawText (p.category, 4, 0, w - 8, h, juce::Justification::centredLeft, true); break;
             case colEngine:   g.drawText (engineName (p.engine), 4, 0, w - 8, h, juce::Justification::centredLeft, true); break;
+            case colTags:
+                g.setFont (juce::FontOptions (15.0f));
+                g.setColour (Skin::white().withAlpha (0.7f));
+                g.drawText (p.tags.joinIntoString (", "), 4, 0, w - 8, h, juce::Justification::centredLeft, true);
+                break;
             default:
                 g.setColour (Skin::white().withAlpha (0.5f));
                 g.drawText (p.factory ? "Factory" : "User", 4, 0, w - 8, h, juce::Justification::centredLeft, true);
@@ -425,8 +473,8 @@ private:
         if (e.mods.isPopupMenu())
         {
             const auto user = ! presets.getPresets()[i].factory;
-            if (favPos[i] < 0 && ! user) return;
             juce::PopupMenu m;
+            m.addItem (6, user ? "Edit..." : "Edit tags...");
             if (favPos[i] >= 0)
             {
                 const auto last = (int) presets.favoriteIndices().size() - 1;
@@ -447,12 +495,23 @@ private:
                 else if (r == 3) moveFavoriteBy (i, 1);
                 else if (r == 4) moveFavoriteBy (i, 1000000);
                 else if (r == 5) exportTo ((int) i);
+                else if (r == 6) editPreset (i);
             });
             return;
         }
         if (col != colFav) return;
         presets.toggleFavorite (i);
         refilter(); // posiciones (números 1-9) y, con el filtro de favoritos, la lista
+    }
+
+    // Edit... / Edit tags...: el diálogo de la barra de presets (openPresetEditor, UI/PresetBar.h)
+    void editPreset (size_t index)
+    {
+        openPresetEditor (*this, presets, index, overlay, [this] (const juce::Result& r)
+        {
+            if (r.failed()) report (r.getErrorMessage());
+            refilter();
+        });
     }
 
     //==========================================================================
@@ -661,7 +720,7 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
     std::unique_ptr<Overlay> overlay; // Replace / Skip / Cancel y el resumen de la importación o exportación
     std::vector<FilterRow> filterRows;
-    std::array<juce::String, 3> selection {};
+    std::array<juce::String, 4> selection {};
     std::vector<size_t> visible;
     std::vector<int> favPos; // posición de favorito por índice de preset (-1 = no lo es); se rehace en refilter
     int dropY = -1;          // línea de inserción (coordenadas de la tabla) mientras se arrastra

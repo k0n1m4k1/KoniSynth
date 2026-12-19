@@ -282,14 +282,18 @@ def load_preset(name: str = "", index: int = -1, port: int | None = None) -> dic
 
 @mcp.tool(annotations=ADD)
 def save_preset(name: str, category: str = "Init", play_hint: str | None = None, play_low: int | None = None,
-                play_high: int | None = None, port: int | None = None) -> dict[str, Any]:
+                play_high: int | None = None, tags: list[str] | None = None, port: int | None = None) -> dict[str, Any]:
     """Save the current sound as a new user preset (fails if a user preset with that name exists). `category` must be one
     of the categories shown by list_presets (Init, Bass, Brass, Cinematic, Drums, FX, Guitar, Hybrid, Keys, Lead, Mallets,
-    Nature, Organ, Pad, Pluck, Rhythm, Sequence, Strings, Video Games, Vocal, Vocoder, Woodwind or World).
+    Miscellaneous, Nature, Organ, Pad, Pluck, Rhythm, Sequence, Strings, Video Games, Vocal, Vocoder, Woodwind or World).
     `play_hint`: how to play it, in English, up to 200 characters ("Hold E3; release stops the pattern").
     `play_low`/`play_high`: recommended range as MIDI notes (60 = C4), both or neither. Omitted, the preset keeps the
-    hint and range of the current sound (those of the loaded preset)."""
+    hint and range of the current sound (those of the loaded preset).
+    `tags`: the preset's tags (any texts, e.g. ["Analog", "Warm"]). Omitted, the synthesis tags deduced from the sound
+    (Analog, FM, Chip, Sample, Wavetable, Math, Additive, LA), as the Save As dialog proposes."""
     args: dict[str, Any] = {"name": name, "category": category}
+    if tags is not None:
+        args["tags"] = list(tags)
     if play_hint is not None:
         args["playHint"] = play_hint
     if play_low is not None or play_high is not None:

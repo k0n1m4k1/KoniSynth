@@ -804,12 +804,26 @@ private:
             }
             low = (int) l; high = (int) h;
         }
+        // Etiquetas (1.2.1): lista de textos; sin ella, las de síntesis del sonido actual (las que propone el diálogo)
+        std::optional<juce::StringArray> tags;
+        if (req.hasProperty ("tags"))
+        {
+            const auto* arr = req.getProperty ("tags", {}).getArray();
+            if (arr == nullptr) { error = "tags must be a list of texts"; return {}; }
+            tags = juce::StringArray();
+            for (const auto& t : *arr)
+            {
+                const auto clean = PresetManager::cleanTag (t.toString());
+                if (! t.isString() || clean.isEmpty()) { error = "tags must be a list of non-empty texts"; return {}; }
+                tags->addIfNotAlreadyThere (clean);
+            }
+        }
         using PM = PresetManager;
         const auto old = std::array<juce::var, 3> { host.apvts.state.getProperty (PM::playHintProp), host.apvts.state.getProperty (PM::playLowProp),
                                                     host.apvts.state.getProperty (PM::playHighProp) };
         if (hasHint) host.apvts.state.setProperty (PM::playHintProp, hint, nullptr);
         if (hasRange) { host.apvts.state.setProperty (PM::playLowProp, low, nullptr); host.apvts.state.setProperty (PM::playHighProp, high, nullptr); }
-        if (const auto r = host.presets.saveAs (name, presetCategories()[c]); r.failed())
+        if (const auto r = host.presets.saveAs (name, presetCategories()[c], tags); r.failed())
         {
             host.apvts.state.setProperty (PM::playHintProp, old[0], nullptr); // sin guardar: el estado queda como estaba
             host.apvts.state.setProperty (PM::playLowProp, old[1], nullptr);

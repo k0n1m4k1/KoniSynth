@@ -51,6 +51,12 @@ static juce::String configText (const juce::String& key, const char* legacyTxt)
     return config->getValue (key);
 }
 
+// Valor de texto de una clave nueva, sin fichero de versiones anteriores que migrar (vacío si no está)
+static juce::String configText (const juce::String& key)
+{
+    return openConfig()->getValue (key);
+}
+
 static void setConfigText (const juce::String& key, const juce::String& value)
 {
     auto config = openConfig();

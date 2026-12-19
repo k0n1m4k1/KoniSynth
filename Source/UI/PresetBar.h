@@ -2,7 +2,64 @@
 // compilación; usa las declaraciones previas de KoniSynth.cpp (JUCE, Params, utilidades). No es una cabecera independiente.
 #pragma once
 
-// UI: selector de presets + Save / Save As / Rename / Delete. "*" tras el nombre = modificado sin guardar;
+// Etiquetas en un diálogo: las propias se renombran o se borran al momento (en todos los presets) y la lista se rehace
+// conservando lo marcado
+static void hookTagPicker (TagPicker& picker, PresetManager& presets)
+{
+    picker.isCustom = [&presets] (const juce::String& t) { return presets.isCustomTag (t); };
+    const auto redraw = [&picker, &presets] (juce::StringArray sel)
+    {
+        picker.setTags (presets.allTags(), sel);
+        if (auto* p = picker.getParentComponent()) { p->resized(); p->repaint(); }
+    };
+    picker.onRename = [&picker, &presets, redraw] (const juce::String& from, const juce::String& to)
+    {
+        auto sel = picker.selected();
+        if (presets.renameTag (from, to).failed()) return;
+        if (const auto at = sel.indexOf (from); at >= 0) sel.set (at, to);
+        sel.removeDuplicates (false);
+        redraw (sel);
+    };
+    picker.onDelete = [&picker, &presets, redraw] (const juce::String& tag)
+    {
+        auto sel = picker.selected();
+        if (presets.removeTag (tag).failed()) return;
+        sel.removeString (tag);
+        redraw (sel);
+    };
+}
+
+// Diálogo Edit preset (barra de presets y navegador): nombre, categoría y etiquetas de un preset ya guardado, sin tocar su
+// sonido. De fábrica, solo las etiquetas. slot: el diálogo abierto del dueño (se vacía al cerrarse)
+static void openPresetEditor (juce::Component& anchor, PresetManager& presets, size_t index, std::unique_ptr<Overlay>& slot,
+                              std::function<void (const juce::Result&)> finished)
+{
+    if (index >= presets.getPresets().size()) return;
+    const auto p = presets.getPresets()[index];
+    auto categories = presetCategories();
+    if (p.category != "Init") categories.removeString ("Init"); // como Save As; un preset que ya es Init lo conserva
+    auto tags = std::make_shared<juce::StringArray> (p.tags);
+    auto done = [&slot, &presets, index, categories, tags, p, finished] (bool accepted, const juce::String& name, int choice)
+    {
+        slot.reset();
+        if (! accepted) return;
+        const auto category = p.factory ? juce::String() : categories[juce::jmax (0, choice)];
+        finished (presets.editPreset (index, p.factory ? p.name : name, category, *tags));
+    };
+    if (p.factory)
+        slot = Overlay::create (anchor, "Edit tags", "\"" + p.name + "\" is a factory preset: only its tags can be changed.",
+                                std::nullopt, "OK", "Cancel", done);
+    else
+    {
+        slot = Overlay::create (anchor, "Edit preset", "Preset name:", p.name, "OK", "Cancel", done);
+        slot->setChoices ("Category:", categories, categories.indexOf (p.category));
+    }
+    slot->onTags = [tags] (const juce::StringArray& t) { *tags = t; };
+    hookTagPicker (slot->getTagPicker(), presets);
+    slot->setTags (presets.allTags(), p.tags);
+}
+
+// UI: selector de presets + Save / Save As / Edit / Delete. "*" tras el nombre = modificado sin guardar;
 // volver a elegir el mismo preset en la lista descarta los cambios.
 class PresetBar : public juce::Component, private juce::Timer
 {
@@ -37,7 +94,7 @@ public:
         filterCombo.onChange = [this] { rebuild(); };
         saveButton.setTooltip ("Save: overwrite the current user preset with the current settings.");
         saveAsButton.setTooltip ("Save As: save the current settings as a new user preset.");
-        renameButton.setTooltip ("Rename the current user preset.");
+        renameButton.setTooltip ("Edit the current preset: name, category and tags (factory presets: only the tags).");
         deleteButton.setTooltip ("Delete the current user preset.");
         prevButton.setTooltip ("Previous preset of the current engine (in the list order, within the category filter).");
         nextButton.setTooltip ("Next preset of the current engine (in the list order, within the category filter).");
@@ -178,7 +235,7 @@ private:
 
         const auto user = presets.currentIsUser();
         saveButton.setEnabled (user && dirty);
-        renameButton.setEnabled (user);
+        renameButton.setEnabled (index >= 0); // de fábrica: solo las etiquetas
         deleteButton.setEnabled (user);
     }
 
@@ -214,23 +271,35 @@ private:
         if (! categories.contains (current))
             current = categories.contains (filterCombo.getText()) ? filterCombo.getText() : juce::String ("Lead");
 
+        // Etiquetas propuestas: las de síntesis del sonido actual (reglas de Factory.h) y las demás del preset del que parte
+        auto suggested = presets.currentSynthesisTags();
+        if (index >= 0)
+            for (const auto& t : presets.getPresets()[(size_t) index].tags)
+                if (! synthesisTagNames().contains (t)) suggested.addIfNotAlreadyThere (t);
+        auto tags = std::make_shared<juce::StringArray> (suggested);
         open ("Save preset as", "Preset name:", presets.currentIsUser() ? currentName() : juce::String ("My Preset"), "OK", "Cancel",
-              [this, categories] (const juce::String& name, int choice)
+              [this, categories, tags] (const juce::String& name, int choice)
               {
                   const auto category = categories[juce::jmax (0, choice)];
                   if (auto r = presets.validateName (name); r.failed())
                       return showError (r.getErrorMessage());
                   if (! presets.userPresetExists (name))
-                      return finish (presets.saveAs (name, category));
-                  confirm ("Overwrite \"" + name + "\"?", "Overwrite", [this, name, category] { finish (presets.saveAs (name, category)); });
+                      return finish (presets.saveAs (name, category, *tags));
+                  confirm ("Overwrite \"" + name + "\"?", "Overwrite", [this, name, category, tags] { finish (presets.saveAs (name, category, *tags)); });
               });
         if (overlay != nullptr)
+        {
             overlay->setChoices ("Category:", categories, categories.indexOf (current));
+            overlay->onTags = [tags] (const juce::StringArray& t) { *tags = t; };
+            hookTagPicker (overlay->getTagPicker(), presets);
+            overlay->setTags (presets.allTags(), suggested);
+        }
     }
 
     void rename()
     {
-        askName ("Rename preset", currentName(), [this] (const juce::String& name) { finish (presets.rename (name)); });
+        if (const auto index = presets.currentIndex(); index >= 0)
+            openPresetEditor (*this, presets, (size_t) index, overlay, [this] (const juce::Result& r) { finish (r); });
     }
 
     void remove()
@@ -247,11 +316,6 @@ private:
 
     // Diálogos dentro del editor (Overlay), no ventanas modales del sistema. Antes: AlertWindow con
     // deleteWhenDismissed = false que nunca se ocultaba -> tras OK/Cancel el diálogo seguía en pantalla.
-    void askName (const juce::String& title, const juce::String& initial, std::function<void (const juce::String&)> onOk)
-    {
-        open (title, "Preset name:", initial, "OK", "Cancel", [onOk] (const juce::String& v, int) { onOk (v); });
-    }
-
     void confirm (const juce::String& message, const juce::String& okText, std::function<void()> onOk)
     {
         open ("Preset", message, std::nullopt, okText, "Cancel", [onOk] (const juce::String&, int) { onOk(); });

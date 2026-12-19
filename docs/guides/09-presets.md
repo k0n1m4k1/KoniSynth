@@ -11,11 +11,38 @@
 | Preset menu | The presets of the current engine: factory presets first, then your own, marked `(U)`. A `*` after the name means it has unsaved changes; choosing the same preset again discards them. |
 | ◀ ▶ | Previous / next preset (they wrap around and respect the category). |
 | Save (disk) | Saves the changes of a user preset. Greyed out for factory presets: use Save As. |
-| Save As (disk with +) | Asks for a name and a category. An existing name asks before overwriting. |
-| Rename (pencil), Delete (bin) | Only for user presets. Delete asks for confirmation and cannot be undone. |
+| Save As (disk with +) | Asks for a name, a category and tags (see [Tags](#tags)). An existing name asks before overwriting. |
+| Edit (pencil) | Changes the name, category and tags of the current preset, without changing its sound. For a factory preset, only its tags. |
+| Delete (bin) | Only for user presets. Asks for confirmation and cannot be undone. |
 
 Categories: Init, then in alphabetical order Bass, Brass, Cinematic, Drums, FX, Guitar, Hybrid, Keys, Lead, Mallets,
-Nature, Organ, Pad, Pluck, Rhythm, Sequence, Strings, Video Games, Vocal, Vocoder, Woodwind, World.
+Miscellaneous, Nature, Organ, Pad, Pluck, Rhythm, Sequence, Strings, Video Games, Vocal, Vocoder, Woodwind, World.
+
+## Tags
+
+A preset can have any number of tags. The dialogs of **Save As** and **Edit** show every tag as a button: click it to
+add it to the preset or take it away.
+
+- **Synthesis tags** say how the sound is made. They are predefined, and Save As proposes them already marked, worked
+  out from the sound:
+
+  | Tag | When |
+  |---|---|
+  | Analog | Analog oscillators or their emulation: Synth with Osc 1, 2 or 3 sounding; Theremin, Stylophone, Omnichord, Polivoks, Minimoog; the Mini Pops, PAiA, CR-78, TR-808, TR-606 and TR-909 kits |
+  | FM | FM 6-Op, OPL, M-VAVE FM-1, Mega Drive with FM voices, Synth with Complex on and FM Index above 0 |
+  | Chip | Sound chips: Casio VL-1, 8-Bit, the Mega Drive PSG |
+  | Sample | Samples, also from ROM: SNES, N64, Gravis UltraSound, the 8-Bit DPCM voice, the Mega Drive DAC, the TR-909 (cymbals), TR-707 and TR-727, Synth with a sample loaded and sounding |
+  | Wavetable | Synth with a wavetable layer sounding |
+  | Math | Synth with Math Models sounding |
+  | Additive | ANS |
+  | LA | MT-32 (Linear Arithmetic: a short PCM attack and synthesized partials) |
+
+- **Your own tags**: type one in **New tag** and press **Add** (or Enter). Right-click one of your own tags to
+  **Rename** it or **Delete** it: the change applies at once to every preset that has it.
+- Factory presets show their synthesis tags. You can change the tags of a factory preset (pencil, or **Edit tags...** in
+  the browser); they are kept in the KoniSynth settings. User presets saved before tags existed show the synthesis tags
+  of their sound until you edit or save them.
+- Exported presets keep their tags; importing them adds their own tags to your list.
 
 ## Trying sounds with your own pattern
 
@@ -31,14 +58,14 @@ It is a global setting (off by default): it is not stored in presets or projects
 ## The preset browser
 
 The magnifier in the top bar opens the **Presets** panel. It opens filtered to the current engine, with the current
-preset selected.
+preset selected. The quickest way to find a sound is the search box.
 
 ![Preset browser](../images/guides/preset-browser.png)
 
 ### Search
 
 Type in the box at the top. Each word you type must be the **start of a word** in the preset's name, category, engine
-name (with its year) or source (`factory`, `user`). Capitals and accents do not matter. Examples:
+name (with its year), tags or source (`factory`, `user`). Capitals and accents do not matter. Examples:
 
 - `bass nes` finds presets with a word starting with "bass" and another starting with "nes"; `nes` does not find SNES
   (it is not the start of the word);
@@ -50,18 +77,20 @@ Esc closes the browser.
 
 ### Filters
 
-The list on the left has three groups; choose one item in each. The number next to each item is how many presets it
-would show with the other filters and the search.
+The list on the left has four groups; choose one item in each. The number next to each item is how many presets it
+would show with the other filters and the search. ENGINE, CATEGORY and TAGS start folded: click a group's heading to
+show or hide its items. A folded heading shows the item chosen in it, for example the engine the browser opened with.
 
 | Group | Items |
 |---|---|
 | **SOURCE** | **All**, **★ Favorites**, **Factory** (included with KoniSynth), **User** (your own). Choosing Favorites sorts the list in favourite order. |
 | **ENGINE** | **Any** or one engine. The current engine is marked with an amber dot and amber text. |
-| **CATEGORY** | **Any** or one category (scroll down to see it). |
+| **CATEGORY** | **Any** or one category. |
+| **TAGS** | **Any** or one tag: the synthesis tags, then your own. |
 
 ### The list
 
-- Columns: **★**, **Name**, **Category**, **Engine**, **Source**. Click a column header to sort by it (by Category at
+- Columns: **★**, **Name**, **Category**, **Engine**, **Tags**, **Source**. Click a column header to sort by it (by Category at
   first); click again to reverse the order.
 - **Click** a preset, or move with the arrow keys (Page Up / Page Down jump 10), to load it at once and listen to it.
   The line at the bottom shows its play hint (`▶ Play: ...`) when it has one; hovering over a row shows it too.
@@ -75,6 +104,8 @@ would show with the other filters and the search.
   (see [KEYS](02-keys.md)).
 - Change their order with a right-click on a favourite (**Move to top**, **Move up**, **Move down**, **Move to end**),
   with **Alt + Up / Down**, or by dragging a row when the list is sorted by the ★ column (a line shows where it will go).
+- A right-click on any preset also offers **Edit...** (user presets: name, category and tags) or **Edit tags...**
+  (factory presets).
 
 ### Import and Export
 

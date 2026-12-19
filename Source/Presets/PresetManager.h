@@ -23,35 +23,95 @@ public:
         // Categoría escrita en el fichero si no es una de presetCategories() (preset de una versión posterior): la lista lo
         // muestra en Init, pero Save la conserva en vez de reescribirla como Init. Vacía si es conocida
         juce::String unknownCategory {};
-        // Fuentes del motor Synth que suenan (nivel > 0): un sample del usuario (fuente Sample, Osc 2 u Osc 3 en modo Sample, con
-        // fichero) y la fuente Math Models (cualquiera de sus modelos, Modal incluido). Las listas lo marcan tras el nombre: "(s)"
-        // y "(π)". Los de fábrica no llevan samples: (s) solo aparece en presets de usuario
-        bool sampleSource = false, mathSource = false;
+        // Etiquetas (1.2.1, Factory.h predefinedTags): las guardadas con el preset (atributo presetTags en los de usuario; las
+        // editadas de un preset de fábrica, en config.settings) o, si no trae ninguna guardada, las de síntesis deducidas de su
+        // configuración (synthesisTags). Sustituyen a las marcas "(s)" y "(π)" que se añadían tras el nombre
+        juce::StringArray tags {};
 
-        juce::String displayName() const
-        {
-            return name + (sampleSource ? " (s)" : "") + (mathSource ? juce::String (juce::CharPointer_UTF8 (" (\xcf\x80)")) : juce::String()); // π = U+03C0
-        }
+        juce::String displayName() const { return name; }
     };
 
-    // get (id, valor por defecto): valor real de un parámetro del preset. samplePath, osc2SamplePath y osc3SamplePath: sus
-    // ficheros (vacío = ninguno)
+    // Etiquetas de síntesis deducidas de la configuración (reglas en Factory.h, synthesisTagNames). get (id): valor real del
+    // parámetro en el preset (su valor por defecto si no lo trae); samplePath, osc2SamplePath y osc3SamplePath: ficheros de las
+    // fuentes Sample del Synth (vacío = ninguno). Valores en el formato actual (los de usuario, ya migrados)
     template <typename Get>
-    static void markSources (Preset& p, Get&& get, const juce::String& samplePath, const juce::String& osc2SamplePath,
-                             const juce::String& osc3SamplePath)
+    static juce::StringArray synthesisTags (Get&& get, const juce::String& samplePath, const juce::String& osc2SamplePath,
+                                            const juce::String& osc3SamplePath)
     {
-        if (juce::roundToInt (get ("engine", 0.0f)) != 0)
-            return;
-        // Sample de Osc 2 / Osc 3: su nivel (formato 8) o, en ficheros anteriores sin migrar, la forma Sample con el nivel del oscilador
-        p.sampleSource = (get ("sampleLevel", 0.0f) > 0.0f && samplePath.isNotEmpty())
-                      || ((get ("osc2SampleLevel", 0.0f) > 0.0f
-                           || (juce::roundToInt (get ("osc2Wave", 2.0f)) == legacyWaveSample && get ("osc2Level", 0.0f) > 0.0f))
-                          && osc2SamplePath.isNotEmpty())
-                      || ((get ("osc3SampleLevel", 0.0f) > 0.0f
-                           || (juce::roundToInt (get ("osc3Wave", 3.0f)) == legacyWaveSample && get ("subLevel", 0.0f) > 0.0f))
-                          && osc3SamplePath.isNotEmpty());
-        p.mathSource = get ("stringLevel", 0.0f) > 0.0f;
+        juce::StringArray t;
+        const auto add = [&t] (const char* tag) { t.addIfNotAlreadyThere (tag); };
+        const auto on = [&get] (const char* id) { return get (id) > 0.0f; };
+        const auto index = [&get] (const char* id) { return juce::roundToInt (get (id)); };
+        switch (index ("engine"))
+        {
+            case 0: // Synth: las fuentes que suenan
+                if (on ("osc1Level") || on ("osc2Level") || on ("subLevel")) add ("Analog");
+                if (on ("complexOn") && on ("fmIndex")) add ("FM");
+                if ((on ("wtLevel") && index ("wtTable") != 0) || (on ("osc2WtLevel") && index ("osc2WtTable") != 0)
+                    || (on ("osc3WtLevel") && index ("osc3WtTable") != 0))
+                    add ("Wavetable");
+                if ((on ("sampleLevel") && samplePath.isNotEmpty()) || (on ("osc2SampleLevel") && osc2SamplePath.isNotEmpty())
+                    || (on ("osc3SampleLevel") && osc3SamplePath.isNotEmpty()))
+                    add ("Sample");
+                if (on ("stringLevel") && index ("stringExcite") != 0) add ("Math");
+                break;
+            case 1: case 3: case 4: case 8: case 17: add ("Analog"); break; // Theremin, Stylophone, Omnichord, Polivoks, Minimoog
+            case 2: add ("Chip"); break;                                     // Casio VL-1
+            case 5:                                                          // Drum Machine: según el kit
+            {
+                const auto kit = index ("drumModel"); // Mini Pops, PAiA, CR-78, 808, 606, 909, 707, 727
+                if (kit <= 5) add ("Analog");
+                if (kit >= 5) add ("Sample");         // 909: platillos de ROM; 707 y 727: PCM
+                break;
+            }
+            case 6: case 13: case 16: add ("FM"); break;                     // FM 6-Op, OPL, M-VAVE FM-1
+            case 7: add ("Chip"); if (index ("chipVoice") == 5) add ("Sample"); break; // 8-Bit; DPCM
+            case 9: add ("Additive"); break;                                 // ANS
+            case 10:                                                         // Mega Drive: según la voz
+            {
+                const auto v = index ("mdVoice"); // FM, FM + PSG, PSG Tone, PSG Noise, DAC Sample, FM Ch3 Special
+                if (v == 0 || v == 1 || v == 5) add ("FM");
+                if (v >= 1 && v <= 3) add ("Chip");
+                if (v == 4) add ("Sample");
+                break;
+            }
+            case 11: case 12: case 15: add ("Sample"); break;                // SNES, N64, Gravis UltraSound
+            case 14: add ("LA"); break;                                      // MT-32
+            default: break;
+        }
+        return t;
     }
+
+    // Etiquetas de síntesis del sonido actual (la propuesta del diálogo al guardar)
+    juce::StringArray currentSynthesisTags() const
+    {
+        return synthesisTags ([this] (const char* id)
+                              {
+                                  auto* p = apvts.getParameter (id);
+                                  return p != nullptr ? p->convertFrom0to1 (p->getValue()) : 0.0f;
+                              },
+                              apvts.state.getProperty (sampleAttribute).toString(), apvts.state.getProperty (osc2SampleAttribute).toString(),
+                              apvts.state.getProperty (osc3SampleAttribute).toString());
+    }
+
+    // Todas las etiquetas que ofrece el diálogo: las predefinidas, en su orden, y después las propias del usuario (config.settings,
+    // clave customTags) y las que traigan presets importados, por orden alfabético
+    juce::StringArray allTags() const
+    {
+        auto out = predefinedTags();
+        juce::StringArray extra = customTags;
+        for (const auto& p : presets)
+            for (const auto& t : p.tags)
+                if (! out.contains (t)) extra.addIfNotAlreadyThere (t);
+        extra.sortNatural();
+        for (const auto& t : extra)
+            out.addIfNotAlreadyThere (t);
+        return out;
+    }
+    bool isCustomTag (const juce::String& t) const { return ! predefinedTags().contains (t); }
+
+    // Texto de una etiqueta: sin espacios a los lados ni el separador ';' (el de presetTags); vacío = no válida
+    static juce::String cleanTag (const juce::String& t) { return t.removeCharacters (";\t\r\n").trim().substring (0, 40); }
     // osc2Wave / osc3Wave hasta el formato 7: Wavetable y Sample eran las opciones 10 y 11 (splitOscFamilies)
     static constexpr int legacyWaveTable = 10, legacyWaveSample = 11;
 
@@ -135,6 +195,7 @@ public:
     explicit PresetManager (APVTS& s) : apvts (s)
     {
         loadFavorites();
+        loadTagSettings();
         refresh();
         if (! apvts.state.hasProperty (nameProp))
             setCurrent (presets.front()); // "Init" = valores por defecto
@@ -155,12 +216,16 @@ public:
             for (const auto& v : f.values)
                 if (v.id == "engine") engine = juce::roundToInt (v.value);
             presets.push_back ({ f.name, true, {}, f.category, engine, f.playHint, f.playLow, f.playHigh });
-            markSources (presets.back(), [&f] (const char* id, float def)
-                         {
-                             for (const auto& v : f.values)
-                                 if (v.id == id) return v.value;
-                             return def;
-                         }, f.samplePath, f.osc2SamplePath, juce::String()); // los de fábrica no llevan sample de Osc 3
+            // Etiquetas: las editadas por el usuario (config.settings) o las deducidas
+            if (const auto it = factoryTags.find (f.name); it != factoryTags.end())
+                presets.back().tags = it->second;
+            else
+                presets.back().tags = synthesisTags ([this, &f] (const char* id)
+                                                     {
+                                                         for (const auto& v : f.values)
+                                                             if (v.id == id) return v.value;
+                                                         return defaultValue (id);
+                                                     }, f.samplePath, f.osc2SamplePath, juce::String()); // sin sample de Osc 3
         }
 
         auto files = userDirectory().findChildFiles (juce::File::findFiles, false, "*.xml");
@@ -184,10 +249,43 @@ public:
             presets.push_back ({ f.getFileNameWithoutExtension(), false, f, known ? category : juce::String ("Init"), engine, hint, low, high,
                                  known ? juce::String() : category });
             if (xml != nullptr && xml->hasTagName (xmlTag))
-                markSources (presets.back(), [&xml] (const char* id, float def) { return (float) xml->getDoubleAttribute (id, def); },
-                             xml->getStringAttribute (sampleAttribute), xml->getStringAttribute (osc2SampleAttribute),
-                             xml->getStringAttribute (osc3SampleAttribute));
+            {
+                // Etiquetas: las guardadas (presetTags, también vacío = ninguna); sin el atributo (anteriores a la 1.2.1), las
+                // deducidas de sus valores ya migrados al formato actual
+                if (xml->hasAttribute (tagsAttribute))
+                    presets.back().tags = splitTags (xml->getStringAttribute (tagsAttribute));
+                else
+                {
+                    std::map<juce::String, float> real;
+                    for (int i = 0; i < xml->getNumAttributes(); ++i)
+                        real[xml->getAttributeName (i)] = xml->getAttributeValue (i).getFloatValue();
+                    migrateValues (real, xml->getIntAttribute (formatAttribute, 1));
+                    presets.back().tags = synthesisTags ([this, &real] (const char* id)
+                                                         {
+                                                             const auto it = real.find (id);
+                                                             return it != real.end() ? it->second : defaultValue (id);
+                                                         },
+                                                         xml->getStringAttribute (sampleAttribute), xml->getStringAttribute (osc2SampleAttribute),
+                                                         xml->getStringAttribute (osc3SampleAttribute));
+                }
+            }
         }
+    }
+
+    // Valor real por defecto de un parámetro (0 si no existe)
+    float defaultValue (const char* id) const
+    {
+        auto* p = apvts.getParameter (id);
+        return p != nullptr ? p->convertFrom0to1 (p->getDefaultValue()) : 0.0f;
+    }
+
+    // presetTags: etiquetas separadas por ';'
+    static juce::StringArray splitTags (const juce::String& text)
+    {
+        juce::StringArray out;
+        for (const auto& t : juce::StringArray::fromTokens (text, ";", ""))
+            if (const auto c = cleanTag (t); c.isNotEmpty()) out.addIfNotAlreadyThere (c);
+        return out;
     }
 
     const std::vector<Preset>& getPresets() const { return presets; }
@@ -458,11 +556,14 @@ public:
     // Exportar e importar presets de usuario (navegador). Un preset viaja como su .xml tal cual; el banco, como un .zip con
     // los .xml en la raíz. Los ficheros a los que apunta (samples, IR, wavetables) no viajan: el preset guarda sus rutas y, si
     // faltan al cargarlo, se avisa con Locate... / Ignore
+    // Exportar: el fichero del preset con sus etiquetas escritas (presetTags), también las deducidas de un preset anterior a la
+    // 1.2.1 que aún no las guardó: quien lo importa ve las mismas
     juce::Result exportPreset (size_t index, const juce::File& dest) const
     {
         if (index >= presets.size() || presets[index].factory)
             return juce::Result::fail ("Only user presets can be exported.");
-        if (! presets[index].file.copyFileTo (dest))
+        const auto text = exportText (presets[index]);
+        if (text.isEmpty() || ! dest.replaceWithText (text))
             return juce::Result::fail ("Could not write " + dest.getFullPathName() + ".");
         return juce::Result::ok();
     }
@@ -473,7 +574,9 @@ public:
         int n = 0;
         for (const auto& p : presets)
             if (! p.factory && p.file.existsAsFile())
-                zip.addFile (p.file, 9, p.file.getFileName()), ++n;
+                if (const auto text = exportText (p); text.isNotEmpty())
+                    zip.addEntry (std::make_unique<juce::MemoryInputStream> (text.toRawUTF8(), text.getNumBytesAsUTF8(), true), 9, p.file.getFileName(),
+                                  p.file.getLastModificationTime()), ++n;
         if (n == 0)
             return juce::Result::fail ("There are no user presets to export.");
         dest.deleteFile(); // FileOutputStream añade al final de un fichero existente (el selector ya confirmó sobrescribir)
@@ -531,18 +634,35 @@ public:
         userDirectory().createDirectory();
         if (! fileFor (p.name).replaceWithText (p.text))
             return juce::Result::fail ("Could not write " + fileFor (p.name).getFullPathName() + ".");
+        // Sus etiquetas propias pasan a la lista del usuario (las ofrece el diálogo aunque luego se borre el preset)
+        if (const auto xml = juce::XmlDocument::parse (p.text); xml != nullptr && xml->hasAttribute (tagsAttribute))
+        {
+            rememberCustomTags (splitTags (xml->getStringAttribute (tagsAttribute)));
+            saveTagSettings();
+        }
         return juce::Result::ok();
     }
 
-    // Crea o sobrescribe (la confirmación de sobrescritura la pide la UI).
-    juce::Result saveAs (const juce::String& name, const juce::String& category)
+    // Texto de un preset de usuario para exportarlo, con presetTags = sus etiquetas (vacío si no se puede leer)
+    juce::String exportText (const Preset& p) const
+    {
+        auto xml = juce::XmlDocument::parse (p.file);
+        if (xml == nullptr || ! xml->hasTagName (xmlTag))
+            return {};
+        xml->setAttribute (tagsAttribute, p.tags.joinIntoString (";"));
+        return xml->toString();
+    }
+
+    // Crea o sobrescribe (la confirmación de sobrescritura la pide la UI). tags: las elegidas en el diálogo; sin ellas (agente
+    // MCP), las de síntesis del sonido actual
+    juce::Result saveAs (const juce::String& name, const juce::String& category, std::optional<juce::StringArray> tags = std::nullopt)
     {
         if (auto r = validateName (name); r.failed())
             return r;
 
         // La indicación y el rango del estado (los del preset actual, editados o no) pasan al nuevo
         const auto file = fileFor (name);
-        if (auto r = write (file, category); r.failed())
+        if (auto r = write (file, category, tags ? *tags : currentSynthesisTags()); r.failed())
             return r;
 
         refresh();
@@ -558,7 +678,7 @@ public:
             return juce::Result::fail ("Only user presets can be overwritten.");
 
         const auto& current = presets[(size_t) currentIndex()];
-        if (auto r = write (current.file, current.unknownCategory.isNotEmpty() ? current.unknownCategory : current.category); r.failed())
+        if (auto r = write (current.file, current.unknownCategory.isNotEmpty() ? current.unknownCategory : current.category, current.tags); r.failed())
             return r;
 
         refresh(); // la indicación y el rango guardados pasan a la lista (navegador, display)
@@ -570,32 +690,76 @@ public:
     {
         if (! currentIsUser())
             return juce::Result::fail ("Only user presets can be renamed.");
-        if (auto r = validateName (newName); r.failed())
-            return r;
+        const auto& p = presets[(size_t) currentIndex()];
+        return editPreset ((size_t) currentIndex(), newName, p.unknownCategory.isNotEmpty() ? p.unknownCategory : p.category, p.tags);
+    }
 
-        const auto old = presets[(size_t) currentIndex()];
-        const auto target = fileFor (newName);
+    // Diálogo Edit preset: nombre, categoría y etiquetas del preset index, sin tocar sus valores (no guarda el sonido actual).
+    // De fábrica, solo las etiquetas (config.settings, clave factoryTags). Si es el preset cargado, lo sigue siendo
+    juce::Result editPreset (size_t index, const juce::String& newName, const juce::String& category, const juce::StringArray& tags)
+    {
+        if (index >= presets.size())
+            return juce::Result::fail ("No preset selected.");
+        const auto old = presets[index]; // copia: refresh rehace la lista
+        const auto wasCurrent = (int) index == currentIndex();
+        juce::StringArray clean;
+        for (const auto& t : tags)
+            if (const auto c = cleanTag (t); c.isNotEmpty()) clean.addIfNotAlreadyThere (c);
+        rememberCustomTags (clean);
 
-        // En Windows los nombres no distinguen mayúsculas: "pad" -> "Pad" es el mismo fichero.
-        if (target.existsAsFile() && ! newName.equalsIgnoreCase (old.name))
-            return juce::Result::fail ("A user preset named \"" + newName + "\" already exists.");
-        if (! old.file.moveFileTo (target))
-            return juce::Result::fail ("Cannot rename:\n" + old.file.getFullPathName());
-
-        // El favorito (y su puesto en el orden propio) sigue al preset: la clave lleva el nombre
-        const auto oldKey = favoriteKey (old), newKey = juce::String ("U:") + newName;
-        if (oldKey != newKey && favorites.erase (oldKey) > 0)
+        if (old.factory)
         {
-            favorites.insert (newKey);
-            const auto at = favoriteOrder.indexOf (oldKey);
-            if (at >= 0) favoriteOrder.set (at, newKey); else favoriteOrder.add (newKey);
-            saveFavorites();
+            factoryTags[old.name] = clean;
+            saveTagSettings();
+            refresh();
+            return juce::Result::ok();
         }
 
+        auto file = old.file;
+        if (newName != old.name)
+        {
+            if (auto r = validateName (newName); r.failed())
+                return r;
+            const auto target = fileFor (newName);
+            // En Windows los nombres no distinguen mayúsculas: "pad" -> "Pad" es el mismo fichero.
+            if (target.existsAsFile() && ! newName.equalsIgnoreCase (old.name))
+                return juce::Result::fail ("A user preset named \"" + newName + "\" already exists.");
+            if (! old.file.moveFileTo (target))
+                return juce::Result::fail ("Cannot rename:\n" + old.file.getFullPathName());
+            file = target;
+
+            // El favorito (y su puesto en el orden propio) sigue al preset: la clave lleva el nombre
+            const auto oldKey = favoriteKey (old), newKey = juce::String ("U:") + newName;
+            if (oldKey != newKey && favorites.erase (oldKey) > 0)
+            {
+                favorites.insert (newKey);
+                const auto at = favoriteOrder.indexOf (oldKey);
+                if (at >= 0) favoriteOrder.set (at, newKey); else favoriteOrder.add (newKey);
+                saveFavorites();
+            }
+        }
+        if (auto r = rewriteInfo (file, category, clean); r.failed())
+            return r;
+
         refresh();
-        setCurrent ({ newName, false, target, old.category });
+        if (wasCurrent)
+            setCurrent ({ newName, false, file, presetCategories().contains (category) ? category : juce::String ("Init") });
         return juce::Result::ok();
     }
+
+    // Etiquetas propias: crear, renombrar (en todos los presets que la llevan) y borrar (se quita de todos). Las predefinidas no
+    // se renombran ni se borran: solo se quitan de cada preset
+    juce::Result addCustomTag (const juce::String& tag)
+    {
+        const auto t = cleanTag (tag);
+        if (t.isEmpty()) return juce::Result::fail ("Empty tag.");
+        if (allTags().contains (t)) return juce::Result::ok();
+        customTags.add (t);
+        saveTagSettings();
+        return juce::Result::ok();
+    }
+    juce::Result renameTag (const juce::String& from, const juce::String& to) { return replaceTag (from, cleanTag (to)); }
+    juce::Result removeTag (const juce::String& tag) { return replaceTag (tag, {}); }
 
     juce::Result remove()
     {
@@ -692,6 +856,7 @@ private:
     static constexpr const char* playHintAttribute = "playHint";       // texto: tampoco es un parámetro
     static constexpr const char* playLowAttribute = "playLow", * playHighAttribute = "playHigh"; // notas MIDI del rango
     static constexpr const char* formatAttribute = "formatVersion", * versionAttribute = "pluginVersion";
+    static constexpr const char* tagsAttribute = "presetTags";         // etiquetas separadas por ';' (1.2.1; sin cambio de formato)
 
     std::set<juce::String> favorites; // búsqueda (isFavorite se llama por fila y por recuento de filtro)
     juce::StringArray favoriteOrder;  // las mismas claves, en el orden del usuario
@@ -715,6 +880,75 @@ private:
     void saveFavorites() const
     {
         setConfigText ("favorites", favoritesOrderedMark + "\n" + favoriteOrder.joinIntoString ("\n"));
+    }
+
+    // Etiquetas en config.settings: customTags (una por línea) y factoryTags (las editadas de cada preset de fábrica: una línea
+    // por preset, "nombre<tab>etiqueta;etiqueta"; una línea sin etiquetas = el usuario quitó todas)
+    juce::StringArray customTags;
+    std::map<juce::String, juce::StringArray> factoryTags;
+    void loadTagSettings()
+    {
+        customTags.clear();
+        for (const auto& l : juce::StringArray::fromLines (configText ("customTags")))
+            if (const auto t = cleanTag (l); t.isNotEmpty()) customTags.addIfNotAlreadyThere (t);
+        factoryTags.clear();
+        for (const auto& l : juce::StringArray::fromLines (configText ("factoryTags")))
+            if (const auto tab = l.indexOfChar ('\t'); tab > 0)
+                factoryTags[l.substring (0, tab)] = splitTags (l.substring (tab + 1));
+    }
+    void saveTagSettings() const
+    {
+        setConfigText ("customTags", customTags.joinIntoString ("\n"));
+        juce::StringArray lines;
+        for (const auto& [name, tags] : factoryTags)
+            lines.add (name + "\t" + tags.joinIntoString (";"));
+        setConfigText ("factoryTags", lines.joinIntoString ("\n"));
+    }
+    // Las etiquetas nuevas que no son predefinidas pasan a la lista propia (las ofrece el diálogo aunque ningún preset las lleve)
+    void rememberCustomTags (const juce::StringArray& tags)
+    {
+        for (const auto& t : tags)
+            if (isCustomTag (t) && ! customTags.contains (t)) customTags.add (t);
+    }
+
+    // Categoría y etiquetas en el fichero de un preset de usuario, sin tocar el resto
+    juce::Result rewriteInfo (const juce::File& file, const juce::String& category, const juce::StringArray& tags) const
+    {
+        auto xml = juce::XmlDocument::parse (file);
+        if (xml == nullptr || ! xml->hasTagName (xmlTag))
+            return juce::Result::fail ("Cannot read preset file:\n" + file.getFullPathName());
+        if (category.isNotEmpty())
+            xml->setAttribute (categoryAttribute, category);
+        xml->setAttribute (tagsAttribute, tags.joinIntoString (";"));
+        return xml->writeTo (file) ? juce::Result::ok() : juce::Result::fail ("Cannot write:\n" + file.getFullPathName());
+    }
+
+    // Renombra (to no vacío) o quita (to vacío) una etiqueta propia en la lista, en los presets de usuario y en los de fábrica
+    // editados. Si to ya existe, los presets que llevaban las dos se quedan con una
+    juce::Result replaceTag (const juce::String& from, const juce::String& to)
+    {
+        if (! isCustomTag (from))
+            return juce::Result::fail ("Predefined tags cannot be renamed or deleted.");
+        const auto swap = [&from, &to] (juce::StringArray tags)
+        {
+            const auto at = tags.indexOf (from);
+            if (at < 0) return tags;
+            tags.remove (at);
+            if (to.isNotEmpty() && ! tags.contains (to)) tags.insert (at, to);
+            return tags;
+        };
+        for (const auto& p : presets)
+            if (! p.factory && p.tags.contains (from))
+                if (auto r = rewriteInfo (p.file, {}, swap (p.tags)); r.failed())
+                    return r;
+        for (auto& [name, tags] : factoryTags)
+            tags = swap (tags);
+        const auto at = customTags.indexOf (from);
+        customTags.removeString (from);
+        if (to.isNotEmpty() && ! allTags().contains (to)) customTags.insert (at, to);
+        saveTagSettings();
+        refresh();
+        return juce::Result::ok();
     }
     // Mismos nombres que las propiedades de estado del procesador (samplePathProp, osc2SamplePathProp, osc3SamplePathProp, wtPathProp,
     // osc2WtPathProp, osc3WtPathProp)
@@ -1032,7 +1266,7 @@ private:
             if (note != nullptr)
             {
                 // Atributos que no son parámetros ni propiedades conocidas: de una versión posterior o renombrados
-                juce::StringArray known { formatAttribute, versionAttribute, categoryAttribute, playHintAttribute, playLowAttribute, playHighAttribute,
+                juce::StringArray known { formatAttribute, versionAttribute, categoryAttribute, tagsAttribute, playHintAttribute, playLowAttribute, playHighAttribute,
                                           sampleAttribute, osc2SampleAttribute, osc3SampleAttribute, wavetableAttribute, osc2WavetableAttribute,
                                           osc3WavetableAttribute, cabIrAttribute, "ansUser", "thereminOn", "subOctave", "gain" };
                 for (const auto& e : engineSamples()) known.add (e.attribute);
@@ -1066,7 +1300,7 @@ private:
         return out;
     }
 
-    juce::Result write (const juce::File& file, const juce::String& category) const
+    juce::Result write (const juce::File& file, const juce::String& category, const juce::StringArray& tags) const
     {
         if (auto r = file.getParentDirectory().createDirectory(); r.failed())
             return r;
@@ -1075,6 +1309,7 @@ private:
         xml.setAttribute (formatAttribute, formatVersion);
         xml.setAttribute (versionAttribute, JucePlugin_VersionString);
         xml.setAttribute (categoryAttribute, category);
+        xml.setAttribute (tagsAttribute, tags.joinIntoString (";")); // vacío = sin etiquetas (no se deducen al cargar)
         // Cómo tocarlo: del estado (lo que trajo el preset o lo editado en el teclado); sin indicación ni rango, no se escribe
         if (const auto hint = apvts.state.getProperty (playHintProp).toString(); hint.isNotEmpty())
             xml.setAttribute (playHintAttribute, hint);

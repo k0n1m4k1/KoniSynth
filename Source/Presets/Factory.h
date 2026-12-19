@@ -40,13 +40,35 @@ struct FactoryPreset
 // para tocar desde el teclado siguen en Drums
 // Orden (1.2.1): Init primero (el punto de partida) y el resto alfabético, en el selector de la barra de presets, en el
 // navegador y en los demás menús que siguen esta lista. Una categoría nueva va en su sitio alfabético
+// Miscellaneous (1.2.1): para los presets de usuario que no encajan en ninguna otra; ninguno de fábrica
 static const juce::StringArray& presetCategories()
 {
     static const juce::StringArray list { "Init", "Bass", "Brass", "Cinematic", "Drums", "FX", "Guitar", "Hybrid", "Keys",
-                                          "Lead", "Mallets", "Nature", "Organ", "Pad", "Pluck", "Rhythm", "Sequence",
-                                          "Strings", "Video Games", "Vocal", "Vocoder", "Woodwind", "World" };
+                                          "Lead", "Mallets", "Miscellaneous", "Nature", "Organ", "Pad", "Pluck", "Rhythm",
+                                          "Sequence", "Strings", "Video Games", "Vocal", "Vocoder", "Woodwind", "World" };
     return list;
 }
+
+// Etiquetas (1.2.1). Un preset lleva las que quiera: de la lista predefinida o propias del usuario (PresetManager las guarda;
+// las propias, en config.settings). Las de síntesis dicen cómo se genera el sonido y se deducen de la configuración
+// (PresetManager::synthesisTags): son la propuesta al guardar y las de los presets que no traen las suyas.
+//   Analog: osciladores analógicos o su emulación (Synth con Osc 1, 2 o 3 sonando; Theremin, Stylophone, Omnichord, Polivoks,
+//           Minimoog; kits Mini Pops, PAiA, CR-78, TR-808, TR-606 y TR-909).
+//   FM: FM 6-Op, OPL, M-VAVE FM-1, Mega Drive con voces FM, Synth con Complex y FM Index > 0.
+//   Chip: generadores de sonido de chip (Casio VL-1, 8-Bit, PSG de la Mega Drive).
+//   Sample: muestras, también de ROM (SNES, N64, GUS, DPCM del 8-Bit, DAC de la Mega Drive, TR-909 por sus platillos, TR-707,
+//           TR-727, Synth con un sample cargado que suena).
+//   Wavetable: Synth con una capa wavetable con tabla que suena. Math: Synth con Math Models sonando (antes, "(π)" tras el
+//   nombre). Additive: ANS. LA: MT-32 (Linear Arithmetic: transitorio PCM + parciales sintetizados)
+static const juce::StringArray& synthesisTagNames()
+{
+    static const juce::StringArray list { "Analog", "FM", "Chip", "Sample", "Wavetable", "Math", "Additive", "LA" };
+    return list;
+}
+
+// Lista predefinida que ofrece el diálogo de edición: las de síntesis (decisión del autor, 2026-12-19: el resto, las que cree
+// cada usuario)
+static const juce::StringArray& predefinedTags() { return synthesisTagNames(); }
 
 // Categoría de un preset de usuario de una versión anterior: "8-Bit" pasó a "Video Games" (2026-12-08). "Machines" no tiene
 // equivalente sonoro: queda como desconocida (la lista la muestra en Init y Save conserva el texto hasta que el usuario elige)

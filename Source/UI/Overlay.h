@@ -6,6 +6,159 @@
 // Es un componente hijo del editor: funciona igual en standalone y en cualquier host, con la UI escalada.
 // Return = aceptar, Escape = cancelar. Lo posee quien lo abre (unique_ptr): si ese componente se destruye, el diálogo
 // también. Al cerrar avisa de forma asíncrona (nunca dentro de su propio onClick), y el dueño puede destruirlo entonces.
+
+// Etiquetas de un preset (diálogo Edit preset / Save As): un botón por etiqueta que se enciende y se apaga, en filas que
+// se reparten el ancho, y un campo "New tag" para crear una. Clic derecho en una etiqueta propia: renombrarla o borrarla en
+// todos los presets (onRename / onDelete, al momento: no esperan al OK del diálogo)
+class TagPicker : public juce::Component
+{
+public:
+    std::function<bool (const juce::String&)> isCustom;            // las propias se pueden renombrar y borrar
+    std::function<void (const juce::String& from, const juce::String& to)> onRename;
+    std::function<void (const juce::String& tag)> onDelete;
+
+    TagPicker()
+    {
+        newTag.setTextToShowWhenEmpty ("New tag", Skin::white().withAlpha (0.4f));
+        newTag.onReturnKey = [this] { addTyped(); };
+        addButton.setButtonText ("Add");
+        addButton.onClick = [this] { addTyped(); };
+        addAndMakeVisible (newTag);
+        addAndMakeVisible (addButton);
+    }
+
+    void setTags (const juce::StringArray& all, const juce::StringArray& selected)
+    {
+        buttons.clear();
+        for (const auto& t : all)
+            add (t, selected.contains (t));
+        for (const auto& t : selected) // las del preset que no están en la lista (no debería pasar: allTags las recoge)
+            if (! all.contains (t)) add (t, true);
+        resized();
+    }
+
+    juce::StringArray selected() const
+    {
+        juce::StringArray out;
+        for (const auto& b : buttons)
+            if (b->getToggleState()) out.add (b->getButtonText());
+        return out;
+    }
+
+    // Alto que necesita con ese ancho (filas de botones + campo)
+    int heightFor (int width) const { return layout (width, false) + 8 + 26; }
+
+    void resized() override
+    {
+        const auto h = layout (getWidth(), true);
+        auto row = juce::Rectangle<int> (0, h + 8, getWidth(), 26);
+        addButton.setBounds (row.removeFromRight (60));
+        row.removeFromRight (6);
+        newTag.setBounds (row);
+    }
+
+    void styleField (juce::TextEditor& f) const
+    {
+        f.setColour (juce::TextEditor::backgroundColourId, Skin::black());
+        f.setColour (juce::TextEditor::textColourId, Skin::white());
+        f.setColour (juce::TextEditor::outlineColourId, Skin::white().withAlpha (0.35f));
+        f.setColour (juce::TextEditor::focusedOutlineColourId, Skin::accent());
+        f.setColour (juce::CaretComponent::caretColourId, Skin::white());
+        f.applyColourToAllText (Skin::white());
+    }
+    void style() { styleField (newTag); }
+
+private:
+    // Coloca los botones en filas (doLayout) y devuelve el alto ocupado
+    int layout (int width, bool doLayout) const
+    {
+        const juce::Font font (juce::FontOptions (13.0f));
+        int x = 0, y = 0;
+        constexpr int h = 24, gap = 5;
+        for (const auto& b : buttons)
+        {
+            const auto w = juce::roundToInt (juce::GlyphArrangement::getStringWidth (font, b->getButtonText())) + 20;
+            if (x > 0 && x + w > width) { x = 0; y += h + gap; }
+            if (doLayout) b->setBounds (x, y, std::min (w, width), h);
+            x += w + gap;
+        }
+        return buttons.empty() ? 0 : y + h;
+    }
+
+    void add (const juce::String& tag, bool on)
+    {
+        auto b = std::make_unique<TagButton> (*this);
+        b->setButtonText (tag);
+        b->setClickingTogglesState (true);
+        b->setToggleState (on, juce::dontSendNotification);
+        b->setColour (juce::TextButton::buttonOnColourId, Skin::accent());
+        b->setTooltip (isCustom && isCustom (tag) ? "Your own tag. Right-click to rename it or delete it from every preset."
+                                                  : "Predefined tag.");
+        addAndMakeVisible (*b);
+        buttons.push_back (std::move (b));
+    }
+
+    void addTyped()
+    {
+        const auto t = newTag.getText().removeCharacters (";\t\r\n").trim().substring (0, 40);
+        newTag.clear();
+        if (t.isEmpty()) return;
+        for (const auto& b : buttons)
+            if (b->getButtonText().equalsIgnoreCase (t)) { b->setToggleState (true, juce::dontSendNotification); return; }
+        add (t, true);
+        resized();
+        if (auto* p = getParentComponent()) p->resized();
+    }
+
+    // Clic derecho en una propia: Rename (pasa al campo; Add la renombra en todos los presets) o Delete
+    struct TagButton : juce::TextButton
+    {
+        explicit TagButton (TagPicker& o) : owner (o) {}
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            if (! e.mods.isPopupMenu() || ! owner.isCustom || ! owner.isCustom (getButtonText()))
+                return juce::TextButton::mouseDown (e);
+            juce::PopupMenu m;
+            m.addItem (1, "Rename \"" + getButtonText() + "\"...");
+            m.addItem (2, "Delete \"" + getButtonText() + "\" from every preset");
+            m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this),
+                             [safe = juce::Component::SafePointer<TagButton> (this)] (int r)
+                             {
+                                 if (safe == nullptr) return;
+                                 auto& o = safe->owner;
+                                 const auto tag = safe->getButtonText();
+                                 if (r == 1) o.startRename (tag);
+                                 else if (r == 2 && o.onDelete) o.onDelete (tag);
+                             });
+        }
+        TagPicker& owner;
+    };
+
+    void startRename (const juce::String& tag)
+    {
+        renaming = tag;
+        newTag.setText (tag, false);
+        newTag.grabKeyboardFocus();
+        newTag.selectAll();
+        addButton.setButtonText ("Rename");
+        addButton.onClick = newTag.onReturnKey = [this]
+        {
+            const auto to = newTag.getText().removeCharacters (";\t\r\n").trim().substring (0, 40);
+            const auto from = renaming;
+            renaming.clear();
+            newTag.clear();
+            addButton.setButtonText ("Add");
+            addButton.onClick = newTag.onReturnKey = [this] { addTyped(); };
+            if (to.isNotEmpty() && to != from && onRename) onRename (from, to);
+        };
+    }
+
+    std::vector<std::unique_ptr<TagButton>> buttons;
+    juce::TextEditor newTag;
+    juce::TextButton addButton;
+    juce::String renaming;
+};
+
 class Overlay : public juce::Component
 {
 public:
@@ -57,6 +210,21 @@ public:
         resized();
         repaint();
     }
+
+    // Etiquetas del preset bajo el selector (TagPicker); las elegidas llegan a onTags justo antes de Done
+    TagPicker& setTags (const juce::StringArray& all, const juce::StringArray& selected)
+    {
+        tagPicker.setTags (all, selected);
+        tagPicker.style();
+        tagLabel.setColour (juce::Label::textColourId, Skin::white());
+        addAndMakeVisible (tagLabel);
+        addAndMakeVisible (tagPicker);
+        resized();
+        repaint();
+        return tagPicker;
+    }
+    std::function<void (const juce::StringArray&)> onTags;
+    TagPicker& getTagPicker() { return tagPicker; } // para instalar isCustom / onRename / onDelete antes de setTags
 
     // Tercer botón, entre aceptar y cancelar (p. ej. Overwrite / Skip / Cancel): cierra con accepted = false y choice = -2
     void setExtraButton (const juce::String& text)
@@ -123,6 +291,12 @@ public:
             choice.setBounds (row);
             r.removeFromTop (12);
         }
+        if (tagPicker.isVisible())
+        {
+            tagLabel.setBounds (r.removeFromTop (20));
+            tagPicker.setBounds (r.removeFromTop (tagPicker.heightFor (r.getWidth())));
+            r.removeFromTop (12);
+        }
         auto buttons = r.removeFromBottom (30);
         if (cancel.isVisible())
         {
@@ -141,6 +315,7 @@ public:
     {
         if (k == juce::KeyPress::escapeKey) { close (false); return true; }
         if (k == juce::KeyPress::returnKey) { close (true);  return true; }
+        // (Return en el campo New tag lo atiende el campo: añade la etiqueta, no cierra)
         return true; // modal: no deja pasar teclas al teclado MIDI de pantalla
     }
 
@@ -174,7 +349,9 @@ private:
     {
         if (valueStyle)
             return getLocalBounds().withSizeKeepingCentre (460, 230);
-        return getLocalBounds().withSizeKeepingCentre (480, (field.isVisible() ? 210 : 170) + (choice.isVisible() ? 40 : 0));
+        const auto w = tagPicker.isVisible() ? 580 : 480;
+        const auto tags = tagPicker.isVisible() ? 32 + tagPicker.heightFor (w - 32) : 0;
+        return getLocalBounds().withSizeKeepingCentre (w, (field.isVisible() ? 210 : 170) + (choice.isVisible() ? 40 : 0) + tags);
     }
 
     // Colores del campo, ya colgado del editor (en el constructor tomaba los del LookAndFeel por defecto de JUCE y el texto
@@ -213,6 +390,8 @@ private:
         setVisible (false);
         const auto value = field.getText().trim();
         const auto chosen = extraButton ? -2 : choice.getSelectedItemIndex();
+        if (accepted && tagPicker.isVisible() && onTags)
+            onTags (tagPicker.selected());
         // Diferido: este método se llama desde el onClick de un botón propio y el dueño destruirá el diálogo
         juce::MessageManager::callAsync ([safe = SafePointer<Overlay> (this), accepted, value, chosen]
         {
@@ -232,6 +411,8 @@ private:
     bool valueStyle = false;   // Set value: campo corto y alto
     juce::Label choiceLabel;
     juce::ComboBox choice;
+    juce::Label tagLabel { {}, "Tags:" };
+    TagPicker tagPicker;
     juce::TextButton ok, cancel, extra;
     bool closing = false;
 };
