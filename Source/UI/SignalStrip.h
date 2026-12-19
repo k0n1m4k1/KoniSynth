@@ -376,8 +376,9 @@ private:
                 break;
             case 4: // Omnichord: ritmo, bajo, acorde y la placa (strumplate) en paralelo
                 begin();
-                withBar (chip ("Rhythm", on ("omniRhythm") && value ("omniRhythmLevel") > 0.0f ? 1 : 0, "omniRhythm",
-                               "Rhythm (" + text ("omniRhythm") + "); the bar is its level."), "omniRhythmLevel");
+                withBar (chip ("Rhythm", (on ("omniRhythm") || on ("omniRhythm2")) && value ("omniRhythmLevel") > 0.0f ? 1 : 0, "omniRhythm",
+                               "Rhythm (" + text ("omniRhythm") + (on ("omniRhythm2") ? " + " + text ("omniRhythm2") : juce::String())
+                                   + "); the bar is its level."), "omniRhythmLevel");
                 withBar (chip ("Bass", value ("omniBassLevel") > 0.0f ? 1 : 0, "omniBassLevel", "Auto bass; the bar is its level."), "omniBassLevel");
                 withBar (chip ("Chord", value ("omniChordLevel") > 0.0f ? 1 : 0, "omniChordLevel", "Chord; the bar is its level."), "omniChordLevel");
                 withBar (chip ("Strumplate", value ("omniHarpLevel") > 0.0f ? 1 : 0, "omniHarpLevel", "The touch plate (strumplate); the bar is its level."), "omniHarpLevel");

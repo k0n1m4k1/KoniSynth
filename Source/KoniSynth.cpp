@@ -583,6 +583,8 @@ public:
     // Ritmo de la Drum Machine parado por PANIC (botón, CC 120 o el agente) y su reanudación con Play (hilo de mensajes)
     bool isDrumRhythmStopped() const { return drumMachine.rhythmStoppedShown.load (std::memory_order_relaxed); }
     void resumeDrumRhythm() { drumMachine.resumeRhythm.store (true); }
+    bool isOmniRhythmStopped() const { return omnichord.rhythmStoppedShown.load (std::memory_order_relaxed); }
+    void resumeOmniRhythm() { omnichord.resumeRhythm.store (true); }
     void cr78SelectStopped() { drumMachine.hold78.store (true); } // tecla de ritmo con el CR-78 parado: elige sin arrancar
     void cr78Manual() { drumMachine.manual78.store (true); }
     int get78Beat() const { return drumMachine.beat78.load (std::memory_order_relaxed); }

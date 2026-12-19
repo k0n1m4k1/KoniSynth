@@ -18,7 +18,7 @@ Nothing extra.
 Select **Omnichord** in the Engine menu. Choosing it from that menu loads the preset **Omnichord 1981 Strum**. The engine
 shows one section, **Omnichord**, laid out like the panel of the model you choose: controls on the left, the chord
 buttons in the middle, the strum plate and the speaker on the right. What the hardware does not have (a menu with every
-rhythm, Bass, Oct, Split) sits under the chord buttons, marked "Not on the original".
+rhythm, a second rhythm with Play / Stop, Bass, Oct, Split) sits under the chord buttons, marked "Not on the original".
 
 | Control | What it does | Range / default |
 |---|---|---|
@@ -29,7 +29,7 @@ rhythm, Bass, Oct, Split) sits under the chord buttons, marked "Not on the origi
 | Voice 2 (OM-84) / Harp Volume (OM-27) | The plain strum plate voice. | 0-100 % / 80 % |
 | Sustain (OM-84) / Harp Sustain (OM-27) | Where each plucked string stops fading fast. Every note ends in a finite time, as on the hardware. | 0-100 % (OM-84 about 0.3 to 1.2 s, OM-27 0.3 to 2.4 s) / 50 % |
 | Chords (OM-84) / Chord Volume (OM-27) | Volume of the chord voice. | 0-100 % / 50 % |
-| Rhythm buttons | OM-84: the blue bank button and 5 buttons, 10 rhythms (upper: Rock 1, Rock 2, Disco, Latin, Country; lower: March, Tango, Blues, Swing, Waltz). OM-27: Rock, Waltz, Slow Rock, Latin, Fox Trot, Swing. Click one to start it, click it again to stop. | - |
+| Rhythm buttons | OM-84: the blue bank button and 5 buttons, 10 rhythms (upper: Rock 1, Rock 2, Disco, Latin, Country; lower: March, Tango, Blues, Swing, Waltz). OM-27: Rock, Waltz, Slow Rock, Latin, Fox Trot, Swing. Click one to start it, click it again to stop. Ctrl-click (Cmd on macOS) a second button to play two rhythms at once; a third replaces the second. The OM-27 owner's guide allows any two rhythms at once; on the OM-84 it is an extra. | - |
 | Auto Bass (OM-84) / Auto-Bass Chord (OM-27) | On: with a rhythm running, the chord voice plays short stabs and the bass walks with the pattern. Off (the OM-84's CHORD ONLY): the chord is held; on the OM-27 a held root bass sounds with it. | On / Off, On |
 | Memory (OM-27) | The chord keeps sounding after you release its button, until you press another one or touch the top zone of the plate (MEMORY STOP). | On / Off, Off |
 | Synchro Start (OM-27) | The rhythm waits for a chord and starts on the downbeat; releasing the chord stops it. | On / Off, Off |
@@ -38,6 +38,8 @@ rhythm, Bass, Oct, Split) sits under the chord buttons, marked "Not on the origi
 | Chord buttons | Click one to hold its chord, click it again to release. On the OM-84, Ctrl-click (Cmd on macOS) buttons of one column to combine them, up to three (see below). | - |
 | Strum plate | 13 zones, low end at the bottom: click or drag across it to strum the held chord. On the OM-27 the top zone is MEMORY STOP. | - |
 | Rhythm menu (extra) | Every rhythm, also those the chosen model lacks, and User 1-8 (your own; an empty slot plays nothing). Patterns are KoniSynth's own, in each style. | Off, Rock 1, Rock 2, Slow Rock, Swing, Waltz, Latin, Foxtrot, Country, Disco, March, Blues, Tango, User 1-8 / Off |
+| + Rhythm menu (extra) | A second rhythm played at the same time; the hits of both add up and the first rhythm sets the bass. The OM-27 could do this with two buttons; the OM-84 manual does not mention it. | Same list / Off |
+| Play / Stop (extra) | Stops the rhythm (or both) and starts it again from the first beat. After PANIC, Play brings the chosen rhythm back. | - |
 | Bass (extra) | Volume of the auto bass. On the hardware it shares the chord volume. | 0-100 % / 60 % |
 | Oct (extra) | Octave of the strum plate. | -2 to +1 / 0 |
 | Split (extra) | Keys below this note are the chord buttons (octave = row: MAJOR, MINOR, 7TH going down); from this note up, the strum zones. | C2-C6 (MIDI 36-84) / C4 (60) |

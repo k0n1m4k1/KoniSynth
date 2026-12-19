@@ -486,6 +486,9 @@ static APVTS::ParameterLayout createLayout()
         for (const auto& r : omnichordPatterns()) rhythms.add (r.name);
         for (int i = 1; i <= UserRhythms::numSlots; ++i) rhythms.add ("User " + String (i)); // banco de usuario, al final
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "omniRhythm", 1 }, "Omnichord Rhythm", rhythms, 0));
+        // Segundo ritmo a la vez (1.2.1): el OM-27 suma dos botones de ritmo ("You can also press any 2 rhythms
+        // simultaneously", Owner's Guide; combinación OR en el AY-5-1315). En el OM-84, extra: su manual no lo menciona
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "omniRhythm2", 1 }, "Omnichord Rhythm 2", rhythms, 0));
     }
     auto bpm = parsing (AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v)) + " BPM"; }));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "omniTempo", 1 },       "Omnichord Tempo", NormalisableRange<float> (60.0f, 240.0f, 1.0f), 100.0f, bpm));

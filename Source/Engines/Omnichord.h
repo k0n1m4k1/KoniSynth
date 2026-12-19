@@ -50,12 +50,12 @@ struct Omnichord
     }
 
     // PANIC (silencio total): el ritmo queda parado hasta la siguiente nota u otra elección de ritmo (hilo de audio)
-    void stopRhythm() { rhythmStopped = true; stopRhythmSel = -100; }
+    void stopRhythm() { rhythmStopped = true; stopRhythmSel = -100; resumeRhythm.store (false); }
 
     void reset()
     {
         clock.restart();
-        rhythm = -2;
+        rhythm = rhythm2 = -2;
         releaseButtons();
         latched = false;
         env.fill (0.0f);
@@ -102,36 +102,56 @@ struct Omnichord
                     clock.restart();
                     break;
                 }
-        const auto newRhythm = (int) p.omniRhythm->load() - 1; // 0 = Off
-        if (rhythmStopped) // otra elección de ritmo (botones, menú, preset) también lo arranca, desde el principio
+        const auto newRhythm = (int) p.omniRhythm->load() - 1;   // 0 = Off
+        const auto newRhythm2 = (int) p.omniRhythm2->load() - 1; // segundo ritmo a la vez (+ Rhythm); 0 = Off
+        const auto sel = (newRhythm + 2) * 1000 + newRhythm2 + 2;
+        if (rhythmStopped) // otra elección de ritmo (botones, menú, preset) o Play también lo arranca, desde el principio
         {
             if (stopRhythmSel == -100)
-                stopRhythmSel = newRhythm;
-            else if (newRhythm != stopRhythmSel)
+                stopRhythmSel = sel;
+            else if (sel != stopRhythmSel || resumeRhythm.exchange (false))
             {
                 rhythmStopped = false;
                 clock.restart();
             }
         }
+        else
+            resumeRhythm.store (false); // Play con el ritmo en marcha: no queda pendiente para un PANIC posterior
         if (newRhythm != rhythm)
         {
             rhythm = newRhythm;
             clock.restart();
         }
+        // Sumar o quitar el segundo ritmo no mueve el contador si ya sonaba otro: en el OM-27 los dos botones pulsados leen
+        // la misma ROM con el mismo contador (AY-5-1315, CIRCUIT.md §9.1). Sin nada antes, empieza en el paso 1
+        if (newRhythm2 != rhythm2)
+        {
+            if (rhythm < 0 && rhythm2 < 0)
+                clock.restart();
+            rhythm2 = newRhythm2;
+        }
 
         // Ritmos de fábrica y, a continuación, las ranuras User 1-8 (Engines/UserRhythms.h); ranura vacía: sin ritmo
         const auto factory = (int) omnichordPatterns().size();
-        const RhythmPattern* active = rhythm < 0 ? nullptr
-                                    : rhythm < factory ? &omnichordPatterns()[(size_t) rhythm]
-                                    : userBank != nullptr ? userBank->pattern (rhythm - factory) : nullptr;
+        const auto patternAt = [&] (int r) -> const RhythmPattern*
+        {
+            return r < 0 ? nullptr : r < factory ? &omnichordPatterns()[(size_t) r]
+                                 : userBank != nullptr ? userBank->pattern (r - factory) : nullptr;
+        };
+        // Combinación OR de las dos elecciones (datasheet del AY-5-1315: "several selections are combined"). El reloj de
+        // pasos toma los pasos por tiempo del primero: el aparato tiene un solo oscilador para los dos
+        std::array<const RhythmPattern*, 2> active { patternAt (rhythm), rhythm2 != rhythm ? patternAt (rhythm2) : nullptr };
+        if (active[0] == nullptr)
+            std::swap (active[0], active[1]);
         // SYNCHRO START: el selector de ritmo toma su común de la línea AK (tecla pulsada): sin acorde, el oscilador para y
         // el contador vuelve al paso 1 (datasheet del AY-5-1315). Resolución: un bloque de audio
-        if (active != nullptr && synchro && ! chordActive())
+        if (active[0] != nullptr && synchro && ! chordActive())
         {
             clock.restart();
-            active = nullptr;
+            active = { nullptr, nullptr };
         }
-        rhythmRunning = active != nullptr;
+        rhythmRunning = active[0] != nullptr;
+        rhythmStoppedShown.store (rhythmStopped, std::memory_order_relaxed);
         // Con acorde: AUTO BASS y ritmo en marcha = golpes del patrón; si no, acorde sostenido. OM-27 con AUTO-BASS CHORD en
         // "chord": raíz sostenida con el acorde (B3 = AK, esquema). Se reevalúa por bloque (SYNCHRO START, cambios de mando)
         if (chordActive())
@@ -146,33 +166,51 @@ struct Omnichord
         struct Hit { int sample; int voice; char c; };
         std::array<Hit, 64> hits;
         int numHits = 0;
-        if (active != nullptr && ! rhythmStopped)
+        if (active[0] != nullptr && ! rhythmStopped)
         {
-            const auto& pat = *active;
-            const char* bassLane = nullptr;
-            for (const auto& [slot, lane] : pat.lanes)
-                if (slot == DrumSlot::Bass)
-                    bassLane = lane;
-            clock.process (out.getNumSamples(), sampleRate, (double) p.omniTempo->load(), pat.stepsPerBeat, 0.0, transport,
+            clock.process (out.getNumSamples(), sampleRate, (double) p.omniTempo->load(), active[0]->stepsPerBeat, 0.0, transport,
                 [&] (int sample, long long step)
                 {
-                    const auto idx = (size_t) stepMod (step, pat.numSteps);
-                    for (const auto& [slot, lane] : pat.lanes)
-                        if (lane[idx] != '.' && numHits < (int) hits.size())
+                    const auto first = numHits;
+                    // Un golpe por voz y paso aunque lo pidan los dos ritmos (las salidas del chip son una OR); se queda la
+                    // letra más fuerte. Bajo: el del primer ritmo; el segundo solo donde el primero calla [E: en el chip las dos
+                    // líneas B2/B3 se suman en OR y darían otra nota; sin las ROM no se sabe qué combinación sale]
+                    const auto add = [&] (int voice, char c)
+                    {
+                        for (int h = first; h < numHits; ++h)
+                            if (hits[(size_t) h].voice == voice)
+                            {
+                                if (voice != bassVoice && stepVelocity (c) > stepVelocity (hits[(size_t) h].c))
+                                    hits[(size_t) h].c = c;
+                                return;
+                            }
+                        if (numHits < (int) hits.size())
+                            hits[(size_t) numHits++] = { sample, voice, c };
+                    };
+                    for (const auto* pat : active)
+                    {
+                        if (pat == nullptr) continue;
+                        const auto idx = (size_t) stepMod (step, pat->numSteps);
+                        const char* bassLane = nullptr;
+                        for (const auto& [slot, lane] : pat->lanes)
                         {
                             if (slot == DrumSlot::Bass)
-                                hits[(size_t) numHits++] = { sample, bassVoice, lane[idx] };
+                                bassLane = lane;
+                            if (lane[idx] == '.') continue;
+                            if (slot == DrumSlot::Bass)
+                                add (bassVoice, lane[idx]);
                             else if (const auto v = omniDrumVoice (slot); v >= 0)
-                                hits[(size_t) numHits++] = { sample, v, lane[idx] };
+                                add (v, lane[idx]);
                         }
-                    // Golpes de acorde: el carril del patrón o, sin él, cada parte sin nota de bajo
-                    const auto stab = pat.chord != nullptr ? pat.chord[idx] != '.'
-                                    : (int) idx % std::max (1, pat.stepsPerBeat) == 0 && (bassLane == nullptr || bassLane[idx] == '.');
-                    if (stab && numHits < (int) hits.size())
-                        hits[(size_t) numHits++] = { sample, chordVoice, 'x' };
+                        // Golpes de acorde: el carril del patrón o, sin él, cada parte sin nota de bajo
+                        const auto stab = pat->chord != nullptr ? pat->chord[idx] != '.'
+                                        : (int) idx % std::max (1, pat->stepsPerBeat) == 0 && (bassLane == nullptr || bassLane[idx] == '.');
+                        if (stab)
+                            add (chordVoice, 'x');
+                    }
                 });
         }
-        stepCount.store (active != nullptr && clock.lastFired >= 0 ? clock.lastFired : -1, std::memory_order_relaxed);
+        stepCount.store (active[0] != nullptr && clock.lastFired >= 0 ? clock.lastFired : -1, std::memory_order_relaxed);
 
         // Rasgueo con la rueda de modulación: cada zona que cruza suena una vez
         const auto zone = juce::jlimit (0, 12, (int) (p.modWheel.load() * 13.0f));
@@ -666,10 +704,14 @@ private:
     ModelConfig cfg;
     StepClock clock;
     juce::Random noise { 1 };
-    int rhythm = -2, split = 60, harpOctave = 0, lastZone = -1;
+    int rhythm = -2, rhythm2 = -2, split = 60, harpOctave = 0, lastZone = -1;
     bool rhythmRunning = false, autoBass = true, memory = false, latched = false;
     bool rhythmStopped = false; // PANIC: sin ritmo hasta la siguiente nota u otra elección de ritmo
-    int stopRhythmSel = -100;   // ritmo elegido al parar por PANIC (-100: por leer en el primer bloque)
+    int stopRhythmSel = -100;   // ritmos elegidos al parar por PANIC (-100: por leer en el primer bloque)
+public:
+    // Play del panel tras un PANIC (hilo de la UI -> audio) y estado parado para el botón Play / Stop (audio -> UI)
+    std::atomic<bool> resumeRhythm { false }, rhythmStoppedShown { false };
+private:
     std::atomic<long long> stepCount { -1 };
     // Botones de acorde: el de cada tecla MIDI (columna * 3 + fila, -1 ninguno), filas pulsadas por columna (bit 0 MAJOR,
     // 1 MINOR, 2 7TH) y marcas de orden de pulsación (columna más reciente; fila más reciente en el OM-27)

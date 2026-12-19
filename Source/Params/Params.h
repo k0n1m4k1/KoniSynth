@@ -112,7 +112,7 @@ struct Params
         omniSustain = get ("omniSustain"); omniHarpLevel = get ("omniHarpLevel"); omniChordLevel = get ("omniChordLevel");
         omniBassLevel = get ("omniBassLevel"); omniHarpOctave = get ("omniHarpOctave"); omniSplit = get ("omniSplit"); omniModel = get ("omniModel");
         omniVoice1Level = get ("omniVoice1Level"); omniAutoBass = get ("omniAutoBass"); omniMemory = get ("omniMemory"); omniSynchroStart = get ("omniSynchroStart");
-        omniRhythm = get ("omniRhythm"); omniTempo = get ("omniTempo"); omniRhythmLevel = get ("omniRhythmLevel");
+        omniRhythm = get ("omniRhythm"); omniRhythm2 = get ("omniRhythm2"); omniTempo = get ("omniTempo"); omniRhythmLevel = get ("omniRhythmLevel");
         drumKit = get ("drumKit"); drumModel = get ("drumModel"); drumPattern = get ("drumPattern"); drumPattern2 = get ("drumPattern2"); drumTempo = get ("drumTempo"); drumSwing = get ("drumSwing");
         drumTune = get ("drumTune"); drumDecay = get ("drumDecay"); drumTone = get ("drumTone"); drumSnappy = get ("drumSnappy");
         drumAccent = get ("drumAccent"); drumVelocity = get ("drumVelocity"); drumCh10 = get ("drumCh10");
@@ -452,7 +452,7 @@ struct Params
                        *vl1Balance {}, *vl1Poly {}, *vl1Voices {},
                        *styloModel {}, *styloVibrato {}, *styloVibDepth {}, *styloTuning {}, *styloOutput {}, *styloClick {},
                        *omniSustain {}, *omniHarpLevel {}, *omniChordLevel {}, *omniBassLevel {}, *omniHarpOctave {}, *omniSplit {}, *omniModel {}, *omniVoice1Level {}, *omniAutoBass {}, *omniMemory {}, *omniSynchroStart {},
-                       *omniRhythm {}, *omniTempo {}, *omniRhythmLevel {},
+                       *omniRhythm {}, *omniRhythm2 {}, *omniTempo {}, *omniRhythmLevel {},
                        *drumKit {}, *drumModel {}, *drumPattern {}, *drumPattern2 {}, *drumTempo {}, *drumSwing {}, *drumTune {}, *drumDecay {}, *drumTone {},
                        *drumSnappy {}, *drumAccent {}, *drumVelocity {}, *drumCh10 {},
                        *chipModel {}, *chipVoice {}, *chipDuty {}, *chipVolume {}, *chipEnvelope {}, *chipEnvRate {}, *chipRelease {},

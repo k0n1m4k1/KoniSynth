@@ -422,6 +422,10 @@ static juce::String paramHelp (const juce::String& id)
                         "User 1-8: your own rhythms (Edit Rhythms...). One MIDI file each in the KoniSynth settings "
                         "folder, rhythms/Omnichord/User 1.mid ... User 8.mid. Drums on channel 10 (General MIDI "
                         "notes), bass on channel 2 written in C (C3 root, C2 low root, G3 fifth, E3 third)." },
+        { "omniRhythm2", "Plays a second Omnichord rhythm at the same time; their hits add up. Off by default.\n"
+                         "The OM-27 let you press any two rhythm buttons at once (owner's guide). The OM-84 manual does "
+                         "not mention it, so there it is an extra.\n"
+                         "On the panel, Ctrl-click (Cmd on macOS) a second rhythm button does the same." },
         { "omniTempo", "Speed of the Omnichord rhythm.\n"
                        "With Sync on, the host tempo takes over while the host plays." },
         { "omniRhythmLevel", "Volume of the Omnichord drums." },
