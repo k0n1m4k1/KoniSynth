@@ -169,7 +169,8 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         thermalState = (juce::uint32) KoniRandom::mix (voiceSeed ^ 0x54484Dull) | 1u; // ruido térmico de la entrada del filtro
         satL.reset ((int) params.voiceSatMode->load());
         satR.reset ((int) params.voiceSatMode->load());
-        fbL = fbR = fbHpXL = fbHpYL = fbHpXR = fbHpYR = 0.0f; // Feedback: sin la cola de la nota anterior
+        fbL = fbR = 0.0f; // Feedback: sin la cola de la nota anterior
+        fbHpL = fbHpR = {};
         osc2Pink.init ((juce::uint64) rng.nextInt64(), 0.05, 10);
         osc2StaticCents = drift * 2.0f * (2.0f * rng.nextFloat() - 1.0f);
         // Osc 3: deriva propia, como Osc 2 (±2 ct fijos y 1/f de σ 2 ct a Drift 100 %); semillas del hash de la de la voz, sin
@@ -435,6 +436,11 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         // Minimoog y·env con VOLUME a 10). Recorte suave en ±4,64: los ±8,5 V del preamplificador en la escala del mezclador
         // del Synth (un oscilador a nivel 1 = 0,956 osciladores del Minimoog a 10): unas 5 veces un oscilador, como el real
         const auto fbDrive = 27.6f * (std::pow (81.0f, fbGain) - 1.0f) / 80.0f;
+        // Paso altos del lazo: los dos de 15,39 Hz del amplificador de recuperación del Minimoog (C5 y C1 0,22 µF con R31 y R38
+        // 47 kΩ; Minimoog.h:57-58, 565-567), antes del VCA. Con ganancia de lazo > 1 el lazo divide la frecuencia y estos
+        // paso altos deciden en qué subarmónico se engancha: con uno solo de 10 Hz tras el VCA (hasta ahora) el Synth caía
+        // 1-2 octavas por debajo del Minimoog con la misma realimentación (Saw Stack Bass C4: 21,8 frente a 65,4 Hz, medido)
+        const auto fbHpCoef = (float) std::exp (-juce::MathConstants<double>::twoPi * 15.39 / sampleRate);
         const auto satDriveDb = params.voiceSatDrive->load();
         const auto satMode = (int) params.voiceSatMode->load();
         const auto satOn = satDriveDb >= 0.05f || satWet > 0.0f;
@@ -1058,7 +1064,7 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
                 right = params.paraBusR[pk];
             }
             // Feedback: la salida de la muestra anterior (tras el VCA, sin paneo) vuelve al mezclador por el preamplificador
-            // (fbDrive y su recorte, abajo en la toma) y un paso alto de 10 Hz en la toma (supuesto: acoplo en alterna de la
+            // (fbDrive y su recorte, abajo en la toma) y los dos paso altos de 15,39 Hz del Minimoog antes del VCA (fbHpCoef; acoplo de la
             // entrada externa; sin él la continua de la saturación se acumularía). La toma va sin el nivel de la voz (0,2 ·
             // velocidad), solo con la envolvente y la modulación de volumen: el Minimoog no tiene velocidad. Hasta el formato 26
             // la ley era Feedback · tanh(toma), tope 1 (un oscilador): no llegaba al truco real (el EXT del Minimoog, unas 5
@@ -1190,11 +1196,14 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
             if (fbGain > 0.0f) // toma del feedback: la voz tras el VCA (antes del paneo), con su paso alto y su recorte
             {
                 const auto tapGain = level > 1.0e-6f ? amp / level : 0.0f; // envolvente y trémolo, sin la velocidad
-                const auto tapL = left * tapGain, tapR = right * tapGain;
-                fbHpYL = tapL - fbHpXL + vcaHpfCoef * fbHpYL; fbHpXL = tapL;
-                fbHpYR = tapR - fbHpXR + vcaHpfCoef * fbHpYR; fbHpXR = tapR;
-                fbL = 4.64f * std::tanh (fbDrive * fbHpYL / 4.64f);
-                fbR = 4.64f * std::tanh (fbDrive * fbHpYR / 4.64f);
+                const auto hp2 = [fbHpCoef] (std::array<float, 4>& s, float x) // s: entrada y salida de cada etapa
+                {
+                    s[1] = fbHpCoef * (s[1] + x - s[0]);    s[0] = x;
+                    s[3] = fbHpCoef * (s[3] + s[1] - s[2]); s[2] = s[1];
+                    return s[3];
+                };
+                fbL = 4.64f * std::tanh (fbDrive * hp2 (fbHpL, left) * tapGain / 4.64f);
+                fbR = 4.64f * std::tanh (fbDrive * hp2 (fbHpR, right) * tapGain / 4.64f);
             }
 
             auto panL = voicePanL, panR = voicePanR;
@@ -4095,7 +4104,8 @@ private:
     VoiceSat::Shape satShape;   // Bias, Tone, Mix y Output interpolados (los k de Tone se derivan de satTone)
     double satTone = 0.0;
     float satWet = 0.0f;
-    float fbL = 0.0f, fbR = 0.0f, fbHpXL = 0.0f, fbHpYL = 0.0f, fbHpXR = 0.0f, fbHpYR = 0.0f; // Feedback: toma y su paso alto
+    float fbL = 0.0f, fbR = 0.0f;            // Feedback: toma
+    std::array<float, 4> fbHpL {}, fbHpR {}; // sus dos paso altos (entrada y salida de cada etapa)
     float staticCents = 0.0f, cutoffSpread = 1.0f;
     // Ruido térmico del par de entrada del filtro, tras la etapa de Drive (no lo amplifica): uniforme ±2e-5, el del Minimoog
     // (Minimoog.h:548-550: 2e-5 en unidades de 2VT; un oscilador a tope llega a la escalera con 0,478 allí y 0,5 aquí:
