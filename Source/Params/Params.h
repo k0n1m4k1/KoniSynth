@@ -154,6 +154,15 @@ struct Params
         pvLfoWave = get ("pvLfoWave"); pvLfoRate = get ("pvLfoRate"); pvLfoVco1 = get ("pvLfoVco1"); pvLfoVco2 = get ("pvLfoVco2");
         pvLfoVcf = get ("pvLfoVcf"); pvLfoVca = get ("pvLfoVca"); pvTune = get ("pvTune"); pvKeyOn = get ("pvKeyOn"); pvExt = get ("pvExt"); pvRangeMode = get ("pvRangeMode");
         pvPedal = get ("pvPedal");
+        // Minimoog Model D (motor 17)
+        mmModel = get ("mmModel"); mmTune = get ("mmTune"); mmGlide = get ("mmGlide"); mmModMix = get ("mmModMix"); mmOscMod = get ("mmOscMod"); mmOsc3Ctrl = get ("mmOsc3Ctrl");
+        mmRange1 = get ("mmRange1"); mmWave1 = get ("mmWave1"); mmVol1 = get ("mmVol1"); mmOn1 = get ("mmOn1"); mmRange2 = get ("mmRange2"); mmFreq2 = get ("mmFreq2");
+        mmWave2 = get ("mmWave2"); mmVol2 = get ("mmVol2"); mmOn2 = get ("mmOn2"); mmRange3 = get ("mmRange3"); mmFreq3 = get ("mmFreq3"); mmWave3 = get ("mmWave3");
+        mmVol3 = get ("mmVol3"); mmOn3 = get ("mmOn3"); mmExt = get ("mmExt"); mmExtOn = get ("mmExtOn"); mmNoise = get ("mmNoise"); mmNoiseOn = get ("mmNoiseOn");
+        mmNoiseColor = get ("mmNoiseColor"); mmFilterMod = get ("mmFilterMod"); mmKbd1 = get ("mmKbd1"); mmKbd2 = get ("mmKbd2"); mmCutoff = get ("mmCutoff"); mmEmphasis = get ("mmEmphasis");
+        mmContour = get ("mmContour"); mmFAttack = get ("mmFAttack"); mmFDecay = get ("mmFDecay"); mmFSustain = get ("mmFSustain"); mmLAttack = get ("mmLAttack"); mmLDecay = get ("mmLDecay");
+        mmLSustain = get ("mmLSustain"); mmVolume = get ("mmVolume"); mmMainOn = get ("mmMainOn"); mmA440 = get ("mmA440"); mmGlideOn = get ("mmGlideOn"); mmDecayOn = get ("mmDecayOn");
+        mmFeedback = get ("mmFeedback"); mmDrift = get ("mmDrift");
         ansScore = get ("ansScore"); ansSpeed = get ("ansSpeed"); ansHold = get ("ansHold"); ansEmulsion = get ("ansEmulsion");
         for (int b = 0; b < 20; ++b) ansReg[(size_t) b] = get ("ansReg" + juce::String (b + 1));
         flangerOn = get ("flangerOn"); flangerRate = get ("flangerRate"); flangerRange = get ("flangerRange"); flangerColor = get ("flangerColor");
@@ -455,6 +464,12 @@ struct Params
                        *pvFAttack {}, *pvFDecay {}, *pvFSustain {}, *pvFRelease {}, *pvFLoop {},
                        *pvAAttack {}, *pvADecay {}, *pvASustain {}, *pvARelease {}, *pvALoop {},
                        *pvLfoWave {}, *pvLfoRate {}, *pvLfoVco1 {}, *pvLfoVco2 {}, *pvLfoVcf {}, *pvLfoVca {}, *pvTune {}, *pvKeyOn {}, *pvExt {}, *pvRangeMode {}, *pvPedal {},
+                       *mmModel {}, *mmTune {}, *mmGlide {}, *mmModMix {}, *mmOscMod {}, *mmOsc3Ctrl {}, *mmRange1 {}, *mmWave1 {},
+                       *mmVol1 {}, *mmOn1 {}, *mmRange2 {}, *mmFreq2 {}, *mmWave2 {}, *mmVol2 {}, *mmOn2 {}, *mmRange3 {},
+                       *mmFreq3 {}, *mmWave3 {}, *mmVol3 {}, *mmOn3 {}, *mmExt {}, *mmExtOn {}, *mmNoise {}, *mmNoiseOn {},
+                       *mmNoiseColor {}, *mmFilterMod {}, *mmKbd1 {}, *mmKbd2 {}, *mmCutoff {}, *mmEmphasis {}, *mmContour {}, *mmFAttack {},
+                       *mmFDecay {}, *mmFSustain {}, *mmLAttack {}, *mmLDecay {}, *mmLSustain {}, *mmVolume {}, *mmMainOn {}, *mmA440 {},
+                       *mmGlideOn {}, *mmDecayOn {}, *mmFeedback {}, *mmDrift {},
                        *ansScore {}, *ansSpeed {}, *ansHold {}, *ansEmulsion {},
                        *flangerOn {}, *flangerRate {}, *flangerRange {}, *flangerColor {}, *flangerMatrix {}, *flangerMix {},
                        *fshiftOn {}, *fshiftHz {}, *fshiftBalance {}, *fshiftMix {},

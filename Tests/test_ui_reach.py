@@ -10,10 +10,13 @@ ui = ''.join(open(p, encoding='utf-8').read() for p in glob.glob(os.path.join(sr
 
 ids = set(re.findall(r'ParameterID \{ "(\w+)"', lay))
 # IDs construidos en bucle en Layout.h: se expanden igual que allí
-for prefix, n in (('chipPan', 4), ('mdCh3Op', 3), ('macro', 8)):
+for prefix, ks in (('chipPan', range(1, 5)), ('mdCh3Op', range(1, 4)), ('macro', range(1, 9)),
+                   # Minimoog: 'for (int o = 1; o <= 3; ++o)' con "mm..." + n; Frequency solo en los osciladores 2 y 3
+                   ('mmRange', range(1, 4)), ('mmWave', range(1, 4)), ('mmVol', range(1, 4)), ('mmOn', range(1, 4)),
+                   ('mmFreq', range(2, 4))):
     if prefix in ids:
         ids.discard(prefix)
-        ids.update('%s%d' % (prefix, k) for k in range(1, n + 1))
+        ids.update('%s%d' % (prefix, k) for k in ks)
 for d in re.findall(r'Digit \{ "(\w+)"', lay):
     ids.add(d)
 # Bucles 'for (const auto* pre : { ... })': cada lista de prefijos con los sufijos 'id + "..."' de su propio cuerpo

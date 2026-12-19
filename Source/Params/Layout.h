@@ -37,8 +37,9 @@ static inline float gainDbFromLinear (float g) noexcept
 // KoniSynth 0 (referencia); Theremin -7 (la mediana era -10,5: suena algo más alto a propósito, su carácter); MT-32 +2
 // (mediana de sus 128 programas +2,2, con las ROM del autor); GUS 0 (mediana de sus programas +0,5, pero un acorde a
 // velocidad 127 ya llega a 0 dBFS) y FM-1 0 (depende del firmware del usuario: de -13,8 a +11 dB entre 30 firmwares)
-static constexpr float engineTrimDb[17] = { 5, -2, -5, 1, -2, -4, 4, 8, -4, 5, -6, -4, 1, -4, 7, 5, 5 };
-static inline float engineTrimFor (int engine) noexcept { return engine >= 0 && engine < 17 ? engineTrimDb[engine] : 0.0f; }
+static constexpr float engineTrimDb[18] = { 5, -2, -5, 1, -2, -4, 4, 8, -4, 5, -6, -4, 1, -4, 7, 5, 5, 4 };
+// Minimoog (17), medido 2026-12-19: mediana de sus 45 presets de fábrica +3,5 dB para -18 LUFS (ya con los 5 dB comunes) -> 4
+static inline float engineTrimFor (int engine) noexcept { return engine >= 0 && engine < 18 ? engineTrimDb[engine] : 0.0f; }
 
 // Pasos del secuenciador (stepNote/stepOn/stepTie 1..32). Hasta la 1.1.0 eran 16 (seqSteps 1-16); seqLength (1-32) los
 // sustituye. Lo usan el diseño de parámetros, Params, el motor (Midi/StepSequencer.h) y el diálogo (UI/SequencerPanel.h)
@@ -80,6 +81,28 @@ constexpr float glideMax = 1.034f;                                     // s
 // Envolventes (hojas 3, 13 y 14), τ = (R serie + reóstato 0..1,0 MΩ) · 5 µF; R serie 200 Ω salvo la caída del filtro (4,3 kΩ)
 constexpr float attackMin = 0.0010f, ampDecayMin = 0.0010f, releaseMin = 0.0010f, timeMax = 5.001f;
 constexpr float filterDecayMin = 0.0215f, filterDecayMax = 5.022f;     // s
+}
+
+// Minimoog Model D: leyes de los mandos del panel, del manual de servicio (SM, esquemas fig. 9-2/9-3/9-7/9-11, tabla 7-3 de
+// piezas del panel; cálculo en User/Minimoog/RESEARCH.md §11-12). Los parámetros guardan la posición del dial (0-10, -5..+5)
+// como el panel; el motor (Engines/Minimoog.h) y el texto del parámetro convierten con estas funciones
+namespace MinimoogLaw
+{
+// Potenciómetro logarítmico ("audio"): sin tabla del fabricante; curva A de catálogo, 10 % de la resistencia a mitad de giro:
+// (b^x - 1)/(b - 1) con b = 81 da 1/(9 + 1) = 0,1 en x = 0,5 [E]
+inline double audioTaper (double x) { x = std::clamp (x, 0.0, 1.0); return (std::pow (81.0, x) - 1.0) / 80.0; }
+// ATTACK y DECAY: 1 MΩ audio + 100 Ω (R7 / R42; R809 / R829 en 1970) sobre 10 µF (C5 / C2; C803 / C806): τ = 1,0 ms .. 10,0 s
+inline double contourTau (double dial) { return (100.0 + 1.0e6 * audioTaper (dial / 10.0)) * 10.0e-6; }
+// El ataque carga hacia +9,3 V y conmuta al decay en 5 V: llega al pico en τ·ln(9,3 / 4,3) = 0,7714·τ
+constexpr double attackTarget = 9.3 / 5.0;
+inline double attackTime (double dial) { return contourTau (dial) * std::log (9.3 / 4.3); }
+// GLIDE: 5 MΩ (curva n.º 1, sin tabla: se toma la audio [E]) + R61 330 Ω sobre C6 1 µF (C102 en 1970): τ = 0,33 ms .. 5,0 s
+inline double glideTau (double dial) { return (330.0 + 5.0e6 * audioTaper (dial / 10.0)) * 1.0e-6; }
+// CUTOFF: 1 oct por división; -1,1 -> 440 Hz (calibración SM §5.13): f = 440·2^(dial + 1,1); 0 -> 943 Hz
+inline double cutoffHz (double dialOct) { return 440.0 * std::exp2 (dialOct + 1.1); }
+// TUNE: recorrido completo de 4 a 6 semitonos (SM §5.17) -> ±2,5 st. FREQUENCY de Osc 2 y 3: de 14 a 17 st -> ±7,75 st
+// (el panel rotula -7..+7); con OSC. 3 CONTROL apagado, el de Osc 3 recorre ±3 oct (SM §2.3): x 36 / 7,75
+constexpr float tuneRange = 2.5f, freqRange = 7.75f, osc3FreeRange = 36.0f;
 }
 
 // Prefijos de los controladores del modo Function del DX7 (motor FM): rueda (CC 1), foot (CC 4), breath (CC 2), aftertouch
@@ -170,7 +193,7 @@ static APVTS::ParameterLayout createLayout()
 
     // Motor de sonido (excluyentes). Sustituye a thereminOn: estados (setStateInformation) y presets de usuario
     // (PresetManager::targetValues) antiguos se migran
-    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "engine", 1 }, "Engine", StringArray { "KoniSynth", "Theremin", "Casio VL-1", "Stylophone", "Omnichord", "Drum Machine", "Yamaha DX7 (FM 6-Op)", "8-Bit/DPCM", "Polivoks", "ANS", "Mega Drive", "SNES", "N64", "OPL (AdLib / Sound Blaster)", "Roland MT-32", "Gravis UltraSound", "M-VAVE FM-1" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "engine", 1 }, "Engine", StringArray { "KoniSynth", "Theremin", "Casio VL-1", "Stylophone", "Omnichord", "Drum Machine", "Yamaha DX7 (FM 6-Op)", "8-Bit/DPCM", "Polivoks", "ANS", "Mega Drive", "SNES", "N64", "OPL (AdLib / Sound Blaster)", "Roland MT-32", "Gravis UltraSound", "M-VAVE FM-1", "Minimoog Model D" }, 0));
 
     // Oscilador + envolvente. Drift: deriva 1/f por voz, común y de Osc 2 (modelo y cifras: Synth.h, comentario de updateDrift)
     // Tri-Saw (triángulo/sierra del Minimoog) y después las mezclas Saw+Pulse, Saw+Tri, Tri+Pulse, Saw+Tri+Pulse (Prophet-5) y
@@ -1646,6 +1669,73 @@ static APVTS::ParameterLayout createLayout()
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { id + "LoopXfade", 1 },  nm + "Loop X-Fade", skewed (0.0f, 500.0f, 50.0f), 0.0f, millis));
         l.add (std::make_unique<AudioParameterBool>  (ParameterID { id + "PingPong", 1 },   nm + "Ping-Pong", false));
         l.add (std::make_unique<AudioParameterBool>  (ParameterID { id + "KeepLength", 1 }, nm + "Keep Length", false));
+    }
+
+    // Minimoog Model D (motor 17): los mandos del panel con la posición del dial; MinimoogLaw (arriba) da su efecto
+    {
+        auto dial = [] (std::function<String (float)> what)
+        {
+            return parsing (AudioParameterFloatAttributes().withStringFromValueFunction ([what] (float v, int)
+                { return String (v, 1) + (what ? " (" + what (v) + ")" : String()); }));
+        };
+        auto secs = [] (double t) { return t < 1.0 ? String (roundToInt (t * 1000.0)) + " ms" : String (t, 2) + " s"; };
+        auto stSign = [] (float v) { return (v > 0.0f ? "+" : "") + String (v, 2) + " st"; };
+        const auto plain = dial ({});
+        const auto timeDial = dial ([secs] (float v) { return secs (MinimoogLaw::contourTau (v)); });
+        const StringArray ranges { "Lo", "32'", "16'", "8'", "4'", "2'" };
+        const StringArray waves12 { "Triangle", "Tri-Saw", "Saw", "Square", "Wide Pulse", "Narrow Pulse" };
+        const StringArray waves3 { "Triangle", "Reverse Saw", "Saw", "Square", "Wide Pulse", "Narrow Pulse" };
+        // Tres modelos, en orden cronológico (fijados antes de la primera versión publicada: no se añaden más en medio)
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "mmModel", 1 }, "Minimoog Model",
+            StringArray { "Model C (1970 prototype)", "Model D (1970)", "Model D (1978)" }, 1));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "mmTune", 1 }, "Minimoog Tune",
+            NormalisableRange<float> (-MinimoogLaw::tuneRange, MinimoogLaw::tuneRange), 0.0f,
+            parsing (AudioParameterFloatAttributes().withStringFromValueFunction ([stSign] (float v, int) { return stSign (v); }))));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "mmGlide", 1 }, "Minimoog Glide", NormalisableRange<float> (0.0f, 10.0f), 0.0f,
+            dial ([secs] (float v) { return secs (MinimoogLaw::glideTau (v)); })));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "mmModMix", 1 }, "Minimoog Modulation Mix", NormalisableRange<float> (0.0f, 10.0f), 0.0f, plain));
+        l.add (std::make_unique<AudioParameterBool>  (ParameterID { "mmOscMod", 1 }, "Minimoog Oscillator Modulation", false));
+        l.add (std::make_unique<AudioParameterBool>  (ParameterID { "mmOsc3Ctrl", 1 }, "Minimoog Osc 3 Control", true));
+        for (int o = 1; o <= 3; ++o)
+        {
+            const String n (o), nm ("Minimoog Osc " + n + " ");
+            l.add (std::make_unique<AudioParameterChoice> (ParameterID { "mmRange" + n, 1 }, nm + "Range", ranges, 3));
+            if (o > 1)
+                l.add (std::make_unique<AudioParameterFloat> (ParameterID { "mmFreq" + n, 1 }, nm + "Frequency",
+                    NormalisableRange<float> (-MinimoogLaw::freqRange, MinimoogLaw::freqRange), 0.0f,
+                    parsing (AudioParameterFloatAttributes().withStringFromValueFunction ([stSign] (float v, int) { return stSign (v); }))));
+            l.add (std::make_unique<AudioParameterChoice> (ParameterID { "mmWave" + n, 1 }, nm + "Waveform", o == 3 ? waves3 : waves12, 2));
+            l.add (std::make_unique<AudioParameterFloat> (ParameterID { "mmVol" + n, 1 }, nm + "Volume", NormalisableRange<float> (0.0f, 10.0f), 10.0f, plain));
+            l.add (std::make_unique<AudioParameterBool>  (ParameterID { "mmOn" + n, 1 }, nm + "On", o == 1));
+        }
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "mmExt", 1 }, "Minimoog External Input Volume", NormalisableRange<float> (0.0f, 10.0f), 0.0f, plain));
+        l.add (std::make_unique<AudioParameterBool>  (ParameterID { "mmExtOn", 1 }, "Minimoog External Input On", false));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "mmNoise", 1 }, "Minimoog Noise Volume", NormalisableRange<float> (0.0f, 10.0f), 0.0f, plain));
+        l.add (std::make_unique<AudioParameterBool>  (ParameterID { "mmNoiseOn", 1 }, "Minimoog Noise On", false));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "mmNoiseColor", 1 }, "Minimoog Noise Color", StringArray { "White", "Pink" }, 0));
+        l.add (std::make_unique<AudioParameterBool>  (ParameterID { "mmFilterMod", 1 }, "Minimoog Filter Modulation", false));
+        l.add (std::make_unique<AudioParameterBool>  (ParameterID { "mmKbd1", 1 }, "Minimoog Keyboard Control 1", false));
+        l.add (std::make_unique<AudioParameterBool>  (ParameterID { "mmKbd2", 1 }, "Minimoog Keyboard Control 2", false));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "mmCutoff", 1 }, "Minimoog Cutoff Frequency", NormalisableRange<float> (-5.0f, 5.0f), 0.0f,
+            dial ([] (float v) { return String (roundToInt (MinimoogLaw::cutoffHz (v))) + " Hz"; })));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "mmEmphasis", 1 }, "Minimoog Emphasis", NormalisableRange<float> (0.0f, 10.0f), 0.0f, plain));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "mmContour", 1 }, "Minimoog Amount of Contour", NormalisableRange<float> (0.0f, 10.0f), 5.0f, plain));
+        for (const auto* pre : { "mmF", "mmL" })
+        {
+            const String id (pre), nm (id == "mmF" ? "Minimoog Filter " : "Minimoog Loudness ");
+            l.add (std::make_unique<AudioParameterFloat> (ParameterID { id + "Attack", 1 },  nm + "Attack Time", NormalisableRange<float> (0.0f, 10.0f), 0.0f,
+                dial ([secs] (float v) { return secs (MinimoogLaw::attackTime (v)); })));
+            l.add (std::make_unique<AudioParameterFloat> (ParameterID { id + "Decay", 1 },   nm + "Decay Time", NormalisableRange<float> (0.0f, 10.0f), 4.0f, timeDial));
+            l.add (std::make_unique<AudioParameterFloat> (ParameterID { id + "Sustain", 1 }, nm + "Sustain Level", NormalisableRange<float> (0.0f, 10.0f), id == "mmF" ? 5.0f : 10.0f, plain));
+        }
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "mmVolume", 1 }, "Minimoog Volume", NormalisableRange<float> (0.0f, 10.0f), 8.0f, plain));
+        l.add (std::make_unique<AudioParameterBool>  (ParameterID { "mmMainOn", 1 }, "Minimoog Main Output", true));
+        l.add (std::make_unique<AudioParameterBool>  (ParameterID { "mmA440", 1 }, "Minimoog A-440", false));
+        l.add (std::make_unique<AudioParameterBool>  (ParameterID { "mmGlideOn", 1 }, "Minimoog Glide Switch", false));
+        l.add (std::make_unique<AudioParameterBool>  (ParameterID { "mmDecayOn", 1 }, "Minimoog Decay Switch", false));
+        // Lo que no está en el panel: la salida devuelta a EXTERNAL INPUT (el cable del truco de la realimentación) y la deriva
+        l.add (std::make_unique<AudioParameterBool>  (ParameterID { "mmFeedback", 1 }, "Minimoog Output Feedback", false));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "mmDrift", 1 }, "Minimoog Drift", NormalisableRange<float> (0.0f, 1.0f), 1.0f, percent));
     }
     return l;
 }

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>KoniSynth &ndash; free synth plugin: Stylophone, DX7, 808, game chips</title>
-<meta name="description" content="A free synth plugin, VST3, CLAP and AU, that goes from the 1920 theremin to 90s consoles: Stylophone, Omnichord, Casio VL-1, DX7, TR-808, Mega Drive and more.">
+<title>KoniSynth &ndash; free synth plugin: Minimoog, Stylophone, DX7, 808, game chips</title>
+<meta name="description" content="A free synth plugin, VST3, CLAP and AU, that goes from the 1920 theremin to 90s consoles: Minimoog, Stylophone, Omnichord, DX7, TR-808, Mega Drive and more.">
 <link rel="canonical" href="https://konisynth.es/">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="theme-color" content="#f4efe4">
@@ -17,14 +17,14 @@
 <meta property="og:site_name" content="KoniSynth">
 <meta property="og:url" content="https://konisynth.es/">
 <meta property="og:title" content="KoniSynth: a century of synthesizers in one free plugin">
-<meta property="og:description" content="A free, open-source synth plugin (VST3, CLAP, AU and standalone) with 17 engines, from the 1920 theremin to the sound chips of 80s and 90s video games. Play the Stylophone, Omnichord, Casio VL-1, DX7 and TR-808 as they really were, or our own Moog-style synth for the cosmic sounds of Vangelis and Jean-Michel Jarre.">
+<meta property="og:description" content="A free, open-source synth plugin (VST3, CLAP, AU and standalone) with 18 engines, from the 1920 theremin to the sound chips of 80s and 90s video games. Play the Stylophone, Omnichord, Casio VL-1, DX7 and TR-808 as they really were, or our own Moog-style synth for the cosmic sounds of Vangelis and Jean-Michel Jarre.">
 <meta property="og:image" content="https://konisynth.es/img/og-image.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="The KoniSynth plugin window with the light Modern skin">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="KoniSynth: a century of synthesizers in one free plugin">
-<meta name="twitter:description" content="A free, open-source synth plugin (VST3, CLAP, AU and standalone) with 17 engines, from the 1920 theremin to the sound chips of 80s and 90s video games. Play the Stylophone, Omnichord, Casio VL-1, DX7 and TR-808 as they really were, or our own Moog-style synth for the cosmic sounds of Vangelis and Jean-Michel Jarre.">
+<meta name="twitter:description" content="A free, open-source synth plugin (VST3, CLAP, AU and standalone) with 18 engines, from the 1920 theremin to the sound chips of 80s and 90s video games. Play the Stylophone, Omnichord, Casio VL-1, DX7 and TR-808 as they really were, or our own Moog-style synth for the cosmic sounds of Vangelis and Jean-Michel Jarre.">
 <meta name="twitter:image" content="https://konisynth.es/img/og-image.jpg">
 <script type="application/ld+json">
 {
@@ -32,11 +32,11 @@
  "@type": "SoftwareApplication",
  "name": "KoniSynth",
  "url": "https://konisynth.es/",
- "description": "A free, open-source synth plugin (VST3, CLAP, AU and standalone) with 17 engines, from the 1920 theremin to the sound chips of 80s and 90s video games. Play the Stylophone, Omnichord, Casio VL-1, DX7 and TR-808 as they really were, or our own Moog-style synth for the cosmic sounds of Vangelis and Jean-Michel Jarre.",
+ "description": "A free, open-source synth plugin (VST3, CLAP, AU and standalone) with 18 engines, from the 1920 theremin to the sound chips of 80s and 90s video games. Play the Stylophone, Omnichord, Casio VL-1, DX7 and TR-808 as they really were, or our own Moog-style synth for the cosmic sounds of Vangelis and Jean-Michel Jarre.",
  "applicationCategory": "MultimediaApplication",
  "applicationSubCategory": "Audio plugin, software synthesizer",
  "operatingSystem": "Windows 10+, Linux x86-64, macOS 11+",
- "softwareVersion": "1.1.1",
+ "softwareVersion": "1.2.0",
  "license": "https://www.gnu.org/licenses/agpl-3.0.html",
  "isAccessibleForFree": true,
  "offers": {
@@ -68,7 +68,7 @@
 <body>
 <!-- Portada de konisynth.es. tools/build_docs_site.py --pages la publica con el manual en /manual -->
 <header class="bar"><div class="wrap">
-  <a class="word" href="#">Koni<span>Synth</span><small>1.1.1</small></a>
+  <a class="word" href="#">Koni<span>Synth</span><small>1.2.0</small></a>
   <nav aria-label="Main">
     <a href="#listen">Listen</a>
     <a href="#principles">How it's made</a>
@@ -90,7 +90,7 @@
 <div class="wrap hero">
   <p class="kicker">Free &middot; open source &middot; AGPL-3.0</p>
   <h1>A century of synthesizers in <em>one plugin</em></h1>
-  <p class="lede">It starts with a theremin from 1920 and ends with the M-VAVE FM-1 from 2026. In between you'll find the Stylophone,
+  <p class="lede">It starts with a theremin from 1920 and ends with the M-VAVE FM-1 from 2026. In between you'll find a Minimoog Model D, the Stylophone,
     the Omnichord and the Casio VL-1, a DX7, a TR-808, and the sound chips that made 80s and 90s video games sound the way they did:
     NES, Mega Drive, Super Nintendo, Sound Blaster. Each one is emulated as it really was, quirks and all. And for the cosmic 70s of
     Vangelis, Jean-Michel Jarre and Kraftwerk there's our own synth, with a Moog-style ladder filter and presets that takes you right
@@ -133,7 +133,7 @@
         <li><button type="button" data-t="48.00"><time>0:48</time><span><b>Groove</b>A moving sequence, fretless bass, electric piano and the TR-808. <i>Berlin Sequence, Fretless Bass, Suitcase Tine EP</i></span></button></li>
         <li><button type="button" data-t="72.00"><time>1:12</time><span><b>Guitar through a clean amp</b>A plucked string into the Bassman model. <i>Personal Twang Guitar</i></span></button></li>
         <li><button type="button" data-t="78.00"><time>1:18</time><span><b>The amp, driven</b>Two guitars through the JCM800, with a hard-sync lead. <i>Industrial Drive Guitar, Darkwave Razor Guitar, Odyssey Sync Lead</i></span></button></li>
-        <li><button type="button" data-t="84.00"><time>1:24</time><span><b>Full arrangement</b>Super Saw, choir, brass and an analog solo. <i>Trance Supersaw Pad, Choir Aah, Five-Voice Poly Brass, Model D Fusion Lead</i></span></button></li>
+        <li><button type="button" data-t="84.00"><time>1:24</time><span><b>Full arrangement</b>Super Saw, choir, brass and an analog solo. <i>Trance Supersaw Pad, Choir Aah, Five-Voice Poly Brass, Synth as Model D Fusion Lead</i></span></button></li>
         <li><button type="button" data-t="114.00"><time>1:54</time><span><b>Only the plate reverb</b>One hit, then nothing but the tail. <i>Analog Orchestra Hit</i></span></button></li>
         <li><button type="button" data-t="120.00"><time>2:00</time><span><b>Solo cello and harp</b>The vibrato comes in late, as a player would do it. <i>Solo Cello Legato, Concert Harp</i></span></button></li>
         <li><button type="button" data-t="132.00"><time>2:12</time><span><b>Theremin</b>The 1920 instrument answers the cello. <i>Etheric Theremin</i></span></button></li>
@@ -209,7 +209,7 @@
 
 <section class="wrap" id="engines">
   <p class="label">Engines</p>
-  <h2>Seventeen machines, one window</h2>
+  <h2>Eighteen machines, one window</h2>
   <p class="sub">Choose an engine and its own panel opens, laid out like the original front panel. Every control is reachable,
     with a tooltip, MIDI Learn and reset.</p>
   <div class="grid">
@@ -233,6 +233,10 @@
     <a class="card" href="manual/engines/stylophone.html">
       <div class="img"><img src="img/stylophone.webp" width="800" height="280" alt="Dubreq Stylophone panel in KoniSynth" loading="lazy" decoding="async"></div>
       <div class="body"><h3>Dubreq Stylophone <small>1968</small></h3><p>The stylus organ with its 20 keys, plus the S-1 and an experimental Gen X-2.</p></div>
+    </a>
+    <a class="card" href="manual/engines/minimoog.html">
+      <div class="img"><img src="img/minimoog.webp" width="800" height="280" alt="Moog Minimoog Model D panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Moog Minimoog Model D <small>1970</small></h3><p>Three oscillators into the ladder filter, from the service manual&rsquo;s schematics: the 1970 and 1978 boards, the Model C prototype and the 44 patch sheets.</p></div>
     </a>
     <a class="card" href="manual/engines/casio-vl1.html">
       <div class="img"><img src="img/casio-vl1.webp" width="800" height="280" alt="Casio VL-1 panel in KoniSynth" loading="lazy" decoding="async"></div>
@@ -315,9 +319,8 @@
   <p class="label">Coming next</p>
   <h2>On the workbench</h2>
   <p class="sub">Machines being researched for future engines. Each one goes through the <a href="#principles">same four
-    steps</a> as the seventeen already in KoniSynth, and only ships when it passes all of them.</p>
+    steps</a> as the eighteen already in KoniSynth, and only ships when it passes all of them.</p>
   <div class="grid kits">
-    <div class="card next"><div class="body"><h3>Minimoog Model D <small>1970</small></h3><p>The monophonic classic and its ladder filter.</p><span class="tag gold">Researching</span></div></div>
     <div class="card next"><div class="body"><h3>Moog Taurus <small>1975</small></h3><p>The bass pedal synthesizer, Taurus I first.</p><span class="tag gold">Researching</span></div></div>
     <div class="card next"><div class="body"><h3>Aelita <small>1980</small></h3><p>A Soviet synthesizer built at the Murom radio plant.</p><span class="tag gold">Researching</span></div></div>
     <div class="card next"><div class="body"><h3>Roland TB-303 <small>1981</small></h3><p>The Bass Line, with its sequencer, accent and slide.</p><span class="tag gold">Researching</span></div></div>

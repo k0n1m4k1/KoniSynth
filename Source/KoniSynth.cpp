@@ -94,6 +94,7 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "Engines/Mt32.h"
 #include "Engines/Gus.h"
 #include "Engines/Fm1.h" // M-VAVE FM-1: el firmware del usuario en el emulador de Source/Fm1
+#include "Engines/Minimoog.h" // Minimoog Model D (motor 17)
 
 #include "Engines/Polivoks.h"
 
@@ -704,6 +705,16 @@ public:
     // temporizador aunque estén ocultos) no se quitan el aviso entre ellos
     juce::uint32 engineSoundCount() const { return engineSound.load (std::memory_order_relaxed); }
 
+    // Panel del Minimoog: lámpara OVERLOAD (1 = la entrada del filtro pasó de 1,2 V) y las dos ruedas, para dibujarlas.
+    // Rueda de tono en -1..1 (semitonos / Bend Range) y de modulación en 0..1. Lectura atómica desde el hilo de mensajes
+    float getMinimoogOverload() const { return minimoog.overloadOut.load (std::memory_order_relaxed); }
+    float getWheelPitch() const
+    {
+        const auto range = juce::jmax (0.01f, params.bendRange->load());
+        return juce::jlimit (-1.0f, 1.0f, params.pitchBend.load() / range);
+    }
+    float getWheelMod() const { return params.modWheel.load(); }
+
     // Hilo de audio: tras el render del motor, antes de los efectos (la cola de un eco no enciende el LED de la consola)
     void markEngineSound (const juce::AudioBuffer<float>& b)
     {
@@ -760,6 +771,7 @@ public:
         fmEngine.prepare (sampleRate);
         chipEngine.prepare (sampleRate, samplesPerBlock);
         polivoks.prepare (sampleRate);
+        minimoog.prepare (sampleRate);
         ansEngine.prepare (sampleRate);
         easterEgg.prepare (sampleRate);
         mdEngine.prepare (sampleRate, samplesPerBlock);
@@ -1263,6 +1275,7 @@ public:
         const auto mt32On = engine == 14;
         const auto gusOn = engine == 15;
         const auto fm1On = engine == 16;
+        const auto mmOn = engine == 17;
         if (thereminOn)
         {
             if (! thereminWasOn)
@@ -1372,6 +1385,15 @@ public:
                 fm1Engine.reset();
             }
             fm1Engine.render (buffer, midi, isNonRealtime());
+        }
+        else if (mmOn)
+        {
+            if (! mmWasOn)
+            {
+                allVoicesOff();
+                minimoog.reset();
+            }
+            minimoog.render (buffer, midi, params, inputMono.data()); // la entrada de audio va a EXTERNAL INPUT del mezclador
         }
         else if (n64On)
         {
@@ -1505,6 +1527,7 @@ public:
         mt32WasOn = mt32On;
         gusWasOn = gusOn;
         fm1WasOn = fm1On;
+        mmWasOn = mmOn;
 
         // Captura "engine" del agente: la salida del motor con sus efectos propios, antes de todo lo añadido (Agent/AudioTap.h)
         if (auto* tap = agentTapActive.load (std::memory_order_acquire))
@@ -2851,7 +2874,7 @@ private:
             const auto base = KoniRandom::key (rc.seed, (juce::uint64) pos);
             auto seedFor = [base] (juce::uint64 stream) { return (juce::int64) KoniRandom::key (base, stream); };
             theremin.reseed (seedFor (1)); stylophone.reseed (seedFor (2)); drumMachine.reseed (seedFor (3));
-            polivoks.reseed (seedFor (4)); ansEngine.reseed (seedFor (5)); arp.reseed (seedFor (6));
+            polivoks.reseed (seedFor (4)); ansEngine.reseed (seedFor (5)); arp.reseed (seedFor (6)); minimoog.reseed (seedFor (10));
             media.reseed (seedFor (7)); underwater.reseed (seedFor (8)); omnichord.reseed (seedFor (9));
             for (int i = 0; i < synth.getNumVoices(); ++i)
                 if (auto* v = dynamic_cast<SynthVoice*> (synth.getVoice (i))) v->reseed (seedFor (100u + (juce::uint64) i));
@@ -3222,6 +3245,7 @@ private:
         fmEngine.reset();
         chipEngine.reset();
         polivoks.reset();
+        minimoog.reset();
         ansEngine.reset();
         ansEngine.stopHold();
         mdEngine.reset();
@@ -3455,6 +3479,7 @@ private:
     ChipEngine chipEngine;
     bool chipWasOn = false;
     PolivoksEngine polivoks;
+    MinimoogEngine minimoog;
     bool pvWasOn = false;
     AnsEngine ansEngine;
     bool ansWasOn = false;
@@ -3464,7 +3489,7 @@ private:
     bool snesWasOn = false;
     N64Engine n64Engine;
     OplEngine oplEngine;
-    bool n64WasOn = false, oplWasOn = false, mt32WasOn = false, gusWasOn = false, fm1WasOn = false;
+    bool n64WasOn = false, oplWasOn = false, mt32WasOn = false, gusWasOn = false, fm1WasOn = false, mmWasOn = false;
     Mt32Engine mt32Engine;
     GusEngine gusEngine;
     Fm1Engine fm1Engine; // (su hilo se para en su destructor)
@@ -4312,6 +4337,7 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/MegaDrivePanel.h"  // panel del motor Mega Drive con el aspecto de la consola (tras ChipPanel: ChipControl)
 #include "UI/SnesPanel.h"       // panel del motor SNES con el aspecto de la consola (tras ChipPanel)
 #include "UI/N64Panel.h"        // panel del motor N64 con el aspecto de la consola (tras ChipPanel)
+#include "UI/MinimoogPanel.h"   // panel del motor Minimoog con la disposición del aparato (tras Vl1Panel: VlLook)
 #include "UI/Mt32Panel.h"       // panel del motor Roland MT-32 con el frontal del aparato (tras Displays: Mt32Lcd, y ChipPanel)
 #include "UI/OplBoardPanel.h"   // panel del motor OPL: la placa de cada modelo (tras ChipPanel: ChipButton, RackSurface)
 #include "UI/GusPanel.h"        // panel del motor Gravis UltraSound: la tarjeta (tras Displays: GusDisplay)
