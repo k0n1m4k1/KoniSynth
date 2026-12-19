@@ -1742,7 +1742,7 @@ static APVTS::ParameterLayout createLayout()
         // Poly (1.2.1, apagado por defecto): varias voces completas, cada una con sus 3 osciladores, filtro y contornos. El
         // Model D es monofónico; 6 voces por defecto, las del Memorymoog (Moog, 1982: 6 voces de 3 osciladores)
         l.add (std::make_unique<AudioParameterBool>  (ParameterID { "mmPoly", 1 }, "Minimoog Poly", false, twoModes ("Mono", "Poly")));
-        l.add (std::make_unique<AudioParameterInt>   (ParameterID { "mmVoices", 1 }, "Minimoog Voices", 2, 8, 6));
+        l.add (std::make_unique<AudioParameterInt>   (ParameterID { "mmVoices", 1 }, "Minimoog Voices", 2, 16, 6));
     }
     return l;
 }

@@ -220,7 +220,7 @@ static juce::String paramHelp (const juce::String& id)
                     "its own three oscillators, filter and contours, all on the same panel settings.\n"
                     "Set how many with Voices. Glide works per voice, from the last note that voice played.\n"
                     "Default: Off (Mono, as the Minimoog: low-note priority and single trigger)." },
-        { "mmVoices", "How many notes Poly plays at once, 2 to 8. Only with Poly on. Default 6, as Moog's own "
+        { "mmVoices", "How many notes Poly plays at once, 2 to 16. Only with Poly on. Default 6, as Moog's own "
                       "polyphonic, the Memorymoog (1982).\n"
                       "A new note beyond that takes over a released voice, else the oldest.\n"
                       "The voices are summed as in an analog mixer: one note sounds as in Mono, and dense chords are "

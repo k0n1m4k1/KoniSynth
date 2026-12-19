@@ -161,7 +161,7 @@ private:
         }
         bool active() const { return gate || wasGate || lEnv.stage != 0; }
     };
-    static constexpr int kMaxVoices = 8; // tope de mmVoices
+    static constexpr int kMaxVoices = 16; // tope de mmVoices
 
     // Bus de Poly [E: supuesto de diseño, como el del VL-1]: las voces se suman como en el mezclador de un polifónico analógico,
     // lineal hasta kBusKnee y por encima una rodilla tanh hacia kBusLimit, sin escalón (pendiente 1 en la rodilla). Una voz
