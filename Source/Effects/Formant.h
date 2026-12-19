@@ -2,29 +2,46 @@
 // compilación; usa las declaraciones previas de KoniSynth.cpp (JUCE, Params, utilidades). No es una cabecera independiente.
 #pragma once
 
-// Filtro de formantes: 3 pasa-banda RBJ (pico 0 dB) en paralelo con F, Q = F/BW y nivel A de la tabla de formantes cantados del
-// manual de Csound (csound.com/docs/manual/MiscFormants.html; comprobada contra la página): Male = "bass", Female = "soprano".
-// Vocal continua 0..4 (A E I O U): F se interpola en log2, A en dB y BW linealmente entre las dos vocales vecinas. Shift
-// multiplica todas las F por 2^(st/12). Morph: LFO seno que barre ±Depth vocales alrededor de Vowel.
-// Compensación ×5,6 (+15 dB): pérdida media de las 3 bandas con una sierra (réplica scratchpad/formant_check.py: -8 a -19 dB
-// según vocal, ±4 dB entre vocales). Coeficientes recalculados cada 32 muestras.
+// Filtro de formantes: 5 formantes (F1-F5) de la tabla de formantes cantados del manual de Csound, Appendix D (csound.com/docs/
+// manual/MiscFormants.html; comprobada contra la página el 2026-12-19): Male = "bass", Female = "soprano".
+// Estructura: la rama paralela del sintetizador de formantes de Klatt (D. H. Klatt, "Software for a cascade/parallel formant
+// synthesizer", JASA 67(3), 1980): resonadores de dos polos y = A·x + B·y1 + C·y2 (A = 1 - B - C), F2-F5 alimentados con la
+// primera diferencia de la entrada y signos alternos (+ - + - +). Con 3 pasa-banda del mismo signo (hasta la 1.2.1) las bandas
+// vecinas se restaban entre los picos y los valles eran demasiado hondos; faltaba F4-F5 (2,4-3,9 kHz: el "formante del
+// cantante"); y los graves caían: medidas de scratchpad/formant_klatt.py sobre las 10 vocales (calculado):
+//   error de los picos frente a la tabla: 12,5 dB -> < 1 dB en los picos por encima de -35 dB (F5 a -40/-60 dB queda bajo
+//   las faldas de las otras ramas: inalcanzable); valle medio -21,4 -> -17,6 dB (la cascada física da -20,0); 130 Hz respecto
+//   a F1: -25,4 -> -16,6 dB (cascada -19,1).
+// Ganancias de rama: las de la tabla, corregidas por iteración (prepare) para que el pico de cada formante quede en su nivel
+// pese a la suma de las faldas de las demás; corrección acotada a ±12 dB. Vocal continua 0..4 (A E I O U): F se interpola en
+// log2, ganancia en dB y BW linealmente entre las vocales vecinas. Shift multiplica F y BW por 2^(st/12). Morph: LFO seno que
+// barre ±Depth vocales alrededor de Vowel. Compensación ×5,7 (+15,1 dB): mismo nivel medio que el filtro anterior con una
+// sierra (C3-C4 bass, C4-C6 soprano; scratchpad/formant_comp.py). Coeficientes recalculados cada 32 muestras.
 struct FormantFilter
 {
-    struct Vowel { float f[3], a[3], bw[3]; };
+    static constexpr int numFormants = 5;
+    struct Vowel { float f[numFormants], a[numFormants], bw[numFormants]; };
     static constexpr Vowel table[2][5] = {
-        { { { 600, 1040, 2250 }, { 0, -7, -9 },   { 60, 70, 110 } },    // bass A
-          { { 400, 1620, 2400 }, { 0, -12, -9 },  { 40, 80, 100 } },    // E
-          { { 250, 1750, 2600 }, { 0, -30, -16 }, { 60, 90, 100 } },    // I
-          { { 400, 750, 2400 },  { 0, -11, -21 }, { 40, 80, 100 } },    // O
-          { { 350, 600, 2400 },  { 0, -20, -32 }, { 40, 80, 100 } } },  // U
-        { { { 800, 1150, 2900 }, { 0, -6, -32 },  { 80, 90, 120 } },    // soprano A
-          { { 350, 2000, 2800 }, { 0, -20, -15 }, { 60, 100, 120 } },   // E
-          { { 270, 2140, 2950 }, { 0, -12, -26 }, { 60, 90, 100 } },    // I
-          { { 450, 800, 2830 },  { 0, -11, -22 }, { 40, 80, 100 } },    // O
-          { { 325, 700, 2700 },  { 0, -16, -35 }, { 50, 60, 170 } } },  // U
+        { { { 600, 1040, 2250, 2450, 2750 }, { 0, -7, -9, -9, -20 },    { 60, 70, 110, 120, 130 } },    // bass A (Table D.6)
+          { { 400, 1620, 2400, 2800, 3100 }, { 0, -12, -9, -12, -18 },  { 40, 80, 100, 120, 120 } },    // E (D.7)
+          { { 250, 1750, 2600, 3050, 3340 }, { 0, -30, -16, -22, -28 }, { 60, 90, 100, 120, 120 } },    // I (D.8)
+          { { 400, 750, 2400, 2600, 2900 },  { 0, -11, -21, -20, -40 }, { 40, 80, 100, 120, 120 } },    // O (D.9)
+          { { 350, 600, 2400, 2675, 2950 },  { 0, -20, -32, -28, -36 }, { 40, 80, 100, 120, 120 } } },  // U (D.10)
+        { { { 800, 1150, 2900, 3900, 4950 }, { 0, -6, -32, -20, -50 },  { 80, 90, 120, 130, 140 } },    // soprano A (D.16)
+          { { 350, 2000, 2800, 3600, 4950 }, { 0, -20, -15, -40, -56 }, { 60, 100, 120, 150, 200 } },   // E (D.17)
+          { { 270, 2140, 2950, 3900, 4950 }, { 0, -12, -26, -26, -44 }, { 60, 90, 100, 120, 120 } },    // I (D.18)
+          { { 450, 800, 2830, 3800, 4950 },  { 0, -11, -22, -22, -50 }, { 40, 80, 100, 120, 120 } },    // O (D.19)
+          { { 325, 700, 2700, 3800, 4950 },  { 0, -16, -35, -40, -60 }, { 50, 60, 170, 180, 200 } } },  // U (D.20)
     };
 
-    void prepare (double sr) { sampleRate = sr; reset(); }
+    void prepare (double sr)
+    {
+        sampleRate = sr;
+        for (int v = 0; v < 2; ++v)
+            for (int k = 0; k < 5; ++k)
+                solveGains (table[v][k], gainDb[v][k]);
+        reset();
+    }
     void reset() { state = {}; lfoPhase = 0.0; countdown = 0; }
 
     void process (juce::AudioBuffer<float>& buffer, const Params& p)
@@ -42,7 +59,7 @@ struct FormantFilter
             {
                 countdown = 32;
                 const auto vowel = juce::jlimit (0.0f, 4.0f, p.formantVowel->load() + depth * (float) std::sin (juce::MathConstants<double>::twoPi * lfoPhase));
-                setVowel (table[voice], vowel, shift);
+                setVowel (voice, vowel, shift);
             }
             lfoPhase += lfoInc;
             if (lfoPhase >= 1.0) lfoPhase -= 1.0;
@@ -50,50 +67,116 @@ struct FormantFilter
             for (int ch = 0; ch < channels; ++ch)
             {
                 const auto x = buffer.getSample (ch, i);
+                auto& s = state[(size_t) ch];
+                const auto dx = x - s.x1; // primera diferencia (F2-F5)
+                s.x1 = x;
                 float wet = 0.0f;
-                for (int b = 0; b < 3; ++b)
+                for (int b = 0; b < numFormants; ++b)
                 {
-                    auto& z = state[(size_t) ch][(size_t) b];
+                    auto& z = s.r[(size_t) b];
                     const auto& c = coef[(size_t) b];
-                    const auto y = c.b0 * x + z.z1;       // forma directa II transpuesta; b1 = 0 en el pasa-banda
-                    z.z1 = -c.a1 * y + z.z2;
-                    z.z2 = -c.b0 * x - c.a2 * y;          // b2 = -b0
-                    wet += c.gain * y;
+                    const auto y = c.a * (b == 0 ? x : dx) + c.b * z.y1 + c.c * z.y2;
+                    z.y2 = z.y1;
+                    z.y1 = y;
+                    wet += c.gain * y; // ganancia de rama con su signo, ya normalizada al pico
                 }
-                buffer.setSample (ch, i, x + mix * (5.6f * wet - x));
+                buffer.setSample (ch, i, x + mix * (5.7f * wet - x));
             }
         }
     }
 
 private:
-    struct Coef { float b0 = 0.0f, a1 = 0.0f, a2 = 0.0f, gain = 0.0f; };
-    struct Z { float z1 = 0.0f, z2 = 0.0f; };
+    struct Coef { float a = 0.0f, b = 0.0f, c = 0.0f, gain = 0.0f; };
+    struct Res { float y1 = 0.0f, y2 = 0.0f; };
+    struct Channel { float x1 = 0.0f; std::array<Res, numFormants> r {}; };
 
-    void setVowel (const Vowel (&set)[5], float v, float shift)
+    // Resonador de Klatt para F y BW (Hz): coeficientes y módulo de su respuesta en F (con la primera diferencia si diff)
+    struct Klatt { double a, b, c, peak; };
+    Klatt klatt (double f, double bw, bool diff) const
+    {
+        const auto t = 1.0 / sampleRate;
+        const auto c = -std::exp (-juce::MathConstants<double>::twoPi * bw * t);
+        const auto b = 2.0 * std::exp (-juce::MathConstants<double>::pi * bw * t) * std::cos (juce::MathConstants<double>::twoPi * f * t);
+        const auto a = 1.0 - b - c;
+        const auto w = juce::MathConstants<double>::twoPi * f * t;
+        const std::complex<double> e1 = std::polar (1.0, -w), e2 = std::polar (1.0, -2.0 * w);
+        auto h = a / (1.0 - b * e1 - c * e2);
+        if (diff) h *= 1.0 - e1;
+        return { a, b, c, std::abs (h) };
+    }
+
+    // Respuesta compleja de una rama (normalizada a su pico) en la frecuencia fr
+    std::complex<double> branchAt (double f, double bw, bool diff, double fr) const
+    {
+        const auto k = klatt (f, bw, diff);
+        const auto w = juce::MathConstants<double>::twoPi * fr / sampleRate;
+        const std::complex<double> e1 = std::polar (1.0, -w), e2 = std::polar (1.0, -2.0 * w);
+        auto h = k.a / (1.0 - k.b * e1 - k.c * e2);
+        if (diff) h *= 1.0 - e1;
+        return h / k.peak;
+    }
+
+    // Ganancias de rama (dB, relativas a F1) que dejan el pico de cada formante en su nivel de la tabla: 30 pasos de punto
+    // fijo g *= (objetivo / medido)^0,7 sobre la suma con signos alternos, con g dentro de ±12 dB de la tabla (scratchpad/
+    // formant_solve2.py; mismo resultado)
+    void solveGains (const Vowel& v, float (&outDb)[numFormants]) const
+    {
+        double g[numFormants], target[numFormants];
+        std::complex<double> h[numFormants][numFormants]; // h[rama][formante]
+        for (int i = 0; i < numFormants; ++i)
+        {
+            target[i] = juce::Decibels::decibelsToGain ((double) v.a[i]);
+            g[i] = target[i];
+            for (int j = 0; j < numFormants; ++j)
+                h[i][j] = branchAt (v.f[i], v.bw[i], i > 0, v.f[j]);
+        }
+        for (int it = 0; it < 30; ++it)
+        {
+            double m[numFormants];
+            for (int j = 0; j < numFormants; ++j)
+            {
+                std::complex<double> sum {};
+                for (int i = 0; i < numFormants; ++i)
+                    sum += (i % 2 == 0 ? 1.0 : -1.0) * g[i] * h[i][j];
+                m[j] = std::abs (sum);
+            }
+            for (int j = 0; j < numFormants; ++j)
+            {
+                const auto rel = m[j] / juce::jmax (m[0], 1.0e-12);
+                g[j] *= std::pow (target[j] / juce::jmax (rel, 1.0e-12), 0.7);
+            }
+            const auto g0 = g[0];
+            for (int j = 0; j < numFormants; ++j)
+                g[j] = juce::jlimit (target[j] * 0.251189, target[j] * 3.981072, g[j] / g0); // ±12 dB
+        }
+        for (int j = 0; j < numFormants; ++j)
+            outDb[j] = (float) juce::Decibels::gainToDecibels (g[j], -200.0);
+    }
+
+    void setVowel (int voice, float v, float shift)
     {
         const auto i = juce::jmin (3, (int) v);
         const auto t = v - (float) i;
-        const auto& lo = set[i];
-        const auto& hi = set[i + 1];
-        for (int b = 0; b < 3; ++b)
+        const auto& lo = table[voice][i];
+        const auto& hi = table[voice][i + 1];
+        for (int b = 0; b < numFormants; ++b)
         {
             const auto f = juce::jlimit (30.0, 0.45 * sampleRate,
                                          (double) shift * std::exp2 ((1.0f - t) * std::log2 (lo.f[b]) + t * std::log2 (hi.f[b])));
             const auto bw = (double) shift * ((1.0f - t) * lo.bw[b] + t * hi.bw[b]);
-            const auto aDb = (1.0f - t) * lo.a[b] + t * hi.a[b];
-            const auto w = juce::MathConstants<double>::twoPi * f / sampleRate;
-            const auto alpha = std::sin (w) / (2.0 * (f / bw));
-            const auto a0 = 1.0 + alpha;
+            const auto gDb = (1.0f - t) * gainDb[voice][i][b] + t * gainDb[voice][i + 1][b];
+            const auto k = klatt (f, bw, b > 0);
             auto& c = coef[(size_t) b];
-            c.b0 = (float) (alpha / a0);
-            c.a1 = (float) (-2.0 * std::cos (w) / a0);
-            c.a2 = (float) ((1.0 - alpha) / a0);
-            c.gain = juce::Decibels::decibelsToGain (aDb);
+            c.a = (float) k.a;
+            c.b = (float) k.b;
+            c.c = (float) k.c;
+            c.gain = (float) ((b % 2 == 0 ? 1.0 : -1.0) * juce::Decibels::decibelsToGain ((double) gDb, -200.0) / k.peak);
         }
     }
 
     double sampleRate = 44100.0, lfoPhase = 0.0;
     int countdown = 0;
-    std::array<Coef, 3> coef {};
-    std::array<std::array<Z, 3>, 2> state {};
+    float gainDb[2][5][numFormants] {};
+    std::array<Coef, numFormants> coef {};
+    std::array<Channel, 2> state {};
 };
