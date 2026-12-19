@@ -145,7 +145,7 @@ struct Params
         chipNoiseMode = get ("chipNoiseMode"); chipWave = get ("chipWave"); chipWaveLevel = get ("chipWaveLevel");
         chipVelocity = get ("chipVelocity"); chipFilter = get ("chipFilter"); chipDpcm = get ("chipDpcm"); chipDpcmLoop = get ("chipDpcmLoop");
         fmMode = get ("fmMode"); fmAlgorithm = get ("fmAlgorithm");
-        pvVoice = get ("pvVoice"); pvWave1 = get ("pvWave1"); pvRange1 = get ("pvRange1"); pvWave2 = get ("pvWave2"); pvRange2 = get ("pvRange2");
+        pvVoice = get ("pvVoice"); pvPoly = get ("pvPoly"); pvVoices = get ("pvVoices"); pvWave1 = get ("pvWave1"); pvRange1 = get ("pvRange1"); pvWave2 = get ("pvWave2"); pvRange2 = get ("pvRange2");
         pvDetune = get ("pvDetune"); pvFm = get ("pvFm"); pvGlide = get ("pvGlide"); pvDrift = get ("pvDrift");
         pvMix1 = get ("pvMix1"); pvMix2 = get ("pvMix2"); pvNoise = get ("pvNoise"); pvFilterMode = get ("pvFilterMode");
         pvCutoff = get ("pvCutoff"); pvReso = get ("pvReso"); pvEnvAmount = get ("pvEnvAmount");
@@ -459,7 +459,7 @@ struct Params
                        *chipSweep {}, *chipSweepRate {}, *chipArp {}, *chipArpSpeed {}, *chipVibDepth {}, *chipVibRate {}, *chipVibDelay {},
                        *chipNoiseMode {}, *chipWave {}, *chipWaveLevel {}, *chipVelocity {}, *chipFilter {}, *chipDpcm {}, *chipDpcmLoop {},
                        *fmMode {}, *fmAlgorithm {}, *fmFeedback {},
-                       *pvVoice {}, *pvWave1 {}, *pvRange1 {}, *pvWave2 {}, *pvRange2 {}, *pvDetune {}, *pvFm {}, *pvGlide {}, *pvDrift {},
+                       *pvVoice {}, *pvPoly {}, *pvVoices {}, *pvWave1 {}, *pvRange1 {}, *pvWave2 {}, *pvRange2 {}, *pvDetune {}, *pvFm {}, *pvGlide {}, *pvDrift {},
                        *pvMix1 {}, *pvMix2 {}, *pvNoise {}, *pvFilterMode {}, *pvCutoff {}, *pvReso {}, *pvEnvAmount {},
                        *pvFAttack {}, *pvFDecay {}, *pvFSustain {}, *pvFRelease {}, *pvFLoop {},
                        *pvAAttack {}, *pvADecay {}, *pvASustain {}, *pvARelease {}, *pvALoop {},

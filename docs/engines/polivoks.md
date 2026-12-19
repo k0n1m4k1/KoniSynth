@@ -32,6 +32,9 @@ How the controls work:
 **DRIFT**, in the column of the power switch (next to RANGE), is not on the instrument's panel (nor is RANGE): the
 slow oscillator drift, up to the factory spec of +/-0.5 % in 4 h (about 9 cents); 0-100 % / 30 %.
 
+**POLY** (below RANGE) and **VOICES** (below DRIFT) are not on the instrument either (the Polivoks is
+duophonic): an optional polyphony, off by default. See [Playing it](#playing-it).
+
 A blinking dot next to a control's name means its value differs from the loaded preset.
 
 **Range** (the key left of DRIFT, in the column of the power switch: up = Original, down = Extended; not on the original) sets the travel of the knobs whose range on the original is known:
@@ -60,7 +63,7 @@ The envelope and glide times are RC time constants (the time to fall to 37 %), a
 | PHONES (ТЛФ.) | Headphone level on the original. Dimmed: set the level in your audio device or host. | - |
 | TUNE (НАСТРОЙКА) | Tuning of the whole instrument (adds to the global fine tune). The original's range is at least +/-12 %. | -221..+221 cents / 0 |
 | GLIDE (ГЛИССАНДО) | Portamento of generator I only (exponential, like an RC circuit). | 0-1.03 s (Extended: 0-2 s) / 0 s |
-| VOICE (1-ГОЛ. / 2-ГОЛ.) | 1 voice (Mono) or 2 voices (Duo: lowest key to generator II, highest to generator I). | Mono, Duo / Mono |
+| VOICE (1-ГОЛ. / 2-ГОЛ.) | 1 voice (Mono) or 2 voices (Duo: lowest key to generator II, highest to generator I). Dimmed with POLY on. | Mono, Duo / Mono |
 | VOLUME (ГРОМКОСТЬ) | Output level of the preset (the same as OUTPUT in the effects strip). | -30..+24 dB / 0 dB |
 | OUTPUT (ВЫХОД) | Output mute on the original. Dimmed: mute the track in your host, or use PANIC. | - |
 
@@ -113,7 +116,13 @@ POWER (СЕТЬ) is drawn only; its lamp is lit while the engine runs.
 - **Mono:** both VCOs play the last key held. Releasing a key returns to the previous held key.
 - **Duo:** with two keys held, the highest goes to VCO1 and the lowest to VCO2. With one key, both play it.
 - **Envelopes retrigger** on every new key (multiple trigger).
-- **PEDAL (ПЕДАЛЬ)**, below RANGE and DRIFT, is the original's foot pedal: it adds up to +5000 Hz to the cutoff
+- **Poly (not on the original):** with **POLY** pressed, each key gets a full voice: both generators on its note (as
+  in Mono), its own filter, envelopes and glide, all on the same panel settings; the LFO and the noise are shared.
+  **VOICES** sets how many (2-8, default 4; dimmed without POLY). A key beyond that takes a released voice, else the
+  oldest. VOICE (Mono / Duo) has no effect, and KEY ON works as a sustain pedal. One note sounds as in Mono; the
+  voices are summed as in an analog mixer, so chords are louder and dense ones are rounded off softly instead of
+  clipping. Each voice runs its own 4x filter: CPU grows with the notes held.
+- **PEDAL (ПЕДАЛЬ)**, below POLY and VOICES, is the original's foot pedal: it adds up to +5000 Hz to the cutoff
   (estimated range). The mod wheel (the one in KEYS, or whatever source it has) drives it by default. It is a normal
   control: right-click > MIDI Learn and move your expression pedal or any knob to drive it instead; the default gives
   way as soon as PEDAL has its own source.
@@ -218,7 +227,7 @@ overview](../specifications.md).
 | Latency reported to the DAW | 4 samples (0.083 ms at 48 kHz) | Measured. The DAW compensates it. It comes from the 4x oversampling of the filter. |
 | Internal delay | The same 4 samples | Measured: the half-band IIR filters of the 4x oversampling |
 | Memory | no measurable increase (<= 0.1 MiB) | Measured. Calculated: about 10 KiB; nothing is loaded. |
-| Voices | 2 (Duo: high note on VCO 1, low on VCO 2) | One filter, one amplifier |
+| Voices | 2 (Duo: high note on VCO 1, low on VCO 2) | One filter, one amplifier. With POLY (not on the original): 2-8 full voices |
 | Output | Mono |  |
 | Internal rate | Host rate; the filter at 4x (192 kHz at 48 kHz) |  |
 

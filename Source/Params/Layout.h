@@ -1030,6 +1030,9 @@ static APVTS::ParameterLayout createLayout()
     {
         const StringArray waves { "Triangle", "Saw", "Square", "Pulse 1", "Pulse 2" }, ranges { "32'", "16'", "8'", "4'", "2'" };
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "pvVoice", 1 },  "Polivoks Voice", StringArray { "Mono", "Duo" }, 0));
+        // Poly (1.2.1, apagado por defecto; el aparato es duofónico): voces completas, cada una con sus 2 VCO y su filtro a 4×
+        l.add (std::make_unique<AudioParameterBool>   (ParameterID { "pvPoly", 1 },   "Polivoks Poly", false, twoModes ("Off", "Poly")));
+        l.add (std::make_unique<AudioParameterInt>    (ParameterID { "pvVoices", 1 }, "Polivoks Voices", 2, 8, 4));
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "pvWave1", 1 },  "Polivoks VCO1 Wave", waves, 1));
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "pvRange1", 1 }, "Polivoks VCO1 Range", ranges, 2));
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "pvWave2", 1 },  "Polivoks VCO2 Wave", waves, 1));

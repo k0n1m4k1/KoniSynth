@@ -102,7 +102,18 @@ static juce::String paramHelp (const juce::String& id)
                     "synthesis via Munt, with your own ROMs. Gravis UltraSound: GF1 wavetable with your own patches. "
                     "M-VAVE FM-1: runs your own FM-1 firmware. Minimoog Model D: the classic monophonic synthesizer, 3 oscillators and the ladder filter, in its 1970 and 1978 versions and the Model C prototype." },
         { "pvVoice", "Play one note at a time (Mono) or two (Duo).\n"
-                     "Duo: the lowest key goes to VCO2 and the highest to VCO1, as on the original." },
+                     "Duo: the lowest key goes to VCO2 and the highest to VCO1, as on the original.\n"
+                     "With Poly on, this switch has no effect: each voice plays both VCOs on its own note." },
+        { "pvPoly", "Not on the original, which is duophonic. Poly plays several notes at once: each is a full voice with "
+                    "its own two VCOs on its note (as in Mono), its own filter and envelopes, all on the same panel "
+                    "settings. The LFO and the noise are shared.\n"
+                    "Set how many with Voices. Glide works per voice, from the last note that voice played. KEY ON "
+                    "works as a sustain pedal.\n"
+                    "Default: Off (Mono or Duo, as the Polivoks)." },
+        { "pvVoices", "How many notes Poly plays at once, 2 to 8. Only with Poly on. Default 4.\n"
+                      "A new note beyond that takes over a released voice, else the oldest.\n"
+                      "The voices are summed as in an analog mixer: one note sounds as in Mono, and dense chords are "
+                      "rounded off softly instead of clipping." },
         { "pvWave1", "Waveform of the Polivoks VCO1." },
         { "pvRange1", "Octave of VCO1, from 32' (lowest) to 2', one octave per step.\n"
                       "Glide acts only on VCO1, as on the original." },

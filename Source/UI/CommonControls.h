@@ -26,7 +26,7 @@ inline bool singleVoice (APVTS& s)
         case 2:  return value (s, "vl1Poly") == 0;
         case 6:  return value (s, "fmMono") == 1;
         case 7:  { const auto v = value (s, "chipVoice"); return v != 3 && v != 8; } // todas menos Poly y Poly + VRC6
-        case 8:  return value (s, "pvVoice") == 0;
+        case 8:  return value (s, "pvVoice") == 0 && value (s, "pvPoly") == 0;
         case 10: return value (s, "mdVoice") >= 3;                                   // PSG Noise, DAC Sample, FM Ch3 Special
         case 17: return value (s, "mmPoly") == 0;                                    // Minimoog: monofónico salvo con Poly
         default: return false;

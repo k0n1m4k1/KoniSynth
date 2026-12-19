@@ -558,6 +558,7 @@ public:
         pot ("pvGlide", 160, 350, S::minMax, "GLIDE", "\xd0\x93\xd0\x9b\xd0\x98\xd0\xa1\xd0\xa1\xd0\x90\xd0\x9d\xd0\x94\xd0\x9e")->travel =
             originalTravel ("pvGlide", 0.0f, R::glideMax);
         key ("pvVoice", 292, 345, 1, "1 VOICE", "2 VOICES", "VOICE", "1-\xd0\x93\xd0\x9e\xd0\x9b. / 2-\xd0\x93\xd0\x9e\xd0\x9b.");
+        voiceKey = controls.back().first.get();
         pot ("outputGain", 160, 450, S::zeroToSix, "VOLUME", "\xd0\x93\xd0\xa0\xd0\x9e\xd0\x9c\xd0\x9a\xd0\x9e\xd0\xa1\xd0\xa2\xd0\xac",
              u ("VOLUME (\xd0\x93\xd0\xa0\xd0\x9e\xd0\x9c\xd0\x9a\xd0\x9e\xd0\xa1\xd0\xa2\xd0\xac): ") + paramTooltip (koni.apvts, "outputGain"));
         key ("", 292, 444, 1, {}, {}, "OUTPUT", "\xd0\x92\xd0\xab\xd0\xa5\xd0\x9e\xd0\x94",
@@ -621,10 +622,18 @@ public:
              "RANGE: " + paramTooltip (koni.apvts, "pvRangeMode") + " Not a control of the original panel.");
         pot ("pvDrift", 1540, 105, S::zeroToSix, "DRIFT", "",
              "DRIFT: " + paramTooltip (koni.apvts, "pvDrift") + " Not a control of the original panel.");
-        // Debajo, ПЕДАЛЬ: accesorio que se enchufa detrás (manual p. 13), como mando para asignarle la rueda (por defecto) o
+        // Segunda fila, la polifonía opcional (1.2.1): tecla POLY bajo RANGE (suelta = como el aparato, hundida = Poly) y el
+        // conmutador VOICES (2..8) bajo DRIFT, atenuado sin Poly. Tampoco son mandos del aparato: sin rótulo ruso
+        key ("pvPoly", 1436, 215, 1, "OFF", "POLY", "POLY", "",
+             "POLY: " + paramTooltip (koni.apvts, "pvPoly") + " Not a control of the original panel.");
+        rotary ("pvVoices", 1540, 220, { { -120.0f, "2" }, { -80.0f, "3" }, { -40.0f, "4" }, { 0.0f, "5" }, { 40.0f, "6" }, { 80.0f, "7" },
+                                         { 120.0f, "8" } }, "VOICES", "");
+        voicesCtl = controls.back().first.get();
+        voicesCtl->setTooltip ("VOICES: " + paramTooltip (koni.apvts, "pvVoices") + " Not a control of the original panel.");
+        // Debajo de las dos filas, ПЕДАЛЬ: accesorio que se enchufa detrás (manual p. 13), como mando para asignarle la rueda (por defecto) o
         // cualquier controlador
         add (std::make_unique<PvControl> (koni, "pvPedal", K::pedal, "PEDAL", u ("\xd0\x9f\xd0\x95\xd0\x94\xd0\x90\xd0\x9b\xd0\xac"), juce::String()),
-             1494, 290);
+             1494, 350);
 
         // Logo ПОЛИВОКС y emblema de Formanta: SVG trazado sobre la foto (tools/make_polivoks_logo.py)
         logo = juce::Drawable::createFromImageData (BinaryData::logo_svg, BinaryData::logo_svgSize);
@@ -754,7 +763,8 @@ public:
     }
 
     // Diseño: panel de la foto escalada (x 105-1456 px de la foto -> 1400 px) con la columna de СЕТЬ ensanchada hasta
-    // stripRight (1600 px de la foto) para RANGE, DRIFT y ПЕДАЛЬ, más mejillas de 14 px: 28 + 1495 · 1400/1351 = 1577,2 x 512 px
+    // stripRight (1600 px de la foto) para RANGE, DRIFT, POLY, VOICES y ПЕДАЛЬ, más mejillas de 14 px: 28 + 1495 · 1400/1351 =
+    // 1577,2 x 512 px
     static constexpr float stripRight = 1600.0f;
     static constexpr float instrumentW = 28.0f + (stripRight - 105.0f) * 1400.0f / 1351.0f, designW = instrumentW, designH = 512.0f;
 
@@ -879,6 +889,10 @@ private:
         if (! isShowing()) return; // oculto (otro motor, bloque plegado) o ventana minimizada: nada que mostrar
         for (auto& c : controls)
             c.first->refresh();
+        // Mandos sin efecto (35 %, como updateInert): VOICES sin Poly; la tecla VOICE (Mono / Duo) con Poly
+        const auto poly = koni.apvts.getRawParameterValue ("pvPoly")->load() > 0.5f;
+        voicesCtl->setAlpha (poly ? 1.0f : 0.35f);
+        voiceKey->setAlpha (poly ? 0.35f : 1.0f);
         // LED del modulador (sigue al LFO) y diagrama (corte, resonancia y modo)
         // Brillo en 8 niveles y como mucho 10 cambios por segundo: cada cambio del LED repinta la zona del mando SPEED y cuesta
         // a Direct2D ~0,8 % de un núcleo por cambio y segundo (medido: 30 cambios/s = 20-25 %). Con el LFO a más de 5 Hz el LED
@@ -902,6 +916,8 @@ private:
 
     KoniSynthProcessor& koni;
     std::vector<std::pair<std::unique_ptr<PvControl>, juce::Point<float>>> controls;
+    PvControl* voiceKey = nullptr;  // VOICE (Mono / Duo): sin efecto con Poly
+    PvControl* voicesCtl = nullptr; // VOICES: sin efecto sin Poly
     float s = 1.0f, sx = 1.0f, sy = 1.0f, lfoShown = 0.0f, responseShown = -1.0f;
     int ledTicks = 0;
     juce::Point<float> origin;
