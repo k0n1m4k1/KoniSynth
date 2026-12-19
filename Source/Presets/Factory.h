@@ -35,12 +35,14 @@ struct FactoryPreset
 // "Video Games" con solo los efectos de juego (legacyCategory traduce la de los presets de usuario anteriores).
 // Organ, Guitar, Woodwind, Mallets y World (familias de instrumento), Cinematic (aperturas y texturas de cine) e Hybrid
 // (mezclas que no imitan un instrumento acústico concreto), desde la 1.0.1. Los presets guardan la categoría como texto,
-// no como índice: el orden de la lista solo decide el de los menús y se puede insertar en medio
+// no como índice: el orden de la lista solo decide el de los menús y se puede insertar en medio.
+// Rhythm (1.2.1): presets en los que un ritmo suena solo (VL-1, Omnichord, kits con patrón), de cualquier motor; los kits
+// para tocar desde el teclado siguen en Drums
 static const juce::StringArray& presetCategories()
 {
     static const juce::StringArray list { "Init", "Bass", "Lead", "Pad", "Keys", "Organ", "Mallets", "Brass", "Woodwind",
-                                          "Strings", "Guitar", "Pluck", "World", "Sequence", "Drums", "FX", "Cinematic",
-                                          "Hybrid", "Video Games", "Nature", "Vocal", "Vocoder" };
+                                          "Strings", "Guitar", "Pluck", "World", "Sequence", "Rhythm", "Drums", "FX",
+                                          "Cinematic", "Hybrid", "Video Games", "Nature", "Vocal", "Vocoder" };
     return list;
 }
 
@@ -165,13 +167,13 @@ static const std::vector<FactoryPreset>& factoryPresets()
                           { "ambientOn", 1 }, { "ambientSize", 0.7f }, { "ambientMix", 0.3f } }, {}, "Mono melody C3-C4: the whistle sounds 2 octaves higher", 48, 60 },
         // Trio, "Da Da Da" (1982): ritmo Rock-1 + voz Piano del VL-1 (Wikipedia "Casio VL-1"; MusicTech "Rewind").
         // Piano = código 00453200; tempo 0 = 130,9 BPM (la pista mide 132,6 BPM según cs.uwaterloo.ca, Hott Tracks 048)
-        { "Da Da Da (VL-1)", "Keys", { { "outputGain", 0 }, { "engine", 2 }, { "vl1Sound", 0 }, { "vl1Attack", 0 }, { "vl1Decay", 4 }, { "vl1SustainLevel", 5 },
+        { "Da Da Da (VL-1)", "Rhythm", { { "outputGain", 0 }, { "engine", 2 }, { "vl1Sound", 0 }, { "vl1Attack", 0 }, { "vl1Decay", 4 }, { "vl1SustainLevel", 5 },
                           { "vl1SustainTime", 3 }, { "vl1Release", 2 }, { "vl1Vibrato", 0 }, { "vl1Tremolo", 0 },
                           { "vl1Rhythm", 5 }, { "vl1Tempo", 0 } }, {}, "The rhythm starts by itself; play a simple riff, C4-C5", 60, 72 },
         // Códigos de fábrica del VL-1 (VL1Defs.h): Fantasy 10099630, Violin 23099130
         { "VL-1 Fantasy", "Lead", { { "outputGain", -2.3f }, { "engine", 2 }, { "vl1Sound", 1 }, { "vl1Attack", 0 }, { "vl1Decay", 0 }, { "vl1SustainLevel", 9 },
                           { "vl1SustainTime", 9 }, { "vl1Release", 6 }, { "vl1Vibrato", 3 }, { "vl1Tremolo", 0 } }, {}, "Monophonic melody, C4-C5", 60, 72 },
-        { "VL-1 Violin Bossa", "Strings", { { "outputGain", 1.1f }, { "engine", 2 }, { "vl1Sound", 2 }, { "vl1Attack", 3 }, { "vl1Decay", 0 }, { "vl1SustainLevel", 9 },
+        { "VL-1 Violin Bossa", "Rhythm", { { "outputGain", 1.1f }, { "engine", 2 }, { "vl1Sound", 2 }, { "vl1Attack", 3 }, { "vl1Decay", 0 }, { "vl1SustainLevel", 9 },
                           { "vl1SustainTime", 9 }, { "vl1Release", 1 }, { "vl1Vibrato", 3 }, { "vl1Tremolo", 0 },
                           { "vl1Rhythm", 7 }, { "vl1Tempo", 2 } }, {}, "The rhythm starts by itself; play a melody, C4-C5", 60, 72 },
         // Sonidos de ROM con su código de fábrica (VL1Defs.h del emulador linuxmao-org; formato de 8 cifras: muzines.co.uk
@@ -213,35 +215,35 @@ static const std::vector<FactoryPreset>& factoryPresets()
                           { "genxDecay", 0.15f }, { "genxCutoff", 6000.0f }, { "genxRes", 0.6f }, { "genxLfoWave", 1 }, { "genxLfoRate", 8.0f },
                           { "genxDelay", 1 }, { "genxTime", 120.0f }, { "genxRepeats", 0.5f } }, {}, "Short taps on the PAD or keys, C3-C5", 48, 72 },
         // Omnichord: ritmo Rock 1 con bajo (el que suena en "Clint Eastwood" según MusicTech), y arpa sola con mucho sustain
-        { "Omnichord Rock 1", "Sequence", { { "outputGain", -4.5f }, { "engine", 4 }, { "omniRhythm", 1 }, { "omniTempo", 84.0f }, { "omniSustain", 0.6f } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
+        { "Omnichord Rock 1", "Rhythm", { { "outputGain", -4.5f }, { "engine", 4 }, { "omniRhythm", 1 }, { "omniTempo", 84.0f }, { "omniSustain", 0.6f } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
         { "Omnichord Strum", "Pluck", { { "outputGain", 2.3f }, { "engine", 4 }, { "omniSustain", 0.9f }, { "omniChordLevel", 0.2f },
                           { "ambientOn", 1 }, { "ambientMix", 0.3f } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
-        { "Omnichord Latin", "Sequence", { { "outputGain", -5.1f }, { "engine", 4 }, { "omniRhythm", 6 }, { "omniTempo", 112.0f } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
+        { "Omnichord Latin", "Rhythm", { { "outputGain", -5.1f }, { "engine", 4 }, { "omniRhythm", 6 }, { "omniTempo", 112.0f } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
         // Ritmos de fábrica del OM-84 (Perfect Circuit, matrixsynth): Disco y Country
-        { "Omnichord Disco", "Sequence", { { "outputGain", -5.6f }, { "engine", 4 }, { "omniRhythm", 9 } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
-        { "Omnichord Country", "Sequence", { { "outputGain", -2.6f }, { "engine", 4 }, { "omniRhythm", 8 } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
+        { "Omnichord Disco", "Rhythm", { { "outputGain", -5.6f }, { "engine", 4 }, { "omniRhythm", 9 } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
+        { "Omnichord Country", "Rhythm", { { "outputGain", -2.6f }, { "engine", 4 }, { "omniRhythm", 8 } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
         // Omnichord grabado y ralentizado, "deep jukebox sound" (Eno/Lanois, "Deep Blue Day": Wikipedia "Omnichord"; una fuente)
         { "Omnichord Deep Jukebox", "Pluck", { { "outputGain", 2.1f }, { "engine", 4 }, { "omniHarpOctave", -1 }, { "omniSustain", 1.0f },
                           { "ambientOn", 1 }, { "ambientSize", 0.8f }, { "ambientMix", 0.4f } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
         // OM-27 (1981): placa con la cola larga del primer modelo (cursor hasta 3,58 V), y dos de sus seis ritmos con el bajo
         { "Omnichord 1981 Strum", "Pluck", { { "outputGain", 0.2f }, { "engine", 4 }, { "omniModel", 0 }, { "omniSustain", 0.8f },
                           { "omniChordLevel", 0.3f } }, {}, "Hold a chord key below C4; strum the keys from C4 up" },
-        { "Omnichord 1981 Rock", "Sequence", { { "outputGain", -2.9f }, { "engine", 4 }, { "omniModel", 0 }, { "omniRhythm", 1 }, { "omniTempo", 100.0f } },
+        { "Omnichord 1981 Rock", "Rhythm", { { "outputGain", -2.9f }, { "engine", 4 }, { "omniModel", 0 }, { "omniRhythm", 1 }, { "omniTempo", 100.0f } },
                           {}, "Hold a chord key below C4; strum the keys from C4 up" },
-        { "Omnichord 1981 Slow Rock", "Sequence", { { "outputGain", -2.2f }, { "engine", 4 }, { "omniModel", 0 }, { "omniRhythm", 3 }, { "omniTempo", 76.0f } },
+        { "Omnichord 1981 Slow Rock", "Rhythm", { { "outputGain", -2.2f }, { "engine", 4 }, { "omniModel", 0 }, { "omniRhythm", 3 }, { "omniTempo", 76.0f } },
                           {}, "Hold a chord key below C4; strum the keys from C4 up" },
         // Cajas de ritmos (kits de los service notes de Roland)
-        { "808 Electro", "Drums", { { "outputGain", 0 }, { "engine", 5 }, { "drumKit", 2 }, { "drumPattern", 5 }, { "drumTempo", 112.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
-        { "808 Long Boom", "Drums", { { "outputGain", -2 }, { "engine", 5 }, { "drumKit", 2 }, { "drumDecay", 0.6f }, { "drumTone", 0.3f },
+        { "808 Electro", "Rhythm", { { "outputGain", 0 }, { "engine", 5 }, { "drumKit", 2 }, { "drumPattern", 5 }, { "drumTempo", 112.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
+        { "808 Long Boom", "Rhythm", { { "outputGain", -2 }, { "engine", 5 }, { "drumKit", 2 }, { "drumDecay", 0.6f }, { "drumTone", 0.3f },
                           { "drumPattern", 6 }, { "drumTempo", 90.0f }, { "drumSwing", 0.12f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
-        { "808 Synth Pop", "Drums", { { "outputGain", -0.6f }, { "engine", 5 }, { "drumKit", 2 }, { "drumPattern", 7 }, { "drumTempo", 118.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
-        { "CR-78 Rock", "Drums", { { "outputGain", -1.5f }, { "engine", 5 }, { "drumKit", 1 }, { "cr78Row1", 1 }, { "drumTempo", 120.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
+        { "808 Synth Pop", "Rhythm", { { "outputGain", -0.6f }, { "engine", 5 }, { "drumKit", 2 }, { "drumPattern", 7 }, { "drumTempo", 118.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
+        { "CR-78 Rock", "Rhythm", { { "outputGain", -1.5f }, { "engine", 5 }, { "drumKit", 1 }, { "cr78Row1", 1 }, { "drumTempo", 120.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
         // Mini Pops 7: Oxygène IV = Slow Rock + Rock sujetos con cinta; Oxygène VI = Rumba + Bossa Nova (entrevista a
         // Jarre en newagemusic.guide). Solo se combinan ritmos de la misma fila (manual de Bucket Pops) y en la de Slow Rock
         // están Rock 2 y Rock 4: se usa Rock 2 (deducción). Tempos estimados; patrones propios, no los del hardware
-        { "Oxygene IV Rhythm", "Drums", { { "outputGain", -1.7f }, { "engine", 5 }, { "drumKit", 0 }, { "drumPattern", 19 }, { "drumPattern2", 2 }, { "drumTempo", 96.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
-        { "Oxygene VI Rhythm", "Drums", { { "outputGain", -1.6f }, { "engine", 5 }, { "drumKit", 0 }, { "drumPattern", 22 }, { "drumPattern2", 8 }, { "drumTempo", 120.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
-        { "CR-78 Bossa", "Drums", { { "outputGain", -2.0f }, { "engine", 5 }, { "drumKit", 1 }, { "cr78Row2", 8 }, { "drumTempo", 126.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
+        { "Oxygene IV Rhythm", "Rhythm", { { "outputGain", -1.7f }, { "engine", 5 }, { "drumKit", 0 }, { "drumPattern", 19 }, { "drumPattern2", 2 }, { "drumTempo", 96.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
+        { "Oxygene VI Rhythm", "Rhythm", { { "outputGain", -1.6f }, { "engine", 5 }, { "drumKit", 0 }, { "drumPattern", 22 }, { "drumPattern2", 8 }, { "drumTempo", 120.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
+        { "CR-78 Bossa", "Rhythm", { { "outputGain", -2.0f }, { "engine", 5 }, { "drumKit", 1 }, { "cr78Row2", 8 }, { "drumTempo", 126.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
         // FM 6-Op. E.Piano: algoritmo 5 con el modulador del "tine" a ratio 14 (Paul Colbert, One Two Testing, nov. 1983)
         // y niveles/decays de DecentSampler fm6op (portadoras 0,90/0,70/0,55; moduladores 0,55/0,40/0,30, decay 0,25-0,40 s, sustain 0).
         // Conversión a escala DX7 propia: no es el patch de ROM
@@ -865,11 +867,11 @@ static const std::vector<FactoryPreset>& factoryPresets()
                           { "filterKey", 0.5f }, { "lfoOn", 1 }, { "lfoRate", 5.2f }, { "lfoDepth", 0.04f }, { "atVibrato", 0.5f },
                           { "echoOn", 1 }, { "echoSync", 2 }, { "echoFeedback", 0.3f }, { "echoMix", 0.2f } }, {}, "Mono lead, C3-C5", 48, 72 },
         // Patrones de RhythmPatterns.h sin preset: Funk (4), Reggae (14), Shuffle (18). Tempos estimados
-        { "808 Funk", "Drums", { { "outputGain", 0 }, { "engine", 5 }, { "drumKit", 2 }, { "drumPattern", 4 }, { "drumTempo", 104.0f }, { "drumSwing", 0.1f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
-        { "808 Dub Reggae", "Drums", { { "outputGain", 1.9f }, { "engine", 5 }, { "drumKit", 2 }, { "drumPattern", 14 }, { "drumTempo", 76.0f }, { "drumTune", -2.0f },
+        { "808 Funk", "Rhythm", { { "outputGain", 0 }, { "engine", 5 }, { "drumKit", 2 }, { "drumPattern", 4 }, { "drumTempo", 104.0f }, { "drumSwing", 0.1f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
+        { "808 Dub Reggae", "Rhythm", { { "outputGain", 1.9f }, { "engine", 5 }, { "drumKit", 2 }, { "drumPattern", 14 }, { "drumTempo", 76.0f }, { "drumTune", -2.0f },
                           { "springOn", 1 }, { "springMix", 0.35f }, { "springDecay", 3.5f },
                           { "echoOn", 1 }, { "echoSync", 2 }, { "echoFeedback", 0.45f }, { "echoMix", 0.2f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
-        { "CR-78 Shuffle", "Drums", { { "outputGain", -7.6f }, { "engine", 5 }, { "drumKit", 1 }, { "cr78Row2", 2 }, { "drumTempo", 100.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
+        { "CR-78 Shuffle", "Rhythm", { { "outputGain", -7.6f }, { "engine", 5 }, { "drumKit", 1 }, { "cr78Row2", 2 }, { "drumTempo", 100.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
         // Tom electrónico de pad hexagonal: triangular + ruido (arquitectura del módulo SDS-V: syntherjack.net/?p=89) con caída de
         // tono de +12 st, τ 120 ms. Tocar C2-C3. Cifras propias
         { "Hex Pad Tom", "Drums", { { "outputGain", -1.1f }, { "wave", 1 }, { "noiseLevel", 0.25f }, { "attack", 0.001f }, { "decay", 0.6f }, { "sustain", 0.0f }, { "release", 0.6f },
@@ -941,14 +943,14 @@ static const std::vector<FactoryPreset>& factoryPresets()
         { "Electric Donk Bass", "Bass", { { "wave", 1 }, { "complexOn", 1 }, { "modWave", 0 }, { "modRatio", 2.0f }, { "modPhase", 0.0f }, { "fmIndex", 1.37f }, { "mtxSrc1", 3 }, { "mtxDst1", 15 }, { "mtxAmt1", 1.0f }, { "attack", 0.0002f }, { "decay", 0.117f }, { "sustain", 0.074f }, { "release", 0.3f }, { "filterOn", 1 }, { "filterMode", 2 }, { "cutoff", 500.0f }, { "resonance", 0.45f }, { "filterEnv", 0.28f }, { "filterAttack", 0.0002f }, { "filterDecay", 0.4f }, { "filterSustain", 0.0f }, { "stringLevel", 0.2339f }, { "stringExcite", 1 }, { "stringDecay", 0.1f }, { "stringBright", 0.85f }, { "stringPick", 0.08f }, { "formantOn", 1 }, { "formantVoice", 0 }, { "formantVowel", 3.0f }, { "formantShift", -4.0f }, { "formantMix", 0.45f }, { "tubeOn", 1 }, { "tubeDrive", 9.0f }, { "outputGain", 1.8f } }, {}, "Offbeat notes around G2", 40, 47 },
         // El mismo donk a contratiempo: pasos 3, 7, 11 y 15 (Producer School; Bonedo), 155 BPM (hardbass: 150-175)
         { "Hardbass Donk Bounce", "Sequence", { { "outputGain", 5.6f }, { "wave", 1 }, { "complexOn", 1 }, { "modWave", 0 }, { "modRatio", 2.0f }, { "modPhase", 112.0f }, { "fmIndex", 1.2f }, { "pitchEnvAmount", 19.0f }, { "pitchEnvDecay", 30.0f }, { "attack", 0.0002f }, { "decay", 0.065f }, { "sustain", 0.08f }, { "release", 0.3f }, { "filterOn", 1 }, { "filterMode", 2 }, { "cutoff", 750.0f }, { "resonance", 0.45f }, { "filterEnv", 0.7f }, { "filterAttack", 0.0002f }, { "filterDecay", 0.08f }, { "filterSustain", 0.0f }, { "stringLevel", 0.2339f }, { "stringExcite", 1 }, { "stringDecay", 0.1f }, { "stringBright", 0.85f }, { "stringPick", 0.08f }, { "formantOn", 1 }, { "formantVoice", 0 }, { "formantVowel", 3.0f }, { "formantShift", -4.0f }, { "formantMix", 0.7f }, { "tubeOn", 1 }, { "tubeDrive", 9.0f }, { "seqOn", 1 }, { "seqLength", 16 }, { "seqRate", 3 }, { "seqGate", 0.9f }, { "arpBpm", 155.0f }, { "stepOn1", 0 }, { "stepOn2", 0 }, { "stepOn3", 1 }, { "stepOn4", 0 }, { "stepOn5", 0 }, { "stepOn6", 0 }, { "stepOn7", 1 }, { "stepOn8", 0 }, { "stepOn9", 0 }, { "stepOn10", 0 }, { "stepOn11", 1 }, { "stepOn12", 0 }, { "stepOn13", 0 }, { "stepOn14", 0 }, { "stepOn15", 1 }, { "stepOn16", 0 } }, {}, "Hold G2 (the sequencer plays the offbeats)", 43, 43 },
-        { "Hardbass Kit", "Drums", { { "outputGain", -2.4f }, { "engine", 5 }, { "drumKit", 2 }, { "drumPattern", 29 }, { "drumTempo", 155.0f }, { "drumTone", 0.7f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
+        { "Hardbass Kit", "Rhythm", { { "outputGain", -2.4f }, { "engine", 5 }, { "drumKit", 2 }, { "drumPattern", 29 }, { "drumTempo", 155.0f }, { "drumTone", 0.7f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
         // Kit TR-808 sin patrón (lo carga el selector de motor): bombo de decay largo, su rasgo más conocido (Wikipedia
         // "Roland TR-808"; MusicRadar)
         { "808 Kit", "Drums", { { "outputGain", 0.6f }, { "engine", 5 }, { "drumKit", 2 }, { "drumDecay", 0.4f } }, {}, "Drum keys: C2 kick, D2 snare, F#2 closed hat, A#2 open hat", 35, 75 },
         // CR-78, preset Disco a 96 BPM (Phil Collins, "In the Air Tonight": Wikipedia "Roland CR-78" y "In the Air Tonight"; Reverb)
-        { "CR-78 Disco", "Drums", { { "outputGain", -0.1f }, { "engine", 5 }, { "drumKit", 1 }, { "cr78Row1", 5 }, { "drumTempo", 96.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
+        { "CR-78 Disco", "Rhythm", { { "outputGain", -0.1f }, { "engine", 5 }, { "drumKit", 1 }, { "cr78Row1", 5 }, { "drumTempo", 96.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
         // CR-78, Cha-Cha + Rumba a la vez (Blondie, "Heart of Glass": Roland Cloud; happymag). Tempo no publicado: el por defecto
-        { "CR-78 Cha-Cha + Rumba", "Drums", { { "outputGain", -2.8f }, { "engine", 5 }, { "drumKit", 1 }, { "drumPattern", 10 }, { "drumPattern2", 22 } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
+        { "CR-78 Cha-Cha + Rumba", "Rhythm", { { "outputGain", -2.8f }, { "engine", 5 }, { "drumKit", 1 }, { "drumPattern", 10 }, { "drumPattern2", 22 } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
         // Hoover de los 90: el del Roland Alpha Juno (preset de fábrica de Eric Persing): sierra + pulso con el ancho movido por un
         // LFO rápido, chorus, una octava abajo, entra alta y cae (Wikipedia, "Hoover sound"; MusicRadar). No es una Super Saw. Los
         // valores del aparato no están publicados: los del LFO (5,5 Hz, 80 %) son una estimación. 3 voces a 25 ct

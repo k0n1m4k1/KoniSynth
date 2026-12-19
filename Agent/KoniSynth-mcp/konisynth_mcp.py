@@ -285,7 +285,7 @@ def save_preset(name: str, category: str = "Init", play_hint: str | None = None,
                 play_high: int | None = None, port: int | None = None) -> dict[str, Any]:
     """Save the current sound as a new user preset (fails if a user preset with that name exists). `category` must be one
     of the categories shown by list_presets (Bass, Lead, Pad, Keys, Organ, Mallets, Brass, Woodwind, Strings, Guitar,
-    Pluck, World, Sequence, Drums, FX, Cinematic, Hybrid, Video Games, Nature, Vocal, Vocoder or Init).
+    Pluck, World, Sequence, Rhythm, Drums, FX, Cinematic, Hybrid, Video Games, Nature, Vocal, Vocoder or Init).
     `play_hint`: how to play it, in English, up to 200 characters ("Hold E3; release stops the pattern").
     `play_low`/`play_high`: recommended range as MIDI notes (60 = C4), both or neither. Omitted, the preset keeps the
     hint and range of the current sound (those of the loaded preset)."""

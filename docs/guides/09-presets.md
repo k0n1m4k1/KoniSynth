@@ -15,7 +15,7 @@
 | Rename (pencil), Delete (bin) | Only for user presets. Delete asks for confirmation and cannot be undone. |
 
 Categories: Init, Bass, Lead, Pad, Keys, Organ, Mallets, Brass, Woodwind, Strings, Guitar, Pluck, World, Sequence,
-Drums, FX, Cinematic, Hybrid, Video Games, Nature, Vocal, Vocoder.
+Rhythm, Drums, FX, Cinematic, Hybrid, Video Games, Nature, Vocal, Vocoder.
 
 ## Trying sounds with your own pattern
 
