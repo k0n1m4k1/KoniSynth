@@ -75,7 +75,12 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         const auto baseHz = juce::MidiMessage::getMidiNoteInHertz (note) * KoniTuning::ratio (note); // microafinación (Dsp/Tuning.h)
         const auto newHz = stackCents != 0.0f ? baseHz * std::exp2 ((double) stackCents / 1200.0) : baseHz;
         // Glide Mode Per Voice: desde la nota anterior de esta voz (glide polifónico); Last Note: desde la última pulsada
-        const auto lastHz = (int) params.glideMode->load() == 1 ? voiceLastHz : params.lastNoteHz.load();
+        // Si esta misma voz sigue sonando (legato o redisparo en Mono/Legato), el glide parte de su tono instantáneo, como el
+        // RC de un monofónico analógico: un glide interrumpido continúa desde donde iba. Antes partía del tono nominal de la
+        // nota anterior y el tono saltaba (p. ej. glide de 1,3 s cortado a los 0,2 s: salto de casi todo el intervalo)
+        const auto continuing = (pendingLegato || pendingRetrigger) && voiceLastHz > 0.0;
+        const auto lastHz = continuing ? voiceLastHz * std::exp2 ((double) glideSemis / 12.0)
+                          : (int) params.glideMode->load() == 1 ? voiceLastHz : params.lastNoteHz.load();
         const auto glideMs = params.glide->load();
         glideSemis = glideMs > 0.0f && lastHz > 0.0 ? (float) (12.0 * std::log2 (lastHz / baseHz)) : 0.0f;
         params.lastNoteHz = baseHz;
@@ -161,6 +166,7 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         // que desplazaría el resto de la secuencia de la nota)
         noteRandom = (float) KoniRandom::unit (KoniRandom::mix (voiceSeed ^ 0x52414E44ull));
         vcaFeedFactor = (float) KoniRandom::unit (KoniRandom::mix (voiceSeed ^ 0x564341ull)); // VCA Click: signo y cantidad de esta nota
+        thermalState = (juce::uint32) KoniRandom::mix (voiceSeed ^ 0x54484Dull) | 1u; // ruido térmico de la entrada del filtro
         satL.reset ((int) params.voiceSatMode->load());
         satR.reset ((int) params.voiceSatMode->load());
         fbL = fbR = fbHpXL = fbHpYL = fbHpXR = fbHpYR = 0.0f; // Feedback: sin la cola de la nota anterior
@@ -577,6 +583,7 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         const auto* blockSample = sampleSlot.current.load (std::memory_order_acquire);
         cutoffKnobTarget = params.cutoff->load();
         const auto cutoffKeyMul = std::exp2 (params.filterKey->load() * keyOctaves);
+        const auto filterKeyPerSemi = params.filterKey->load() / 12.0f; // octavas de corte por semitono de glide
         const auto baseCutoff = cutoffKnobTarget * cutoffSpread * cutoffKeyMul;
         const auto maxCutoff  = 0.45f * (float) sampleRate;
 
@@ -679,6 +686,9 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
                     cutoffKnob = cutoffKnobTarget;
             }
             auto semis = bendSmoothed + memberBendSmoothed + glideSemis + pitchEnvAmount * pitchEnvValue + fineSemis;
+            // Seguimiento de teclado del filtro con el glide: la tensión de teclado ya deslizada mueve también el corte, como
+            // en el Minimoog (Minimoog.h:560). Antes el corte saltaba a la nota nueva al pulsar y el tono llegaba después
+            const auto glideFilterOct = filterKeyPerSemi * glideSemis;
             glideSemis *= glideCoef;
             pitchEnvValue *= pitchEnvCoef;
 
@@ -1058,7 +1068,7 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
             {
                 const auto baseNow = cutoffKnob == cutoffKnobTarget ? baseCutoff : cutoffKnob * cutoffSpread * cutoffKeyMul;
                 const auto fc = juce::jlimit (20.0f, maxCutoff,
-                                              baseNow * std::exp2 (envOctaves * filterEnvValue + lfoOctaves));
+                                              baseNow * std::exp2 (envOctaves * filterEnvValue + lfoOctaves + glideFilterOct));
                 auto kNow = k, compNow = inputComp, driveNow = driveGain, normNow = driveNorm, wetNow = cleanWet; // resonancia y drive (matriz)
                 if (matrix.targets[ModMatrix::dstResonance])
                 {
@@ -1082,7 +1092,7 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
                     auto in = std::tanh (driveNow * 0.5f * x) * normNow;
                     if (cleanDrive)
                         in = 0.5f * x + wetNow * (in - 0.5f * x);
-                    return 2.0f * f.process (comp * in, g, kNow, filterMode, fc, (float) sampleRate, filterSpread);
+                    return 2.0f * f.process (comp * in + thermalNoise(), g, kNow, filterMode, fc, (float) sampleRate, filterSpread);
                 };
                 if (ladderQuality == 0) // Classic: la ruta original, sin cambios
                 {
@@ -1123,7 +1133,7 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
                         auto in = sat * normNow;
                         if (cleanDrive)
                             in = linear + wetNow * (in - linear);
-                        return (double) (2.0f * f.process (comp * in, gOs, kNow, filterMode, fc, rateOs, filterSpread));
+                        return (double) (2.0f * f.process (comp * in + thermalNoise(), gOs, kNow, filterMode, fc, rateOs, filterSpread));
                     };
                     auto runOs = [&] (VoiceFilters::VoiceFilter& f, LadderOs& o, float x)
                     {
@@ -4074,6 +4084,16 @@ private:
     float satWet = 0.0f;
     float fbL = 0.0f, fbR = 0.0f, fbHpXL = 0.0f, fbHpYL = 0.0f, fbHpXR = 0.0f, fbHpYR = 0.0f; // Feedback: toma y su paso alto
     float staticCents = 0.0f, cutoffSpread = 1.0f;
+    // Ruido térmico del par de entrada del filtro, tras la etapa de Drive (no lo amplifica): uniforme ±2e-5, el del Minimoog
+    // (Minimoog.h:548-550: 2e-5 en unidades de 2VT; un oscilador a tope llega a la escalera con 0,478 allí y 0,5 aquí:
+    // -88 dB). Inaudible, pero sin él una escalera sin señal no autooscila nunca: con Reso al máximo y los osciladores en 0,
+    // el filtro analógico real canta. LCG de Numerical Recipes, sembrado por nota (reproducible)
+    juce::uint32 thermalState = 1u;
+    float thermalNoise() noexcept
+    {
+        thermalState = thermalState * 1664525u + 1013904223u;
+        return 2.0e-5f * ((float) (thermalState >> 8) * (2.0f / 16777216.0f) - 1.0f);
+    }
     // Deriva (updateDrift): cents por unidad de Drift, valor actual y paso de la rampa
     static constexpr int driftHop = 128; // 2,7 ms a 48 kHz (la deriva corta hacia 10 Hz)
     KoniRandom::Pink voicePink, osc2Pink, osc3Pink;
