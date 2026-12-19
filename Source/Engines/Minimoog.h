@@ -402,7 +402,11 @@ private:
             const auto y = (1.0 - r) * x + r * std::sin (juce::MathConstants<double>::halfPi * x);
             return y + a * (y * y - m);
         };
-        // Rectángulo 0 / -3,5 V: alto (0 V) durante la fracción d; anchos 50 / 29 / 15 % (divisor 1,5k / 1k / 7,5k a -10 V)
+        // Rectángulo 0 / -3,5 V: alto (0 V) durante la fracción d; anchos 50 / 29 / 15 % (divisor 1,5k / 1k / 7,5k a -10 V).
+        // Model D (1978): medidos en dos aparatos (vídeo de YouTube CD89Mt1TRnU, 24:25-25:40, Do3 y Do4; ajuste de h2..h12 al
+        // espectro de un pulso, User/Minimoog/fit_duty.py): cuadrada 48,3-49,0 % en los dos (pares a -24/-30 dB; el ideal no
+        // tiene), ancho 29-30 %, estrecho 17,8-18,3 % (un aparato; el otro, toma dudosa). Se toman 48,6 / 29 / 18 %. La placa
+        // antigua conserva los del divisor (sin medidas)
         const auto rect = [ph, dt] (double d)
         {
             const auto sq = (ph < d ? 1.0 : -1.0) + (double) polyBlep (ph, dt) - (double) polyBlep (std::fmod (ph + 1.0 - d, 1.0), dt);
@@ -414,9 +418,9 @@ private:
             case 0:  v = tri(); break;
             case 1:  v = o == 2 ? -saw : 0.825 * tri() + 0.175 * saw; break; // Osc 3: sierra invertida; Osc 1 y 2: tri-saw (10k / 47k)
             case 2:  v = saw; break;
-            case 3:  d = 0.50; break;
+            case 3:  d = c.old ? 0.50 : 0.486; break;
             case 4:  d = 0.29; break;
-            default: d = 0.15; break;
+            default: d = c.old ? 0.15 : 0.18; break;
         }
         if (d > 0.0)
         {
