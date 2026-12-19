@@ -13,7 +13,7 @@
 # Uso: python tools/measure_cpu.py <KoniBench.exe> <KoniSynth.vst3> <salida.json> [--reps=5] [--long=60] [--short=1]
 #      [--only=<texto>]  (solo escenarios cuyo nombre lo contenga)  [--set=engines|maths|extra|variants|synth]
 #      maths: modelos de Math Models; extra: Theremin, ANS y GUS con sonido real; variants: modelos con panel propio
-#      (8-Bit, OPL, Stylophone, Omnichord) y la PAiA 3750; synth: las opciones del Synth que más cuestan; fm1: M-VAVE FM-1 con el firmware de --fw=<.fwsc> (el usuario
+#      (8-Bit, OPL, Stylophone, Omnichord, Minimoog) y la PAiA 3750; synth: las opciones del Synth que más cuestan; fm1: M-VAVE FM-1 con el firmware de --fw=<.fwsc> (el usuario
 #      lo aporta; sin él el motor no arranca). En un export el FM-1 avanza la máquina en el hilo de audio, así que el tiempo
 #      de pared incluye la emulación; en tiempo real va en un hilo propio (Fm1.h, Worker)
 # Copiar antes los binarios a una carpeta propia si otra sesión puede recompilar build/.
@@ -60,7 +60,8 @@ def hits(notes, secs, every=0.5):
 
 
 ENGINES = ['KoniSynth', 'Theremin', 'Casio VL-1', 'Stylophone', 'Omnichord', 'Yamaha DX7 (FM 6-Op)', '8-Bit/DPCM', 'Polivoks',
-           'ANS', 'Mega Drive', 'SNES', 'N64', 'OPL (AdLib / Sound Blaster)', 'Roland MT-32', 'Gravis UltraSound']
+           'ANS', 'Mega Drive', 'SNES', 'N64', 'OPL (AdLib / Sound Blaster)', 'Roland MT-32', 'Gravis UltraSound',
+           'Minimoog Model D']
 KITS = ['Korg Mini Pops 7 (1966)', 'PAiA 3750 Drum Set (1977)', 'Roland CR-78 (1978)', 'Roland TR-808 (1980)',
         'Roland TR-606 (1981)', 'Roland TR-909 (1983)', 'Roland TR-707 (1985)', 'Roland TR-727 (1985)']
 GM_DRUMS = [36, 38, 42, 46, 45, 50, 39, 49]   # BD SD CH OH LT HT CP CY (mapa GM)
@@ -75,6 +76,7 @@ VARIANTS = [
                                                   'OPLL (YM2413, 1986)', 'VRC7 (Konami, 1991)']),
     ('Stylophone', 'Stylophone Model', ['1968', 'S-1', 'Gen X-2 (experimental)']),
     ('Omnichord', 'Omnichord Model', ['OM-27 (1981)', 'OM-84 (1984)']),
+    ('Minimoog Model D', 'Minimoog Model', ['Model C (1970 prototype)', 'Model D (1970)', 'Model D (1978)']),
 ]
 
 MATH_MODELS = ['Noise Burst', 'Pick', 'Bow', 'Hammer', 'E-Bow', 'Modal', 'Reed', 'Flute', 'Brass', 'Banded', 'Shaker', 'Mallet']

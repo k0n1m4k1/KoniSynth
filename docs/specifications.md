@@ -134,6 +134,7 @@ devices belong to the host, so a track costs less than these standalone figures.
 | [Yamaha DX7 (FM 6-Op)](engines/fm-6op.md) | 0.63 % | 2.17 % | 0.32 | +0.3 MiB |
 | [8-Bit/DPCM](engines/chip-8bit.md) | 0.34 % | 0.33 % | 0.32 | +0.2 MiB |
 | [Polivoks](engines/polivoks.md) | 0.85 % | 0.96 % | 0.083 (reported to the DAW) | <= 0.1 MiB |
+| [Moog Minimoog Model C/D](engines/minimoog.md) | 0.47 % (measured 0.56 % on 1.2.0, scaled to this session) | mono | 0 | <= 0.1 MiB |
 | [ANS](engines/ans.md) | 0.75 % (score) | - | 0 | <= 0.1 MiB |
 | [Mega Drive](engines/mega-drive.md) | 0.55 % | 1.57 % | 0.15 | <= 0.1 MiB |
 | [SNES](engines/snes.md) | 0.30 % | 0.46 % | 0.48-1.13 | +0.3 MiB |
