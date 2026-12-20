@@ -731,7 +731,7 @@ public:
                    .withControlRows (2);
         formantSection.withToggle (s, "formantOn").withCombo (s, "formantVoice").withExtraToggle (s, "formantTune", "Tune F1")
                       .withKnob (s, "formantVowel", "Vowel").withKnob (s, "formantShift", "Shift").withKnob (s, "formantRate", "Morph")
-                      .withKnob (s, "formantDepth", "Depth").withKnob (s, "formantMix", "Mix")
+                      .withKnob (s, "formantDepth", "Depth").withKnob (s, "formantMix", "Mix").withKnob (s, "formantModel", "Model")
                       .withSideBody (formantView, fxScreenWidth) // carta de vocales F1 / F2
                       .withRowBreak (3).withControlUnit (72); // 1U del grupo COLOR: 3 + 2 perillas
         // Voice MIDI Control: cómo responde el Synth a lo que se toca (modo de voz, glide, rueda, aftertouch, MPE) y cómo reparte

@@ -811,6 +811,9 @@ static APVTS::ParameterLayout createLayout()
     // Tune F1: F1 sube hasta la nota más aguda que suena cuando esta lo supera, como hacen las sopranos (FormantFilter). Apagado
     // por defecto: los presets y estados anteriores no cambian
     l.add (std::make_unique<AudioParameterBool>   (ParameterID { "formantTune", 1 },  "Formant Tune F1", false));
+    // Modelo del filtro de formantes: Table = tabla cantada de Csound en paralelo (el de siempre); Tract = tracto vocal físico
+    // (funciones de área de Story 2008 por un modelo de línea de transmisión) en cascada (Effects/Formant.h)
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "formantModel", 1 }, "Formant Model", StringArray { "Table", "Tract" }, 0));
 
     l.add (std::make_unique<AudioParameterBool>  (ParameterID { "tubeOn", 1 },    "Tube On", false));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "tubeDrive", 1 }, "Tube Drive", NormalisableRange<float> (0.0f, 24.0f), 9.0f, decibels));

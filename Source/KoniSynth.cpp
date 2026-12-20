@@ -1600,7 +1600,7 @@ public:
                 {
                     if (! formantWasOn)
                         formant.reset();
-                    formant.process (buffer, params, params.formantTune->load() > 0.5f ? highestSynthHz() : 0.0);
+                    formant.process (buffer, params, params.formantTune->load() > 0.5f ? lowestSynthHz() : 0.0);
                 }
                 formantWasOn = params.formantOn->load() > 0.5f;
 
@@ -2926,15 +2926,15 @@ private:
     juce::uint64 commonSeed = 0;
 
 public:
-    // Frecuencia de la nota más aguda que suena en el Synth (poly, mono y bus parafónico; release incluido); 0 si ninguna.
+    // Frecuencia de la nota más grave que suena en el Synth (poly, mono y bus parafónico; release incluido); 0 si ninguna.
     // La usa Tune F1 del filtro de formantes. Hilo de audio
-    double highestSynthHz() const
+    double lowestSynthHz() const
     {
         auto hz = 0.0;
         for (const auto* s : { &synth, &monoSynth, &paraSynth })
             for (int i = 0; i < s->getNumVoices(); ++i)
                 if (const auto* v = dynamic_cast<const SynthVoice*> (s->getVoice (i)); v != nullptr && v->isVoiceActive())
-                    hz = std::max (hz, v->noteFrequency());
+                    hz = hz > 0.0 ? std::min (hz, v->noteFrequency()) : v->noteFrequency();
         return hz;
     }
 

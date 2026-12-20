@@ -23,10 +23,21 @@
 // k = 1,1 [E]: con k = 1 el fundamental cae en la cresta de F1 (BW 40-60 Hz) y la nota afinada salta 9-19 dB sobre sus
 // vecinas; con 1,1 el nivel sigue la curva natural (O femenina, G4-C6: -8,9 / -8,4 / -10,2 / -11,6 / -14,0 dB; modelo del
 // filtro, scratchpad/tune_model.py). F3-F5, como mínimo en el anterior. f0: la nota más aguda que suena (procesador,
-// highestSynthHz), suavizada con un polo de 20 ms [E]; al soltar todo se conserva la última. Sin afinar, la tabla tal cual.
+// lowestSynthHz), suavizada con un polo de 20 ms [E]; al soltar todo se conserva la última. Sin afinar, la tabla tal cual.
+// La más grave y no la más aguda: el filtro es uno para todo el acorde y con la aguda (E5 en un acorde E4-E5) F1 subía a
+// 725 Hz y F2 a 1450 Hz, la plantilla de una A, para todas las notas; con la grave la vocal se conserva y una nota sola o una
+// línea melódica se afinan igual.
+// Model = Tract: los F1-F5 y sus anchos de banda salen del tracto vocal de Story (2008, funciones de área por resonancia
+// magnética) con un modelo de línea de transmisión con pérdidas (TractFormants.h, generado por tools/gen_tract_formants.py;
+// error medio 2,6 % frente a los formantes que calcula Story). Ocho resonadores de Klatt (F1-F8) en CASCADA, cada uno con ganancia 1
+// en continua: los niveles relativos de los formantes salen solos del modelo, como en la rama en cascada de Klatt (1980), sin
+// tabla de ganancias. F6-F8 hacen de corrección de polos superiores (Klatt 1980): con solo F1-F5 la salida caía 14-45 dB
+// por encima de 4 kHz frente a Table (medido, Vowel Morph Pad) y sonaba apagada con un silbido. Female: tracto 0,85 veces más corto, formantes ×1/0,85 [E: proporción típica mujer/hombre, sin fuente
+// verificada]. Compensación de nivel: tractComp (medida, abajo).
+#include "TractFormants.h"
 struct FormantFilter
 {
-    static constexpr int numFormants = 5;
+    static constexpr int numFormants = 5, maxResonators = TractFormants::numFormants;
     struct Vowel { float f[numFormants], a[numFormants], bw[numFormants]; };
     static constexpr Vowel table[2][5] = {
         { { { 600, 1040, 2250, 2450, 2750 }, { 0, -7, -9, -9, -20 },    { 60, 70, 110, 120, 130 } },    // bass A (Table D.6)
@@ -51,7 +62,7 @@ struct FormantFilter
     }
     void reset() { state = {}; lfoPhase = 0.0; countdown = 0; trackHz = 0.0; }
 
-    // f0Hz: nota más aguda que suena con Tune F1 (0 = sin afinación o sin notas)
+    // f0Hz: nota más grave que suena con Tune F1 (0 = sin afinación o sin notas)
     void process (juce::AudioBuffer<float>& buffer, const Params& p, double f0Hz)
     {
         const auto smooth = 1.0 - std::exp (-32.0 / (0.020 * sampleRate)); // 20 ms, por paso de 32 muestras
@@ -60,6 +71,7 @@ struct FormantFilter
         const auto mix = p.formantMix->load();
         const auto lfoInc = p.formantRate->load() / sampleRate;
         const auto depth = p.formantDepth->load();
+        const auto tract = p.formantModel->load() > 0.5f;
         const auto channels = juce::jmin (2, buffer.getNumChannels());
 
         for (int i = 0; i < buffer.getNumSamples(); ++i)
@@ -72,7 +84,10 @@ struct FormantFilter
                     trackHz = trackHz > 0.0 ? trackHz + smooth * (f0Hz - trackHz) : f0Hz;
                 else if (p.formantTune->load() < 0.5f)
                     trackHz = 0.0;
-                setVowel (voice, vowel, shift, trackHz);
+                if (tract)
+                    setTract (voice, vowel, shift, trackHz);
+                else
+                    setVowel (voice, vowel, shift, trackHz);
             }
             lfoPhase += lfoInc;
             if (lfoPhase >= 1.0) lfoPhase -= 1.0;
@@ -84,6 +99,20 @@ struct FormantFilter
                 const auto dx = x - s.x1; // primera diferencia (F2-F5)
                 s.x1 = x;
                 float wet = 0.0f;
+                if (tract) // cascada: cada resonador alimenta al siguiente
+                {
+                    auto y = x;
+                    for (int b = 0; b < maxResonators; ++b)
+                    {
+                        auto& z = s.r[(size_t) b];
+                        const auto& c = coef[(size_t) b];
+                        y = c.a * y + c.b * z.y1 + c.c * z.y2;
+                        z.y2 = z.y1;
+                        z.y1 = y;
+                    }
+                    buffer.setSample (ch, i, x + mix * (tractComp * y - x));
+                    continue;
+                }
                 for (int b = 0; b < numFormants; ++b)
                 {
                     auto& z = s.r[(size_t) b];
@@ -101,7 +130,7 @@ struct FormantFilter
 private:
     struct Coef { float a = 0.0f, b = 0.0f, c = 0.0f, gain = 0.0f; };
     struct Res { float y1 = 0.0f, y2 = 0.0f; };
-    struct Channel { float x1 = 0.0f; std::array<Res, numFormants> r {}; };
+    struct Channel { float x1 = 0.0f; std::array<Res, maxResonators> r {}; };
 
     // Resonador de Klatt para F y BW (Hz): coeficientes y módulo de su respuesta en F (con la primera diferencia si diff)
     struct Klatt { double a, b, c, peak; };
@@ -166,6 +195,31 @@ private:
             outDb[j] = (float) juce::Decibels::gainToDecibels (g[j], -200.0);
     }
 
+    // Coeficientes de la cascada del tracto (Model = Tract) en la vocal v (0..4), con Female, Shift y Tune F1
+    void setTract (int voice, float v, float shift, double tuneHz)
+    {
+        const auto pos = juce::jlimit (0.0f, (float) (TractFormants::numPoints - 1), v * (float) TractFormants::stepsPerVowel);
+        const auto i = juce::jmin ((int) pos, TractFormants::numPoints - 2);
+        const auto t = pos - (float) i;
+        const auto scale = (double) shift * (voice == 1 ? 1.0 / 0.85 : 1.0);
+        const auto fAt = [&] (int b) { return scale * std::exp2 ((1.0f - t) * std::log2 (TractFormants::freq[i][b]) + t * std::log2 (TractFormants::freq[i + 1][b])); };
+        const auto tuned = 1.1 * tuneHz > fAt (0);
+        auto fPrev = 0.0;
+        for (int b = 0; b < maxResonators; ++b)
+        {
+            const auto fTuned = ! tuned ? fAt (b) : b == 0 ? 1.1 * tuneHz : b == 1 ? std::max (fAt (b), 2.2 * tuneHz) : std::max (fAt (b), fPrev);
+            const auto f = juce::jlimit (30.0, 0.45 * sampleRate, fTuned);
+            fPrev = f;
+            const auto bw = scale * ((1.0f - t) * TractFormants::bw[i][b] + t * TractFormants::bw[i + 1][b]);
+            const auto k = klatt (f, bw, false);
+            auto& c = coef[(size_t) b];
+            c.a = (float) k.a;
+            c.b = (float) k.b;
+            c.c = (float) k.c;
+            c.gain = 1.0f;
+        }
+    }
+
     void setVowel (int voice, float v, float shift, double tuneHz)
     {
         const auto i = juce::jmin (3, (int) v);
@@ -192,8 +246,9 @@ private:
     }
 
     double sampleRate = 44100.0, lfoPhase = 0.0, trackHz = 0.0;
+    static constexpr float tractComp = 1.0f; // nivel de Tract frente a Table (pendiente de medir)
     int countdown = 0;
     float gainDb[2][5][numFormants] {};
-    std::array<Coef, numFormants> coef {};
+    std::array<Coef, maxResonators> coef {};
     std::array<Channel, 2> state {};
 };

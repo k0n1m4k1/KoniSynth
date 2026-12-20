@@ -39,7 +39,7 @@ struct Params
         bendRange = get ("bendRange"); modWheelDepth = get ("modWheelDepth");
         atFilter = get ("atFilter"); atVibrato = get ("atVibrato"); atAmp = get ("atAmp");
         formantOn = get ("formantOn"); formantVoice = get ("formantVoice"); formantVowel = get ("formantVowel");
-        formantShift = get ("formantShift"); formantRate = get ("formantRate"); formantDepth = get ("formantDepth"); formantMix = get ("formantMix"); formantTune = get ("formantTune");
+        formantShift = get ("formantShift"); formantRate = get ("formantRate"); formantDepth = get ("formantDepth"); formantMix = get ("formantMix"); formantTune = get ("formantTune"); formantModel = get ("formantModel");
         glideMode = get ("glideMode");
         voiceMode = get ("voiceMode"); keyPriority = get ("keyPriority"); voiceDetune = get ("voiceDetune"); unisonStack = get ("unisonStack");
         voiceCount = get ("voiceCount"); glide = get ("glide"); pitchEnvAmount = get ("pitchEnvAmount"); pitchEnvDecay = get ("pitchEnvDecay");
@@ -344,7 +344,7 @@ struct Params
     }
 
     std::atomic<float> *bendRange {}, *modWheelDepth {}, *atFilter {}, *atVibrato {}, *atAmp {};
-    std::atomic<float> *formantOn {}, *formantVoice {}, *formantVowel {}, *formantShift {}, *formantRate {}, *formantDepth {}, *formantMix {}, *formantTune {};
+    std::atomic<float> *formantOn {}, *formantVoice {}, *formantVowel {}, *formantShift {}, *formantRate {}, *formantDepth {}, *formantMix {}, *formantTune {}, *formantModel {};
     std::atomic<float> *seqOn {}, *seqLength {}, *seqRate {}, *seqGate {}, *seqLatch {}; // (seqSteps, legado: sin puntero, no suena)
     std::array<std::atomic<float>*, seqMaxSteps> stepNote {}, stepOn {}, stepTie {};
     struct FmOp

@@ -1779,9 +1779,15 @@ static juce::String paramHelp (const juce::String& id)
         { "formantRate", "How fast the automatic vowel morph moves." },
         { "formantDepth", "How many vowels the automatic morph sweeps (0 = off)." },
         { "formantMix", "Balance between the original and the vowel-filtered sound." },
+        { "formantModel", "How the vowels are made.\n"
+                          "Table: five resonances from a table of sung vowels (Csound), the classic sound.\n"
+                          "Tract: a physical model of the human vocal tract, built from MRI measurements of a real singer "
+                          "(Story 2008): the resonances and their levels come out of the shape of the throat and mouth, "
+                          "and between vowels the tract moves through the shapes in between. Female shortens the tract. "
+                          "Default Table." },
         { "formantTune", "Tune F1: when a note is higher than the first formant of the vowel, the formant rises to the "
                          "note, as sopranos do by opening the jaw. Without it, high notes fall between the formants and "
-                         "get thin and quiet (an Ooh above C5). Follows the highest note that sounds. Default Off." },
+                         "get thin and quiet (an Ooh above C5). Follows the lowest note that sounds, so a chord keeps its vowel. Default Off." },
         { "bendRange", "How far your controller's pitch bend wheel bends, in semitones." },
         { "macro1", "Performance macro 1: one knob that moves all the parameters assigned to it at once, each between "
                     "its From and To values.\n"
