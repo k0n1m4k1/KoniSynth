@@ -90,8 +90,14 @@ turn **Vowel**. To make it move by itself, raise **Depth**.
 | **Morph** | Speed of the automatic movement between vowels. | 0.02-10 Hz / 0.5 Hz |
 | **Depth** | How many vowels that movement covers. 0 = it stays still. | 0-2 / 0 |
 | **Mix** | Original sound against filtered sound. | 0-100 % / 100 % |
+| **Model** | How the vowels are made. **Table**: five resonances from a table of sung vowels, the classic sound. **Tract**: a physical model of the human vocal tract, built from MRI scans of a real singer. The resonances and their levels come from the shape of the throat and mouth. Between vowels, the mouth passes through the shapes in between. With Female, the tract is shorter. | Table, Tract / Table |
+| **Tune F1** (button) | High notes can sit above the first formant of the vowel, and then they sound thin and quiet. Tune F1 makes that formant rise with the note, as sopranos do when they open the jaw. It follows the lowest note that sounds, so a chord keeps its vowel. | Off, On / Off |
 
-Hear it in: **Vowel Morph Pad**, **Talk Box Lead**.
+In Tract, high notes come out louder than low ones (about 11 dB across two octaves): their fundamental lands on the formant
+peaks, as in a real voice. For the most natural choir, feed the filter with the **Glottal (LF)** wavetable of the Synth
+(see the Synth guide).
+
+Hear it in: **Choir Aah** (Table), **Choir Ooh**, **Vowel Morph Pad** and **Poly Vox Humana** (Tract), **Talk Box Lead**.
 
 ### Tube saturation
 
