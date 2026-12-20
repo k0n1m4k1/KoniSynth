@@ -2656,6 +2656,7 @@ public:
                 restoreWavetable (apvts.state.getProperty (osc2WtPathProp).toString(), wtOsc2);
                 restoreWavetable (apvts.state.getProperty (osc3WtPathProp).toString(), wtOsc3); // sin la propiedad: la tabla incluida
                 restoreCabIr (apvts.state.getProperty (cabIrPathProp).toString());
+                updateDx7Bank(); // el banco .syx ya, como los samples: sin esperar al temporizador (un render sin bucle de mensajes no lo cargaba)
                 restoreTuning();
                 // El host debe releer los valores: el wrapper CLAP lo traduce a params->rescan (clap-validator,
                 // state-reproducibility); en VST3 es el aviso de valores cambiados
