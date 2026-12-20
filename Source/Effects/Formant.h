@@ -17,6 +17,13 @@
 // log2, ganancia en dB y BW linealmente entre las vocales vecinas. Shift multiplica F y BW por 2^(st/12). Morph: LFO seno que
 // barre ±Depth vocales alrededor de Vowel. Compensación ×5,7 (+15,1 dB): mismo nivel medio que el filtro anterior con una
 // sierra (C3-C4 bass, C4-C6 soprano; scratchpad/formant_comp.py). Coeficientes recalculados cada 32 muestras.
+// Tune F1 (formantTune): afinación de resonancias de las sopranos (Henrich, Smith y Wolfe, JASA 129(2), 2011; Joliveau, Smith
+// y Wolfe, Nature 427, 2004): R1 cerca de f0 cuando f0 supera la R1 del habla, y la mayoría a la vez R2 cerca de 2f0; con f0
+// algo por debajo de la resonancia (Titze 1988, 2008, citado ahí). Aquí, si k·f0 supera F1: F1 = k·f0 y F2 = max(F2, 2k·f0),
+// k = 1,1 [E]: con k = 1 el fundamental cae en la cresta de F1 (BW 40-60 Hz) y la nota afinada salta 9-19 dB sobre sus
+// vecinas; con 1,1 el nivel sigue la curva natural (O femenina, G4-C6: -8,9 / -8,4 / -10,2 / -11,6 / -14,0 dB; modelo del
+// filtro, scratchpad/tune_model.py). F3-F5, como mínimo en el anterior. f0: la nota más aguda que suena (procesador,
+// highestSynthHz), suavizada con un polo de 20 ms [E]; al soltar todo se conserva la última. Sin afinar, la tabla tal cual.
 struct FormantFilter
 {
     static constexpr int numFormants = 5;
@@ -42,10 +49,12 @@ struct FormantFilter
                 solveGains (table[v][k], gainDb[v][k]);
         reset();
     }
-    void reset() { state = {}; lfoPhase = 0.0; countdown = 0; }
+    void reset() { state = {}; lfoPhase = 0.0; countdown = 0; trackHz = 0.0; }
 
-    void process (juce::AudioBuffer<float>& buffer, const Params& p)
+    // f0Hz: nota más aguda que suena con Tune F1 (0 = sin afinación o sin notas)
+    void process (juce::AudioBuffer<float>& buffer, const Params& p, double f0Hz)
     {
+        const auto smooth = 1.0 - std::exp (-32.0 / (0.020 * sampleRate)); // 20 ms, por paso de 32 muestras
         const auto voice = juce::jlimit (0, 1, (int) p.formantVoice->load());
         const auto shift = std::exp2 (p.formantShift->load() / 12.0f);
         const auto mix = p.formantMix->load();
@@ -59,7 +68,11 @@ struct FormantFilter
             {
                 countdown = 32;
                 const auto vowel = juce::jlimit (0.0f, 4.0f, p.formantVowel->load() + depth * (float) std::sin (juce::MathConstants<double>::twoPi * lfoPhase));
-                setVowel (voice, vowel, shift);
+                if (f0Hz > 0.0)
+                    trackHz = trackHz > 0.0 ? trackHz + smooth * (f0Hz - trackHz) : f0Hz;
+                else if (p.formantTune->load() < 0.5f)
+                    trackHz = 0.0;
+                setVowel (voice, vowel, shift, trackHz);
             }
             lfoPhase += lfoInc;
             if (lfoPhase >= 1.0) lfoPhase -= 1.0;
@@ -153,16 +166,20 @@ private:
             outDb[j] = (float) juce::Decibels::gainToDecibels (g[j], -200.0);
     }
 
-    void setVowel (int voice, float v, float shift)
+    void setVowel (int voice, float v, float shift, double tuneHz)
     {
         const auto i = juce::jmin (3, (int) v);
         const auto t = v - (float) i;
         const auto& lo = table[voice][i];
         const auto& hi = table[voice][i + 1];
+        const auto fAt = [&] (int b) { return (double) shift * std::exp2 ((1.0f - t) * std::log2 (lo.f[b]) + t * std::log2 (hi.f[b])); };
+        const auto tuned = 1.1 * tuneHz > fAt (0); // Tune F1: R1 = 1,1·f0 y R2 >= 2,2·f0 si la nota supera F1
+        auto fPrev = 0.0;
         for (int b = 0; b < numFormants; ++b)
         {
-            const auto f = juce::jlimit (30.0, 0.45 * sampleRate,
-                                         (double) shift * std::exp2 ((1.0f - t) * std::log2 (lo.f[b]) + t * std::log2 (hi.f[b])));
+            const auto fTuned = ! tuned ? fAt (b) : b == 0 ? 1.1 * tuneHz : b == 1 ? std::max (fAt (b), 2.2 * tuneHz) : std::max (fAt (b), fPrev);
+            const auto f = juce::jlimit (30.0, 0.45 * sampleRate, fTuned);
+            fPrev = f;
             const auto bw = (double) shift * ((1.0f - t) * lo.bw[b] + t * hi.bw[b]);
             const auto gDb = (1.0f - t) * gainDb[voice][i][b] + t * gainDb[voice][i + 1][b];
             const auto k = klatt (f, bw, b > 0);
@@ -174,7 +191,7 @@ private:
         }
     }
 
-    double sampleRate = 44100.0, lfoPhase = 0.0;
+    double sampleRate = 44100.0, lfoPhase = 0.0, trackHz = 0.0;
     int countdown = 0;
     float gainDb[2][5][numFormants] {};
     std::array<Coef, numFormants> coef {};

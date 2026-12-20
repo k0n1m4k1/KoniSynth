@@ -254,9 +254,9 @@ public:
     // Las wavetables del motor Synth (which): 0 = la fuente Wavetable, 1 = Osc 2 y 2 = Osc 3 en modo Wavetable. Mismo código para
     // las tres; cada una con su DataSlot, su parámetro de tabla, su ruta en el estado y su aviso
     static constexpr int wtMain = 0, wtOsc2 = 1, wtOsc3 = 2, numWavetableSlots = 3;
-    // Índices del parámetro de tabla (wtTable, osc2WtTable, osc3WtTable): 0 None (sin tabla), 1..5 las incluidas
-    // (WavetableData::builtIn (índice - 1)), 6 User File
-    static constexpr int wtNone = 0, wtUserFile = 6;
+    // Índices del parámetro de tabla (wtTable, osc2WtTable, osc3WtTable): 0 None (sin tabla), 1..6 las incluidas
+    // (WavetableData::builtIn (índice - 1); 6 Glottal (LF), formato 28), 7 User File
+    static constexpr int wtNone = 0, wtGlottal = 6, wtUserFile = 7;
 
     // Carga un sample (cualquier hilo salvo el de audio). item: elemento de un banco .sf2/.spc (Import/SampleImport.h).
     // Devuelve el error o una cadena vacía.
@@ -1600,7 +1600,7 @@ public:
                 {
                     if (! formantWasOn)
                         formant.reset();
-                    formant.process (buffer, params);
+                    formant.process (buffer, params, params.formantTune->load() > 0.5f ? highestSynthHz() : 0.0);
                 }
                 formantWasOn = params.formantOn->load() > 0.5f;
 
@@ -2140,6 +2140,7 @@ public:
             xml->setAttribute (tr707Attribute, 1);     // drumModel con el TR-707 en el 5 (el 727, en el 6); sin la marca, 727 = 5
             xml->setAttribute (paiaAttribute, 1);      // drumModel con la PAiA 3750 en el 1; sin la marca, un índice menos desde el 1
             xml->setAttribute (format27Attribute, 1);  // ancho propio de Osc 2 y Feedback con la ley del preamplificador (formato 27)
+        xml->setAttribute (glottalAttribute, 1);   // tablas con Glottal (LF) en el 6; sin la marca, User File era el 6
             // PAiA 3750: SAVE y SCORE; con SAVE en ON, su memoria (256 bytes en hexadecimal) va con el proyecto, como la pila que
             // la mantiene en el aparato. Con SAVE en off se pierde al cerrar, como al apagarlo (MANUAL-NOTES.md §3.1)
             {
@@ -2175,6 +2176,7 @@ public:
     static constexpr const char* tr707Attribute = "drumModel707";
     static constexpr const char* paiaAttribute = "drumModelPaia";
     static constexpr const char* format27Attribute = "osc2PwFeedback";
+    static constexpr const char* glottalAttribute = "wtGlottal";
     //==============================================================================
     // MIDI learn: destino <-> id estable (parámetro por su ID, "action:<id>", "fm1:...") y asignaciones <-> XML / texto.
     // Un MAP lleva param (destino), src ("cc74", "cc1+33", "bend", "nrpn1234"; sin src, el cc de antes de 1.1.0) y engine
@@ -2511,6 +2513,13 @@ public:
                         m->setAttribute ("value", PresetManager::noneFirstFromFormat11 (id, juce::roundToInt (m->getDoubleAttribute ("value"))));
                     }
                 xml->removeAttribute (noneFirstAttribute);
+                // Estados anteriores a la tabla Glottal (LF) (formato 28): User File pasa de 6 a 7. Va tras noneFirst y antes de
+                // LayerMakeup, que lee la compensación por el índice actual
+                if (xml->getIntAttribute (glottalAttribute, 0) != 1)
+                    for (const auto* id : { "wtTable", "osc2WtTable", "osc3WtTable" })
+                        if (auto* m = xml->getChildByAttribute ("id", id))
+                            m->setAttribute ("value", PresetManager::glottalFromFormat27 (juce::roundToInt (m->getDoubleAttribute ("value"))));
+                xml->removeAttribute (glottalAttribute);
                 // Estados anteriores a Saw Up / Saw Down (sin la marca sawUpDown): los índices de las formas (sin el valor, el
                 // defecto, que es la misma forma)
                 if (xml->getIntAttribute (sawUpDownAttribute, 0) != 1)
@@ -2917,6 +2926,18 @@ private:
     juce::uint64 commonSeed = 0;
 
 public:
+    // Frecuencia de la nota más aguda que suena en el Synth (poly, mono y bus parafónico; release incluido); 0 si ninguna.
+    // La usa Tune F1 del filtro de formantes. Hilo de audio
+    double highestSynthHz() const
+    {
+        auto hz = 0.0;
+        for (const auto* s : { &synth, &monoSynth, &paraSynth })
+            for (int i = 0; i < s->getNumVoices(); ++i)
+                if (const auto* v = dynamic_cast<const SynthVoice*> (s->getVoice (i)); v != nullptr && v->isVoiceActive())
+                    hz = std::max (hz, v->noteFrequency());
+        return hz;
+    }
+
     // ¿Suena alguna voz del Synth (poly o mono, release incluido)? Hilo de audio
     bool anySynthVoiceActive() const
     {

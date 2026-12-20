@@ -150,7 +150,10 @@ public:
     // 26 (1.1.1): AM Depth, Symmetry y Timbre Mod en los destinos de la matriz, tras Timbre: las posiciones WT (17-19) suben tres
     // 27 (1.2.1): ancho de pulso propio de Osc 2 (osc2PulseWidth = pulseWidth, el que usaba) y Feedback con la ley del
     // preamplificador del Minimoog (feedbackFromFormat26: la misma ganancia en pequeña señal)
-    static constexpr int formatVersion = 27;
+    // 28 (1.2.1): tabla Glottal (LF) entre Formant Sweep y User File en wtTable / osc2WtTable / osc3WtTable: User File pasa de 6
+    // a 7 (glottalFromFormat27)
+    static constexpr int formatVersion = 28;
+    static int glottalFromFormat27 (int index) { return index >= 6 ? index + 1 : index; }
     // Feedback del formato 26 (ganancia x, tope 1) -> ley actual 27,6·audioTaper(x') (Synth.h): x' = log81(1 + 80·x/27,6)
     static float feedbackFromFormat26 (float x) { return x > 0.0f ? (float) (std::log1p (80.0 * x / 27.6) / std::log (81.0)) : 0.0f; }
     // Formato 26 -> 27 sobre valores reales (presets y estados de proyecto): get (id, defecto) y set (id, valor)
@@ -1104,6 +1107,10 @@ private:
             for (int i = 1; i <= ModMatrix::numSlots; ++i)
                 if (const auto it = real.find ("mtxDst" + juce::String (i)); it != real.end())
                     it->second = (float) modDestinationFromFormat15 (juce::roundToInt (it->second));
+        if (from < 28) // 27 -> 28: Glottal (LF) delante de User File en las tres tablas (tras el paso 11 -> 12)
+            for (const auto* id : { "wtTable", "osc2WtTable", "osc3WtTable" })
+                if (const auto it = real.find (id); it != real.end())
+                    it->second = (float) glottalFromFormat27 (juce::roundToInt (it->second));
         if (from < 27) // 26 -> 27: ancho de Osc 2 y ley del Feedback
             migrateFormat26 ([&real] (const juce::String& id, float def) { const auto it = real.find (id); return it != real.end() ? it->second : def; },
                              [&real] (const juce::String& id, float v) { real[id] = v; }, real.count ("osc2PulseWidth") != 0);

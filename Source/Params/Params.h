@@ -39,7 +39,7 @@ struct Params
         bendRange = get ("bendRange"); modWheelDepth = get ("modWheelDepth");
         atFilter = get ("atFilter"); atVibrato = get ("atVibrato"); atAmp = get ("atAmp");
         formantOn = get ("formantOn"); formantVoice = get ("formantVoice"); formantVowel = get ("formantVowel");
-        formantShift = get ("formantShift"); formantRate = get ("formantRate"); formantDepth = get ("formantDepth"); formantMix = get ("formantMix");
+        formantShift = get ("formantShift"); formantRate = get ("formantRate"); formantDepth = get ("formantDepth"); formantMix = get ("formantMix"); formantTune = get ("formantTune");
         glideMode = get ("glideMode");
         voiceMode = get ("voiceMode"); keyPriority = get ("keyPriority"); voiceDetune = get ("voiceDetune"); unisonStack = get ("unisonStack");
         voiceCount = get ("voiceCount"); glide = get ("glide"); pitchEnvAmount = get ("pitchEnvAmount"); pitchEnvDecay = get ("pitchEnvDecay");
@@ -57,7 +57,7 @@ struct Params
         arpGate = get ("arpGate"); arpLatch = get ("arpLatch"); arpBpm = get ("arpBpm"); arpOneShot = get ("arpOneShot");
         wave = get ("wave"); attack = get ("attack"); decay = get ("decay"); sustain = get ("sustain"); release = get ("release"); envCurve = get ("envCurve");
         drift = get ("drift");
-        unisonVoices = get ("unisonVoices"); unisonDetune = get ("unisonDetune"); unisonSpread = get ("unisonSpread");
+        unisonVoices = get ("unisonVoices"); unisonDetune = get ("unisonDetune"); unisonSpread = get ("unisonSpread"); unisonHumanize = get ("unisonHumanize");
         voicePan = get ("voicePan"); voicePanMode = get ("voicePanMode");
         osc1Level = get ("osc1Level"); pulseWidth = get ("pulseWidth"); pwmDepth = get ("pwmDepth");
         osc2Wave = get ("osc2Wave"); osc2Octave = get ("osc2Octave"); osc2Semi = get ("osc2Semi"); osc2Fine = get ("osc2Fine");
@@ -76,7 +76,8 @@ struct Params
         noiseAttack = get ("noiseAttack"); noiseDecay = get ("noiseDecay"); noisePath = get ("noisePath");
         osc2WtLevel = get ("osc2WtLevel"); osc2SampleLevel = get ("osc2SampleLevel"); osc2WtMute = get ("osc2WtMute"); osc2SampleMute = get ("osc2SampleMute");
         osc3WtLevel = get ("osc3WtLevel"); osc3SampleLevel = get ("osc3SampleLevel"); osc3WtMute = get ("osc3WtMute"); osc3SampleMute = get ("osc3SampleMute");
-        wtLevel = get ("wtLevel"); wtTable = get ("wtTable"); wtPosition = get ("wtPosition");
+        wtLevel = get ("wtLevel"); wtTable = get ("wtTable"); wtPosition = get ("wtPosition"); wtBreath = get ("wtBreath");
+        osc2WtBreath = get ("osc2WtBreath"); osc3WtBreath = get ("osc3WtBreath");
         stringLevel = get ("stringLevel"); stringDecay = get ("stringDecay"); stringBright = get ("stringBright"); stringPick = get ("stringPick");
         sampleLevel = get ("sampleLevel"); sampleLength = get ("sampleLength"); sampleRoot = get ("sampleRoot"); sampleStart = get ("sampleStart"); sampleLoop = get ("sampleLoop");
         inputGain = get ("inputGain"); inputMonitor = get ("inputMonitor"); inputStereo = get ("inputStereo");
@@ -343,7 +344,7 @@ struct Params
     }
 
     std::atomic<float> *bendRange {}, *modWheelDepth {}, *atFilter {}, *atVibrato {}, *atAmp {};
-    std::atomic<float> *formantOn {}, *formantVoice {}, *formantVowel {}, *formantShift {}, *formantRate {}, *formantDepth {}, *formantMix {};
+    std::atomic<float> *formantOn {}, *formantVoice {}, *formantVowel {}, *formantShift {}, *formantRate {}, *formantDepth {}, *formantMix {}, *formantTune {};
     std::atomic<float> *seqOn {}, *seqLength {}, *seqRate {}, *seqGate {}, *seqLatch {}; // (seqSteps, legado: sin puntero, no suena)
     std::array<std::atomic<float>*, seqMaxSteps> stepNote {}, stepOn {}, stepTie {};
     struct FmOp
@@ -427,14 +428,14 @@ struct Params
     std::atomic<float> *n64Source {}, *n64SourceRate {}, *n64OutputRate {}, *n64Adpcm {}, *n64Dac {}, *n64Attack {}, *n64Decay {}, *n64Release {},
                        *n64AttackVolume {}, *n64DecayVolume {}, *n64Volume {}, *n64Pan {}, *n64Spread {}, *n64Fx {}, *n64FxMix {}, *n64Velocity {};
     std::atomic<float> *gain {}, *wave {}, *attack {}, *decay {}, *sustain {}, *release {}, *envCurve {}, *drift {},
-                       *unisonVoices {}, *unisonDetune {}, *unisonSpread {}, *voicePan {}, *voicePanMode {},
+                       *unisonVoices {}, *unisonDetune {}, *unisonSpread {}, *unisonHumanize {}, *voicePan {}, *voicePanMode {},
                        *osc1Level {}, *pulseWidth {}, *pwmDepth {}, *osc2Wave {}, *osc2Octave {}, *osc2Semi {}, *osc2Fine {},
                        *osc2Level {}, *osc2Sync {}, *subLevel {}, *osc3Octave {}, *noiseLevel {}, *noiseColor {}, *noiseTone {}, *noiseBand {}, *noiseWidth {}, *noiseAttack {}, *noiseDecay {}, *noisePath {}, *osc2WtLevel {}, *osc2SampleLevel {}, *osc2WtMute {}, *osc2SampleMute {},
                        *osc3WtLevel {}, *osc3SampleLevel {}, *osc3WtMute {}, *osc3SampleMute {}, *osc2WtPosition {}, *osc2WtTable {}, *osc3Wave {}, *osc3Semi {}, *osc3Fine {},
                        *osc1TriSym {}, *osc1TriRound {}, *osc2TriSym {}, *osc2TriRound {}, *osc3TriSym {}, *osc3TriRound {}, *osc2PulseWidth {}, *osc3PulseWidth {}, *osc3Keyboard {}, *osc3Range {},
                        *osc2UnisonVoices {}, *osc2UnisonDetune {}, *osc2UnisonSpread {}, *osc3UnisonVoices {}, *osc3UnisonDetune {}, *osc3UnisonSpread {},
                        *superSawDetune {}, *superSawMix {}, *osc2SuperSawDetune {}, *osc2SuperSawMix {}, *osc3SuperSawDetune {}, *osc3SuperSawMix {},
-                       *wtLevel {}, *wtTable {}, *wtPosition {},
+                       *wtLevel {}, *wtTable {}, *wtPosition {}, *wtBreath {}, *osc2WtBreath {}, *osc3WtBreath {},
                        *stringLevel {}, *stringDecay {}, *stringBright {}, *stringPick {},
                        *sampleLevel {}, *sampleLength {}, *sampleRoot {}, *sampleStart {}, *sampleLoop {}, *inputGain {}, *inputMonitor {},
                        *vocoderOn {}, *vocoderBank {}, *vocoderMix {}, *vocoderAttack {}, *vocoderRelease {},

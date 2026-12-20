@@ -167,6 +167,20 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         noteRandom = (float) KoniRandom::unit (KoniRandom::mix (voiceSeed ^ 0x52414E44ull));
         vcaFeedFactor = (float) KoniRandom::unit (KoniRandom::mix (voiceSeed ^ 0x564341ull)); // VCA Click: signo y cantidad de esta nota
         thermalState = (juce::uint32) KoniRandom::mix (voiceSeed ^ 0x54484Dull) | 1u; // ruido térmico de la entrada del filtro
+        // Unison Humanize: cada carril de cada oscilador con su vibrato (5-7 Hz, fase al azar) y su deriva (sale de 0 desviación
+        // típica 1 en pocos segundos: arranca en un valor al azar de su distribución para no empezar todos afinados)
+        for (size_t o = 0; o < laneHuman.size(); ++o)
+            for (size_t u = 0; u < (size_t) konisimd::kLanes; ++u)
+            {
+                auto& h = laneHuman[o][u];
+                const auto k = KoniRandom::mix (voiceSeed ^ (0x48554D00ull + o * 16u + u));
+                h.vibPhase = 0.5 + 0.5 * KoniRandom::unit (KoniRandom::mix (k ^ 1u));
+                h.vibRate = 6.0 + KoniRandom::unit (KoniRandom::mix (k ^ 2u)); // 5-7 Hz
+                h.drift = (float) (1.7320508 * KoniRandom::unit (KoniRandom::mix (k ^ 3u))); // uniforme de varianza 1
+                h.rng = (juce::uint32) KoniRandom::mix (k ^ 4u) | 1u;
+            }
+        humanCountdown = 0;
+        breathRng = (juce::uint32) KoniRandom::mix (voiceSeed ^ 0x425245ull) | 1u; // ruido de aliento de la tabla Glottal
         satL.reset ((int) params.voiceSatMode->load());
         satR.reset ((int) params.voiceSatMode->load());
         fbL = fbR = 0.0f; // Feedback: sin la cola de la nota anterior
@@ -316,6 +330,38 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
 
     // Unísono: desafinación lineal simétrica ±Detune cents y panorama equal-power ±Spread (×√2: el oscilador centrado queda a
     // ganancia 1 por canal). Suma normalizada por 1/√N: osciladores desafinados se suman en potencia, no en amplitud
+    // Unison Humanize (h = 0..1): cada carril de Osc 1, 2 y 3 se desafina c = h·(14·d + 10·sen φ) cents sobre su relación
+    // base. d: deriva, ruido uniforme por un polo de 0,3 Hz [E], normalizado a desviación típica 1: 14 cents es la dispersión
+    // entre voces que los oyentes aún toleran en un unísono coral (Ternström 1993; la preferida es 0-5 y la medida en coros
+    // reales, 20-30). φ: vibrato propio de ±10 cents a 5-7 Hz, el de un cantante de coro (Sundberg 1994: 5-7 Hz; extensión
+    // coral ≤ 0,1 st, de fuentes secundarias). Avanza cada 16 muestras (advance); sin avanzar, solo reaplica el estado
+    void stepHumanize (float h, double sampleRate, bool advance) noexcept
+    {
+        konisimd::UnisonLanes* set[3] = { &lanes, &osc2Lanes, &osc3Lanes };
+        const int counts[3] = { numUnison, numUnison2, numUnison3 };
+        const auto step = 16.0 / sampleRate;
+        const auto c = (float) (1.0 - std::exp (-juce::MathConstants<double>::twoPi * 0.3 * step));
+        const auto norm = std::sqrt (3.0f * (2.0f - c) / c); // uniforme ±1 (varianza 1/3) por el polo: σ² = c/(2 - c)/3
+        for (int o = 0; o < 3; ++o)
+        {
+            if (counts[o] < 2) continue;
+            for (int u = 0; u < counts[o]; ++u)
+            {
+                auto& s = laneHuman[(size_t) o][(size_t) u];
+                if (advance)
+                {
+                    s.vibPhase += s.vibRate * step;
+                    if (s.vibPhase >= 1.0) s.vibPhase -= 1.0;
+                    s.rng = s.rng * 1664525u + 1013904223u;
+                    const auto x = (float) (s.rng >> 8) * (2.0f / 16777216.0f) - 1.0f;
+                    s.drift += c * (norm * x - s.drift);
+                }
+                const auto cents = h * (14.0f * s.drift + 10.0f * (float) std::sin (juce::MathConstants<double>::twoPi * s.vibPhase));
+                set[o]->ratio[u] = laneBaseRatio[(size_t) o][(size_t) u] * std::exp2 ((double) cents / 1200.0);
+            }
+        }
+    }
+
     static void setUnisonLanes (konisimd::UnisonLanes& l, int count, float detune, float spread)
     {
         const auto unisonNorm = 1.0f / std::sqrt ((float) count);
@@ -568,6 +614,7 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         const auto wtLevel = params.wtLevel->load() * unmuted (Params::srcWavetable, params.wtMute)
                              * LayerMakeup::gain (LayerMakeup::tableDb ((int) params.wtTable->load()));
         const auto wtPositionBase = params.wtPosition->load();
+        breath1 = params.wtBreath->load(); breath2 = params.osc2WtBreath->load(); breath3 = params.osc3WtBreath->load();
         const auto* blockWavetable = wtLevel > 0.0f ? wavetableSlot.current.load (std::memory_order_acquire) : nullptr;
         // Familias de Osc 2 y Osc 3 (formato 8): su Wavetable (tabla propia, con la fase del oscilador y su posición) y su Sample
         // (fichero propio), fuentes con su nivel y su Mute. Se leen si tienen nivel o si son el modulador del Complex
@@ -651,6 +698,17 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         else if (numUnison2 > 1) setUnisonLanes (osc2Lanes, numUnison2, params.osc2UnisonDetune->load(), spread2);
         if (ss3) setSuperSawLanes (osc3Lanes, params.osc3SuperSawDetune->load(), params.osc3SuperSawMix->load(), spread3);
         else if (numUnison3 > 1) setUnisonLanes (osc3Lanes, numUnison3, params.osc3UnisonDetune->load(), spread3);
+        // Unison Humanize: las relaciones que acaba de poner setUnisonLanes son la base; las de cada carril se recalculan cada
+        // 16 muestras (stepHumanize) y aquí, sin avanzar, para que el bloque no empiece con las copias fijas
+        const auto humanize = params.unisonHumanize->load();
+        const auto humanOn = humanize > 0.0f && (numUnison > 1 || numUnison2 > 1 || numUnison3 > 1);
+        if (humanOn)
+        {
+            std::copy (std::begin (lanes.ratio), std::end (lanes.ratio), laneBaseRatio[0].begin());
+            std::copy (std::begin (osc2Lanes.ratio), std::end (osc2Lanes.ratio), laneBaseRatio[1].begin());
+            std::copy (std::begin (osc3Lanes.ratio), std::end (osc3Lanes.ratio), laneBaseRatio[2].begin());
+            stepHumanize (humanize, sampleRate, false);
+        }
         const auto stereo = (numUnison > 1 && spread > 0.0f) || busInput // la voz del bus parafónico filtra en estéreo
                             || (numUnison2 > 1 && spread2 > 0.0f) || (numUnison3 > 1 && spread3 > 0.0f);
 
@@ -667,6 +725,11 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         const auto fromBus = para && busInput && (int) params.paraBusL.size() > paraLast;
         while (--num >= 0)
         {
+            if (humanOn && --humanCountdown <= 0)
+            {
+                humanCountdown = 16;
+                stepHumanize (humanize, sampleRate, true);
+            }
             auto freq = frequency;
             auto ampEnvValue = adsr.getNextSample();
             auto filterEnvValue = filterEnv.getNextSample(); // también fuente de la matriz (antes solo con el filtro encendido)
@@ -1603,7 +1666,8 @@ private:
         }
         // Familia de Osc 2: su Wavetable, con la fase y el incremento del oscilador (mix.osc2Table puede faltar: calla)
         if (mix.osc2WtLevel > 0.0f && mix.osc2Table != nullptr)
-            out += tapSource (Params::srcOsc2Wt, wtLvl2 * readWavetable (*mix.osc2Table, osc2Phase, dt2, mix.osc2WtPos));
+            out += tapSource (Params::srcOsc2Wt, wtLvl2 * (readWavetable (*mix.osc2Table, osc2Phase, dt2, mix.osc2WtPos)
+                                                           + glottalBreath (*mix.osc2Table, osc2Phase, mix.osc2WtPos, breath2)));
         // Su Sample (y el de Osc 3, abajo): avanza siempre que está activo (también en Mute o como modulador del Complex), como
         // una fase. Con sync, el salto entre el valor en el instante del reinicio (syncAt = (1 - syncPhase)/dt, la misma
         // referencia para Osc 2 y Osc 3) y el de Start se mide antes de avanzar y se corrige con minBLEP más abajo
@@ -1624,7 +1688,8 @@ private:
             out += tapSource (Params::srcOsc3, lvl3 * (mix.osc3Tri.active && mix.subWave == triangle ? mix.osc3Tri (s) : s));
         }
         if (mix.osc3WtLevel > 0.0f && mix.osc3Table != nullptr)
-            out += tapSource (Params::srcOsc3Wt, wtLvl3 * readWavetable (*mix.osc3Table, subPhase, dt3, mix.osc3WtPos));
+            out += tapSource (Params::srcOsc3Wt, wtLvl3 * (readWavetable (*mix.osc3Table, subPhase, dt3, mix.osc3WtPos)
+                                                           + glottalBreath (*mix.osc3Table, subPhase, mix.osc3WtPos, breath3)));
         const auto osc3SampleJump = mix.osc3SampleOn ? sampleSyncJump (osc3Sample, mix.osc3Sample, mix.osc3SmpLevel, mix.osc3Sync, syncNow, dt3, syncAt) : 0.0f;
         if (mix.osc3SampleOn)
             out += tapSource (Params::srcOsc3Sample, mix.osc3SmpLevel * osc3Sample.render (dt3, mix.osc3Sample));
@@ -2882,6 +2947,9 @@ private:
     }
 
 public:
+    // Frecuencia de la nota (Hz, sin modulaciones): la lee el procesador para Tune F1 del filtro de formantes (hilo de audio)
+    double noteFrequency() const noexcept { return frequency; }
+
     // Diálogo Formula...: la fuente Math Models sola (sin Level, envolvente, filtro ni efectos) con los parámetros actuales, nota
     // f0 a velocidad velocity; la tecla se suelta en la muestra gateSamples (Bow y E-Bow). Solo en una voz propia del diálogo
     // (con su frecuencia de muestreo), nunca en una del sintetizador. Noise Burst usa siempre la misma semilla
@@ -3883,10 +3951,22 @@ private:
     // Nyquist). Interpolación lineal entre los dos fotogramas vecinos de Position y dentro de cada tabla (tablas de 2048 + guarda).
     float renderWavetable (const WavetableData& wt, double dt, float position)
     {
-        const auto v = readWavetable (wt, wtPhase, dt, position);
+        const auto v = readWavetable (wt, wtPhase, dt, position) + glottalBreath (wt, wtPhase, position, breath1);
         wtPhase += dt;
         wtPhase -= std::floor (wtPhase);
         return v;
+    }
+
+    // Aliento (Breath) de la tabla Glottal (LF): ruido blanco uniforme ±1 por el flujo glotal U/Up en la fase y posición de la
+    // tabla, como la breathiness del KlattGrid de Praat (ruido modulado por el flujo, máximo en la fase abierta). Escala: a
+    // 100 %, ruido de pico igual al de la excitación principal de la tabla [E]: soplo casi susurrado. Otras tablas: 0
+    float glottalBreath (const WavetableData& wt, double phase, float position, float amount) noexcept
+    {
+        if (amount <= 0.0f || wt.flow.empty())
+            return 0.0f;
+        breathRng = breathRng * 1664525u + 1013904223u;
+        const auto noise = (float) (breathRng >> 8) * (2.0f / 16777216.0f) - 1.0f;
+        return amount * noise * wt.flowAt ((float) phase, position);
     }
 
     // Lectura sin estado (fase dada): la usan la fuente Wavetable (wtPhase) y Osc 2 en modo Wavetable (osc2Phase)
@@ -4099,6 +4179,13 @@ private:
     int numUnison = 1;
     float level = 0.0f, keyOctaves = 0.0f;
     float vcaFeedFactor = 0.0f, vcaHpfX = 0.0f, vcaHpfY = 0.0f; // VCA Click: factor de la voz y paso alto del feedthrough
+    // Unison Humanize (stepHumanize): estado de cada carril de Osc 1, 2 y 3 y sus relaciones base del bloque
+    struct LaneHuman { double vibPhase = 0.0, vibRate = 6.0; float drift = 0.0f; juce::uint32 rng = 1u; };
+    std::array<std::array<LaneHuman, konisimd::kLanes>, 3> laneHuman {};
+    std::array<std::array<double, konisimd::kLanes>, 3> laneBaseRatio {};
+    int humanCountdown = 0;
+    float breath1 = 0.0f, breath2 = 0.0f, breath3 = 0.0f; // Breath de las tres capas de tabla (glottalBreath), por bloque
+    juce::uint32 breathRng = 1u;
     VoiceSat::Channel satL, satR; // saturación por voz (estado ADAA y bloqueador de continua del modo Diode)
     double satGain = 0.0, satOut = 1.0;
     VoiceSat::Shape satShape;   // Bias, Tone, Mix y Output interpolados (los k de Tone se derivan de satTone)

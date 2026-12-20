@@ -386,6 +386,21 @@ struct WavetableData
     int numFrames = 0;
     std::vector<float> data;
     juce::String name;
+    // Solo en la tabla Glottal (LF): flujo glotal U(t) de cada fotograma (flowSize muestras, pico 1), que modula el ruido de
+    // aliento (Breath) como en el KlattGrid de Praat: «the amplitude of the breathiness noise is modulated by the glottal flow»
+    static constexpr int flowSize = 256;
+    std::vector<float> flow;
+
+    // Flujo glotal normalizado (0..1) en la fase ph (0..1) y la posición pos (0..1) de la tabla; 0 si la tabla no tiene flujo
+    float flowAt (float ph, float pos) const noexcept
+    {
+        if (flow.empty())
+            return 0.0f;
+        const auto fp = juce::jlimit (0.0f, (float) (numFrames - 1), pos * (float) (numFrames - 1));
+        const auto f0 = juce::jmin ((int) fp, numFrames - 2), i = juce::jlimit (0, flowSize - 1, (int) (ph * (float) flowSize));
+        const auto a = flow[(size_t) (f0 * flowSize + i)], b = flow[(size_t) ((f0 + 1) * flowSize + i)];
+        return a + (fp - (float) f0) * (b - a);
+    }
 
     const float* table (int frame, int level) const
     {
@@ -445,6 +460,129 @@ struct WavetableData
         return wt;
     }
 
+    // Pulso glotal del modelo LF (Liljencrants-Fant): derivada del flujo e(t), con la radiación de los labios incluida, por el
+    // parámetro de forma Rd (Fant 1995, «The LF-model revisited»), según Z. Wang y C. Gobl, «A system for the transformed LF
+    // model», Interspeech 2023, ec. (1)-(13) y (30). T0 = 1 y Ee = 1:
+    //   fase abierta  e(t) = E0·e^(αt)·sen(ωg·t), 0 ≤ t ≤ Te, con ωg = π/Tp y E0 tal que e(Te) = -1
+    //   retorno       e(t) = -(e^(-ε(t-Te)) - e^(-ε·Tb)) / (ε·Ta), Te < t ≤ 1, Tb = 1 - Te, con ε·Ta = 1 - e^(-ε·Tb)
+    //   α: balance de áreas (flujo neto 0). Rk = 0,224 + 0,118·Rd (2), Ra = 0,048·Rd - 0,01 (3); con Rd > 1,71, Rk·kk (30)
+    //   Rg: el que da el Rd pedido, Rd = Up/(0,11·Ee) (1). Rd(Rg) crece hasta un máximo y luego decrece: con el Rk ajustado,
+    //   el máximo es el Rd pedido (sección 4 del artículo); por debajo de 1,71 se toma la rama decreciente.
+    // Rd: 0,3 tensa (prensada) .. 1 modal .. 2,7 relajada (soplada); las predicciones valen hasta 2,7 (Fant 1995, ibíd.).
+    // Comprobado en Python (scratchpad/lf_proto.py, la misma resolución): Rd logrado = pedido en 0,3..2,7 y flujo neto 0.
+    struct GlottalLF
+    {
+        double Tp = 0.25, Te = 0.5, Ta = 0.01, Tb = 0.5, wg = 0.0, eps = 1.0, alpha = 0.0, E0 = 0.0, Up = 0.0;
+        bool ok = false;
+
+        static double solveEps (double Ta, double Tb)
+        {
+            auto e = 1.0 / Ta;
+            for (int i = 0; i < 60; ++i)
+            {
+                const auto f = 1.0 - std::exp (-e * Tb) - e * Ta, d = Tb * std::exp (-e * Tb) - Ta;
+                const auto e2 = e - f / d;
+                const auto done = std::abs (e2 - e) < 1.0e-12 * e;
+                e = e2 > 0.0 ? e2 : e * 0.5;
+                if (done) break;
+            }
+            return e;
+        }
+
+        static GlottalLF fromR (double Rg, double Rk, double Ra)
+        {
+            GlottalLF p;
+            p.Tp = 1.0 / (2.0 * Rg); p.Te = p.Tp * (1.0 + Rk); p.Ta = Ra; p.Tb = 1.0 - p.Te;
+            if (p.Te >= 1.0 || p.Ta >= p.Tb)
+                return p;
+            p.wg = juce::MathConstants<double>::pi / p.Tp;
+            p.eps = solveEps (p.Ta, p.Tb);
+            const auto ret = -(1.0 / (p.eps * p.Ta)) * ((1.0 - std::exp (-p.eps * p.Tb)) / p.eps - p.Tb * std::exp (-p.eps * p.Tb));
+            const auto area = [&p, ret] (double a)
+            {
+                const auto E0 = -1.0 / (std::exp (a * p.Te) * std::sin (p.wg * p.Te));
+                return E0 * (std::exp (a * p.Te) * (a * std::sin (p.wg * p.Te) - p.wg * std::cos (p.wg * p.Te)) + p.wg)
+                       / (a * a + p.wg * p.wg) + ret;
+            };
+            auto lo = -50.0, hi = 200.0;
+            if (area (lo) * area (hi) > 0.0)
+                return p;
+            for (int i = 0; i < 100; ++i)
+            {
+                const auto m = 0.5 * (lo + hi);
+                (area (lo) * area (m) <= 0.0 ? hi : lo) = m;
+            }
+            p.alpha = 0.5 * (lo + hi);
+            p.E0 = -1.0 / (std::exp (p.alpha * p.Te) * std::sin (p.wg * p.Te));
+            p.Up = p.E0 * p.wg * (std::exp (p.alpha * p.Tp) + 1.0) / (p.alpha * p.alpha + p.wg * p.wg);
+            p.ok = true;
+            return p;
+        }
+
+        static GlottalLF fromRd (double Rd)
+        {
+            auto Rk = 0.224 + 0.118 * Rd;
+            if (Rd > 1.71)
+                Rk *= 0.031978 * Rd * Rd * Rd - 0.32428 * Rd * Rd + 1.0706 * Rd - 0.044299;
+            const auto Ra = 0.048 * Rd - 0.01;
+            const auto rdOf = [Rk, Ra] (double g) { const auto p = fromR (g, Rk, Ra); return p.ok ? p.Up / 0.11 : -1.0; };
+            auto lo = (1.0 + Rk) / 2.0 * 1.0001;
+            for (int i = 0; i < 2000 && rdOf (lo) < 0.0; ++i)
+                lo *= 1.002;
+            auto a = lo, b = 3.0;
+            for (int i = 0; i < 80; ++i) // sección áurea: máximo de Rd(Rg)
+            {
+                const auto m1 = a + 0.382 * (b - a), m2 = a + 0.618 * (b - a);
+                if (rdOf (m1) < rdOf (m2)) a = m1; else b = m2;
+            }
+            const auto gMax = 0.5 * (a + b);
+            if (rdOf (gMax) <= Rd)
+                return fromR (gMax, Rk, Ra);
+            lo = gMax; auto hi = 6.0;
+            for (int i = 0; i < 80; ++i)
+            {
+                const auto m = 0.5 * (lo + hi);
+                (rdOf (m) > Rd ? lo : hi) = m;
+            }
+            return fromR (0.5 * (lo + hi), Rk, Ra);
+        }
+
+        double derivative (double t) const
+        {
+            return t <= Te ? E0 * std::exp (alpha * t) * std::sin (wg * t)
+                           : -(std::exp (-eps * (t - Te)) - std::exp (-eps * Tb)) / (eps * Ta);
+        }
+    };
+
+    // Tabla Glottal (LF): 64 fotogramas con Rd = 0,3·9^t (0 % tensa, 50 % ≈ 0,9 modal, 100 % 2,7 soplada); Ee = 1 en todos
+    // (misma excitación principal: la voz relajada pierde agudos y gana fundamental, como la real). El flujo U(t) de cada
+    // fotograma (integral de e(t), pico 1) queda en flow para el ruido de aliento
+    static std::unique_ptr<WavetableData> glottal()
+    {
+        constexpr int count = 64, sub = frameSize / flowSize;
+        std::vector<float> frames ((size_t) count * frameSize), flow ((size_t) count * flowSize);
+        for (int f = 0; f < count; ++f)
+        {
+            const auto p = GlottalLF::fromRd (0.3 * std::pow (9.0, (double) f / (count - 1)));
+            auto* out = frames.data() + (size_t) f * frameSize;
+            double u = 0.0, peak = 1.0e-12;
+            std::vector<double> uf ((size_t) frameSize);
+            for (int i = 0; i < frameSize; ++i)
+            {
+                const auto e = p.ok ? p.derivative ((i + 0.5) / frameSize) : 0.0;
+                out[i] = (float) e;
+                u = juce::jmax (0.0, u + e / frameSize);
+                uf[(size_t) i] = u;
+                peak = juce::jmax (peak, u);
+            }
+            for (int i = 0; i < flowSize; ++i)
+                flow[(size_t) (f * flowSize + i)] = (float) (uf[(size_t) (i * sub + sub / 2)] / peak);
+        }
+        auto wt = fromFrames (frames, count, "Glottal (LF)");
+        wt->flow = std::move (flow);
+        return wt;
+    }
+
     // Tablas incluidas (64 fotogramas), generadas en el dominio del tiempo; los mipmaps quitan el aliasing de las formas ingenuas.
     //  0 Basic Shapes: seno -> triángulo -> sierra -> cuadrada (interpolación entre las 4 formas)
     //  1 PWM Sweep: pulso con ciclo de 50 % a 2 %
@@ -453,6 +591,8 @@ struct WavetableData
     //  4 Formant Sweep: armónicos con una campana gaussiana (σ = 1,5 armónicos) cuyo centro recorre los armónicos 1..40
     static std::unique_ptr<WavetableData> builtIn (int index)
     {
+        if (index == 5)
+            return glottal(); //  5 Glottal (LF): pulso glotal por Rd (GlottalLF)
         static const char* names[] = { "Basic Shapes", "PWM Sweep", "Harmonic Sweep", "Sync Sweep", "Formant Sweep" };
         constexpr int count = 64;
         std::vector<float> frames ((size_t) count * frameSize);

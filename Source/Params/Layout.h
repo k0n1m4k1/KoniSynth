@@ -59,9 +59,11 @@ inline float stringDb (int excite)  // índice de stringExcite (0 = None)
     static constexpr float db[] { 0.0f, 3.5f, 2.2f, 3.8f, 3.3f, 3.8f, 0.4f, 8.9f, 9.6f, 13.7f, 3.9f, 5.2f, 3.4f };
     return excite >= 0 && excite < (int) std::size (db) ? db[excite] : 0.0f;
 }
-inline float tableDb (int table)    // índice de wtTable / osc2WtTable / osc3WtTable (0 = None, 6 = User File)
+inline float tableDb (int table)    // índice de wtTable / osc2WtTable / osc3WtTable (0 = None, 6 = Glottal, 7 = User File)
 {
-    static constexpr float db[] { 0.0f, 0.0f, 0.0f, 3.8f, 0.0f, 7.6f, 0.0f };
+    // Glottal (LF), +5,4 dB: RMS medio en potencia de 5 posiciones (-13,2 / -10,7 / -7,9 / -4,8 / -0,8 dB frente al seno de
+    // Osc 1 en C3; scratchpad glottal_meas.py, 2026-12-20). Ninguna versión anterior tenía la tabla: sin migración de Level
+    static constexpr float db[] { 0.0f, 0.0f, 0.0f, 3.8f, 0.0f, 7.6f, 5.4f, 0.0f };
     return table >= 0 && table < (int) std::size (db) ? db[table] : 0.0f;
 }
 inline float gain (float db) { return std::pow (10.0f, db / 20.0f); }
@@ -260,8 +262,11 @@ static APVTS::ParameterLayout createLayout()
     // Tablas (wtTable, osc2WtTable, osc3WtTable): None (1.1.0, delante, por decisión del autor) = sin tabla, la capa calla; por
     // defecto. Los presets (formato 12) y los estados anteriores (sin la marca noneFirst) suben un índice
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "wtTable", 1 },    "Wavetable",
-        StringArray { "None", "Basic Shapes", "PWM Sweep", "Harmonic Sweep", "Sync Sweep", "Formant Sweep", "User File" }, 0));
+        StringArray { "None", "Basic Shapes", "PWM Sweep", "Harmonic Sweep", "Sync Sweep", "Formant Sweep", "Glottal (LF)", "User File" }, 0));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "wtPosition", 1 }, "Wavetable Position", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
+    // Aliento de la tabla Glottal (LF) (wtBreath, osc2WtBreath, osc3WtBreath): ruido blanco modulado por el flujo glotal de la
+    // tabla (WavetableData::flowAt), como la breathiness del KlattGrid de Praat. Con otras tablas no hace nada. 0 por defecto
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "wtBreath", 1 },   "Wavetable Breath", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
 
     // Cuerda pulsada (Karplus-Strong extendido) en el mezclador del motor Synth: clave, guitarra, arpa
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "stringLevel", 1 },  "String Level", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
@@ -336,6 +341,10 @@ static APVTS::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterInt>   (ParameterID { "unisonVoices", 1 }, "Unison Voices", 1, 7, 1));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "unisonDetune", 1 }, "Unison Detune", NormalisableRange<float> (0.0f, 50.0f), 12.0f, cents));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "unisonSpread", 1 }, "Unison Spread", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    // Unison Humanize: cada copia del unísono (Osc 1, 2 y 3) con su deriva lenta y su vibrato, como las voces de un coro o los
+    // músicos de una sección (Synth.h, stepHumanize). A 100 %: 14 cents de desviación típica y ±10 cents a 5-7 Hz. 0 = copias
+    // fijas, como hasta la 1.2.1 (sin cambios en presets ni estados)
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "unisonHumanize", 1 }, "Unison Humanize", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
     // Super Saw (forma "Super Saw (JP-8000)" de Osc 1, Osc 2 y Osc 3): Detune y Mix del JP-8000, 0..1 como sus 128 pasos /
     // 127 (Szabo 2010, tabla 2). Valores por defecto: el centro del recorrido (elección propia: no hay patch Init publicado)
     for (const auto* o : { "", "osc2", "osc3" })
@@ -799,6 +808,9 @@ static APVTS::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "formantDepth", 1 }, "Formant Morph Depth", NormalisableRange<float> (0.0f, 2.0f), 0.0f,
         parsing (AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (v, 2) + " v"; }))));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "formantMix", 1 },   "Formant Mix", NormalisableRange<float> (0.0f, 1.0f), 1.0f, percent));
+    // Tune F1: F1 sube hasta la nota más aguda que suena cuando esta lo supera, como hacen las sopranos (FormantFilter). Apagado
+    // por defecto: los presets y estados anteriores no cambian
+    l.add (std::make_unique<AudioParameterBool>   (ParameterID { "formantTune", 1 },  "Formant Tune F1", false));
 
     l.add (std::make_unique<AudioParameterBool>  (ParameterID { "tubeOn", 1 },    "Tube On", false));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "tubeDrive", 1 }, "Tube Drive", NormalisableRange<float> (0.0f, 24.0f), 9.0f, decibels));
@@ -1485,7 +1497,8 @@ static APVTS::ParameterLayout createLayout()
     // estado), independiente de la de la fuente Wavetable, como su sample, y su posición en ella
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "osc2WtPosition", 1 }, "Osc2 WT Position", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "osc2WtTable", 1 },    "Osc2 Wavetable",
-        StringArray { "None", "Basic Shapes", "PWM Sweep", "Harmonic Sweep", "Sync Sweep", "Formant Sweep", "User File" }, 0));
+        StringArray { "None", "Basic Shapes", "PWM Sweep", "Harmonic Sweep", "Sync Sweep", "Formant Sweep", "Glottal (LF)", "User File" }, 0));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "osc2WtBreath", 1 },   "Osc2 WT Breath", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
 
     // Osc 3: un oscilador completo, como Osc 2 (subLevel es su nivel). Por defecto, la cuadrada al 50 % una octava por debajo: el
     // sub de siempre. f3 = f1 · 2^(osc3Octave + (semi + fine/100)/12): Oct -2..+2 y Semi -12..+12 cubren de -3 a +3 octavas,
@@ -1577,7 +1590,8 @@ static APVTS::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterBool>   (ParameterID { "osc3Sync", 1 },       "Osc3 Sync", false));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "osc3WtPosition", 1 }, "Osc3 WT Position", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "osc3WtTable", 1 },    "Osc3 Wavetable",
-        StringArray { "None", "Basic Shapes", "PWM Sweep", "Harmonic Sweep", "Sync Sweep", "Formant Sweep", "User File" }, 0));
+        StringArray { "None", "Basic Shapes", "PWM Sweep", "Harmonic Sweep", "Sync Sweep", "Formant Sweep", "Glottal (LF)", "User File" }, 0));
+    l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "osc3WtBreath", 1 },   "Osc3 WT Breath", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
     l.add (std::make_unique<AudioParameterInt>    (ParameterID { "osc3SampleRoot", 1 },  "Osc3 Sample Root", 0, 127, 60, noteName));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "osc3SampleStart", 1 }, "Osc3 Sample Start", NormalisableRange<float> (0.0f, 0.99f), 0.0f, percent));
     l.add (std::make_unique<AudioParameterBool>   (ParameterID { "osc3SampleLoop", 1 },  "Osc3 Sample Loop", false));

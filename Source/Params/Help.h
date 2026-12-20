@@ -1064,7 +1064,16 @@ static juce::String paramHelp (const juce::String& id)
                      "(Position)." },
         { "wtTable", "Which wavetable plays.\n"
                      "None: no table, silent. Or built-in tables, or your own file (WAV with 2048 samples per frame, "
-                     "the Serum format, or a single cycle)." },
+                     "the Serum format, or a single cycle).\n"
+                     "Glottal (LF): the pulse of the human vocal folds (Liljencrants-Fant model). Position goes from a "
+                     "tense, pressed voice (0 %) through a normal one (50 %) to a soft, breathy one (100 %). Shape it "
+                     "into vowels with the Formant effect; add air with Breath." },
+        { "wtBreath", "Air in the voice: noise that follows each opening of the vocal folds. Only with the Glottal "
+                      "(LF) table. Default 0 %." },
+        { "osc2WtBreath", "Air in the voice of Osc 2's wavetable: noise that follows each opening of the vocal folds. "
+                          "Only with the Glottal (LF) table. Default 0 %." },
+        { "osc3WtBreath", "Air in the voice of Osc 3's wavetable: noise that follows each opening of the vocal folds. "
+                          "Only with the Glottal (LF) table. Default 0 %." },
         { "wtPosition", "Sweeps through the wavetable, from the first to the last waveform. LFO 2 can move it." },
         { "stringLevel", "Volume of the Math Model in the mixer.\n"
                          "A sound computed in real time from a formula, not a sample: a string plucked, bowed, struck "
@@ -1173,6 +1182,9 @@ static juce::String paramHelp (const juce::String& id)
         { "unisonVoices", "Stacks oscillators on each note (unison): more = wider, thicker sound, more CPU." },
         { "unisonDetune", "How far apart the unison oscillators are tuned, in cents." },
         { "unisonSpread", "How wide the unison oscillators spread in stereo." },
+    { "unisonHumanize", "Gives every unison copy (Osc 1, 2 and 3) its own slow pitch drift and vibrato, like singers in a choir or "
+                        "players in a string section. At 100 %: about 14 cents of drift and a +/-10 cent vibrato at 5-7 Hz per copy. "
+                        "Needs 2 or more unison voices. Default 0 % (fixed copies)." },
         { "voicePan", "Spreads the notes across the stereo field. 0 = all centered.\n"
                       "Each new note gets its own position (whole voice: oscillators, sample, wavetable)." },
         { "voicePanMode", "How Voice Pan places each note.\n"
@@ -1767,6 +1779,9 @@ static juce::String paramHelp (const juce::String& id)
         { "formantRate", "How fast the automatic vowel morph moves." },
         { "formantDepth", "How many vowels the automatic morph sweeps (0 = off)." },
         { "formantMix", "Balance between the original and the vowel-filtered sound." },
+        { "formantTune", "Tune F1: when a note is higher than the first formant of the vowel, the formant rises to the "
+                         "note, as sopranos do by opening the jaw. Without it, high notes fall between the formants and "
+                         "get thin and quiet (an Ooh above C5). Follows the highest note that sounds. Default Off." },
         { "bendRange", "How far your controller's pitch bend wheel bends, in semitones." },
         { "macro1", "Performance macro 1: one knob that moves all the parameters assigned to it at once, each between "
                     "its From and To values.\n"

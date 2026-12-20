@@ -65,6 +65,7 @@ peak.
 | Voices | Oscillators per note (unison): wider and thicker, more CPU. | 1-7 / 1 |
 | Detune | Detune between the unison oscillators. | 0-50 ct / 12 ct |
 | Spread | Stereo width of the unison oscillators. | 0-100 % / 50 % |
+| Human | Unison Humanize: every unison copy of Osc 1, 2 and 3 (and every Super Saw) gets its own slow pitch drift and its own vibrato, like the singers of a choir or the players of a string section. At 100 %: about 14 cents of drift (the spread listeners still accept in a choir unison, Ternström 1993) and +/-10 cents of vibrato at 5-7 Hz per copy. At 0 % the copies stay fixed, as before. | 0-100 % / 0 % |
 | PW | Square pulse width: 50 % hollow, extremes thin and nasal. | 5-95 % / 50 % |
 | PWM | How much the LFO moves the pulse width. | 0-45 % / 0 % |
 | Drift | Analog instability: slow random detuning (see Drift below). | 0-100 % / 20 % |
@@ -85,9 +86,15 @@ a stereo file is mixed to mono)
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Table menu | None (no table: the layer is silent and its LED stays dark), built-in tables or your own file. | None, Basic Shapes, PWM Sweep, Harmonic Sweep, Sync Sweep, Formant Sweep, User File / None |
+| Table menu | None (no table: the layer is silent and its LED stays dark), built-in tables or your own file. | None, Basic Shapes, PWM Sweep, Harmonic Sweep, Sync Sweep, Formant Sweep, Glottal (LF), User File / None |
 | Level | Wavetable volume in the mixer. | 0-100 % / 0 % |
 | Position | Sweeps from the first to the last waveform; LFO 2 can move it. | 0-100 % / 0 % |
+| Breath | Only with Glottal (LF): air in the voice, white noise that follows each opening of the vocal folds (it is shaped by the glottal flow, as in the KlattGrid of Praat). | 0-100 % / 0 % |
+
+**Glottal (LF)** is the pulse of the human vocal folds, from the Liljencrants-Fant model controlled by its shape parameter
+Rd (Fant 1995; equations of Wang and Gobl, Interspeech 2023). Position sets Rd from 0.3 (0 %: tense, pressed voice, many
+harmonics) through about 0.9 (50 %: normal voice) to 2.7 (100 %: soft, breathy voice, strong fundamental). It is the
+source to feed the **Formant** effect for sung vowels: a saw has no vocal-fold shape, this table does.
 
 **Sample** (Edit Sample... opens the sample editor: waveform with a draggable Start, the end of Length and the loop zone;
 Loop, Level, Root, Start, Length and a **Load** button. The file chooser accepts WAV, AIFF, FLAC, OGG, SoundFont 2
@@ -354,10 +361,11 @@ following the undetuned Osc 2.
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Table menu | None (no table: the layer is silent and its LED stays dark), a built-in table or User File (your file). | None, Basic Shapes, PWM Sweep, Harmonic Sweep, Sync Sweep, Formant Sweep, User File / None |
+| Table menu | None (no table: the layer is silent and its LED stays dark), a built-in table or User File (your file). | None, Basic Shapes, PWM Sweep, Harmonic Sweep, Sync Sweep, Formant Sweep, Glottal (LF), User File / None |
 | Edit Table... (header) | Opens the wavetable editor of Osc 2: see the frames, load your own file. | - |
 | Level | Level of the wavetable of Osc 2, played with the tuning, drift, phase and Sync of Osc 2, together with the oscillator. With bright positions Sync aliases more than Saw or Square (the reset leaves a corner that is not corrected, as with Sine and Triangle). | 0-100 % / 0 % |
 | Position | Position in the wavetable of Osc 2 (dimmed while its wavetable is silent). | 0-100 % / 0 % |
+| Breath | Only with Glottal (LF): air in the voice (see the Wavetable layer above). Osc 3 has the same control in its Wavetable tab. | 0-100 % / 0 % |
 
 **Osc 2 > Sample** tab: Level, Root, Start, Length and Loop of its own file, and Edit Sample... (see **Osc 2 Sample** below).
 

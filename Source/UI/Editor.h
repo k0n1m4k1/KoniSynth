@@ -180,14 +180,15 @@ public:
         osc.withCombo (s, "wave")
            .withKnob (s, "osc1Level", "Level").withKnob (s, "pulseWidth", "PW")
            .withKnob (s, "unisonVoices", "Voices").withKnob (s, "unisonDetune", "Detune").withKnob (s, "unisonSpread", "Spread")
-           .withUnisonFrame ({ "unisonVoices", "unisonDetune", "unisonSpread" })
+           .withKnob (s, "unisonHumanize", "Human")
+           .withUnisonFrame ({ "unisonVoices", "unisonDetune", "unisonSpread", "unisonHumanize" })
            .withKnob (s, "pwmDepth", "PWM").withKnob (s, "drift", "Drift")
            .withKnob (s, "pitchEnvAmount", "P.Env").withKnob (s, "pitchEnvDecay", "P.Decay")
            // Los dos últimos huecos, según la forma de onda: Tri Sym / Tri Round, o SS Detune / SS Mix con Super Saw (updateInert)
            .withKnob (s, "osc1TriSym", "Tri Sym").withAlternate (s, "superSawDetune", "SS Detune")
            .withKnob (s, "osc1TriRound", "Tri Round").withAlternate (s, "superSawMix", "SS Mix")
            .withSideBody (pitchEnvView, 120, true)
-           .withControlRows (2); // 6 + 5 perillas: la fila del display es alta y así el display gana ancho
+           .withControlRows (2); // 6 + 6 perillas: la fila del display es alta y así el display gana ancho
         // Mod Src y Sync no son perillas: son conexiones del panel PATCH (PatchBay, a la derecha de la sección)
         complexSection.withToggle (s, "complexOn").withCombo (s, "modWave")
                       .withExtraToggle (s, "modFixed", "Fixed Hz")
@@ -243,13 +244,13 @@ public:
                                         "tab of Osc 1; see the frames, load your own file.",
                                         [this] { openWavetablePanel (KoniSynthProcessor::wtOsc2); }).withResetSource (panelParams ([this] { return std::make_unique<WavetablePanel> (koni, KoniSynthProcessor::wtOsc2, [] {}); }))
                      .withBody (osc2WtView, Section::bodyHalfAboveControls, 0) // módulo vertical: el display arriba
-                     .withKnob (s, "osc2WtLevel", "Level").withKnob (s, "osc2WtPosition", "Position");
+                     .withKnob (s, "osc2WtLevel", "Level").withKnob (s, "osc2WtPosition", "Position").withKnob (s, "osc2WtBreath", "Breath");
         osc3WtSection.withCombo (s, "osc3WtTable")
                      .withHeaderButton ("Edit Table...", "Open the wavetable editor of Osc 3: its own table, independent of the Wavetable "
                                         "tabs of Osc 1 and Osc 2; see the frames, load your own file.",
                                         [this] { openWavetablePanel (KoniSynthProcessor::wtOsc3); }).withResetSource (panelParams ([this] { return std::make_unique<WavetablePanel> (koni, KoniSynthProcessor::wtOsc3, [] {}); }))
                      .withBody (osc3WtView, Section::bodyHalfAboveControls, 0)
-                     .withKnob (s, "osc3WtLevel", "Level").withKnob (s, "osc3WtPosition", "Position");
+                     .withKnob (s, "osc3WtLevel", "Level").withKnob (s, "osc3WtPosition", "Position").withKnob (s, "osc3WtBreath", "Breath");
         osc2SmpSection.withHeaderButton ("Edit Sample...", "Open the sample editor of Osc 2: load its own file, see its waveform, set Root, "
                                          "Start, Length and Loop.",
                                          [this] { openSamplePanel (KoniSynthProcessor::osc2Sample); }).withResetSource (panelParams ([this] { return std::make_unique<SamplePanel> (koni, SampleIds::of (KoniSynthProcessor::osc2Sample), [] {}); }))
@@ -297,7 +298,7 @@ public:
         wavetableSection.withCombo (s, "wtTable")
                         .withHeaderButton ("Edit Table...", "Open the wavetable editor: see the frames, load your own table.", [this] { openWavetablePanel(); }).withResetSource (panelParams ([this] { return std::make_unique<WavetablePanel> (koni, KoniSynthProcessor::wtMain, [] {}); }))
                         .withRightBody (wtView, 160) // los fotogramas, en el sitio que dejan las perillas
-                        .withKnob (s, "wtLevel", "Level").withKnob (s, "wtPosition", "Position");
+                        .withKnob (s, "wtLevel", "Level").withKnob (s, "wtPosition", "Position").withKnob (s, "wtBreath", "Breath");
         // Math Models: cada modelo con el primer autor y el año del modelo publicado en que se basa (adaptado: Formula... y
         // docs/engines/synth.md)
         stringSection.withCombo (s, "stringExcite")
@@ -728,7 +729,7 @@ public:
                    .withBody (lfo2View, Section::bodyAboveControls, 0)
                    .withKnob (s, "lfo2Rate", "Rate").withKnob (s, "lfo2Depth", "Depth").withKnob (s, "lfo2Shape", "Shape").withKnob (s, "lfo2Sync", "Sync")
                    .withControlRows (2);
-        formantSection.withToggle (s, "formantOn").withCombo (s, "formantVoice")
+        formantSection.withToggle (s, "formantOn").withCombo (s, "formantVoice").withExtraToggle (s, "formantTune", "Tune F1")
                       .withKnob (s, "formantVowel", "Vowel").withKnob (s, "formantShift", "Shift").withKnob (s, "formantRate", "Morph")
                       .withKnob (s, "formantDepth", "Depth").withKnob (s, "formantMix", "Mix")
                       .withSideBody (formantView, fxScreenWidth) // carta de vocales F1 / F2
@@ -2214,6 +2215,8 @@ private:
         dim (osc.knobFor ("unisonVoices"), ss1);
         dim (osc.knobFor ("unisonDetune"), ! unison);
         dim (osc.knobFor ("unisonSpread"), ! unison && ! ss1);
+        // Humanize: actúa sobre cualquier unísono (Osc 1, 2 o 3) y sobre la Super Saw
+        dim (osc.knobFor ("unisonHumanize"), ! unison && ! ss1 && v ("osc2UnisonVoices") < 1.5f && v ("osc3UnisonVoices") < 1.5f && ! ss2 && ! ss3);
         // SS Detune y SS Mix ocupan el hueco de Tri Sym y Tri Round (cada pareja solo actúa con su forma de onda); con las
         // demás formas se ven las del triángulo, atenuadas
         osc.showAlternate ("superSawDetune", ss1);             osc.showAlternate ("superSawMix", ss1);
@@ -2253,6 +2256,11 @@ private:
         const auto osc3Wave = osc2WaveFromChoice ((int) v ("osc3Wave")); // mismos códigos que Osc 2
         dim (osc2WtSection.knobFor ("osc2WtPosition"), ! wt2); // solo si su WT suena
         dim (osc3WtSection.knobFor ("osc3WtPosition"), ! wt3);
+        // Breath: solo con la tabla Glottal (LF), la única con flujo glotal
+        const auto glottal = [&v] (const char* id) { return (int) v (id) == KoniSynthProcessor::wtGlottal; };
+        dim (wavetableSection.knobFor ("wtBreath"), ! glottal ("wtTable"));
+        dim (osc2WtSection.knobFor ("osc2WtBreath"), ! wt2 || ! glottal ("osc2WtTable"));
+        dim (osc3WtSection.knobFor ("osc3WtBreath"), ! wt3 || ! glottal ("osc3WtTable"));
         // Forma del triángulo: solo con la forma Triangle (índice 1 en las tres listas); en Osc 1, no con el oscilador complejo
         const auto tri1 = (int) v ("wave") == 1 && osc1Sounds && ! complexOn;
         const auto tri2 = osc2Wave == triangle && osc2Heard;
