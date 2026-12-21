@@ -35,7 +35,7 @@ and **Linux**, and on **macOS** with an **Audio Unit** for Logic Pro: see [macOS
   track, each with its own preset, faster than real time.
 - **Measured, not guessed.** Hardware figures come from datasheets, decaps and reference emulators, cited in the code;
   sounds are checked against recordings and by ear.
-- **518 factory presets**, an AI agent interface (MCP), and no added latency.
+- **568 factory presets**, an AI agent interface (MCP), and no added latency.
 - **Light on the stage.** MinimalDAW shrinks the window to one bar (engine, presets, PANIC) for playing from a MIDI
   controller: one Synth note goes from 24 % of a core with the full window to 4 % ([measured](docs/specifications.md#minimaldaw)).
 
@@ -109,7 +109,7 @@ Each engine opens its own panel, laid out like the original front panel:
 - Transport: record the session to WAV, play audio files, import and export MIDI (SysEx too).
 
 **Presets**
-- 518 factory presets, including recreations of well-known instruments from the 1920s to today.
+- 568 factory presets, including recreations of well-known instruments from the 1920s to today.
 - A searchable browser with filters by category and engine, favorites on keys 1-9, export and import of user presets.
 - Every preset says how to play it, and the keyboard greys out the keys outside its range.
 
@@ -229,8 +229,8 @@ deleting the plugins, rescan in your DAW so it forgets them.
 The full manual, with a guide to each part of the window and a page per engine, is at
 [konisynth.es/manual](https://konisynth.es/manual/) (the same pages as [docs/](docs)).
 
-The preset browser: search by the start of words (`bass sega`), filter by source, category and engine, click to listen.
-`(s)` marks a preset that plays your own sample, `(π)` one that uses Math Models. Each engine manual in
+The preset browser: search by the start of words (`bass sega`), filter by source, category, engine and tags, click to listen.
+Tags say how a sound is made (Analog, FM, Sample, Math...) and you can add your own. Each engine manual in
 [docs/engines](docs/engines) explains its controls.
 
 ### Arpeggiator, sequencer and chord memory
