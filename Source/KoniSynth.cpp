@@ -583,6 +583,9 @@ public:
     // Ritmo de la Drum Machine parado por PANIC (botón, CC 120 o el agente) y su reanudación con Play (hilo de mensajes)
     bool isDrumRhythmStopped() const { return drumMachine.rhythmStoppedShown.load (std::memory_order_relaxed); }
     void resumeDrumRhythm() { drumMachine.resumeRhythm.store (true); }
+    // Mini Pops 7: voces fijas (QUIJADA, GUIRO, TAMBOURINE) sonando sin ritmo, y su parada con Stop del lateral
+    bool isMpFixedArmed() const { return drumMachine.fixedMpArmed.load (std::memory_order_relaxed); }
+    void holdMpFixed (bool hold) { drumMachine.holdFixedMp.store (hold, std::memory_order_relaxed); }
     bool isOmniRhythmStopped() const { return omnichord.rhythmStoppedShown.load (std::memory_order_relaxed); }
     void resumeOmniRhythm() { omnichord.resumeRhythm.store (true); }
     void cr78SelectStopped() { drumMachine.hold78.store (true); } // tecla de ritmo con el CR-78 parado: elige sin arrancar
@@ -3083,6 +3086,11 @@ public:
         if (prm == nullptr)
             return;
         const auto running = juce::roundToInt (params.vl1Rhythm->load());
+        if (running > 0 && vl1.rhythmStoppedShown.load (std::memory_order_relaxed))
+        {
+            vl1.resumeRhythm.store (true); // parado por PANIC: Play lo reanuda desde el principio
+            return;
+        }
         if (running > 0)
             vl1LastRhythm = running;
         vl1.rhythmArmed = false;
@@ -3090,7 +3098,10 @@ public:
         prm->setValueNotifyingHost (prm->convertTo0to1 (running > 0 ? 0.0f : (float) juce::jmax (1, vl1LastRhythm.load())));
         prm->endChangeGesture();
     }
-    bool isVl1RhythmRunning() const { return juce::roundToInt (params.vl1Rhythm->load()) > 0; }
+    bool isVl1RhythmRunning() const
+    {
+        return juce::roundToInt (params.vl1Rhythm->load()) > 0 && ! vl1.rhythmStoppedShown.load (std::memory_order_relaxed);
+    }
     // Último ritmo que sonó (valor de vl1Rhythm; 0 = ninguno), para Play/Stop. Atómico: vl1PlayKey corre en el hilo de
     // mensajes (pantalla, teclado del ordenador) y en el de audio (botón asignado por MIDI learn)
     std::atomic<int> vl1LastRhythm { 0 };
@@ -3273,9 +3284,11 @@ private:
     // soporte, oversampling y theremin). Hilo de audio.
     // PANIC: silencio total desde este bloque. Todos los motores y efectos vuelven a reposo (sus reset ya se usan en este
     // hilo al cambiar de motor o encender un efecto), el transporte se pone en pausa, se descartan las notas del agente y los
-    // ritmos que suenan solos (Drum Machine, Omnichord, ANS con Hold) quedan parados hasta la siguiente nota (Drum Machine y
-    // Omnichord: también hasta que se elige otro ritmo, o Play; solo el motor activo: otro motor no los deja parados para
-    // cuando se elijan). Lo que se toca
+    // ritmos que suenan solos (Drum Machine, Omnichord, VL-1, ANS con Hold) quedan parados hasta la siguiente nota (Drum
+    // Machine, Omnichord y VL-1: también hasta que se elige otro ritmo, o Play; solo el motor activo: otro motor no los deja
+    // parados para cuando se elijan). ARP (también el enclavado) y SEQ sueltan sus notas y esperan a la siguiente tecla; el
+    // MIDI Music Player queda en pausa. FM-1: su firmware puede seguir tocando lo suyo (bucles, secuencias); para eso está
+    // el PANIC de su display, que lo reinicia. Lo que se toca
     // con un control mantenido (Theremin, monitor de entrada) vuelve a sonar en cuanto llega su señal
     void panic()
     {
@@ -3283,9 +3296,11 @@ private:
         keyboardState.allNotesOff (0); // suelta también las teclas pulsadas en pantalla
         agentSession.revokeRequested.store (true); // PANIC también cierra la sesión del agente (AgentSession::tick)
         theremin.reset();
-        vl1.reset();
-        stylophone.reset();
         const auto engineNow = (int) params.engine->load();
+        vl1.reset();
+        if (engineNow == 2)
+            vl1.stopRhythm (params);
+        stylophone.reset();
         omnichord.reset();
         if (engineNow == 4)
             omnichord.stopRhythm();

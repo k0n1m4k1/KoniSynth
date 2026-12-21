@@ -2669,6 +2669,10 @@ struct SortableComboBox : juce::ComboBox
     std::function<bool (int)> itemVisible;
     std::function<juce::String (int)> itemText;
     std::function<void (int)> onPick; // el usuario eligió el item (índice) en el desplegable, antes de aplicarlo
+    // Secciones con cabecera (p. ej. el origen de los ritmos): grupo de cada item (índice en groupNames; -1 = sin grupo, arriba
+    // sin cabecera). Los items van por grupos y, con alphabetical, en orden alfabético dentro de cada uno
+    std::function<int (int)> itemGroup;
+    juce::StringArray groupNames;
 
     juce::String getTooltip() override
     {
@@ -2696,7 +2700,8 @@ struct SortableComboBox : juce::ComboBox
 
     void showPopup() override
     {
-        if (! alphabetical && itemTooltips.isEmpty() && displayOrder.empty() && itemVisible == nullptr && itemText == nullptr && onPick == nullptr)
+        if (! alphabetical && itemTooltips.isEmpty() && displayOrder.empty() && itemVisible == nullptr && itemText == nullptr && onPick == nullptr
+            && itemGroup == nullptr)
         {
             juce::ComboBox::showPopup();
             return;
@@ -2722,11 +2727,21 @@ struct SortableComboBox : juce::ComboBox
                                   if (isUser (a) != isUser (b)) return isUser (b);
                                   return ! isUser (a) && getItemText (a).compareNatural (getItemText (b)) < 0;
                               });
+        if (itemGroup != nullptr) // estable: conserva el orden anterior dentro de cada grupo
+            std::stable_sort (order.begin(), order.end(), [this] (int a, int b) { return itemGroup (a) < itemGroup (b); });
         juce::PopupMenu m;
+        auto shownGroup = -1;
         for (const auto i : order)
         {
             if (itemVisible != nullptr && ! itemVisible (i))
                 continue;
+            if (itemGroup != nullptr)
+                if (const auto grp = itemGroup (i); grp != shownGroup)
+                {
+                    shownGroup = grp;
+                    if (juce::isPositiveAndBelow (grp, groupNames.size()))
+                        m.addSectionHeader (groupNames[grp]);
+                }
             const auto ticked = getItemId (i) == getSelectedId();
             const auto shownText = itemText != nullptr ? itemText (i) : getItemText (i);
             if (juce::isPositiveAndBelow (i, itemTooltips.size()) && itemTooltips[i].isNotEmpty())

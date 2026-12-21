@@ -3559,8 +3559,19 @@ struct DrumMachine
 
         // Mini Pops 7: con un deslizador de QUIJADA, GUIRO o TAMBOURINE abierto, el contador corre aunque no haya ritmo elegido
         // (BP p.8: "always playing, even if no rhythm was selected")
-        const auto fixedOnly = kitIndex == kitMiniPops7 && ! memoryMode
-                               && std::any_of (fixedMp.begin(), fixedMp.end(), [] (const FixedVoice& f) { return f.level > 0.0f; });
+        // Stop del lateral (añadido de KoniSynth: el aparato no tiene START/STOP): calla también esas voces (holdFixedMp) hasta
+        // Play, otro ritmo o que se mueva uno de sus deslizadores; sin Stop, siguen sonando solas como en el aparato. "Otro ritmo"
+        // es el paso de sin ritmo a con ritmo: el Stop quita el ritmo y retiene a la vez, y un bloque puede ver aún el ritmo
+        const std::array<float, 3> fixedLevels { fixedMp[0].level, fixedMp[1].level, fixedMp[2].level };
+        if (holdFixedMp.load (std::memory_order_relaxed)
+            && ((anyPattern && ! lastAnyPattern) || kitIndex != kitMiniPops7 || fixedLevels != lastFixedLevels))
+            holdFixedMp.store (false, std::memory_order_relaxed);
+        lastFixedLevels = fixedLevels;
+        lastAnyPattern = anyPattern;
+        const auto fixedArmed = kitIndex == kitMiniPops7 && ! memoryMode && ! holdFixedMp.load (std::memory_order_relaxed)
+                                && std::any_of (fixedMp.begin(), fixedMp.end(), [] (const FixedVoice& f) { return f.level > 0.0f; });
+        fixedMpArmed.store (fixedArmed, std::memory_order_relaxed); // la UI: Play / Stop enseña "Stop" aunque no haya ritmo
+        const auto fixedOnly = fixedArmed;
         if ((anyPattern || fixedOnly) && numPlayable > 0 && ! rhythmStopped && ! is78)
         {
             // Swing: el de la perilla más el shuffle propio del ritmo de Pattern (clásicos del 909: ticks de 1/48 de negra; un
@@ -3949,4 +3960,10 @@ public:
     // Ritmo parado por PANIC (botón, CC 120 All Sound Off o el agente). Mensajes -> audio: Play del lateral lo reanuda.
     // Audio -> mensajes: si está parado, para que Play enseñe "Play" aunque haya un ritmo elegido
     std::atomic<bool> resumeRhythm { false }, rhythmStoppedShown { false };
+    // Mini Pops 7: Stop del lateral con las voces fijas sonando (mensajes -> audio; lo suelta render al elegir ritmo o mover
+    // un deslizador de QUIJADA, GUIRO o TAMBOURINE) y si esas voces suenan sin ritmo (audio -> mensajes, botón Play / Stop)
+    std::atomic<bool> holdFixedMp { false }, fixedMpArmed { false };
+private:
+    std::array<float, 3> lastFixedLevels {};
+    bool lastAnyPattern = false;
 };

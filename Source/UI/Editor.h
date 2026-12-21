@@ -65,7 +65,9 @@ public:
         engineMenu = std::make_unique<ParamMenu> (s, "engine", engineCombo);
         engineCombo.getProperties().set ("classic", true); // barra superior: aspecto V4 (el fósforo es para los bloques)
         content.addAndMakeVisible (engineCombo);
-        panicButton.setTooltip ("Panic: silences everything at once (all notes off and effect tails cleared). Also MIDI CC 120. "
+        panicButton.setTooltip ("Panic: silences everything at once: all notes off, effect tails cleared, ARP and SEQ released, the "
+                                "transport paused, and the rhythm of the current engine (Drum Machine, Omnichord, VL-1) stopped "
+                                "until Play, another rhythm or the next note. Also MIDI CC 120. "
                                 "Right-click: MIDI Learn (any button of your controller).");
         panicButton.learn = &p.midiLearn;
         panicButton.action = MidiLearn::actionPanic;

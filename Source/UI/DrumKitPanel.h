@@ -377,6 +377,10 @@ struct DkControl : juce::Component, public juce::SettableTooltipClient
     juce::Colour fill { 0xffcccccc }, captionColour { 0xff222222 }, frame { 0x88000000 };
     bool round = false;
     float downShift = 3.0f, captionPx = 9.0f;
+    // Tecla enclavada (down): cuánto se oscurece y un aro de color (transparente = sin aro) para que su estado se vea sin
+    // escuchar (CANCEL VOICE del CR-78: rojo = voz callada; regla de color de los LED, rojo = función encendida)
+    float downDarken = 0.12f;
+    juce::Colour downRing { juce::Colours::transparentBlack };
     bool shadow = false; // sombra sobre el panel en reposo (808)
     juce::String caption, caption2;
     std::function<bool()> lit, down;
@@ -548,7 +552,7 @@ private:
         if (shadow && ! isDown)
             DkLook::keyShadow (g, area, s, op);
         auto c = fill;
-        if (isDown) c = c.darker (0.12f);
+        if (isDown) c = c.darker (downDarken);
         if (interactive() && hovered) c = c.brighter (0.08f);
         g.setColour (c.withMultipliedAlpha (op));
         if (round) g.fillEllipse (area);
@@ -558,6 +562,12 @@ private:
         else g.drawRoundedRectangle (area, 2.0f * s, 1.0f);
         if (isDown) // hundida: sombra interior arriba (el borde superior tapa la luz) y reflejo abajo (bisel)
             DkLook::sunk (g, area, round, s, op, fill.getAlpha() == 0);
+        if (isDown && down && down() && downRing.getAlpha() > 0) // enclavada (no solo pulsada): aro de estado
+        {
+            g.setColour (downRing.withMultipliedAlpha (op));
+            if (round) g.drawEllipse (area.reduced (2.0f * s), 2.5f * s);
+            else g.drawRoundedRectangle (area.reduced (2.0f * s), 2.0f * s, 2.5f * s);
+        }
         if (lit && lit()) // tecla elegida: marco blanco interior
         {
             g.setColour (juce::Colours::white.withMultipliedAlpha (op));
@@ -1731,6 +1741,7 @@ struct DkModel
         if (kit727Shown()) return running727() || listRunning();
         if (kit808Shown()) return running808() || listRunning();
         if (koni.getDrumKit() == kitCR78) return koni.is78Running();
+        if (koni.getDrumKit() == kitMiniPops7) return listRunning() || koni.isMpFixedArmed(); // también sus voces fijas solas
         return listRunning();
     }
 
@@ -1849,12 +1860,24 @@ struct DkModel
                 return;
             }
         }
+        // Mini Pops 7: Stop calla también QUIJADA, GUIRO y TAMBOURINE (holdMpFixed, después de quitar el ritmo); Play los suelta
+        const auto miniPops = koni.getDrumKit() == kitMiniPops7;
         if (running())
-            parkList();
-        else if (parked[0] > 0 || parked[1] > 0)
         {
-            DkLook::setChoice (koni.apvts, "drumPattern", parked[0]);
-            DkLook::setChoice (koni.apvts, "drumPattern2", parked[1]);
+            if (listRunning())
+                parkList();
+            if (miniPops)
+                koni.holdMpFixed (true);
+        }
+        else
+        {
+            if (miniPops)
+                koni.holdMpFixed (false);
+            if (parked[0] > 0 || parked[1] > 0)
+            {
+                DkLook::setChoice (koni.apvts, "drumPattern", parked[0]);
+                DkLook::setChoice (koni.apvts, "drumPattern2", parked[1]);
+            }
         }
     }
 
@@ -6464,6 +6487,11 @@ struct Cr78Face : DkFace
             k.fill = cream;
             k.round = true;
             k.frame = creamEdge;
+            // Enclavada: más honda, más oscura y con aro rojo (antes 3 px y un 12 % más oscura: había que escuchar el ritmo
+            // para saber qué voces estaban calladas)
+            k.downShift = 5.0f;
+            k.downDarken = 0.45f;
+            k.downRing = juce::Colour (0xffe8281e);
             k.down = [this, id] { return DkLook::choice (model.koni.apvts, id.toRawUTF8()) > 0; };
             k.onPress = [this, id] (const juce::MouseEvent&)
             {
@@ -6725,6 +6753,13 @@ private:
             tip = keyName (k) + " / " + k.b + ": RHYTHM A plays the first, RHYTHM B the second. A key of the other row plays together with it.";
         else
             tip = keyName (k) + ": its A or B version (RHYTHM A / B). A key of the other row plays together with it.";
+        // Origen (Cr78Rhythms.h): teclas 0-13 transcritas de las partituras del manual; SAMBA, MAMBO / CHA CHA y BEGUINE /
+        // RHUMBA (14-16), aún no: suenan con el ritmo de la Rhythm Library del mismo nombre
+        if (k.patternA != nullptr)
+            tip << "\n" << ((juce::String (id) == "cr78Row1" ? index : 6 + index) < 14
+                                ? "CR-78 factory rhythm, transcribed from the scores in its Owner's Manual (p. 6-7)."
+                                : "Not transcribed yet (the scan of its score is not readable): it plays the KoniSynth rhythm of "
+                                  "the same name from the Rhythm Library.");
         auto& c = key (x, y, w, h, juce::Colour (k.colour), tip);
         c.frame = juce::Colour (0x88000000);
         const auto value = k.patternA == nullptr ? 0 : index + 1;
@@ -6819,7 +6854,9 @@ struct MiniPopsFace : DkFace
             const auto blackIndex = DkLook::patternByName (blackRow()[i].pattern), redIndex = DkLook::patternByName (redRow()[i].pattern);
             juce::String tip = juce::String ("Rhythm key: ") + blackRow()[i].name + " (black row) / " + redRow()[i].name + " (red row); the "
                                "row switch at the right chooses. A click latches the rhythm (Pattern); a second latched key plays with "
-                               "it (+ Pattern), the Mini Pops trick of holding two keys; a click on a latched key releases it.";
+                               "it (+ Pattern), the Mini Pops trick of holding two keys; a click on a latched key releases it.\n"
+                               "The Mini Pops 7 patterns are not published: the keys play the KoniSynth rhythms of the same name "
+                               "from the Rhythm Library, written in each style.";
             if (blackIndex == 0) tip << "\n" << blackRow()[i].name << ": " << DkLook::noPattern;
             if (redIndex == 0) tip << "\n" << redRow()[i].name << ": " << DkLook::noPattern;
             auto& k = key (kx + (float) i * kp + kw * 0.5f, 454, kw, 68, keyColour, tip);
@@ -6871,15 +6908,16 @@ struct MiniPopsFace : DkFace
         text (g, 125, 140, "Mini Pops 7", 9.0f, juce::Colour (0xff3a3a3a), true);
         text (g, 125, 154, "KEIO ELECTRONIC LAB.", 6.5f, juce::Colour (0xff3a3a3a), false);
 
-        // Escalas de los deslizadores
+        // Escalas de los deslizadores: los cinco funcionan, todos con la serigrafía entera (antes QUIJADA, GUIRO, TAMBOURINE y
+        // BALANCE seguían atenuados como en la maqueta, cuando aún no tenían parámetro; el gris quiere decir "sin función")
         static const float xs[5] { 282, 382, 482, 604, 706 };
         static const char* names[5] { "QUIJADA", "GUIRO", "TAMBOURINE", "VOLUME", "BALANCE" };
         for (int k = 0; k < 5; ++k)
         {
             const auto x = xs[k];
-            const auto c = k == 3 ? print : dimPrint;
+            const auto c = print;
             for (int i = 0; i <= 10; ++i)
-                line (g, x - 30, 74 + 14.0f * (float) i, x + 30, 74 + 14.0f * (float) i, juce::Colour (0xff3a3a3a).withAlpha (k == 3 ? 0.7f : 0.3f), 0.7f);
+                line (g, x - 30, 74 + 14.0f * (float) i, x + 30, 74 + 14.0f * (float) i, juce::Colour (0xff3a3a3a).withAlpha (0.7f), 0.7f);
             text (g, x + 36, 78, "10", 7.0f, c, false, -1);
             text (g, x + 36, 147, "5", 7.0f, c, false, -1);
             text (g, x + 36, 217, "0", 7.0f, c, false, -1);
@@ -7250,6 +7288,16 @@ struct DkSoftware : juce::Component
             if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (apvts.getParameter (id)))
                 box->addItemList (choice->choices, 1); // los items deben existir antes del attachment
             box->alphabetical = true;
+            // Origen de cada ritmo de la Rhythm Library (RhythmPatterns.h rhythmLibrary: propios, clásicos del 909, latinos;
+            // detrás, User 1-8): ninguno es un ritmo de fábrica de un aparato, que van en las teclas de su panel
+            box->itemGroup = [] (int i)
+            {
+                const auto own = (int) drumPatterns().size(), classics = (int) tr909Classics().size(), lib = (int) rhythmLibrary().size();
+                return i <= 0 ? -1 : i <= own ? 0 : i <= own + classics ? 1 : i <= lib ? 2 : 3;
+            };
+            box->groupNames = { "KoniSynth rhythms (own patterns, not from a drum machine)",
+                                "TR-909 dance classics (transcribed from recordings)", "Latin percussion (KoniSynth, for the TR-727 set)",
+                                "User rhythms" };
             box->setTooltip (paramTooltip (apvts, id));
             addAndMakeVisible (*box);
             menus.push_back (std::make_unique<ParamMenu> (apvts, id, *box));

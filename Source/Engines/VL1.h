@@ -186,6 +186,16 @@ struct VL1
     // hilo de mensajes para poner vl1Rhythm) y un contador que sube cuando la pantalla debe enseñar el tempo (RESET, MUSIC)
     std::atomic<bool> demoPlaying { false };
     std::atomic<int> rhythmPicked { -1 };
+    // PANIC (hilo de audio, tras reset): el ritmo queda parado hasta otro ritmo, Play (resumeRhythm, mensajes -> audio) o la
+    // siguiente nota; rhythmStoppedShown (audio -> mensajes) hace que Play / Stop enseñe "Play" con un ritmo elegido
+    void stopRhythm (const Params& p)
+    {
+        rhythmStopped = true;
+        stopRhythmSel = (int) p.vl1Rhythm->load() - 1;
+        resumeRhythm.store (false);
+        rhythmStoppedShown.store (true, std::memory_order_relaxed);
+    }
+    std::atomic<bool> resumeRhythm { false }, rhythmStoppedShown { false };
     std::atomic<int> tempoShown { 0 };
 
     // Teclas blancas del VL-1 (G3-B5, MIDI 55-83) -> tecla de la calculadora 0-16 (+/-, ., 0-9, ÷, ×, −, +, =; las serigrafías
@@ -293,7 +303,21 @@ struct VL1
         const auto newRhythm = (int) p.vl1Rhythm->load() - 1; // 0 = Off
         if (pickedRhythm >= 0 && newRhythm == pickedRhythm)
             pickedRhythm = -1;
-        if (! demoActive && pickedRhythm < 0 && newRhythm != rhythm)
+        // Parado por PANIC (stopRhythm): reset deja el ritmo en -1 y antes volvía a arrancar en el bloque siguiente desde el
+        // parámetro, así que PANIC no lo paraba. Ahora vuelve, desde el principio, con otro ritmo, Play o la siguiente nota
+        // (como Drum Machine y Omnichord)
+        if (rhythmStopped)
+        {
+            auto noteOn = false;
+            for (const auto meta : midi)
+                noteOn = noteOn || meta.getMessage().isNoteOn();
+            if (newRhythm != stopRhythmSel || resumeRhythm.exchange (false) || noteOn)
+                rhythmStopped = false;
+        }
+        else
+            resumeRhythm.store (false); // Play con el ritmo en marcha: no queda pendiente para un PANIC posterior
+        rhythmStoppedShown.store (rhythmStopped, std::memory_order_relaxed);
+        if (! demoActive && ! rhythmStopped && pickedRhythm < 0 && newRhythm != rhythm)
         {
             setRhythm (newRhythm);
             tickAcc = tickPeriod;      // primer tick en la primera muestra
@@ -1077,6 +1101,8 @@ private:
     bool demoActive = false;
     int demoPos = 0, demoTick = 0, demoNote = -1, demoPreset = 0;
     int pickedRhythm = -1;          // elegido con RHYTHM + tecla, hasta que el parámetro lo refleje
+    bool rhythmStopped = false;     // PANIC: sin ritmo hasta otro ritmo, Play o la siguiente nota (stopRhythm)
+    int stopRhythmSel = -1;         // ritmo elegido (índice, -1 Off) cuando se paró
     juce::AbstractFifo calcFifo { 64 };
     std::array<int, 64> calcKeys {};
 };

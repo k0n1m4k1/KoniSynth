@@ -35,7 +35,7 @@ and loading the app state and the same main menu (see [Skins and Options](10-ski
 2. Play notes with a MIDI keyboard, click the on-screen keyboard at the bottom, or use the computer keyboard: the A row
    plays the white keys from C4, the Q row the black keys; Z and X change the octave (see [KEYS](02-keys.md)).
 3. Step through presets with ◀ ▶ next to the preset menu.
-4. If something keeps sounding, press **PANIC** (top right): it stops every note and clears effect tails.
+4. If something keeps sounding, press **PANIC** (top right): it stops every note and clears effect tails (what it stops is listed below, under PANIC).
 
 ## 3. The display row
 
@@ -48,7 +48,13 @@ and loading the app state and the same main menu (see [Skins and Options](10-ski
   ARP, SEQ, HOLD (sustain pedal), VEL, REV, LIM, ST, IN, MIDI (flashes with incoming MIDI), LRN (MIDI Learn waiting),
   PLAY and REC. Hover over one to read what it means.
 - **BPM** display and the **transport** (record, stop, play): see [BPM and transport](06-bpm-and-transport.md).
-- **PANIC**: all notes off.
+- **PANIC** (also MIDI CC 120, All Sound Off, and any controller button through MIDI Learn): silence at once.
+  - Every note off, on every engine; effect tails (echo, reverb...) cleared.
+  - ARP (also when latched) and SEQ let go of their notes and wait for the next key.
+  - The rhythm of the current engine (Drum Machine, Omnichord, VL-1) and ANS Hold stop. The rhythm comes back, from the
+    start, with **Play**, another rhythm or the next note.
+  - The transport (MIDI player) pauses.
+  - The FM-1 firmware can keep playing its own loops and sequences: its display has its own PANIC, which restarts it.
 
 ## 4. SIGNAL, ENGINE and the effect blocks
 
