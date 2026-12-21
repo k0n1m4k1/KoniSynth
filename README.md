@@ -35,7 +35,7 @@ and **Linux**, and on **macOS** with an **Audio Unit** for Logic Pro: see [macOS
   track, each with its own preset, faster than real time.
 - **Measured, not guessed.** Hardware figures come from datasheets, decaps and reference emulators, cited in the code;
   sounds are checked against recordings and by ear.
-- **473 factory presets**, an AI agent interface (MCP), and no added latency.
+- **518 factory presets**, an AI agent interface (MCP), and no added latency.
 - **Light on the stage.** MinimalDAW shrinks the window to one bar (engine, presets, PANIC) for playing from a MIDI
   controller: one Synth note goes from 24 % of a core with the full window to 4 % ([measured](docs/specifications.md#minimaldaw)).
 
@@ -109,7 +109,7 @@ Each engine opens its own panel, laid out like the original front panel:
 - Transport: record the session to WAV, play audio files, import and export MIDI (SysEx too).
 
 **Presets**
-- 473 factory presets, including recreations of well-known instruments from the 1920s to today.
+- 518 factory presets, including recreations of well-known instruments from the 1920s to today.
 - A searchable browser with filters by category and engine, favorites on keys 1-9, export and import of user presets.
 - Every preset says how to play it, and the keyboard greys out the keys outside its range.
 
@@ -343,6 +343,19 @@ the plugin offline from the command line, for measurements.
 KoniSynth is free software under the **GNU Affero General Public License v3.0** ([LICENSE](LICENSE)). Copyright (C) 2026
 @k0n1m4k1. Third-party code (JUCE, Nuked-OPLL, Munt, msfa, MTS-ESP, TDA8425_emu, YM7128B_emu...) and its licences are
 listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+
+### Using KoniSynth in your music
+
+You may use KoniSynth in any music production, commercial or not: releases, streaming, film, TV, games, adverts and
+live performance.
+
+- **Royalty-free.** The audio you make with KoniSynth is yours: no fees, no royalties, no registration and no credit
+  required (a mention is always welcome).
+- **Sample packs and preset packs** you make with KoniSynth may be sold or given away.
+- The AGPL-3.0 covers KoniSynth itself, its code and binaries: it matters if you modify the plugin and distribute it, or
+  let others use a modified version over a network. It does not cover the music, samples or presets you make with it.
+- Content you load yourself (ROMs, samples, SoundFonts, impulse responses, .syx banks, FM-1 firmware) keeps its own
+  licence: check it before you release.
 
 Trademarks (Roland, Yamaha, Casio, Nintendo, Sega, Dubreq, Suzuki...) belong to their owners and only describe what each
 engine emulates. No ROM, sample or recording from those products is included.
