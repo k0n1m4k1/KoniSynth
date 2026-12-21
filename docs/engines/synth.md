@@ -700,7 +700,7 @@ These are the Synth's own design choices, not an emulation of a particular unit.
 
 ## Factory presets
 
-324 of the 473 factory presets use the Synth; none of them uses a sample. In the preset list and
+324 of the 518 factory presets use the Synth; none of them uses a sample. In the preset list and
 the browser, `(s)` after a name means a user preset plays a sample of its own, and `(π)` that the preset uses the Math
 Models source (any of its models, Modal included). The 77 added in 1.0.0 and the new categories are described in [Synth preset bank](../preset-bank-2026-10-28.md).
 

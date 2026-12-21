@@ -90,3 +90,17 @@ the scale bar (TRANSPOSE, KEY, SCALE, MODE). They are described in [KEYS](02-key
 
 To play with a MIDI controller and keep the computer free, the window can shrink to a single bar: see
 [MinimalDAW](14-minimaldaw.md).
+
+## 6. Using KoniSynth in your music
+
+You may use KoniSynth in any music production, commercial or not: releases, streaming, film, TV, games, adverts and
+live performance.
+
+- **Royalty-free.** The audio you make with KoniSynth is yours: no fees, no royalties, no registration and no credit
+  required (a mention is always welcome).
+- **Sample packs and preset packs** you make with KoniSynth may be sold or given away.
+- The AGPL-3.0 licence covers KoniSynth itself, its code and binaries: it matters if you modify the plugin and
+  distribute it, or let others use a modified version over a network. It does not cover the music, samples or presets
+  you make with it.
+- Content you load yourself (ROMs, samples, SoundFonts, impulse responses, .syx banks, FM-1 firmware) keeps its own
+  licence: check it before you release.
