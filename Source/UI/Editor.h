@@ -1920,7 +1920,7 @@ private:
         if (wanted < 0)
             return;
         keysPad = std::make_unique<KeysPad> (makeKeysPad (wanted));
-        content.addAndMakeVisible (*keysPad, content.getIndexOfChildComponent (&keyboard) + 1);
+        content.addAndMakeVisible (*keysPad, content.getIndexOfChildComponent (&rowsView) + 1); // sobre el rack y bajo las capas de PLAY
     }
 
     // Ventana flotante del pad: se crea con la superficie del motor actual y se cierra si el motor no tiene, o al cambiar
@@ -3486,13 +3486,6 @@ private:
 
     static constexpr int tabStrip = 26, blockGap = 8, transportCompactW = 210;
 
-    // Alto de la banda de KEYS: el pad pide el doble que el piano, pero cede si al rack le quedaría menos de rackMinimum
-    static constexpr int pianoHeight = 100, padHeight = 200, rackMinimum = 380;
-    int keysBandHeight (int available) const
-    {
-        return keysPad == nullptr ? pianoHeight : juce::jlimit (pianoHeight, padHeight, available - rackMinimum);
-    }
-
     // Mueve una pestaña al contenedor que corresponde a su estado (solo si cambia: re-emparentar repinta)
     static void reparent (juce::Component& parent, juce::Component& c)
     {
@@ -3603,7 +3596,7 @@ private:
         {
             scaleBar.setBounds (r.removeFromBottom (30));
             r.removeFromBottom (6);
-            auto band = r.removeFromBottom (keysBandHeight (r.getHeight()));
+            auto band = r.removeFromBottom (100);
             keysBand = band;
             groupTabs[3]->setFolded (false);
             groupTabs[3]->setFloating (false);
@@ -3615,7 +3608,7 @@ private:
             playDock.macroTile.setBounds (band.removeFromRight (PlayDock::macroWidth));
             band.removeFromRight (6);
             if (keysPad != nullptr)
-                keysPad->setBounds (band);
+                keysPad->setBounds (band.withTop (juce::jmax (r.getY(), band.getBottom() - KeysPad::preferredHeight)));
             keyboard.setBounds (band);
             keyboard.setKeyWidth ((float) band.getWidth() / 75.0f); // 128 notas MIDI = 75 teclas blancas: llena el ancho
             r.removeFromBottom (8);
@@ -4736,17 +4729,22 @@ private:
         void closeButtonPressed() override { if (closed) closed(); }
         std::function<void()> closed;
     };
-    // Pad de KEYS sobre un fondo opaco. El piano sigue debajo, tapado: así el teclado del PC conserva a quién tocar
+    // Pad de KEYS: la banda no crece, el pad flota por arriba sobre el rack, como las capas de PLAY. Fondo opaco: el piano sigue
+    // debajo, tapado, y así el teclado del PC conserva a quién tocar
     struct KeysPad : juce::Component
     {
+        static constexpr int preferredHeight = 200;
+
         explicit KeysPad (std::unique_ptr<juce::Component> surface) : pad (std::move (surface))
         {
             setOpaque (true);
             addAndMakeVisible (*pad);
+            shadow.setOwner (this);
         }
         void paint (juce::Graphics& g) override { g.fillAll (juce::Colours::black); }
         void resized() override { pad->setBounds (getLocalBounds()); }
         std::unique_ptr<juce::Component> pad;
+        juce::DropShadower shadow { juce::DropShadow (juce::Colours::black.withAlpha (0.7f), 12, { 0, -3 }) };
     };
     std::unique_ptr<KeysPad> keysPad; // nulo: se ve el piano
     int keysPadEngine = -1;
