@@ -244,7 +244,8 @@ struct Reader
     }
 
     // Añade a bank las familias del fichero que aún no estén. Devuelve el error, o vacío
-    static juce::String load (const juce::File& file, Bank& bank)
+    // precision: 0 solo float16, 1 solo float32, -1 cualquiera. found acumula lo que trae el fichero (bit 0 fp16, bit 1 fp32)
+    static juce::String load (const juce::File& file, Bank& bank, int precision = -1, int* found = nullptr)
     {
         juce::MemoryMappedFile map (file, juce::MemoryMappedFile::readOnly);
         const auto* data = static_cast<const juce::uint8*> (map.getData());
@@ -293,7 +294,10 @@ struct Reader
             const auto id = f["family"].toString();
             int index = -1;
             for (int i = 0; i < kFamilies; ++i) if (id == kFamilyIds[i]) index = i;
-            if (index < 0 || bank.family[(size_t) index] != nullptr) continue;
+            if (index < 0) continue;
+            const auto stored = header[juce::Identifier (f["tensor_prefix"].toString() + "gru.weight_ih_l0")]["dtype"].toString() == "F16" ? 0 : 1;
+            if (found != nullptr) *found |= 1 << stored;
+            if (bank.family[(size_t) index] != nullptr || (precision >= 0 && precision != stored)) continue;
             if ((int) f["fs"] != 44100 || (int) f["hop"] != 882 || (int) f["harmonics"] != kHarm || (int) f["noise_bands"] != kBands)
             { error = "has a family this version cannot play (" + id + ")"; continue; }
             prefix = f["tensor_prefix"].toString();

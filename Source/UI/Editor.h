@@ -1040,6 +1040,7 @@ public:
         displayWindow.reset();
         floatingKeyboard.reset();
         floatingPad.reset();
+        closeDdspPad();
         if (auto* area = hookedNotification.getComponent())
             area->removeComponentListener (this);
         if (auto* window = hookedWindow.getComponent(); window != nullptr && window->getPeer() != nullptr)
@@ -1196,7 +1197,7 @@ private:
         m.addItem ("Rescan", [this] { koni.rebuildDdsp(); });
         m.showMenuAsync (juce::PopupMenu::Options());
     }
-    // Load...: un fichero de modelo. Si ya está bajo la carpeta de modelos, se vuelve a leer; si no, la suya pasa a ser la carpeta
+    // Load...: un fichero de modelo. El procesador decide la carpeta y la variante (fp16 o fp32) que ese fichero fija
     void loadDdspModel()
     {
         fileChooser = std::make_unique<juce::FileChooser> ("DDSP model (.safetensors)", ddspModelFolder(), "*.safetensors");
@@ -1205,8 +1206,7 @@ private:
             {
                 const auto f = fc.getResult();
                 if (safe == nullptr || ! f.existsAsFile()) return;
-                if (f.isAChildOf (ddspModelFolder())) safe->koni.rebuildDdsp();
-                else safe->koni.setDdspFolder (f.getParentDirectory());
+                safe->koni.chooseDdspFile (f);
             });
     }
     // Estado común de los tres módulos y sus diálogos: vive mientras lo use alguno
@@ -1222,7 +1222,30 @@ private:
         return { [this] { loadDdspModel(); }, [this] { ddspModelMenu(); },
                  [] { juce::URL ("https://huggingface.co/collections/k0n1m4k1/konisynth-ddsp-neural-network-6b2c10a3ea31c1066d8dc6d4").launchInDefaultBrowser(); },
                  open ("DDSP Math", DdspUi::makeModelDialog, 650, 230), open ("DDSP Articulation", DdspUi::makeArtDialog, 1010, 480), open ("DDSP Pitch", DdspUi::makePitchDialog, 1010, 390),
-                 open ("DDSP Loudness", DdspUi::makeLoudDialog, 730, 310), open ("DDSP Ensemble", DdspUi::makeEnsDialog, 1010, 430) };
+                 open ("DDSP Loudness", DdspUi::makeLoudDialog, 730, 310), open ("DDSP Ensemble", DdspUi::makeEnsDialog, 1010, 430),
+                 [this] { toggleDdspPad(); }, [this] { return ddspPadWindow != nullptr; } };
+    }
+    // Pad X/Y del DDSP (botón "X/Y Pad..." del panel): en su ventana, porque en el tablero no cabe. Es aparte del pad flotante
+    // del Theremin y el Stylophone (padMode): lo abre y lo cierra su botón, y se cierra al cambiar de motor
+    void closeDdspPad()
+    {
+        if (ddspPadWindow == nullptr)
+            return;
+        if (auto* body = ddspPadWindow->getContentComponent())
+            body->setLookAndFeel (nullptr); // antes de que muera: el tema es del editor
+        ddspPadWindow.reset();
+    }
+    void toggleDdspPad()
+    {
+        if (ddspPadWindow != nullptr)
+            return closeDdspPad();
+        auto body = std::make_unique<DdspPad> (koni);
+        body->setLookAndFeel (&lookAndFeel); // una ventana propia no hereda el tema del editor
+        ddspPadWindow = std::make_unique<SurfaceWindow> ("KoniSynth DDSP X/Y Pad", std::move (body), 900, 340,
+                                                         [safe = juce::Component::SafePointer<KoniSynthEditor> (this)]
+                                                         {
+                                                             if (safe != nullptr) juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->closeDdspPad(); });
+                                                         });
     }
 
     // Patches del Gravis UltraSound: carpeta (global para todas las instancias), abrirla, volver a leerla y el estado
@@ -1560,6 +1583,8 @@ private:
         keyboard.setVisible (keyboardMode() == 0); // el piano en todos los motores (el Theremin y el Stylophone lo doblan a su rango)
         padTab->setVisible (false); // el pad del Theremin y las placas del Stylophone van siempre en su panel
         syncFloatingPad();
+        if (engine != 18)
+            closeDdspPad(); // el pad X/Y del DDSP solo vive con su motor
         signalStrip.setVisible (true); // la tira SIGNAL, en todos los motores (layoutContent la oculta si ENGINE está plegado)
         for (auto* c : std::initializer_list<juce::Component*> { &waveSection, sourceTabs.get(), &filter, &complexSection, osc2Tabs.get(), osc3Tabs.get(), &noiseSection, &filterEnvSection, &satSection, &ampEnvSection,
                                                                  &lfo2Section, &controllerSection, &modBar })
@@ -4669,6 +4694,7 @@ private:
     };
     std::unique_ptr<SurfaceWindow> floatingPad;
     int floatingPadEngine = -1;
+    std::unique_ptr<SurfaceWindow> ddspPadWindow; // pad X/Y del DDSP (toggleDdspPad)
     std::unique_ptr<GroupTab> padTab;
     juce::TextButton optionsButton { "Options" }; // solo standalone: sustituye al de la ventana de JUCE
     juce::Component::SafePointer<juce::Component> hookedWindow, hookedOptions, hookedNotification;

@@ -24,6 +24,19 @@ inline float decibel (float v) { return 20.0f * std::log10 (std::max (v, 1.0e-6f
 inline juce::String u8 (const char* s) { return juce::String::fromUTF8 (s); }
 inline juce::String noteName (float m) { return juce::MidiMessage::getMidiNoteName (juce::jlimit (0, 127, juce::roundToInt (m)), true, true, 4); }
 inline juce::String signedInt (float v) { const auto i = juce::roundToInt (v); return (i > 0 ? "+" : "") + juce::String (i); }
+inline const C faint { 0x99ffffff }; // notas y rótulos secundarios sobre la placa: blanco al 60 % (tinta al 60 % en el skin claro)
+
+// Color en el skin actual. Dentro de una pantalla (ScreenScope) y en los skins oscuros, el de Skin::map. Sobre la placa clara
+// de Modern los grises pasan a tinta (Skin::map) y los saturados, que ahí no se leerían, se oscurecen (brillo x 0,62); los
+// azules de las trazas (tono 180-235 grados) pasan además al oro viejo del acento, como hace Skin::map dentro de las pantallas
+inline C ink (C c)
+{
+    if (! Skin::light()) return Skin::map (c);
+    const auto hi = std::max ({ c.getFloatRed(), c.getFloatGreen(), c.getFloatBlue() }), lo = std::min ({ c.getFloatRed(), c.getFloatGreen(), c.getFloatBlue() });
+    if (hi - lo < 0.12f) return Skin::map (c);
+    const auto h = c.getHue(); const auto blue = h >= 0.5f && h <= 0.653f;
+    return C::fromHSV (blue ? 44.0f / 360.0f : h, std::min (1.0f, c.getSaturation() * (blue ? 1.6f : 1.3f)), c.getBrightness() * (blue ? 0.72f : 0.62f), c.getFloatAlpha());
+}
 
 //==============================================================================
 // Lápiz: coordenadas y tamaños de letra de la maqueta (px CSS). kx y ky estiran la posición de los rótulos sueltos de un tablero
@@ -55,17 +68,17 @@ struct Pen
         if (halo) { g.setColour (dark.withAlpha (0.75f)); g.fillRoundedRectangle (x - 2.0f, y - 8.5f, w + 4.0f, 11.0f, 2.0f); }
         juce::GlyphArrangement a;
         a.addLineOfText (font (f), s, x, y);
-        g.setColour (Skin::map (c));
+        g.setColour (ink (c));
         a.draw (g);
     }
     void silk (float x, float y, const juce::String& s, float x2)
     {
-        text (x, y, s, Face::silk, C (0xff9aa4ae));
-        g.setColour (C (0xff14171b).withAlpha (0.7f));
+        text (x, y, s, Face::silk, white.withAlpha (0.72f));
+        g.setColour (ink (white).withAlpha (0.16f)); // filete grabado: claro sobre las placas oscuras, tinta sobre la crema
         g.drawLine (x * kx + width (s, Face::silk) + 6.0f, y * ky - 3.5f, x2 * kx, y * ky - 3.5f, 1.0f);
     }
-    void line (P a, P b, C c, float w = 1.0f) { g.setColour (Skin::map (c)); g.drawLine ({ a, b }, w); }
-    void dash (P a, P b, C c, float w = 1.0f, float on = 3.0f, float off = 3.0f) { g.setColour (Skin::map (c)); const float d[] = { on, off }; g.drawDashedLine ({ a, b }, d, 2, w); }
+    void line (P a, P b, C c, float w = 1.0f) { g.setColour (ink (c)); g.drawLine ({ a, b }, w); }
+    void dash (P a, P b, C c, float w = 1.0f, float on = 3.0f, float off = 3.0f) { g.setColour (ink (c)); const float d[] = { on, off }; g.drawDashedLine ({ a, b }, d, 2, w); }
     static juce::Path pathOf (const std::vector<P>& v, bool close = false)
     {
         juce::Path p;
@@ -79,22 +92,22 @@ struct Pen
     {
         juce::Path d; const float len[] = { on, off };
         juce::PathStrokeType (w).createDashedStroke (d, pathOf (v), len, 2);
-        g.setColour (Skin::map (c)); g.fillPath (d);
+        g.setColour (ink (c)); g.fillPath (d);
     }
     void stroke (const juce::Path& p, C c, float w, bool glow = false)
     {
-        if (glow) { g.setColour (Skin::map (c).withMultipliedAlpha (0.18f)); g.strokePath (p, juce::PathStrokeType (w * 3.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
-        g.setColour (Skin::map (c)); g.strokePath (p, juce::PathStrokeType (w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        if (glow) { g.setColour (ink (c).withMultipliedAlpha (0.18f)); g.strokePath (p, juce::PathStrokeType (w * 3.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
+        g.setColour (ink (c)); g.strokePath (p, juce::PathStrokeType (w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
-    void fill (const juce::Path& p, C c) { g.setColour (Skin::map (c)); g.fillPath (p); }
-    void rect (float x, float y, float w, float h, C c, float r = 0.0f) { g.setColour (Skin::map (c)); if (r > 0.0f) g.fillRoundedRectangle (x, y, w, h, r); else g.fillRect (x, y, w, h); }
-    void frame (float x, float y, float w, float h, C c, float r = 3.0f, float t = 1.0f) { g.setColour (Skin::map (c)); g.drawRoundedRectangle (x, y, w, h, r, t); }
+    void fill (const juce::Path& p, C c) { g.setColour (ink (c)); g.fillPath (p); }
+    void rect (float x, float y, float w, float h, C c, float r = 0.0f) { g.setColour (ink (c)); if (r > 0.0f) g.fillRoundedRectangle (x, y, w, h, r); else g.fillRect (x, y, w, h); }
+    void frame (float x, float y, float w, float h, C c, float r = 3.0f, float t = 1.0f) { g.setColour (ink (c)); g.drawRoundedRectangle (x, y, w, h, r, t); }
     void dot (P p, float r, C c, bool glow = false)
     {
-        if (glow) { g.setColour (Skin::map (c).withMultipliedAlpha (0.2f)); g.fillEllipse (p.x - r * 1.7f, p.y - r * 1.7f, 3.4f * r, 3.4f * r); }
-        g.setColour (Skin::map (c)); g.fillEllipse (p.x - r, p.y - r, 2.0f * r, 2.0f * r);
+        if (glow) { g.setColour (ink (c).withMultipliedAlpha (0.2f)); g.fillEllipse (p.x - r * 1.7f, p.y - r * 1.7f, 3.4f * r, 3.4f * r); }
+        g.setColour (ink (c)); g.fillEllipse (p.x - r, p.y - r, 2.0f * r, 2.0f * r);
     }
-    void ring (P p, float r, C c, float w = 1.0f) { g.setColour (Skin::map (c)); g.drawEllipse (p.x - r, p.y - r, 2.0f * r, 2.0f * r, w); }
+    void ring (P p, float r, C c, float w = 1.0f) { g.setColour (ink (c)); g.drawEllipse (p.x - r, p.y - r, 2.0f * r, 2.0f * r, w); }
     void led (P p, bool on, C c) { if (on) dot (p, 8.0f, c.withAlpha (0.2f)); g.setColour (on ? c : c.withMultipliedBrightness (0.25f)); g.fillEllipse (p.x - 5.5f, p.y - 5.5f, 11.0f, 11.0f); g.setColour (C (0xff000000)); g.drawEllipse (p.x - 5.5f, p.y - 5.5f, 11.0f, 11.0f, 1.0f); }
     void svg (const char* d, float x, float y, C c, float w = 1.4f) { auto p = juce::Drawable::parseSVGPath (d); p.applyTransform (juce::AffineTransform::translation (x, y)); stroke (p, c, w); }
     void hatch (const juce::Path& area, float alpha = 0.35f)
@@ -102,31 +115,38 @@ struct Pen
         juce::Graphics::ScopedSaveState save (g);
         g.reduceClipRegion (area);
         const auto b = area.getBounds();
-        g.setColour (Skin::map (amber).withAlpha (alpha));
+        g.setColour (ink (amber).withAlpha (alpha));
         for (auto x = b.getX() - b.getHeight(); x < b.getRight(); x += 8.0f) g.drawLine (x, b.getBottom(), x + b.getHeight(), b.getY(), 2.0f);
     }
     void screen (float w, float h)
     {
-        g.setGradientFill (juce::ColourGradient (Skin::map (C (0xff060b0f)), 0.0f, 0.0f, Skin::map (C (0xff0b1218)), 0.0f, h, false));
+        g.setGradientFill (juce::ColourGradient (ink (C (0xff060b0f)), 0.0f, 0.0f, ink (C (0xff0b1218)), 0.0f, h, false));
         g.fillRoundedRectangle (0.0f, 0.0f, w, h, 4.0f);
         g.setColour (C (0xff0a0d10)); g.drawRoundedRectangle (0.5f, 0.5f, w - 1.0f, h - 1.0f, 4.0f, 1.0f);
     }
+    // Tecla con el aspecto de SegmentedChoice (dentro de un ScreenScope: oscura en todos los skins); on = hundida
     void key3d (juce::Rectangle<float> r, bool on, bool hot = false)
     {
-        if (on) g.setColour (Skin::map (C (0xff0d1a22)));
-        else g.setGradientFill (juce::ColourGradient (Skin::map (C (0xff4a525c)), 0.0f, r.getY(), Skin::map (C (0xff343a42)), 0.0f, r.getBottom(), false));
-        g.fillRoundedRectangle (r, 4.0f);
-        g.setColour (Skin::map (on ? C (0xff42a2c8) : hot ? C (0xff5a6570) : C (0xff0d1013))); g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, on ? 1.5f : 1.0f);
-        if (on) dot (r.getTopLeft() + P (7.0f, 7.0f), 2.4f, red);
+        g.setGradientFill (juce::ColourGradient (ink (C (on ? 0xff3a4048 : 0xff4a5059)), 0.0f, r.getY(), ink (C (on ? 0xff2c3138 : 0xff353a41)), 0.0f, r.getBottom(), false));
+        g.fillRoundedRectangle (r, 3.0f);
+        g.setColour (ink (white).withAlpha (on ? 0.06f : hot ? 0.34f : 0.16f)); // filo de luz arriba
+        g.drawLine (r.getX() + 3.0f, r.getY() + 0.8f, r.getRight() - 3.0f, r.getY() + 0.8f, 1.0f);
     }
+    // LED rojo de la tecla elegida (función encendida): color fijo, no sigue el skin
+    void keyLed (P at, bool on, float r = 2.5f)
+    {
+        if (on) { g.setColour (C (0xffff3b2f).withAlpha (0.25f)); g.fillEllipse (at.x - 2.0f * r, at.y - 2.0f * r, 4.0f * r, 4.0f * r); }
+        g.setColour (C (on ? 0xffff3b2f : 0xff4a1d1a)); g.fillEllipse (at.x - r, at.y - r, 2.0f * r, 2.0f * r);
+    }
+    // Sección de un módulo: sobre la placa del skin (la de la sección del rack, que se ve a través), un rebaje tenue con su
+    // filete, el título y la línea grabada. Esquinas rectas, como el resto del tema
     void section (float x, float y, float w, float h, const juce::String& title)
     {
         const juce::Rectangle<float> r (x * kx, y * ky, w * kx, h * ky);
-        g.setGradientFill (juce::ColourGradient (Skin::map (C (0xff353b43)), 0.0f, r.getY(), Skin::map (C (0xff282d34)), 0.0f, r.getBottom(), false));
-        g.fillRoundedRectangle (r, 6.0f);
-        g.setColour (C (0xff12151a)); g.drawRoundedRectangle (r, 6.0f, 1.2f);
+        g.setColour (Skin::black().withAlpha (0.12f)); g.fillRect (r);
+        g.setColour (ink (white).withAlpha (0.12f)); g.drawRect (r.reduced (0.5f), 1.0f);
         text (x + 9.0f / kx, y + 15.0f / ky, title, Face::title, C (0xffe9edf2));
-        g.setColour (C (0xff14171b).withAlpha (0.55f));
+        g.setColour (ink (white).withAlpha (0.16f));
         g.drawLine (r.getX() + 17.0f + width (title, Face::title), r.getY() + 10.5f, r.getRight() - 10.0f, r.getY() + 10.5f, 1.0f);
     }
     // Etiqueta de licencia: ámbar si es no comercial
@@ -151,8 +171,8 @@ struct Pen
         p.closeSubPath();
         fill (p, col.withAlpha (0.22f)); stroke (p, col, s > 0.6f ? 1.6f : 1.1f);
         const auto rx = std::max (2.0f, W - 2.0f * s), ry = std::max (1.0f, 0.5f * h);
-        g.setColour (Skin::map (C (0xff020508))); g.fillEllipse (c.x - rx, c.y + s - ry, 2.0f * rx, 2.0f * ry);
-        g.setColour (Skin::map (col).withAlpha (0.6f)); g.drawEllipse (c.x - rx, c.y + s - ry, 2.0f * rx, 2.0f * ry, 0.8f);
+        g.setColour (ink (C (0xff020508))); g.fillEllipse (c.x - rx, c.y + s - ry, 2.0f * rx, 2.0f * ry);
+        g.setColour (ink (col).withAlpha (0.6f)); g.drawEllipse (c.x - rx, c.y + s - ry, 2.0f * rx, 2.0f * ry, 0.8f);
         if (teeth && h > 3.0f) rect (c.x - 0.55f * W, c.y + s - 0.5f * h, 1.1f * W, std::min (0.35f * h, 4.0f * s), C (0xffcfe9f5).withAlpha (0.75f));
     }
     void icon (const juce::String& n, float x, float y, C c)
@@ -227,6 +247,7 @@ struct Model : private juce::Timer
 
     KoniSynthProcessor& koni;
     std::array<FamilyInfo, 5> info;
+    int infoStamp = 0; // sube cada vez que se rehace info (modelos cargados o recargados): textos que dependen de ellos
     std::string hot;
     double time = 0.0;
     std::array<float, 30> noteHistory {}, dbHistory {}; // nota y dB de lo que suena, a 15 Hz
@@ -252,6 +273,9 @@ struct Model : private juce::Timer
 
     int family() const { return n ("ddspFamily"); }
     const FamilyInfo& fam() const { return info[(size_t) family()]; }
+    bool anyLoaded() const { for (const auto& i : info) if (i.loaded) return true; return false; }
+    // Auto Harmony activa: ensemble encendido, modo SATB o SATB + Unison y Assign en Auto Harmony (como DdspEngine::harmony)
+    bool harmony() const { return on ("ddspEnsOn") && n ("ddspEnsMode") >= 1 && n ("ddspSatbAssign") == 2; }
     int reg (std::string_view id = "ddspRegister") const { return std::min (n (id), (int) fam().regs.size() - 1); }
     const RegisterInfo& main() const { return fam().regs[(size_t) reg()]; }
     juce::String colour (std::string_view id) const { const auto& c = fam().colours; return c[std::min (n (id), c.size() - 1)]; }
@@ -331,6 +355,7 @@ struct Model : private juce::Timer
         const auto ens = ! on ("ddspEnsOn"); const auto mode = n ("ddspEnsMode"); const auto noTech = fam().techs.isEmpty(), autoReg = on ("ddspAutoReg");
         const auto is = [id] (std::initializer_list<const char*> l) { for (auto* i : l) if (id == i) return true; return false; };
         if (id.substr (0, 11) == "ddspPartFam" || id.substr (0, 13) == "ddspPartLevel" || id == "ddspSatbAssign") return ens || mode == 0;
+        if (is ({ "ddspHarmKey", "ddspHarmScale" })) return ! harmony();
         if (id == "ddspRegister") return autoReg;
         if (id == "ddspRegisterB") return autoReg || v (id) < 0.0f || v ("ddspRegBlend") == 0.0f;
         if (id == "ddspRegBlend") return autoReg || blendWhy().isNotEmpty();
@@ -356,11 +381,18 @@ struct Model : private juce::Timer
         if (id == "ddspSlur") return n (id) == 0 ? "Keep" : "Re-attack";
         return par (id).getCurrentValueAsText();
     }
+    // Nombre de la opción i de un mando cuyas opciones pone el modelo cargado: Register B, o Tech A / Tech B
+    juce::String optionText (std::string_view id, int i) const
+    {
+        if (id == "ddspRegisterB") { const auto& r = fam().regs; return r[(size_t) juce::jlimit (0, (int) r.size() - 1, i)].name; }
+        const auto& t = fam().techs; return t.isEmpty() ? juce::String ("-") : t[juce::jlimit (0, t.size() - 1, i)];
+    }
     void setHot (std::string_view id) { if (hot != id) { hot = id; hotChanged = true; } }
 
 private:
     void refreshBank()
     {
+        ++infoStamp;
         koni.ddspSlot.withCurrent ([this] (const Ddsp::Bank* b)
         {
             bank = b;
@@ -420,23 +452,29 @@ struct View : juce::Component, juce::SettableTooltipClient
     using Paint = std::function<void (Pen&, View&, float, float)>;
     struct Handle { P p; std::string id, id2; std::function<void (P)> move; };
     struct Zone { juce::Rectangle<float> r; std::function<void (bool shift)> click; };
+    struct Grip { juce::Rectangle<float> r; std::function<void (P, int phase)> move; }; // fase: 0 pulsar, 1 arrastrar, 2 soltar
 
     View (std::shared_ptr<Model> model, bool isLive, bool hasScreen, Paint f) : m (std::move (model)), live (isLive), screen (hasScreen), draw (std::move (f)) { m->views.push_back (this); }
-    ~View() override { auto& v = m->views; v.erase (std::remove (v.begin(), v.end(), this), v.end()); }
+    // Destruida con una zona de arrastre pulsada (el panel se rehace al cambiar de motor): la suelta, como mouseUp
+    ~View() override { endGrip(); auto& v = m->views; v.erase (std::remove (v.begin(), v.end(), this), v.end()); }
 
     float s = 1.0f;
     const bool live;
 
+    // Con pantalla, sus colores en todos los skins (ScreenScope). Sin ella dibuja sobre la placa del skin: Pen pasa los
+    // colores por ink, y lo que lleve fondo oscuro propio abre su ScreenScope al dibujarlo
     void paint (juce::Graphics& g) override
     {
-        const Skin::ScreenScope scope;
+        std::optional<Skin::ScreenScope> scope;
+        if (screen) scope.emplace();
         g.addTransform (juce::AffineTransform::scale (s));
         Pen pen { g };
         const auto w = (float) getWidth() / s, h = (float) getHeight() / s;
         if (screen) pen.screen (w, h);
-        handles.clear(); zones.clear();
+        handles.clear(); zones.clear(); grips.clear();
         draw (pen, *this, w, h);
     }
+    void visibilityChanged() override { if (! isVisible()) endGrip(); }
     // Asa: rombo arrastrable que mueve uno o dos parámetros
     void handle (Pen& p, P at, const char* id, const char* id2, std::function<void (P)> move)
     {
@@ -448,14 +486,17 @@ struct View : juce::Component, juce::SettableTooltipClient
         handles.push_back ({ at, id, id2 != nullptr ? id2 : "", std::move (move) });
     }
     void zone (juce::Rectangle<float> r, std::function<void (bool)> f) { zones.push_back ({ r, std::move (f) }); }
+    // Zona de arrastre libre: f recibe el punto (coordenadas de la maqueta) al pulsar, en cada movimiento y al soltar
+    void grip (juce::Rectangle<float> r, std::function<void (P, int)> f) { grips.push_back ({ r, std::move (f) }); }
     void tag (Pen& p, float x, float y, const juce::String& t, const char* id, int anchor = -1) { p.text (x, y, t, F::small, id != nullptr && m->isHot (id) ? white : soft, anchor, true); }
 
-    bool hitTest (int x, int y) override { const P q ((float) x / s, (float) y / s); return find (q) >= 0 || zoneAt (q) >= 0 || getTooltip().isNotEmpty(); }
+    bool hitTest (int x, int y) override { const P q ((float) x / s, (float) y / s); return find (q) >= 0 || zoneAt (q) >= 0 || gripAt (q) >= 0 || getTooltip().isNotEmpty(); }
     void mouseMove (const juce::MouseEvent& e) override
     {
         const auto q = e.position / s; const auto h = find (q);
         m->setHot (h >= 0 ? handles[(size_t) h].id : std::string());
-        setMouseCursor (h >= 0 ? juce::MouseCursor::DraggingHandCursor : zoneAt (q) >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+        setMouseCursor (h >= 0 ? juce::MouseCursor::DraggingHandCursor : zoneAt (q) >= 0 ? juce::MouseCursor::PointingHandCursor
+                        : gripAt (q) >= 0 ? juce::MouseCursor::UpDownLeftRightResizeCursor : juce::MouseCursor::NormalCursor);
     }
     void mouseExit (const juce::MouseEvent&) override { if (! drag) m->setHot ({}); }
     void mouseDown (const juce::MouseEvent& e) override
@@ -468,24 +509,34 @@ struct View : juce::Component, juce::SettableTooltipClient
             m->begin (grabbed.id); if (! grabbed.id2.empty()) m->begin (grabbed.id2);
         }
         else if (const auto z = zoneAt (q); z >= 0) { const auto f = zones[(size_t) z].click; f (e.mods.isShiftDown()); }
+        else if (const auto k = gripAt (q); k >= 0) { held = grips[(size_t) k]; gripDown = true; held.move (q, 0); } // copia, como el asa
     }
-    void mouseDrag (const juce::MouseEvent& e) override { if (drag) { grabbed.move (e.position / s); m->setHot (grabbed.id); } }
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        if (drag) { grabbed.move (e.position / s); m->setHot (grabbed.id); }
+        else if (gripDown) held.move (e.position / s, 1);
+    }
     void mouseUp (const juce::MouseEvent&) override
     {
+        endGrip();
         if (! drag) return;
         drag = false; m->end (grabbed.id); if (! grabbed.id2.empty()) m->end (grabbed.id2);
     }
 
 private:
+    void endGrip() { if (! gripDown) return; gripDown = false; if (held.move) held.move ({}, 2); }
     int find (P q) const { for (int i = (int) handles.size() - 1; i >= 0; --i) if (handles[(size_t) i].p.getDistanceFrom (q) <= 11.0f) return i; return -1; }
     int zoneAt (P q) const { for (int i = (int) zones.size() - 1; i >= 0; --i) if (zones[(size_t) i].r.contains (q)) return i; return -1; }
+    int gripAt (P q) const { for (int i = (int) grips.size() - 1; i >= 0; --i) if (grips[(size_t) i].r.contains (q)) return i; return -1; }
     std::shared_ptr<Model> m;
     const bool screen;
     Paint draw;
     std::vector<Handle> handles;
     std::vector<Zone> zones;
+    std::vector<Grip> grips;
     Handle grabbed;
-    bool drag = false;
+    Grip held;
+    bool drag = false, gripDown = false;
 };
 
 inline void Model::tick (bool force)
@@ -528,195 +579,246 @@ inline void Model::tick (bool force)
 }
 
 //==============================================================================
-// Mandos ligados a un parámetro. Base: menú contextual, tooltip, rueda tras 300 ms y atenuado si no actúa
-struct Control : juce::Component, juce::SettableTooltipClient
+// Mandos ligados a un parámetro: los genéricos del tema (Knob, ParamToggle, ComboBox y TextButton de KoniLookAndFeel) en las
+// coordenadas de la maqueta, para que el panel siga al skin como el resto de la aplicación. La base atenúa al 35 % lo que no
+// actúa en el estado actual y avisa a las vistas del mando que está bajo el ratón
+
+// Resalta en las vistas el parámetro del mando bajo el ratón (también sobre sus hijos). Durante un arrastre no hay mouseExit:
+// el resalte dura lo que el gesto
+struct HotWatch : juce::MouseListener
 {
-    Control (std::shared_ptr<Model> model, const char* paramId) : m (std::move (model)), id (paramId), menu (m->koni.apvts, paramId, *this)
+    HotWatch (Model& model, const std::string& paramId, juce::Component& c) : m (model), id (paramId), target (c) { target.addMouseListener (this, true); }
+    ~HotWatch() override { target.removeMouseListener (this); }
+    void mouseEnter (const juce::MouseEvent&) override { m.setHot (id); }
+    void mouseExit (const juce::MouseEvent&) override { if (m.hot == id) m.setHot ({}); }
+    Model& m;
+    const std::string id;
+    juce::Component& target;
+};
+
+struct Control : juce::Component
+{
+    Control (std::shared_ptr<Model> model, const char* paramId) : m (std::move (model)), id (paramId) {}
+    float s = 1.0f;
+    virtual void refresh() // 30 Hz, solo con el tablero a la vista
+    {
+        if (const auto inert = m->inert (id); inert != shownInert) { shownInert = inert; setAlpha (inert ? 0.35f : 1.0f); }
+    }
+    std::shared_ptr<Model> m;
+    const std::string id;
+private:
+    bool shownInert = false;
+    HotWatch hot { *m, id, *this }; // el último: se da de baja antes de que muera el resto
+};
+
+// Perilla del tema (Knob: arco del acento, material del skin, punto de valor distinto del preset, burbuja, doble clic = defecto,
+// menú contextual, rueda con el mando armado). De 2 opciones, la tecla o palanca de Knob; de 3 a 16, conmutador por pasos.
+// fine: ajuste fino, rótulo ámbar; exp: marca EXP (experimental)
+struct Dial : Control
+{
+    static constexpr float width = 76.0f, above = 40.0f, below = 44.0f; // celda en px de la maqueta; el centro del dial, en (width / 2, above)
+    Dial (std::shared_ptr<Model> model, const char* paramId, const juce::String& text, bool isFine, bool isExp)
+        : Control (std::move (model), paramId), knob (m->koni.apvts, paramId, text), fine (isFine), experimental (isExp)
+    {
+        setInterceptsMouseClicks (false, true); // fuera de la perilla, el clic es del tablero (arrastra el rack)
+        // Opciones cuyo nombre pone el modelo cargado (registro, técnica): caja de valor y burbuja lo toman de ahí
+        if (id == "ddspRegisterB" || id == "ddspTechA" || id == "ddspTechB")
+        {
+            named = true;
+            knob.slider.textFromValueFunction = [mm = m.get(), name = id] (double v) { return mm->optionText (name, juce::roundToInt (v)); };
+            knob.slider.updateText();
+        }
+        if (id == "ddspSlur") { knob.key.upText = "RE-ATK"; knob.key.downText = "KEEP"; } // (Knob::asLever deja "RE")
+        addAndMakeVisible (knob);
+    }
+    void resized() override { knob.setBounds (getLocalBounds()); }
+    void paint (juce::Graphics& g) override
+    {
+        if (! experimental) return;
+        g.setColour (ink (amber)); g.setFont (Pen::font (F::small));
+        g.drawText ("EXP", juce::Rectangle<int> (getWidth() - 30, 19, 29, 11), juce::Justification::centredRight, false);
+    }
+    void refresh() override
+    {
+        Control::refresh();
+        if (named) if (const auto t = m->valueText (id); t != shownText) { shownText = t; knob.slider.updateText(); }
+        // Knob quita el color de su rótulo al cambiar de padre o de skin (updateSurfaceInk): se repone aquí
+        if (fine) if (const auto c = ink (amber); ! knob.label.isColourSpecified (juce::Label::textColourId) || knob.label.findColour (juce::Label::textColourId) != c) knob.label.setColour (juce::Label::textColourId, c);
+    }
+    Knob knob;
+private:
+    const bool fine, experimental;
+    bool named = false;
+    juce::String shownText;
+};
+
+// Fila de teclas de opción con el aspecto de SegmentedChoice (teclas oscuras en todos los skins, la elegida hundida y con su
+// LED rojo). Propia porque número, texto e icono de las opciones pueden depender del modelo cargado, y SegmentedChoice los fija
+// al construirse
+struct Strip : Control, juce::SettableTooltipClient
+{
+    struct Option { juce::String text, icon; float value; };
+    using Options = std::function<std::vector<Option>()>;
+    Strip (std::shared_ptr<Model> model, const char* paramId, Options o)
+        : Control (std::move (model), paramId), options (std::move (o)), menu (m->koni.apvts, paramId, *this)
     {
         setTooltip (paramTooltip (m->koni.apvts, paramId));
         WheelGate::enable (*this);
     }
-    float s = 1.0f;
-    void mouseEnter (const juce::MouseEvent&) override { m->setHot (id); repaint(); }
-    void mouseExit (const juce::MouseEvent&) override { m->setHot ({}); repaint(); }
-    virtual void refresh()
+    std::function<void (Pen&, juce::Rectangle<float>, int, C)> glyph; // dibujo propio en lugar del icono
+    void refresh() override
     {
-        const auto v = m->par (id).getValue(); const auto t = m->valueText (id); const auto inert = m->inert (id), hot = m->isHot (id);
-        if (v != shown || t != shownText || inert != shownInert || hot != shownHot || m->family() != shownFamily)
+        Control::refresh();
+        if (const auto v = m->v (id); v != shown || stamp != m->infoStamp || family != m->family()) { shown = v; stamp = m->infoStamp; family = m->family(); repaint(); }
+    }
+    void paint (juce::Graphics& g) override
+    {
+        const Skin::ScreenScope scope;
+        g.addTransform (juce::AffineTransform::scale (s));
+        Pen p { g };
+        const auto o = options(); const auto n = (int) o.size();
+        const auto now = m->v (id); const auto W = (float) getWidth() / s, H = (float) getHeight() / s;
+        g.setColour (juce::Colours::black.withAlpha (0.55f)); g.fillRoundedRectangle (0.0f, 0.0f, W, H, 4.0f); // ranura del panel donde van las teclas
+        for (int i = 0; i < n; ++i)
         {
-            shown = v; shownText = t; shownInert = inert; shownHot = hot; shownFamily = m->family();
-            setAlpha (inert ? 0.35f : 1.0f);
-            repaint();
+            const auto& k = o[(size_t) i];
+            const auto on = std::abs (now - k.value) < 0.02f || (i == n - 1 && now > k.value + 0.5f);
+            auto r = cell (i, n).reduced (1.5f); if (on) r = r.translated (0.0f, 1.0f); // hundida
+            const auto col = white.withAlpha (on ? 0.95f : i == over ? 0.82f : 0.62f);
+            p.key3d (r, on, i == over);
+            if (glyph) { p.keyLed ({ r.getX() + 4.5f, r.getY() + 4.5f }, on, 1.8f); glyph (p, r, i, col); continue; }
+            if (H >= 32.0f) { p.keyLed ({ r.getX() + 7.0f, r.getY() + 7.0f }, on); p.icon (k.icon, r.getCentreX() - 12.0f, r.getY() + 3.0f, col); p.text (r.getCentreX(), r.getBottom() - 4.5f, k.text, F::button, col, 0); continue; }
+            p.keyLed ({ r.getX() + 8.0f, r.getCentreY() }, on);
+            if (k.icon.isEmpty()) p.text (r.getCentreX() + 6.0f, r.getCentreY() + 4.0f, k.text, F::button, col, 0);
+            else { p.icon (k.icon, r.getX() + 16.0f, r.getCentreY() - 7.0f, col); p.text (r.getX() + 44.0f, r.getCentreY() + 4.0f, k.text, F::button, col); }
         }
     }
+    void mouseMove (const juce::MouseEvent& e) override { if (const auto i = at (e.position / s); i != over) { over = i; repaint(); } }
+    void mouseExit (const juce::MouseEvent&) override { if (over >= 0) { over = -1; repaint(); } }
+    void mouseDown (const juce::MouseEvent& e) override { if (e.mods.isPopupMenu()) return; if (const auto i = at (e.position / s); i >= 0) m->choose (id, options()[(size_t) i].value); }
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
     {
         if (! WheelGate::armed (*this) || w.deltaY == 0.0f) { juce::Component::mouseWheelMove (e, w); return; }
         auto& p = m->par (id); const auto n = p.getNumSteps();
         VlLook::setGesture (p, p.getValue() + (w.deltaY > 0.0f ? 1.0f : -1.0f) * (n > 1 && n <= 128 ? 1.0f / (float) (n - 1) : 0.01f));
     }
-    std::shared_ptr<Model> m;
-    const std::string id;
-protected:
-    ParamMenu menu;
-    float shown = -1.0f;
-    juce::String shownText;
-    bool shownInert = false, shownHot = false;
-    int shownFamily = -1;
-};
-
-struct Dial : Control // perilla: arco de 270 grados (bipolar desde el cero), puntero y caja de valor
-{
-    static constexpr float width = 78.0f, above = 40.0f, below = 44.0f;
-    Dial (std::shared_ptr<Model> model, const char* paramId, juce::String text, bool isFine, bool isExp)
-        : Control (std::move (model), paramId), name (std::move (text)), fine (isFine), experimental (isExp) {}
-    void paint (juce::Graphics& g) override
-    {
-        const Skin::ScreenScope scope;
-        g.addTransform (juce::AffineTransform::scale (s));
-        Pen p { g };
-        const P c (0.5f * width, above);
-        const auto& par = m->par (id);
-        const auto v = par.getValue(); const auto hot = m->isHot (id);
-        const auto n = par.getNumSteps(); const auto steps = n > 1 && n <= 8 ? n : 0;
-        const auto angle = [] (float f) { return juce::degreesToRadians (-135.0f + 270.0f * f); };
-        const auto on = [&] (float R, float f) { const auto a = angle (f); return P (c.x + R * std::sin (a), c.y - R * std::cos (a)); };
-        const auto arc = [&] (float a, float b, C col) { juce::Path q; q.addCentredArc (c.x, c.y, 24.2f, 24.2f, 0.0f, angle (std::min (a, b)), angle (std::max (a, b)), true); p.stroke (q, col, 3.2f); };
-        p.text (c.x, c.y - 26.5f, name, F::label, fine ? amber : label, 0);
-        if (experimental) p.text (width, c.y - 15.0f, "EXP", F::small, amber, 1);
-        arc (0.0f, 1.0f, C (0xff14171b));
-        if (steps > 0) for (int i = 0; i < steps; ++i) { const auto f = (float) i / (float) (steps - 1); p.line (on (22.0f, f), on (26.0f, f), C (0xff9aa3ad), 1.4f); }
-        else
-        {
-            const auto& r = par.getNormalisableRange();
-            const auto z = r.start < 0.0f && r.end > 0.0f ? par.convertTo0to1 (0.0f) : 0.0f;
-            if (std::abs (v - z) > 0.002f) arc (z, v, hot ? pale : C (0xff42a2c8));
-        }
-        juce::ColourGradient body (C (0xff3a3f46), c.x - 4.0f, c.y - 7.0f, C (0xff0b0c0e), c.x + 12.0f, c.y + 18.0f, true);
-        body.addColour (0.55, C (0xff16191d));
-        g.setGradientFill (body); g.fillEllipse (c.x - 19.2f, c.y - 19.2f, 38.4f, 38.4f);
-        p.ring (c, 19.2f, hot ? pale : C (0xff050607), hot ? 1.6f : 1.2f);
-        p.line (on (5.2f, v), on (16.1f, v), C (0xffeef2f6), 2.4f);
-        p.rect (c.x - 34.0f, c.y + 24.3f, 68.0f, 18.0f, C (0xff13171c), 3.0f); p.frame (c.x - 34.0f, c.y + 24.3f, 68.0f, 18.0f, hot ? C (0xff2b6680) : C (0xff0a0c0f));
-        auto t = m->valueText (id);
-        while (t.length() > 4 && Pen::width (t, F::value) > 65.0f) t = t.dropLastCharacters (1);
-        p.text (c.x, c.y + 37.5f, t, F::value, hot ? ph : C (0xffdfe6ee), 0);
-    }
-    bool hitTest (int x, int y) override { const P q ((float) x / s, (float) y / s); return q.getDistanceFrom ({ 0.5f * width, above }) <= 27.0f || q.y > above + 23.0f; }
-    void mouseDown (const juce::MouseEvent& e) override { if (e.mods.isPopupMenu()) return; m->begin (id); drag = true; start = m->par (id).getValue(); }
-    void mouseDrag (const juce::MouseEvent& e) override { if (drag) m->par (id).setValueNotifyingHost (clamp (start - (float) e.getDistanceFromDragStartY() / (e.mods.isShiftDown() ? 1250.0f : 250.0f), 0.0f, 1.0f)); }
-    void mouseUp (const juce::MouseEvent&) override { if (drag) m->end (id); drag = false; }
-    void mouseDoubleClick (const juce::MouseEvent&) override { menu.askValue (m->par (id), *this); }
 private:
-    const juce::String name; const bool fine, experimental;
-    bool drag = false; float start = 0.0f;
-};
-
-// Fila de botones de opción con dibujo; count, texto e icono pueden depender del modelo cargado
-struct Strip : Control
-{
-    struct Option { juce::String text, icon; float value; };
-    using Options = std::function<std::vector<Option>()>;
-    Strip (std::shared_ptr<Model> model, const char* paramId, Options o) : Control (std::move (model), paramId), options (std::move (o)) {}
-    std::function<void (Pen&, juce::Rectangle<float>, int, C)> glyph; // dibujo propio en lugar del icono
-    float gap = 4.0f;
-    void paint (juce::Graphics& g) override
-    {
-        const Skin::ScreenScope scope;
-        g.addTransform (juce::AffineTransform::scale (s));
-        Pen p { g };
-        const auto o = options();
-        const auto now = m->v (id);
-        for (int i = 0; i < (int) o.size(); ++i)
-        {
-            const auto r = cell (i, (int) o.size()); const auto& k = o[(size_t) i];
-            const auto on = std::abs (now - k.value) < 0.02f || (i == (int) o.size() - 1 && now > k.value + 0.5f);
-            const auto col = on ? ph : key;
-            p.key3d (r, on, i == over);
-            if (glyph) { glyph (p, r, i, col); continue; }
-            if (r.getHeight() >= 32.0f) { p.icon (k.icon, r.getCentreX() - 12.0f, r.getY() + 4.0f, col); p.text (r.getCentreX(), r.getBottom() - 5.0f, k.text, F::button, col, 0); }
-            else if (k.icon.isEmpty()) p.text (r.getCentreX(), r.getCentreY() + 4.0f, k.text, F::button, col, 0);
-            else { p.icon (k.icon, r.getX() + 8.0f, r.getCentreY() - 7.0f, col); p.text (r.getX() + 36.0f, r.getCentreY() + 4.0f, k.text, F::button, col); }
-        }
-    }
-    void mouseMove (const juce::MouseEvent& e) override { const auto i = at (e.position / s); if (i != over) { over = i; repaint(); } }
-    void mouseExit (const juce::MouseEvent& e) override { over = -1; Control::mouseExit (e); }
-    void mouseDown (const juce::MouseEvent& e) override { if (e.mods.isPopupMenu()) return; if (const auto i = at (e.position / s); i >= 0) m->choose (id, options()[(size_t) i].value); }
-private:
-    juce::Rectangle<float> cell (int i, int n) const { const auto w = ((float) getWidth() / s - gap * (float) (n - 1)) / (float) n; return { (float) i * (w + gap), 0.0f, w, (float) getHeight() / s }; }
+    juce::Rectangle<float> cell (int i, int n) const { const auto w = (float) getWidth() / s / (float) std::max (1, n); return { (float) i * w, 0.0f, w, (float) getHeight() / s }; }
     int at (P q) const { const auto n = (int) options().size(); for (int i = 0; i < n; ++i) if (cell (i, n).contains (q)) return i; return -1; }
     Options options;
-    int over = -1;
+    ParamMenu menu;
+    float shown = -1.0f;
+    int stamp = -1, family = -1, over = -1;
 };
 
-struct Choice : Control // desplegable de cabecera con aspecto de pantalla
+// Desplegable del tema (pantalla de fósforo de KoniLookAndFeel). item: el texto de cada opción, si depende del modelo cargado
+struct Choice : Control
 {
-    using Control::Control;
-    std::function<juce::String()> text;
-    void paint (juce::Graphics& g) override
+    Choice (std::shared_ptr<Model> model, const char* paramId) : Control (std::move (model), paramId)
     {
-        const Skin::ScreenScope scope;
-        g.addTransform (juce::AffineTransform::scale (s));
-        Pen p { g };
-        const auto w = (float) getWidth() / s, h = (float) getHeight() / s;
-        p.rect (0, 0, w, h, dark, 3.0f); p.frame (0.5f, 0.5f, w - 1.0f, h - 1.0f, m->isHot (id) ? ph : C (0xff2b6680));
-        g.setColour (Skin::map (ph)); g.setFont (Pen::font (F::mono).withPointHeight (13.0f));
-        g.drawText (text ? text() : m->valueText (id), juce::Rectangle<float> (6.0f, 0.0f, w - 24.0f, h), juce::Justification::centredLeft, false);
-        p.fill (Pen::pathOf ({ { w - 16.0f, 0.5f * h - 3.0f }, { w - 4.0f, 0.5f * h - 3.0f }, { w - 10.0f, 0.5f * h + 4.0f } }, true), ph);
+        setInterceptsMouseClicks (false, true);
+        auto& p = m->par (id); const auto n = std::max (2, p.getNumSteps());
+        for (int i = 0; i < n; ++i) box.addItem (p.getText ((float) i / (float) (n - 1), 64), i + 1); // los elementos, antes del attachment
+        attachment = std::make_unique<APVTS::ComboBoxAttachment> (m->koni.apvts, paramId, box);
+        menu = std::make_unique<ParamMenu> (m->koni.apvts, paramId, box);
+        box.setTooltip (paramTooltip (m->koni.apvts, paramId));
+        addAndMakeVisible (box);
     }
-    void mouseDown (const juce::MouseEvent& e) override
+    std::function<juce::String (int)> item;
+    void resized() override { box.setBounds (getLocalBounds()); }
+    void refresh() override
     {
-        if (e.mods.isPopupMenu()) return;
-        juce::PopupMenu list;
-        const auto& p = m->par (id); const auto n = p.getNumSteps();
-        for (int i = 0; i < n; ++i) list.addItem (i + 1, p.getText ((float) i / (float) (n - 1), 64), true, i == m->n (id));
-        list.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this), [safe = SafePointer<Choice> (this)] (int r) { if (safe != nullptr && r > 0) safe->m->choose (safe->id, (float) (r - 1)); });
+        Control::refresh();
+        if (! item || stamp == m->infoStamp) return;
+        stamp = m->infoStamp;
+        // El elegido se lee antes: changeItemText cambia el elemento pero no el texto visible (como ListControl::setItemTexts)
+        const auto selected = box.getSelectedId();
+        for (int i = 0; i < box.getNumItems(); ++i) if (const auto t = item (i); box.getItemText (i) != t) box.changeItemText (i + 1, t);
+        if (selected != 0) box.setSelectedId (selected, juce::dontSendNotification);
+        box.resized(); // la letra de fósforo se recalcula con los nombres nuevos
     }
-};
-
-struct Led : Control // interruptor con LED rojo (función encendida)
-{
-    Led (std::shared_ptr<Model> model, const char* paramId, juce::String t) : Control (std::move (model), paramId), name (std::move (t)) {}
-    void paint (juce::Graphics& g) override
-    {
-        const Skin::ScreenScope scope;
-        g.addTransform (juce::AffineTransform::scale (s));
-        Pen p { g };
-        p.led ({ 9.0f, 0.5f * (float) getHeight() / s }, m->on (id), red);
-        p.text (20.0f, 0.5f * (float) getHeight() / s + 4.5f, name, F::title, C (0xffdfe5eb));
-    }
-    void mouseDown (const juce::MouseEvent& e) override { if (! e.mods.isPopupMenu()) m->choose (id, m->on (id) ? 0.0f : 1.0f); }
+    juce::ComboBox box;
 private:
-    const juce::String name;
+    std::unique_ptr<APVTS::ComboBoxAttachment> attachment; // tras box: muere antes
+    std::unique_ptr<ParamMenu> menu;
+    int stamp = -1;
 };
 
-struct Push : juce::Component, juce::SettableTooltipClient // botón de acción; count: ajustes finos fuera de su defecto
+struct Led : Control // interruptor del tema con LED rojo (función encendida)
 {
-    Push (juce::String t, juce::String tip, std::function<void()> f) : text (std::move (t)), action (std::move (f)) { setTooltip (tip); }
-    float s = 1.0f;
-    std::function<int()> count;
-    std::function<bool()> lit;
-    int shown = 0; bool shownLit = false;
-    void refresh() { const auto n = count ? count() : 0; const auto l = lit && lit(); if (n != shown || l != shownLit) { shown = n; shownLit = l; repaint(); } }
-    void paint (juce::Graphics& g) override
+    Led (std::shared_ptr<Model> model, const char* paramId, const juce::String& t) : Control (std::move (model), paramId), toggle (m->koni.apvts, paramId, t)
     {
-        const Skin::ScreenScope scope;
-        g.addTransform (juce::AffineTransform::scale (s));
-        Pen p { g };
-        const auto w = (float) getWidth() / s, h = (float) getHeight() / s;
-        p.key3d ({ 0.0f, 0.0f, w, h }, shownLit, isMouseOver());
-        p.text (shown > 0 ? 0.5f * w - 7.0f : 0.5f * w, 0.5f * h + 4.3f, text, F::title, shownLit ? ph : C (0xffdfe5eb), 0);
-        if (shown > 0) { p.dot ({ w - 12.0f, 0.5f * h }, 7.0f, C (0xff3a2a12)); p.ring ({ w - 12.0f, 0.5f * h }, 7.0f, amber); p.text (w - 12.0f, 0.5f * h + 3.4f, juce::String (shown), F::small, amber, 0); }
+        setInterceptsMouseClicks (false, true);
+        addAndMakeVisible (toggle);
     }
+    void resized() override { toggle.setBounds (getLocalBounds()); }
+    ParamToggle toggle;
+};
+
+// Botón de acción del tema. count: ajustes finos fuera de su defecto (insignia ámbar); lit: encendido (p. ej. su ventana está
+// abierta); blink: pide atención con el borde del acento, 0,4 s encendido y 0,4 s apagado (el reloj de Knob::blinkOn)
+struct Push : juce::TextButton
+{
+    Push (const juce::String& t, const juce::String& tip, std::function<void()> f) : juce::TextButton (t) { setTooltip (tip); onClick = std::move (f); }
+    std::function<int()> count;
+    std::function<bool()> lit, blink;
+    void refresh() // 30 Hz: solo repinta este botón, y solo si cambia algo (la fase del parpadeo, cada 400 ms)
+    {
+        const auto n = count ? count() : 0; const auto l = lit && lit(); const auto b = blink && blink(); const auto phase = b && Knob::blinkOn();
+        if (l != getToggleState()) setToggleState (l, juce::dontSendNotification);
+        if (n != shown || b != blinking || phase != shownPhase) { shown = n; blinking = b; shownPhase = phase; repaint(); }
+    }
+    void paintButton (juce::Graphics& g, bool over, bool down) override
+    {
+        juce::TextButton::paintButton (g, over, down);
+        const auto r = getLocalBounds().toFloat();
+        if (blinking)
+        {
+            const auto a = Skin::accent();
+            if (shownPhase) { g.setColour (a.withAlpha (0.25f)); g.fillRect (r.reduced (1.0f)); }
+            g.setColour (a.withAlpha (shownPhase ? 1.0f : 0.3f)); g.drawRect (r.reduced (0.5f), shownPhase ? 2.0f : 1.0f);
+        }
+        if (shown > 0)
+        {
+            const auto badge = juce::Rectangle<float> (13.0f, 13.0f).withCentre ({ r.getRight() - 9.0f, r.getCentreY() });
+            g.setColour (C (0xff3a2a12)); g.fillEllipse (badge);
+            g.setColour (amber); g.drawEllipse (badge, 1.0f);
+            g.setFont (Pen::font (F::small)); g.drawText (juce::String (shown), badge, juce::Justification::centred, false);
+        }
+    }
+private:
+    int shown = 0;
+    bool blinking = false, shownPhase = false;
+};
+
+// Conmutador de dos posiciones que no es un parámetro (Math, variante de los pesos), con el dibujo de SlideSwitch.
+// lock: -1 libre; 0 o 1, solo existe esa posición: la marca, apaga la otra, dibuja el candado y se atenúa
+struct Flip : juce::Component, juce::SettableTooltipClient
+{
+    Flip (const juce::String& left, const juce::String& right, const juce::String& tip) : texts { { left, right } } { setTooltip (tip); }
+    std::function<int()> get, lock;
+    std::function<void (int)> set;
+    void refresh()
+    {
+        const auto p = get ? juce::jlimit (0, 1, get()) : 0; const auto l = lock ? lock() : -1;
+        if (p != pos || l != locked) { pos = p; locked = l; setAlpha (l >= 0 ? 0.6f : 1.0f); repaint(); }
+    }
+    void paint (juce::Graphics& g) override { SlideSwitch::drawSlide (g, getLocalBounds().toFloat(), texts, locked >= 0 ? locked : pos, locked, isMouseOver()); }
     void mouseEnter (const juce::MouseEvent&) override { repaint(); }
     void mouseExit (const juce::MouseEvent&) override { repaint(); }
-    void mouseUp (const juce::MouseEvent& e) override { if (getLocalBounds().contains (e.getPosition()) && ! e.mods.isPopupMenu() && action) action(); }
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        if (e.mods.isPopupMenu() || locked >= 0 || ! set || ! getLocalBounds().contains (e.getPosition())) return;
+        set (1 - pos); refresh();
+    }
 private:
-    const juce::String text; std::function<void()> action;
+    std::array<juce::String, 2> texts;
+    int pos = 0, locked = -1;
 };
 
 //==============================================================================
-// Tablero: coloca mandos y vistas en coordenadas de la maqueta. La posición se estira en cada eje; los mandos conservan su forma
+// Tablero: coloca mandos y vistas en coordenadas de la maqueta. La posición se estira en cada eje; los mandos del tema van a
+// su tamaño real (no escalan la letra): a 1530 px de ancho útil la escala es 0,98
 struct Board : juce::Component, RackSurface, private juce::Timer
 {
     Board (std::shared_ptr<Model> model, juce::Rectangle<float> design) : m (std::move (model)), area (design) { startTimerHz (30); }
@@ -725,6 +827,7 @@ struct Board : juce::Component, RackSurface, private juce::Timer
 
     void dial (const char* id, float cx, float cy, const juce::String& name, bool fine = false, bool exp = false)
     {
+        if (m->koni.apvts.getParameter (id) == nullptr) { jassertfalse; return; }
         auto c = std::make_unique<Dial> (m, id, name, fine, exp);
         place (*c, { cx, cy, 0.0f, 0.0f }, true); controls.push_back (std::move (c));
     }
@@ -760,26 +863,36 @@ struct Board : juce::Component, RackSurface, private juce::Timer
             return n;
         };
     }
+    Flip& flip (float x, float y, float w, const juce::String& left, const juce::String& right, const juce::String& tip)
+    {
+        auto c = std::make_unique<Flip> (left, right, tip); auto& r = *c;
+        place (r, { x, y, w, 24.0f }); flips.push_back (std::move (c)); return r;
+    }
     View& view (float x, float y, float w, float h, bool live, bool screen, View::Paint f)
     {
         auto c = std::make_unique<View> (m, live, screen, std::move (f)); auto& r = *c;
         place (r, { x, y, w, h }); views.push_back (std::move (c)); return r;
     }
 
+    // Sin ScreenScope: rótulos y líneas van sobre la placa del skin (en el rack, la de la sección, que se ve a través; en un
+    // diálogo, una propia con la misma cara) y Pen los pasa por ink
     void paint (juce::Graphics& g) override
     {
-        const Skin::ScreenScope scope;
+        if (area.getX() <= 0.0f)
+        {
+            const auto face = Skin::panelFace(); const auto r = getLocalBounds().toFloat();
+            g.setGradientFill (juce::ColourGradient (face.top, 0.0f, 0.0f, face.bottom, 0.0f, r.getBottom(), false)); g.fillRect (r);
+            g.setColour (Skin::white().withAlpha (0.14f)); g.drawRect (r.reduced (0.5f), 1.0f);
+        }
         g.addTransform (juce::AffineTransform::translation (-area.getX() * sx, -area.getY() * sy));
         g.addTransform (juce::AffineTransform::scale (s));
         Pen p { g, sx / s, sy / s };
-        if (area.getX() <= 0.0f) p.rect (0.0f, 0.0f, (float) getWidth() / s, (float) getHeight() / s, C (0xff2e343b), 6.0f); // diálogo: el mismo fondo que las secciones
         if (back) back (p);
     }
     void resized() override
     {
         sx = (float) getWidth() / area.getWidth(); sy = (float) getHeight() / area.getHeight(); s = std::min (sx, sy);
         for (auto& c : controls) c->s = s;
-        for (auto& c : pushes) c->s = s;
         for (auto& c : views) c->s = s;
         for (const auto& q : places)
         {
@@ -792,7 +905,13 @@ struct Board : juce::Component, RackSurface, private juce::Timer
     std::shared_ptr<Model> m;
 
 private:
-    void timerCallback() override { if (! isShowing()) return; for (auto& c : controls) c->refresh(); for (auto& c : pushes) c->refresh(); }
+    void timerCallback() override
+    {
+        if (! isShowing()) return;
+        for (auto& c : controls) c->refresh();
+        for (auto& c : pushes) c->refresh();
+        for (auto& c : flips) c->refresh();
+    }
     void place (juce::Component& c, juce::Rectangle<float> r, bool centred = false) { places.push_back ({ &c, r, centred }); addAndMakeVisible (c); }
     struct Place { juce::Component* c; juce::Rectangle<float> r; bool centred; };
     juce::Rectangle<float> area;
@@ -800,6 +919,7 @@ private:
     std::vector<std::unique_ptr<View>> views;
     std::vector<std::unique_ptr<Control>> controls;
     std::vector<std::unique_ptr<Push>> pushes;
+    std::vector<std::unique_ptr<Flip>> flips;
     float sx = 1.0f, sy = 1.0f, s = 1.0f;
 };
 } // namespace DdspUi

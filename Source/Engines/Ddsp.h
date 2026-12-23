@@ -4,6 +4,7 @@
 #pragma once
 
 #include "DdspModel.h"
+#include "DdspHarmony.h"
 
 //==============================================================================
 // Motor 18: DDSP Neural Network («Neural Differentiable DSP»). Cada nota es una instancia del modelo por capa del ensemble.
@@ -24,6 +25,8 @@ struct DdspEngine
     static constexpr float kModelFloor = -50.0f; // por debajo, el modelo casi no tiene datos: el resto lo pone la ganancia [E]
 
     std::atomic<bool> nativeMath { false };   // propiedad de la instancia (Math), no un parámetro
+    // Cantante arrastrado en el panel (Auto Harmony): 0 = ninguno; si no, (parte + 1) << 8 | nota. El audio lo lee en cada bloque
+    std::atomic<int> singRequest { 0 };
 
     // Lo que dibuja el panel. Lo escribe el hilo de audio sin cerrojos (cada valor por separado: puede mezclar dos tramas)
     struct Monitor
@@ -68,6 +71,19 @@ struct DdspEngine
         return juce::jlimit (0, 127, juce::roundToInt (0.5f * (r.lo + r.hi)));
     }
 
+    // Pad X/Y: rango en semitonos (MIDI), redondeado a Do; al menos 3 octavas. Con Auto, el de toda la familia
+    static std::pair<int, int> padRange (const Ddsp::Family& f, bool autoReg, int reg)
+    {
+        auto lo = 1000.0f, hi = -1000.0f;
+        for (int r = 0; r < (int) f.regs.size(); ++r)
+            if (autoReg || r == juce::jlimit (0, (int) f.regs.size() - 1, reg)) { lo = std::min (lo, f.regs[(size_t) r].lo); hi = std::max (hi, f.regs[(size_t) r].hi); }
+        auto a = 12 * (int) std::floor (lo / 12.0f), b = 12 * (int) std::ceil (hi / 12.0f);
+        if (b - a < 24) { a -= 12; b = a + 36; }
+        return { a, b };
+    }
+    // Nivel del pad con la curva de volumen MIDI (40 log10 y: -12 dB a la mitad); suelo de -60 dB
+    static double padDb (float y) { return y <= 0.0f ? -80.0 : std::max (-60.0, 40.0 * std::log10 ((double) std::min (y, 1.0f))); }
+
     void reseed (juce::int64 s) { seed = (juce::uint64) s; noteCounter = 0; time = 0.0; }
 
     void prepare (double rate)
@@ -100,6 +116,7 @@ struct DdspEngine
     {
         for (auto& i : inst) i.on = false;
         numHeld = 0;
+        harmonizer.reset(); singing = 0; padOn = false;
         pedal.fill (false); touch.fill (0.0f); polyTouch.fill (0.0f);
         cc2 = cc7 = cc11 = 1.0f;
         for (auto& n : monitor.note) n = 0;
@@ -119,6 +136,8 @@ struct DdspEngine
         avx2 = simdActive();
         native = nativeMath.load();
         readControls();
+        readSinger();
+        readPad();
         const auto numSamples = buffer.getNumSamples();
         auto* left = buffer.getWritePointer (0);
         auto* right = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1) : nullptr;
@@ -130,6 +149,11 @@ struct DdspEngine
             {
                 const auto n = std::min (kBlock, until - pos);
                 float l[kBlock] = {}, r[kBlock] = {};
+                if (padOn) // la mano, suavizada: 30 ms en altura y 20 ms en nivel
+                {
+                    padPitch += (padNote - padPitch) * (1.0 - Ddsp::Math::expP (-n / (0.030 * fs)));
+                    padLevel += (padDb (p->ddspPadY->load()) - padLevel) * (1.0 - Ddsp::Math::expP (-n / (0.020 * fs)));
+                }
                 for (auto& i : inst) if (i.on) renderInstance (i, l, r, n);
                 for (int k = 0; k < n; ++k)
                 {
@@ -155,8 +179,8 @@ private:
     struct Controls
     {
         int family = 0, reg = 0, regB = 1, guard = 1, from = 0, to = 3, modSrc = 0, techA = 0, techB = 2, exprSource = 1, polyMode = 0, voices = 8,
-            priority = 0, octave = 0, ensMode = 0, cast = 1, size = 4, assign = 0, maxInst = 32, harmonics = 80;
-        bool autoReg = false, lfoGlobal = false, glideLegato = true, slurRestart = false, ens = false;
+            priority = 0, octave = 0, ensMode = 0, cast = 1, size = 4, assign = 0, harmKey = 0, maxInst = 32, harmonics = 80;
+        bool autoReg = false, lfoGlobal = false, glideLegato = true, slurRestart = false, ens = false, harmMinor = false;
         float character = 1, blend = 0, morph = 0, depth = 0, rate = 0.3f, slew = 0.04f, keyTrack = 0, techBlend = 0, effort = 0, velEffort = 0, onset = 0,
               onsetTime = 0.12f, release = 0, atEffort = 0, glide = 0.05f, scoop = 0, scoopTime = 0.08f, drift = 3, fall = 0, fallTime = 0.2f, overshoot = 0,
               jitter = 0, vibRate = 5.5f, vibDepth = 30, vibDelay = 0.35f, vibFade = 0.4f, vibRateVar = 0, vibLoud = 0, wheelVib = 0, atVib = 0, attack = 0.06f,
@@ -201,7 +225,11 @@ private:
     struct Held { int key, channel; float vel; bool down; juce::uint64 order; };
 
     double fs = 44100.0, frameLength = 882.0, time = 0.0, lastNote = -1.0;
-    int taps = 128, numHeld = 0;
+    // Pad X/Y: nota propia, en el canal 0 (ninguna tecla la suelta)
+    double padNote = 60.0, padPitch = 60.0, padLevel = 0.0; // altura pedida y suavizada (MIDI), nivel suavizado (dB)
+    bool padOn = false;
+    int taps = 128, numHeld = 0, singing = 0;
+    DdspHarmony harmonizer;
     bool avx2 = false, native = false;
     juce::uint64 seed = 1, noteCounter = 0, serials = 0;
     const Params* p = nullptr;
@@ -241,16 +269,19 @@ private:
         c.voices = i (q.ddspVoices); c.priority = i (q.ddspPriority); c.slurRestart = on (q.ddspSlur); c.octave = i (q.ddspOctave);
         c.ens = on (q.ddspEnsOn); c.ensMode = i (q.ddspEnsMode); c.cast = i (q.ddspEnsCast); c.size = i (q.ddspEnsSize);
         c.detune = q.ddspEnsDetune->load(); c.timing = s (q.ddspEnsTiming); c.width = q.ddspEnsWidth->load(); c.vibSpread = q.ddspEnsVibSpread->load();
+        c.harmKey = i (q.ddspHarmKey); c.harmMinor = on (q.ddspHarmScale);
+        const auto harmonyBefore = harmony();
         c.assign = i (q.ddspSatbAssign); c.colorSpread = q.ddspEnsColorSpread->load(); c.effortSpread = q.ddspEnsEffortSpread->load();
         c.loudSpread = q.ddspEnsLoudSpread->load(); c.maxInst = i (q.ddspMaxInstances);
         c.partFam = { i (q.ddspPartFamS), i (q.ddspPartFamA), i (q.ddspPartFamT), i (q.ddspPartFamB) };
         c.partLevel = { q.ddspPartLevelS->load(), q.ddspPartLevelA->load(), q.ddspPartLevelT->load(), q.ddspPartLevelB->load() };
         // Cambiar de modo con notas sonando: se sueltan (si no, las de Poly quedarían colgadas en Mono)
-        if (const auto mode = i (q.ddspPolyMode); mode != c.polyMode)
+        if (const auto mode = i (q.ddspPolyMode); mode != c.polyMode || harmony() != harmonyBefore)
         {
             c.polyMode = mode;
             for (auto& v : inst) if (v.on) release (v);
-            numHeld = 0;
+            numHeld = 0; singing = 0;
+            harmonizer.reset();
         }
     }
 
@@ -282,6 +313,75 @@ private:
 
     bool ensembleLayers() const { return c.ens && c.ensMode != 1; }
     bool satb() const { return c.ens && c.ensMode >= 1; }
+    bool harmony() const { return satb() && c.assign == 2; }
+
+    // Auto Harmony: una voz manda y las cuatro cantan. Con el coro sonando, cada una va a su nota nueva (Glide); si no, entra
+    void sing (int lead, int note, int ch, float vel, bool attack)
+    {
+        const auto shift = 12 * c.octave;
+        const auto notes = harmonizer.solve (lead, note + shift, c.harmKey, c.harmMinor);
+        bool sounding = false;
+        for (auto& i : inst) sounding = sounding || (i.on && i.held);
+        if (! sounding)
+        {
+            for (int part = 0; part < 4; ++part) startNote (notes[(size_t) part] - shift, ch, vel, false, part);
+            return;
+        }
+        for (auto& i : inst)
+            if (i.on && i.held && i.part >= 0)
+            {
+                i.key = notes[(size_t) i.part] - shift; i.channel = ch;
+                glideTo (i, target (i));
+                if (attack) { i.envFrom = envelopeAmp (i, i.age); i.age = 0.0; i.vel = vel; i.vibPhase = 0.0; }
+            }
+    }
+    // La tecla que manda (Priority) es la soprano, una nota cada vez
+    void singHeld (bool attack)
+    {
+        const auto h = held[(size_t) leadingKey()];
+        sing (0, h.key, h.channel, h.vel, attack && c.polyMode != 2);
+    }
+    void readPad()
+    {
+        const auto y = p->ddspPadY->load();
+        const auto* f = bank != nullptr ? partFamily (satb() ? 0 : -1) : nullptr; // sin modelos cargados, callado
+        if (y <= 0.0f || f == nullptr)
+        {
+            if (! padOn) return;
+            padOn = false; // el nivel se queda donde estaba: la suelta la hace Release
+            if (harmony() && numHeld > 0) singHeld (false);
+            else for (auto& i : inst) if (i.on && i.channel == 0) release (i);
+            return;
+        }
+        const auto range = padRange (*f, c.autoReg || satb(), c.reg);
+        auto note = range.first + (double) p->ddspPadX->load() * (range.second - range.first);
+        if (p->ddspPadSnap->load() > 0.5f) note = std::round (note);
+        const auto key = juce::jlimit (0, 127, juce::roundToInt (note) - 12 * c.octave), before = juce::roundToInt (padNote) - 12 * c.octave;
+        padNote = note;
+        const auto start = ! padOn;
+        if (start) { padOn = true; padPitch = note; padLevel = padDb (y); }
+        if (harmony())
+        {
+            if (start || key != before) sing (0, DdspHarmony::snap (key, c.harmKey, c.harmMinor), 0, 127.0f, start);
+        }
+        else if (start) startNote (key, 0, 127.0f, false);
+        else for (auto& i : inst) if (i.on && i.held && i.channel == 0) i.key = key;
+    }
+    bool onPad (const Instance& i) const { return i.channel == 0 && ! harmony(); }
+
+    void readSinger()
+    {
+        const auto now = singRequest.load();
+        if (now == singing) return;
+        if (harmony() && bank != nullptr)
+        {
+            const auto part = juce::jlimit (0, 3, (now >> 8) - 1);
+            if (now != 0) sing (part, DdspHarmony::snap ((now & 127) - 12 * c.octave, c.harmKey, c.harmMinor), 1, 100.0f, false);
+            else if (numHeld > 0) singHeld (false);
+            else for (auto& i : inst) if (i.on) release (i);
+        }
+        singing = now;
+    }
 
     void removeHeld (int index)
     {
@@ -303,7 +403,8 @@ private:
         if (numHeld == (int) held.size()) removeHeld (0);
         held[(size_t) numHeld++] = { key, ch, vel, true, ++serials };
         monitor.velocity = vel;
-        if (c.polyMode == 0)
+        if (harmony()) { if (singing == 0) singHeld (true); }
+        else if (c.polyMode == 0)
         {
             // La misma tecla otra vez (con el pedal o en su caída): la anterior se apaga deprisa
             for (auto& i : inst) if (i.on && ! i.fast && i.key == key && i.channel == ch) fadeOut (i);
@@ -324,12 +425,18 @@ private:
 
     void letGo (int key, int ch)
     {
-        if (c.polyMode == 0)
+        if (harmony())
+        {
+            if (singing != 0) return; // manda el cantante arrastrado
+            if (numHeld > 0) singHeld (false);
+            else for (auto& i : inst) if (i.on) release (i);
+        }
+        else if (c.polyMode == 0)
         {
             for (auto& i : inst) if (i.on && i.held && i.key == key && i.channel == ch) release (i);
         }
         else if (numHeld > 0) playMono (true, false);
-        else for (auto& i : inst) if (i.on) release (i);
+        else for (auto& i : inst) if (i.on && i.channel != 0) release (i);
     }
 
     void setPedal (int ch, bool down)
@@ -340,8 +447,7 @@ private:
             if (const auto h = held[(size_t) k]; h.channel == ch && ! h.down) { removeHeld (k); letGo (h.key, h.channel); }
     }
 
-    // Mono y Legato: la nota que manda según Priority; se vuelve a la anterior al soltar
-    void playMono (bool overlap, bool attack)
+    int leadingKey() const // la tecla pulsada que manda, según Priority
     {
         int best = 0;
         for (int k = 1; k < numHeld; ++k)
@@ -349,15 +455,21 @@ private:
             const auto& a = held[(size_t) k]; const auto& b = held[(size_t) best];
             if (c.priority == 0 ? a.order > b.order : c.priority == 1 ? a.key < b.key : a.key > b.key) best = k;
         }
-        const auto h = held[(size_t) best];
+        return best;
+    }
+
+    // Mono y Legato: la nota que manda según Priority; se vuelve a la anterior al soltar
+    void playMono (bool overlap, bool attack)
+    {
+        const auto h = held[(size_t) leadingKey()];
         bool sounding = false, same = true;
-        for (auto& i : inst) if (i.on && i.held) { sounding = true; same = same && i.key == h.key && i.channel == h.channel; }
+        for (auto& i : inst) if (i.on && i.held && i.channel != 0) { sounding = true; same = same && i.key == h.key && i.channel == h.channel; }
         if (sounding && overlap)
         {
             if (same) return; // la prioridad deja la que ya sonaba
             const auto restart = attack && c.polyMode == 1;
             for (auto& i : inst)
-                if (i.on && i.held)
+                if (i.on && i.held && i.channel != 0)
                 {
                     i.key = h.key; i.channel = h.channel;
                     glideTo (i, target (i));
@@ -371,7 +483,7 @@ private:
             lastNote = h.key;
             return;
         }
-        for (auto& i : inst) if (i.on && ! i.fast) fadeOut (i);
+        for (auto& i : inst) if (i.on && ! i.fast && i.channel != 0) fadeOut (i);
         startNote (h.key, h.channel, h.vel, lastNote >= 0.0 && (! c.glideLegato || overlap));
     }
 
@@ -432,15 +544,17 @@ private:
                     }
     }
 
-    void startNote (int key, int ch, float vel, bool glide)
+    void startNote (int key, int ch, float vel, bool glide, int givenPart = -1)
     {
-        const auto part = satb() ? partFor (key) : -1;
+        const auto part = givenPart >= 0 ? givenPart : satb() ? partFor (key) : -1;
         const auto* f = partFamily (part);
         if (f == nullptr) return; // la familia no está en los modelos cargados: silencio
         const auto layers = ensembleLayers() ? c.size : 1;
 
         // Voces: por encima del límite se roba la soltada más antigua y, si no hay, la más antigua
-        for (int guard = 0; guard < 16 && countNotes() >= (c.polyMode == 0 ? c.voices : 1); ++guard) stealNote();
+        const auto limit = harmony() ? std::max (4, c.voices)                          // las cuatro partes, también en Mono y Legato
+                         : c.polyMode == 0 ? c.voices : padOn && ch != 0 ? 2 : 1;      // (el pad suena aparte de la tecla)
+        for (int guard = 0; guard < 16 && countNotes() >= limit; ++guard) stealNote();
         // Tope de instancias: primero pierden capas las notas más antiguas (cada una conserva la 0)
         int room = c.maxInst - countInstances(), dropped = 0;
         while (room < layers)
@@ -575,6 +689,7 @@ private:
     }
     double glideNote (const Instance& i, double ahead) const
     {
+        if (onPad (i)) return padPitch;
         if (! i.gliding) return i.noteTo;
         const auto t = i.glideAge + ahead, g = (double) c.glide, over = 0.01 * c.overshoot * (i.noteTo > i.noteFrom ? 1.0 : -1.0);
         const auto u = g > 0.0005 ? t / g : 1.0;
@@ -750,7 +865,7 @@ private:
         if (! i.released && c.attack < Ddsp::kFrameSeconds && i.age + ahead < c.attack) env = 0.0; // la subida la da i.ramp
         const auto off = env <= kFloor + 0.01;
         const auto loud = ref + env - c.velLoud * (1.0 - (i.vel - 1.0) / 126.0) - (c.exprSource != 0 ? c.exprDepth * (1.0 - expression (i)) : 0.0f)
-                        + c.vibLoud * vibratoAmount (i.age + ahead) * vibratoSine (i, ahead) + i.loud;
+                        + c.vibLoud * vibratoAmount (i.age + ahead) * vibratoSine (i, ahead) + i.loud + (i.channel == 0 ? padLevel : 0.0);
         const auto heard = juce::jlimit ((double) kModelFloor, 0.0, ref + c.follow * (loud - ref));
         const auto gain = off ? 0.0 : Ddsp::Math::dbToGain (loud - heard + (i.part >= 0 ? c.partLevel[(size_t) i.part] : 0.0f));
 

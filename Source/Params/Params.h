@@ -184,7 +184,7 @@ struct Params
         ddspOutLevel = get ("ddspOutLevel"); ddspPolyMode = get ("ddspPolyMode"); ddspVoices = get ("ddspVoices"); ddspPriority = get ("ddspPriority");
         ddspSlur = get ("ddspSlur"); ddspOctave = get ("ddspOctave"); ddspEnsOn = get ("ddspEnsOn"); ddspEnsMode = get ("ddspEnsMode");
         ddspEnsCast = get ("ddspEnsCast"); ddspEnsSize = get ("ddspEnsSize"); ddspEnsDetune = get ("ddspEnsDetune"); ddspEnsTiming = get ("ddspEnsTiming");
-        ddspEnsWidth = get ("ddspEnsWidth"); ddspEnsVibSpread = get ("ddspEnsVibSpread"); ddspSatbAssign = get ("ddspSatbAssign"); ddspPartFamS = get ("ddspPartFamS");
+        ddspEnsWidth = get ("ddspEnsWidth"); ddspEnsVibSpread = get ("ddspEnsVibSpread"); ddspSatbAssign = get ("ddspSatbAssign"); ddspHarmKey = get ("ddspHarmKey"); ddspHarmScale = get ("ddspHarmScale"); ddspPadX = get ("ddspPadX"); ddspPadY = get ("ddspPadY"); ddspPadSnap = get ("ddspPadSnap"); ddspPartFamS = get ("ddspPartFamS");
         ddspPartFamA = get ("ddspPartFamA"); ddspPartFamT = get ("ddspPartFamT"); ddspPartFamB = get ("ddspPartFamB"); ddspEnsColorSpread = get ("ddspEnsColorSpread");
         ddspEnsEffortSpread = get ("ddspEnsEffortSpread"); ddspEnsLoudSpread = get ("ddspEnsLoudSpread"); ddspMaxInstances = get ("ddspMaxInstances"); ddspPartLevelS = get ("ddspPartLevelS");
         ddspPartLevelA = get ("ddspPartLevelA"); ddspPartLevelT = get ("ddspPartLevelT"); ddspPartLevelB = get ("ddspPartLevelB");
@@ -388,7 +388,7 @@ struct Params
                        *ddspVelLoud {}, *ddspExprDepth {}, *ddspTimbreFollow {}, *ddspExprEffort {}, *ddspNoise {}, *ddspBright {},
                        *ddspFormant {}, *ddspHarmonics {}, *ddspOutLevel {}, *ddspPolyMode {}, *ddspVoices {}, *ddspPriority {},
                        *ddspSlur {}, *ddspOctave {}, *ddspEnsOn {}, *ddspEnsMode {}, *ddspEnsCast {}, *ddspEnsSize {},
-                       *ddspEnsDetune {}, *ddspEnsTiming {}, *ddspEnsWidth {}, *ddspEnsVibSpread {}, *ddspSatbAssign {}, *ddspPartFamS {},
+                       *ddspEnsDetune {}, *ddspEnsTiming {}, *ddspEnsWidth {}, *ddspEnsVibSpread {}, *ddspSatbAssign {}, *ddspHarmKey {}, *ddspHarmScale {}, *ddspPadX {}, *ddspPadY {}, *ddspPadSnap {}, *ddspPartFamS {},
                        *ddspPartFamA {}, *ddspPartFamT {}, *ddspPartFamB {}, *ddspEnsColorSpread {}, *ddspEnsEffortSpread {}, *ddspEnsLoudSpread {},
                        *ddspMaxInstances {}, *ddspPartLevelS {}, *ddspPartLevelA {}, *ddspPartLevelT {}, *ddspPartLevelB {};
     std::atomic<float> *fmTranspose {}, *fmOscSync {}, *fmLfoSync {};

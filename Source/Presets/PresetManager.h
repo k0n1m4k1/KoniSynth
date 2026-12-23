@@ -973,14 +973,15 @@ private:
     static constexpr const char* wavetableAttribute = "wtPath", * osc2WavetableAttribute = "osc2WtPath", * osc3WavetableAttribute = "osc3WtPath";
     static constexpr const char* cabIrAttribute = "cabIrPath";
 
-    // Parámetros que forman parte de un preset. Quedan fuera los de interpretación (el pad del theremin):
+    // Parámetros que forman parte de un preset. Quedan fuera los de interpretación (los pads del theremin y del DDSP):
     // tocar no debe marcar el preset como modificado ni guardarse en él.
     juce::Array<juce::RangedAudioParameter*> rangedParameters() const
     {
         juce::Array<juce::RangedAudioParameter*> result;
         for (auto* p : apvts.processor.getParameters())
             if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (p))
-                if (rp->getParameterID() != "thereminPitch" && rp->getParameterID() != "thereminVolume")
+                if (const auto& id = rp->getParameterID();
+                    id != "thereminPitch" && id != "thereminVolume" && id != "ddspPadX" && id != "ddspPadY")
                     result.add (rp);
         return result;
     }

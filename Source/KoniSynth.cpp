@@ -434,7 +434,8 @@ public:
     void setGusFolder (const juce::File& folder) { setGusPatchFolder (folder); rebuildGus(); }
 
     // DDSP Neural Network (cualquier hilo salvo el de audio): lee los modelos de la carpeta y los publica. Una vez al elegir el
-    // motor; "Rescan" o una carpeta nueva lo repiten. Si una familia está en float16 y float32, vale el primero por nombre (fp16)
+    // motor; "Rescan" o una carpeta nueva lo repiten. Primero la variante elegida (float16 o float32); las familias que solo estén
+    // en la otra se cargan de ella
     void rebuildDdsp()
     {
         const juce::ScopedLock loadLock (engineLoadLock);
@@ -444,9 +445,13 @@ public:
         files.sort();
         auto bank = std::make_unique<Ddsp::Bank>();
         juce::StringArray problems;
-        for (const auto& f : files)
-            if (const auto error = Ddsp::Reader::load (f, *bank); error.isNotEmpty())
-                problems.add (f.getFileName() + " " + error);
+        const auto precision = ddspModelPrecision();
+        int found = 0;
+        for (const auto pass : { precision, 1 - precision })
+            for (const auto& f : files)
+                if (const auto error = Ddsp::Reader::load (f, *bank, pass, &found); error.isNotEmpty())
+                    problems.addIfNotAlreadyThere (f.getFileName() + " " + error);
+        ddspFound = found; ddspWanted = precision;
         auto status = problems.joinIntoString ("; ");
         if (status.isEmpty() && ! bank->any()) status = "No model files (.safetensors) in " + folder.getFullPathName();
         ddspSlot.replace (bank->any() ? std::move (bank) : nullptr);
@@ -454,6 +459,20 @@ public:
         ddspStatus = status;
     }
     void setDdspFolder (const juce::File& folder) { setDdspModelFolder (folder); rebuildDdsp(); }
+    // Variante de los pesos: la elegida (0 float16, 1 float32) y las que hay en la carpeta (bit 0 fp16, bit 1 fp32)
+    int ddspPrecision() const { return ddspWanted.load(); }
+    int ddspVariants() const { return ddspFound.load(); }
+    void setDdspPrecision (int precision) { setDdspModelPrecision (precision); rebuildDdsp(); }
+    // Load...: ese fichero manda, así que fija también su variante
+    void chooseDdspFile (const juce::File& file)
+    {
+        Ddsp::Bank probe; int found = 0;
+        Ddsp::Reader::load (file, probe, -1, &found);
+        if (found == 1 || found == 2) setDdspModelPrecision (found - 1);
+        if (file.isAChildOf (ddspModelFolder())) rebuildDdsp(); else setDdspFolder (file.getParentDirectory());
+    }
+    // Auto Harmony desde el panel: el cantante part (0 S - 3 B) lleva la nota; part < 0, lo suelta
+    void ddspSing (int part, int note) { ddspEngine.singRequest = part < 0 ? 0 : ((juce::jlimit (0, 3, part) + 1) << 8) | juce::jlimit (0, 127, note); }
     juce::String getDdspStatus() const { const juce::ScopedLock sl (sampleInfoLock); return ddspStatus; }
     DdspEngine::Monitor& getDdspMonitor() { return ddspEngine.monitor; }
     // Math (Portable / Native): propiedad de la instancia, como la calidad del ladder: con el proyecto, no en los presets
@@ -3616,6 +3635,7 @@ private:
     GusEngine gusEngine;
     Fm1Engine fm1Engine; // (su hilo se para en su destructor)
     bool fm1Tried = false; // se intentó arrancar el firmware con el motor elegido (Rescan lo repite)
+    std::atomic<int> ddspFound { 0 }, ddspWanted { 0 }; // variantes de los modelos: las que hay y la elegida
     bool ddspBuilt = false; // se intentó leer la carpeta de modelos DDSP (una vez; Rescan lo repite)
     juce::String ddspStatus; // protegido por sampleInfoLock
     bool gusBuilt = false; // se intentó leer la carpeta de patches (una vez; Rescan lo repite)
@@ -4435,6 +4455,7 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 
 #include "UI/ThereminPad.h"
 #include "UI/StylophonePad.h"
+#include "UI/DdspPad.h"
 
 #include "UI/About.h"
 

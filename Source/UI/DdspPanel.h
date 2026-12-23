@@ -10,13 +10,13 @@
 namespace DdspUi
 {
 using MP = std::shared_ptr<Model>;
-struct Actions { std::function<void()> load, locate, models, editModel, editArt, editPitch, editLoud, editEns; };
+struct Actions { std::function<void()> load, locate, models, editModel, editArt, editPitch, editLoud, editEns, pad; std::function<bool()> padOpen; }; // pad: abre o cierra la ventana del pad X/Y; padOpen: si está abierta
 
 inline juce::String tx (const juce::String& s) { return s.replace ("~", u8 ("\xc2\xb7")); } // ~ = punto medio
 inline juce::String percent (float v) { return juce::String (juce::roundToInt (100.0f * v)) + " %"; }
 inline juce::String num (float v, int d = 1) { return d == 0 ? juce::String (juce::roundToInt (v)) : juce::String (v, d); } // juce::String (v, 0) no redondea: escribe todos los decimales
-// Nombre corto de un registro: Viola y Violin no pueden quedar los dos en "Vio"
-inline juce::String shortReg (const juce::String& n) { return n == "Violin" ? "Vln" : n == "Viola" ? "Vla" : n == "Double bass" ? "Bass" : n.substring (0, 3); }
+// Nombre corto de un registro, inequívoco (Vln y Vla, no "Vio"): la misma tabla que el pad X/Y
+inline juce::String shortReg (const juce::String& n) { return DdspPad::shortName (n); }
 inline const char* const famShort[] = { "Voices", "Strings", "Brass", "Winds", "Sax" };
 inline const char* const famLong[] = { "Voices", "Strings", "Brass", "Woodwinds", "Saxophones" };
 inline const char* const partNames = "SATB";
@@ -46,8 +46,8 @@ inline void drawStatus (Model& m, Pen& p, float w)
 {
     const auto n = m.koni.getDdspMonitor().instances.load(); const auto ok = m.fam().loaded;
     p.led ({ 8.0f, 12.0f }, n > 0, green);
-    p.text (19, 16, ok ? (n > 0 ? tx ("running ~ " + juce::String (n) + (n == 1 ? " instance" : " instances")) : tx ("loaded ~ idle")) : juce::String ("silent"), F::tiny, ok ? C (0xffaab3bd) : amber);
-    p.text (w, 16, tx (juce::String ("Neural Differentiable DSP ~ technique 2020 ~ math ") + (m.koni.isDdspNative() ? "Native" : "Portable")), F::tiny, C (0xff8d97a1), 1);
+    p.text (19, 16, ok ? (n > 0 ? tx ("running ~ " + juce::String (n) + (n == 1 ? " instance" : " instances")) : tx ("loaded ~ idle")) : juce::String ("silent"), F::tiny, ok ? label : amber);
+    p.text (w, 16, tx (juce::String ("Neural Differentiable DSP ~ technique 2020 ~ math ") + (m.koni.isDdspNative() ? "Native" : "Portable")), F::tiny, faint, 1);
 }
 inline void drawCard (Model& m, Pen& p, float w)
 {
@@ -78,15 +78,16 @@ inline void drawCard (Model& m, Pen& p, float w)
 }
 inline void drawFamilies (MP m, Pen& p, View& v, float w)
 {
+    const Skin::ScreenScope scope; // teclas como las de SegmentedChoice: oscuras en todos los skins, LED rojo en la elegida
     for (int i = 0; i < 5; ++i)
     {
         const auto& f = m->info[(size_t) i]; const auto on = m->family() == i; const auto y = 33.0f * (float) i;
-        const auto col = on ? ph : f.loaded ? key : C (0xff5d6670);
-        p.key3d ({ 0.0f, y, w, 28.0f }, on);
-        p.icon (famIcon (i), 10, y + 7, col); p.text (40, y + 18, famLong[i], F::button, col);
-        p.text (106, y + 18, juce::String ((int) f.regs.size()) + " reg.", F::small);
-        if (f.loaded) { p.licence (145, y + 7, f.license, true); p.text (w - 6, y + 18, f.half ? "fp16" : "fp32", F::small, ph, 1); }
-        else p.text (145, y + 18, "not loaded", F::small, C (0xff5d6670));
+        const auto col = on ? white : f.loaded ? key : C (0xff7a838d);
+        p.rect (0.0f, y - 1.0f, w, 30.0f, C (0xff000000).withAlpha (0.55f), 4.0f); p.key3d ({ 1.0f, y, w - 2.0f, 28.0f }, on); p.keyLed ({ 10.0f, y + 14.0f }, on);
+        p.icon (famIcon (i), 19, y + 7, col); p.text (48, y + 18, famLong[i], F::button, col);
+        p.text (116, y + 18, juce::String ((int) f.regs.size()) + " reg.", F::small);
+        if (f.loaded) { p.licence (153, y + 7, f.license, true); p.text (w - 6, y + 18, f.half ? "fp16" : "fp32", F::small, ph, 1); }
+        else p.text (153, y + 18, "not loaded", F::small, C (0xff7a838d));
         v.zone ({ 0.0f, y, w, 28.0f }, [m, i] (bool) { m->choose ("ddspFamily", (float) i); });
     }
 }
@@ -234,6 +235,10 @@ inline void drawInfo (Model& m, Pen& p)
         { "VECTOR    8 values; switching Character is instant", phd } };
     float y = 18; for (const auto& [t, c] : l) { p.text (8, y, tx (t), a && y < 20 ? F::small : F::mono, c); y += 17; }
 }
+// Teclado con las tesituras: arriba, una fila por registro con su rango entrenado y su nombre; debajo, las franjas con nombre
+// (Auto by pitch: una octava por registro, la primera y la última hasta el borde; sin Auto, la tesitura entrenada de lo que
+// se toca); después las teclas y las notas pulsadas. Se resalta el registro que suena de verdad (Monitor::reg): el motor lo
+// elige al empezar la nota y lo mantiene. Va sobre la placa del skin; franjas y teclas llevan su fondo oscuro (ScreenScope)
 inline void drawKeys (Model& m, Pen& p, float w)
 {
     constexpr int lo = 28, hi = 96; const auto black = [] (int k) { return juce::MidiMessage::isMidiNoteBlack (k); };
@@ -241,21 +246,17 @@ inline void drawKeys (Model& m, Pen& p, float w)
     const auto ww = w / (float) white0[0];
     const auto keyX = [&] (int k) { k = juce::jlimit (lo, hi, k); return ((float) white0[(size_t) k] + (black (k) ? 0.0f : 0.5f)) * ww; };
     const auto x = [&] (float k) { const auto a = (int) std::floor (clamp (k, (float) lo, (float) hi)); return lerp (keyX (a), keyX (a + 1), clamp (k - (float) a, 0.0f, 1.0f)); };
-    const auto& f = m.fam(); const auto a = m.on ("ddspAutoReg") && ! f.autoOrder.empty(); const auto A = m.reg(); const auto span = m.range(); const auto mlo = span.first, mhi = span.second; const auto step = a ? 5.0f : 6.0f;
+    const auto& f = m.fam(); const auto a = m.on ("ddspAutoReg") && ! f.autoOrder.empty(); const auto A = m.reg(); const auto span = m.range(); const auto mlo = span.first, mhi = span.second;
+    const auto& live = m.koni.getDdspMonitor(); const auto heard = m.playing() && live.family.load() == m.family() ? live.reg.load() : -1;
+    constexpr float step = 4.5f, bh = 13.0f;
     for (int r = 0; r < (int) f.regs.size(); ++r)
     {
-        const auto& g = f.regs[(size_t) r]; const auto y = (float) r * step; const auto on = a || r == A; const auto c = on ? ph : phd.withAlpha (0.6f);
+        const auto& g = f.regs[(size_t) r]; const auto y = (float) r * step; const auto c = heard == r ? white : (heard < 0 && (a || r == A)) ? ph : phd.withAlpha (0.6f);
         p.rect (x (g.lo), y, x (g.hi) - x (g.lo), 4, c, 2);
         const auto tw = Pen::width (g.name, F::small); const auto right = x (g.hi) + 8 + tw > w || (r % 2 == 1 && x (g.lo) - 10 - tw > 0);
         p.text (right ? x (g.lo) - 5 : x (g.hi) + 5, y + 5, g.name, F::small, c, right ? 1 : -1);
     }
-    const auto ym = (float) f.regs.size() * step + (a ? 6.0f : 1.0f), ky = ym + 7;
-    if (a) for (int i = 0; i < (int) f.autoOrder.size(); ++i)
-    {
-        const auto last = i == (int) f.autoOrder.size() - 1; const auto x0 = x (i == 0 ? (float) lo : 12.0f * (float) (f.autoOctave + i + 1) - 0.5f) + 1, x1 = x (last ? (float) hi : 12.0f * (float) (f.autoOctave + i + 2) - 0.5f) - 1;
-        p.rect (x0, ym, x1 - x0, 4, i % 2 ? pale : white, 2); p.text (0.5f * (x0 + x1), ym + 4, f.regs[(size_t) f.autoOrder[(size_t) i]].name + " " + autoSpan (f, i), F::small, soft, 0, true);
-    }
-    else { p.rect (x (mlo), ym, x (mhi) - x (mlo), 4, white, 2); p.text (x (mlo) - 5, ym + 5, m.blending() ? "MIX" : "PLAYS", F::small, white, 1); }
+    const auto ym = (float) f.regs.size() * step + 2.0f, ky = ym + bh + 2.0f;
     const auto guard = m.n ("ddspRangeGuard"); const auto notes = m.notes();
     std::array<int, 128> held {}; struct Shown { Model::Note n; int at; float over; juce::String reg; }; std::vector<Shown> shown;
     for (const auto& n : notes)
@@ -266,27 +267,53 @@ inline void drawKeys (Model& m, Pen& p, float w)
         auto at = n.note; if (over != 0.0f && guard == 2) { while ((float) at < l - 0.5f) at += 12; while ((float) at > h + 0.5f) at -= 12; }
         held[(size_t) juce::jlimit (0, 127, at)] = over != 0.0f && guard == 1 ? 2 : 1; shown.push_back ({ n, at, over, a ? shortReg (g.name) + " " : juce::String() });
     }
-    const auto fillOf = [&] (int k)
     {
-        if (held[(size_t) k] != 0) return held[(size_t) k] == 2 ? amber : white;
-        auto l = mlo, h = mhi; if (a) { const auto& g = f.regs[(size_t) m.autoRegister ((float) k)]; l = g.lo; h = g.hi; }
-        const auto lit = (float) k >= l - 0.5f && (float) k <= h + 0.5f;
-        return black (k) ? (lit ? C (0xff1f5a72) : C (0xff15181c)) : (lit ? C (0xffa9dff4) : C (0xffc9cfd6));
-    };
-    for (int k = lo; k <= hi; ++k) if (! black (k))
-    {
-        const auto kx = (float) white0[(size_t) k] * ww; p.rect (kx, ky, ww - 1, 50, fillOf (k), 2);
-        if (held[(size_t) k] != 0) p.dot ({ kx + 0.5f * ww, ky + 41 }, 3.2f, held[(size_t) k] == 2 ? C (0xff5a3600) : C (0xff2f86b0));
-        else if (k % 12 == 0) p.text (kx + 0.5f * ww, ky + 47, noteName ((float) k), F::small, C (0xff3c4550), 0);
+        const Skin::ScreenScope scope;
+        static const C tint[] = { C (0xffe0a040), C (0xff5cc07a), C (0xff5aa0e0), C (0xffc070d0) };
+        p.rect (0, ym, w, bh, dark, 2);
+        // Franja: su nombre entero si cabe; si no, el corto. La que suena, encendida y con letra oscura
+        const auto band = [&p, ym, bh] (float x0, float x1, C c, bool lit, const juce::String& full, const juce::String& brief)
+        {
+            p.rect (x0, ym, x1 - x0, bh, c.withAlpha (lit ? 0.9f : 0.3f), 2); if (lit) p.frame (x0 + 0.5f, ym + 0.5f, x1 - x0 - 1, bh - 1, white, 2, 1.2f);
+            p.text (0.5f * (x0 + x1), ym + bh - 3.4f, Pen::width (full, F::button) <= x1 - x0 - 6 ? full : brief, F::button, lit ? dark : white, 0);
+        };
+        if (a)
+        {
+            for (int i = 0; i < (int) f.autoOrder.size(); ++i)
+            {
+                const auto last = i == (int) f.autoOrder.size() - 1; const auto r = f.autoOrder[(size_t) i]; const auto& name = f.regs[(size_t) r].name;
+                const auto x0 = x (i == 0 ? (float) lo : 12.0f * (float) (f.autoOctave + i + 1) - 0.5f) + 1, x1 = x (last ? (float) hi : 12.0f * (float) (f.autoOctave + i + 2) - 0.5f) - 1;
+                if (x1 - x0 < 6) continue;
+                band (x0, x1, tint[i % 4], heard == r, name + " " + autoSpan (f, i), Pen::width (name, F::button) <= x1 - x0 - 6 ? name : shortReg (name));
+            }
+        }
+        else
+        {
+            const auto name = m.blending() ? juce::String ("Mix") : m.main().name;
+            band (x (mlo), x (mhi), tint[1], heard >= 0, tx (name + " ~ trained " + noteName (mlo) + "-" + noteName (mhi)), name);
+        }
+        const auto fillOf = [&] (int k)
+        {
+            if (held[(size_t) k] != 0) return held[(size_t) k] == 2 ? amber : white;
+            auto l = mlo, h = mhi; if (a) { const auto& g = f.regs[(size_t) m.autoRegister ((float) k)]; l = g.lo; h = g.hi; }
+            const auto lit = (float) k >= l - 0.5f && (float) k <= h + 0.5f;
+            return black (k) ? (lit ? C (0xff1f5a72) : C (0xff15181c)) : (lit ? C (0xffa9dff4) : C (0xffc9cfd6));
+        };
+        for (int k = lo; k <= hi; ++k) if (! black (k))
+        {
+            const auto kx = (float) white0[(size_t) k] * ww; p.rect (kx, ky, ww - 1, 50, fillOf (k), 2);
+            if (held[(size_t) k] != 0) p.dot ({ kx + 0.5f * ww, ky + 41 }, 3.2f, held[(size_t) k] == 2 ? C (0xff5a3600) : C (0xff2f86b0));
+            else if (k % 12 == 0) p.text (kx + 0.5f * ww, ky + 47, noteName ((float) k), F::small, C (0xff3c4550), 0);
+        }
+        for (int k = lo; k <= hi; ++k) if (black (k)) { p.rect (keyX (k) - 0.3f * ww, ky, 0.6f * ww, 30, C (0xff050607), 1.5f); p.rect (keyX (k) - 0.3f * ww + 0.7f, ky, 0.6f * ww - 1.4f, 29.3f, fillOf (k), 1.5f); }
+        if (! a) for (const auto e : { mlo, mhi }) p.dash ({ x (e), ky - 2 }, { x (e), ky + 52 }, white, 1.2f, 3, 2);
     }
-    for (int k = lo; k <= hi; ++k) if (black (k)) { p.rect (keyX (k) - 0.3f * ww, ky, 0.6f * ww, 30, C (0xff050607), 1.5f); p.rect (keyX (k) - 0.3f * ww + 0.7f, ky, 0.6f * ww - 1.4f, 29.3f, fillOf (k), 1.5f); }
-    if (! a) for (const auto e : { mlo, mhi }) p.dash ({ x (e), ky - 2 }, { x (e), ky + 52 }, white, 1.2f, 3, 2);
     for (const auto& s : shown)
     {
         auto t = (s.n.part >= 0 ? juce::String::charToString ((juce::juce_wchar) partNames[s.n.part]) + " " : juce::String()) + s.reg + noteName ((float) s.n.note); auto c = C (0xffdfe6ee);
         if (s.over != 0.0f && guard == 1) { t << (s.over > 0 ? " +" : " ") << num (s.over) << " st"; c = amber; }
-        if (s.over != 0.0f && guard == 2) { t << "->" << noteName ((float) s.at); c = amber; p.dash ({ keyX (s.n.note), ky + 54 }, { keyX (s.at), ky + 54 }, amber, 1.3f, 3, 2); }
-        p.text (keyX (s.at), ky + 63, t, F::mono, c, 0);
+        if (s.over != 0.0f && guard == 2) { t << "->" << noteName ((float) s.at); c = amber; p.dash ({ keyX (s.n.note), ky + 53.5f }, { keyX (s.at), ky + 53.5f }, amber, 1.3f, 3, 2); }
+        p.text (keyX (s.at), ky + 62, t, F::mono, c, 0);
     }
 }
 
@@ -470,7 +497,7 @@ inline void drawArtFoot (Model& m, Pen& p)
     static const char* const t[][2] = { { "Effort moves among the three classes the model learned (piano, unspecified, forte);", "Technique blends two of the six learned techniques. Loudness is set apart." },
         { "Effort = the dynamics (piano, mezzo, forte) as bow pressure. Vibrato is pitch.", "Technique is the colour (left)." }, { "Effort = lip tension and air: brassier toward forte.", "Mutes, stopped horn and staccato are the colour (left)." },
         { "Effort = breath pressure. Technique (normal or staccato) is the colour, left.", "The data has no breathy takes to learn air from: use Noise in Tone." }, { "Effort = breath pressure. Technique (normal, staccato, breathy) is the colour, left.", "Breathy is air learned with the tone, not the Noise knob of Tone." } };
-    for (int i = 0; i < 2; ++i) p.text (0, 10.0f + 13.0f * (float) i, t[m.family()][i], F::tiny, C (0xff8d97a1));
+    for (int i = 0; i < 2; ++i) p.text (0, 10.0f + 13.0f * (float) i, t[m.family()][i], F::tiny, faint);
 }
 
 //==============================================================================
@@ -512,11 +539,12 @@ inline void drawVoices (Model& m, Pen& p)
     const auto notes = m.notes(); const auto cap = m.n ("ddspPolyMode") == 0 ? m.n ("ddspVoices") : 1;
     for (int i = 0; i < 16; ++i)
     {
+        const Skin::ScreenScope scope; // casillas de pantalla; el pie va sobre la placa
         const auto x = 35.5f * (float) (i % 8), y = 20.0f * (float) (i / 8); const auto used = i < (int) notes.size();
         p.rect (x, y, 31, 16, used ? green : i < cap ? C (0xff14232a) : C (0xff111417), 2); p.frame (x, y, 31, 16, i < cap ? C (0xff2b6680) : C (0xff2a2f36), 2);
         if (used) p.text (x + 15.5f, y + 11.5f, noteName ((float) notes[(size_t) i].note), F::small, dark, 0);
     }
-    p.text (0, 54, tx (juce::String ((int) notes.size()) + " held ~ " + juce::String (cap) + " allowed ~ 16 max"), F::tiny, C (0xff8d97a1));
+    p.text (0, 54, tx (juce::String ((int) notes.size()) + " held ~ " + juce::String (cap) + " allowed ~ 16 max"), F::tiny, faint);
 }
 inline void drawLoad (Model& m, Pen& p)
 {
@@ -622,6 +650,7 @@ inline void drawLoud (MP m, Pen& p, View& v, float w, float h)
 }
 inline void drawFollow (Model& m, Pen& p, float w)
 {
+    const Skin::ScreenScope scope; // una barra de pantalla sobre la placa
     const auto l = loudAt (m, 1.2f, m.vel()); const auto r = m.ref(), t = m.v ("ddspTimbreFollow"); p.rect (0, 0, w, 18, dark, 3); p.rect (1, 1, (w - 2) * t, 16, ph.withAlpha (0.35f)); juce::Path q; q.addRectangle (1 + (w - 2) * t, 1.0f, (w - 2) * (1 - t), 16.0f); p.hatch (q);
     p.frame (0.5f, 0.5f, w - 1, 17, m.isHot ("ddspTimbreFollow") ? ph : C (0xff2b6680)); p.text (6, 13, tx ("sustain " + num (l.out - r) + " dB: " + num (l.model - r) + " colour ~ " + num (l.out - l.model) + " gain"), F::mono, white, -1, true);
 }
@@ -643,6 +672,302 @@ inline void drawSatb (MP m, Pen& p, View& v, float w, float h)
         p.rect (x (g.lo), y - 5, x (g.hi) - x (g.lo), 10, c.withAlpha (0.18f * fade), 5); p.frame (x (g.lo), y - 5, x (g.hi) - x (g.lo), 10, (fi.loaded ? phd : amber).withAlpha (fade), 5); p.text (x (g.lo) + 4, y - 8, g.name + (fi.loaded ? "" : ": not loaded"), F::small, (fi.loaded ? soft : amber).withAlpha (fade));
         for (const auto& n : notes) if (n.part == i) { const auto out = (float) n.note < g.lo - 0.5f || (float) n.note > g.hi + 0.5f; p.dot ({ x ((float) n.note), y }, 5, out ? amber : white, true); p.text (x ((float) n.note), y + 16, noteName ((float) n.note), F::small, out ? amber : white, 0); }
         v.zone ({ 24, y - 11, 70, 22 }, [m, id = std::string (id)] (bool shift) { m->choose (id, (float) ((m->n (id) + (shift ? 5 : 1)) % 6)); });
+    }
+}
+// Auto Harmony: los cuatro cantantes del coro, tocables. Arrastrar uno en vertical canta su nota (KoniSynthProcessor::ddspSing:
+// al pulsar y cada vez que cambia; los otros tres los armoniza el motor) y en horizontal mueve el color (ddspColorMorph, como
+// gesto, tras una zona muerta para que un arrastre vertical no lo toque). Diseño propio: cada parte es una campana con su
+// tocado, mayor cuanto más grave; sube por su riel con la nota que suena de verdad (Monitor), se ensancha y abre la boca con
+// el nivel, y la boca toma la forma del color de ahora (en las voces, la vocal). Rangos por parte: DdspHarmony::kLow / kHigh
+namespace ChoirLayout // px de la vista
+{
+constexpr float sideMargin = 6.0f;                           // a cada lado de las cuatro columnas
+constexpr float railTop = 52.0f, railBottomMargin = 66.0f;   // el riel va de railTop a (alto - railBottomMargin)
+constexpr float railOvershoot = 4.0f;                        // lo que el riel sobresale de la nota más alta y la más baja
+constexpr float noteNameGap = 11.0f;                         // del pie del cantante a la línea base de su nota
+constexpr float tagWidth = 60.0f, tagHeight = 17.0f, tagBottomMargin = 4.0f;
+constexpr float gripTop = 20.0f, gripBottomMargin = 24.0f;   // zona de arrastre de cada columna (deja libre la etiqueta)
+constexpr float colourDeadZone = 6.0f;                       // arrastre horizontal que no mueve el color
+constexpr float colourDragSpan = 140.0f;                     // arrastre horizontal que recorre todo el Morph
+constexpr float silentDb = -54.0f, loudDb = -12.0f;          // nivel que oye el modelo: boca cerrada y abierta del todo
+constexpr float openMouthThreshold = 0.05f;                  // apertura desde la que se dibuja cantando
+constexpr float widestVowel = 36.0f, tallestVowel = 30.0f;   // la boca más ancha y la más abierta de la tabla vowels
+}
+// Aspecto de cada parte, de S a B: color, semiancho y alto del cuerpo (px)
+struct SingerShape { C tint; float halfWidth, height; };
+inline const SingerShape singerShapes[4] = { { C (0xffff86b4), 13.0f, 32.0f }, { C (0xffffb35c), 15.0f, 36.0f }, { C (0xff9fe07a), 17.0f, 40.0f }, { C (0xff7fd4ff), 20.0f, 46.0f } };
+inline const C mouthInside (0xff020508);   // interior de la boca abierta
+inline const C partTagBorder (0xff2b6680); // borde de la etiqueta de una parte
+
+// Estado del coro entre repintados: qué cantante se arrastra y dónde descansa cada uno
+struct ChoirState
+{
+    int draggedPart = -1;                                   // 0 S .. 3 B; -1: ninguno
+    int sungNote = -1;                                      // última nota enviada con ddspSing en este arrastre
+    P dragStart;                                            // al mover el color, desde donde se cuenta el arrastre horizontal
+    float morphAtStart = 0.0f;                              // ddspColorMorph al empezar a mover el color
+    bool movingColour = false;                              // el gesto de ddspColorMorph está abierto
+    bool choirTooltip = false;                              // qué tooltip lleva la vista: el del coro o el de SATB
+    std::array<int, 4> restingNote { { 72, 64, 57, 48 } };  // donde se queda cada cantante cuando calla
+};
+
+// Un cantante ya colocado: posición, tamaño (con lo que crece al cantar) y estado
+struct Singer
+{
+    int part = 0;
+    float centreX = 0.0f, noteY = 0.0f;   // su sitio en el riel
+    float halfWidth = 0.0f, height = 0.0f;
+    float mouthOpening = 0.0f;            // 0 callado .. 1 nivel máximo
+    bool dragged = false;
+    C colour;
+    bool singing() const { return mouthOpening > ChoirLayout::openMouthThreshold; }
+    float top() const { return noteY - 0.62f * height; }
+    float bottom() const { return noteY + 0.38f * height; }
+    float mouthY() const { return noteY + 0.04f * height; }
+};
+
+// Cuerpo: campana de coronilla redonda y base recta con las esquinas romas
+inline juce::Path singerBody (const Singer& singer)
+{
+    const auto left = singer.centreX - singer.halfWidth;
+    const auto right = singer.centreX + singer.halfWidth;
+    const auto top = singer.top();
+    const auto bottom = singer.bottom();
+    const auto shoulder = 0.9f * singer.halfWidth; // semiancho donde acaba la coronilla
+    const auto corner = 5.0f;
+    juce::Path body;
+    body.startNewSubPath (left, bottom - corner);
+    body.lineTo (singer.centreX - shoulder, top + singer.halfWidth);
+    body.quadraticTo (singer.centreX - shoulder, top, singer.centreX, top);
+    body.quadraticTo (singer.centreX + shoulder, top, singer.centreX + shoulder, top + singer.halfWidth);
+    body.lineTo (right, bottom - corner);
+    body.quadraticTo (right, bottom, right - corner, bottom);
+    body.lineTo (left + corner, bottom);
+    body.quadraticTo (left, bottom, left, bottom - corner);
+    body.closeSubPath();
+    return body;
+}
+
+// Tocado que distingue a cada parte: moño (S), antenas (A), visera (T) y pajarita (B)
+inline void drawSingerHeadwear (Pen& p, const Singer& singer)
+{
+    const auto x = singer.centreX;
+    const auto top = singer.top();
+    const auto bottom = singer.bottom();
+    switch (singer.part)
+    {
+        case 0:
+            p.ring ({ x + 4.0f, top - 3.5f }, 3.5f, singer.colour, 1.4f);
+            break;
+        case 1:
+            for (const auto side : { -1.0f, 1.0f })
+            {
+                const P tip (x + 8.0f * side, top - 7.0f);
+                p.line ({ x + 4.0f * side, top + 1.0f }, tip, singer.colour, 1.3f);
+                p.dot (tip, 1.7f, singer.colour);
+            }
+            break;
+        case 2:
+            p.line ({ x - 0.75f * singer.halfWidth, top + 3.5f }, { x + 1.15f * singer.halfWidth, top + 3.5f }, singer.colour, 2.2f);
+            break;
+        default:
+            for (const auto side : { -1.0f, 1.0f })
+            {
+                const std::vector<P> wing { { x, bottom - 7.0f }, { x + 7.0f * side, bottom - 11.0f }, { x + 7.0f * side, bottom - 3.0f } };
+                p.fill (Pen::pathOf (wing, true), singer.colour);
+            }
+            break;
+    }
+}
+
+// Ojos: puntos; cantando, arcos (cerrados)
+inline void drawSingerEyes (Pen& p, const Singer& singer)
+{
+    const auto eyeY = singer.top() + 0.72f * singer.halfWidth;
+    for (const auto side : { -1.0f, 1.0f })
+    {
+        const auto eyeX = singer.centreX + 0.4f * singer.halfWidth * side;
+        if (singer.singing())
+            p.poly ({ { eyeX - 2.6f, eyeY + 1.0f }, { eyeX, eyeY - 1.6f }, { eyeX + 2.6f, eyeY + 1.0f } }, white, 1.3f);
+        else
+            p.dot ({ eyeX, eyeY }, 1.8f, white);
+    }
+}
+
+// Boca de una voz: ancho y apertura de la vocal de ahora (los pesos de color), por el nivel; callada, una sonrisa
+inline void drawSingerMouth (Pen& p, const Singer& singer, const std::array<float, 6>& vowelWeights)
+{
+    float relativeWidth = 0.0f;
+    float relativeHeight = 0.0f;
+    for (size_t index = 0; index < vowelWeights.size(); ++index)
+    {
+        relativeWidth += vowelWeights[index] * vowels[index].w / ChoirLayout::widestVowel;
+        relativeHeight += vowelWeights[index] * vowels[index].h / ChoirLayout::tallestVowel;
+    }
+    const auto x = singer.centreX;
+    const auto y = singer.mouthY();
+    const auto halfWidth = std::max (2.5f, 0.62f * singer.halfWidth * relativeWidth);
+    const auto halfHeight = 0.26f * singer.height * relativeHeight * singer.mouthOpening;
+    if (halfHeight < 0.8f)
+    {
+        p.poly ({ { x - halfWidth, y - 1.0f }, { x, y + 1.6f }, { x + halfWidth, y - 1.0f } }, singer.colour, 1.4f);
+        return;
+    }
+    const juce::Rectangle<float> mouth (x - halfWidth, y - halfHeight, 2.0f * halfWidth, 2.0f * halfHeight);
+    p.g.setColour (ink (mouthInside));
+    p.g.fillEllipse (mouth);
+    p.g.setColour (ink (singer.colour));
+    p.g.drawEllipse (mouth, 1.2f);
+}
+
+// Parte con una familia de instrumentos: su icono en lugar de la boca y un anillo que crece con el nivel
+inline void drawSingerInstrument (Pen& p, const Singer& singer, int family)
+{
+    p.icon (famIcon (family), singer.centreX - 12.0f, singer.mouthY() - 5.0f, singer.colour);
+    if (singer.singing())
+        p.ring ({ singer.centreX, singer.mouthY() + 2.0f }, 9.0f + 7.0f * singer.mouthOpening, singer.colour.withAlpha (0.5f), 1.2f);
+}
+
+inline void drawSinger (Pen& p, const Singer& singer, int family, const std::array<float, 6>& vowelWeights)
+{
+    const auto body = singerBody (singer);
+    p.fill (body, dark);
+    p.fill (body, singer.colour.withAlpha (0.22f + 0.30f * singer.mouthOpening));
+    p.stroke (body, singer.colour, singer.dragged ? 2.2f : 1.5f, singer.singing());
+    drawSingerHeadwear (p, singer);
+    drawSingerEyes (p, singer);
+    if (family == 0)
+        drawSingerMouth (p, singer, vowelWeights);
+    else
+        drawSingerInstrument (p, singer, family);
+}
+
+// Arrastre de un cantante. phase: 0 pulsar, 1 arrastrar, 2 soltar (también si la vista se destruye o se oculta con él pulsado)
+inline void dragSinger (Model& m, ChoirState& choir, int part, P position, int phase, float railBottom)
+{
+    if (phase == 2)
+    {
+        m.koni.ddspSing (-1, 0);
+        if (choir.movingColour)
+            m.end ("ddspColorMorph");
+        choir.draggedPart = -1;
+        choir.movingColour = false;
+        return;
+    }
+    const auto lowNote = DdspHarmony::kLow[part];
+    const auto highNote = DdspHarmony::kHigh[part];
+    const auto heightOnRail = (railBottom - position.y) / (railBottom - ChoirLayout::railTop); // 0 abajo .. 1 arriba
+    const auto note = juce::jlimit (lowNote, highNote, juce::roundToInt ((float) lowNote + heightOnRail * (float) (highNote - lowNote)));
+    if (phase == 0)
+    {
+        choir.draggedPart = part;
+        choir.sungNote = -1;
+        choir.dragStart = position;
+        choir.movingColour = false;
+    }
+    if (note != choir.sungNote) // al pulsar y cada vez que cambia la nota
+    {
+        choir.sungNote = note;
+        choir.restingNote[(size_t) part] = note;
+        m.koni.ddspSing (part, note);
+    }
+    if (! choir.movingColour && std::abs (position.x - choir.dragStart.x) > ChoirLayout::colourDeadZone)
+    {
+        choir.movingColour = true;
+        choir.dragStart.x = position.x;
+        choir.morphAtStart = m.v ("ddspColorMorph");
+        m.begin ("ddspColorMorph");
+    }
+    if (choir.movingColour)
+        m.set ("ddspColorMorph", clamp (choir.morphAtStart + (position.x - choir.dragStart.x) / ChoirLayout::colourDragSpan, 0.0f, 1.0f));
+}
+
+inline void drawChoir (MP m, std::shared_ptr<ChoirState> choir, Pen& p, View& v, float w, float h)
+{
+    using namespace ChoirLayout;
+    static const char* const keyNames[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+    const auto harmonyKey = juce::jlimit (0, 11, m->n ("ddspHarmKey"));
+    const auto scaleName = m->n ("ddspHarmScale") == 1 ? " minor" : " major";
+    p.text (8, 14, tx (juce::String ("AUTO HARMONY ~ ") + keyNames[harmonyKey] + scaleName), F::mono, ph);
+    p.text (w - 8, 14, "drag a singer: note / colour", F::small, phd, 1);
+
+    const auto heldNotes = m->notes();
+    const auto vowelWeights = m->weights();
+    float level = 0.0f; // 0..1, del nivel que oye el modelo en la última trama (no hay nivel por parte)
+    if (m->playing())
+        level = clamp ((m->koni.getDdspMonitor().db.load() - silentDb) / (loudDb - silentDb), 0.0f, 1.0f);
+    const auto railBottom = h - railBottomMargin;
+    const auto columnWidth = (w - 2.0f * sideMargin) / 4.0f;
+
+    for (int part = 0; part < 4; ++part)
+    {
+        const auto lowNote = DdspHarmony::kLow[part];
+        const auto highNote = DdspHarmony::kHigh[part];
+        const auto columnLeft = sideMargin + columnWidth * (float) part;
+        const auto centreX = columnLeft + 0.5f * columnWidth;
+        const auto family = m->partFamily (part);
+        const auto& familyInfo = m->info[(size_t) family];
+        const std::string familyParameter (Model::partId (part));
+        const auto yOfNote = [railBottom, lowNote, highNote] (float note)
+        {
+            const auto heightOnRail = clamp ((note - (float) lowNote) / (float) (highNote - lowNote), 0.0f, 1.0f);
+            return railBottom - (railBottom - ChoirLayout::railTop) * heightOnRail;
+        };
+
+        // Nota del cantante: la que suena (Monitor); si no, la del arrastre; si no, donde descansa
+        int soundingNote = -1;
+        for (const auto& held : heldNotes)
+            if (held.part == part)
+                soundingNote = held.note;
+        const auto dragged = choir->draggedPart == part;
+        auto shownNote = choir->restingNote[(size_t) part];
+        if (soundingNote >= 0)
+            shownNote = soundingNote;
+        else if (dragged && choir->sungNote >= 0)
+            shownNote = choir->sungNote;
+
+        // Riel de su tesitura, con una marca y su nombre en cada Do
+        p.line ({ centreX, railTop - railOvershoot }, { centreX, railBottom + railOvershoot }, dim);
+        for (int note = lowNote; note <= highNote; ++note)
+        {
+            if (note % 12 != 0)
+                continue;
+            const auto y = yOfNote ((float) note);
+            p.line ({ centreX - 4.0f, y }, { centreX + 4.0f, y }, phd);
+            p.text (columnLeft + 3.0f, y + 3.0f, noteName ((float) note), F::small, phd);
+        }
+
+        const auto& shape = singerShapes[part];
+        Singer singer;
+        singer.part = part;
+        singer.centreX = centreX;
+        singer.noteY = yOfNote ((float) shownNote);
+        singer.mouthOpening = soundingNote >= 0 ? level : 0.0f;
+        singer.halfWidth = shape.halfWidth * (1.0f + 0.10f * singer.mouthOpening); // cantando se hincha un poco
+        singer.height = shape.height * (1.0f + 0.12f * singer.mouthOpening);
+        singer.dragged = dragged;
+        singer.colour = familyInfo.loaded ? shape.tint : amber; // ámbar: su familia no tiene modelo
+        drawSinger (p, singer, family, vowelWeights);
+        p.text (centreX, singer.bottom() + noteNameGap, noteName ((float) shownNote), F::small, soundingNote >= 0 ? white : soft, 0);
+
+        // Etiqueta de la parte: clic = su familia (6 opciones; Shift retrocede), como en la vista SATB
+        const juce::Rectangle<float> tag (centreX - 0.5f * tagWidth, h - tagBottomMargin - tagHeight, tagWidth, tagHeight);
+        auto tagText = white;
+        if (! familyInfo.loaded)
+            tagText = amber;
+        else if (m->n (familyParameter) == 0)
+            tagText = pale; // hereda la familia del preset
+        p.rect (tag.getX(), tag.getY(), tag.getWidth(), tag.getHeight(), dark, 3);
+        p.frame (tag.getX(), tag.getY(), tag.getWidth(), tag.getHeight(), m->isHot (familyParameter) ? ph : partTagBorder);
+        p.text (centreX, tag.getBottom() - 5.0f, juce::String::charToString ((juce::juce_wchar) partNames[part]) + "  " + famShort[family], F::small, tagText, 0);
+        v.zone (tag, [m, familyParameter] (bool shift)
+        {
+            const auto step = shift ? 5 : 1;
+            m->choose (familyParameter, (float) ((m->n (familyParameter) + step) % 6));
+        });
+
+        const juce::Rectangle<float> column (columnLeft, gripTop, columnWidth, h - gripTop - gripBottomMargin);
+        v.grip (column, [m, choir, part, railBottom] (P position, int phase) { dragSinger (*m, *choir, part, position, phase, railBottom); });
     }
 }
 inline void drawStage (MP m, Pen& p, View& v, float w, float h, bool big)
@@ -680,21 +1005,26 @@ inline std::unique_ptr<Board> makeModelBoard (MP m, const Actions& act)
     auto b = std::make_unique<Board> (m, juce::Rectangle<float> (35, 3, 1560, 464)); auto& o = *b;
     o.back = [] (Pen& p)
     {
-        p.section (35, 3, 740, 464, "Model"); p.section (781, 3, 814, 464, "Voice / Instrument"); p.silk (475, 63, "FAMILIES LOADED", 765); const C t (0xff8d97a1);
-        p.text (329, 254, "The folder is global; presets", F::tiny, t); p.text (329, 266, "keep Family and Register.", F::tiny, t); p.text (765, 254, "Each family is its own network;", F::tiny, t, 1); p.text (765, 266, "a file holds one or more families.", F::tiny, t, 1);
+        p.section (35, 3, 740, 464, "Model"); p.section (781, 3, 814, 464, "Voice / Instrument"); p.silk (475, 63, "FAMILIES LOADED", 765); const C t (faint);
+        p.text (329, 260, "WEIGHTS", F::tiny, label); p.text (765, 254, "Each family is its own network;", F::tiny, t, 1); p.text (765, 266, "a file holds one or more families.", F::tiny, t, 1);
         p.silk (1211, 66, "CHARACTER", 1585); const char* l[] = { "Blend: same family", "only. Voices never", "mix female + male;", "instruments, only", "neighbours." }; for (int i = 0; i < 5; ++i) p.text (1488, 138.0f + 13.0f * (float) i, l[i], F::tiny, t);
         p.text (1585, 50, "one octave per register", F::tiny, t, 1); p.silk (791, 328, tx ("TRAINED RANGE OF EACH REGISTER ~ HELD NOTES"), 1585); p.text (791, 458, "OUT OF RANGE", F::tiny, label); p.text (1160, 458, "Notes past the trained range still sound; Fold moves them by octaves.", F::tiny, t);
     };
-    o.choice ("ddspFamily", 45, 23, 200).text = [m] { return tx (m->valueText ("ddspFamily") + " ~ " + juce::String ((int) m->fam().regs.size()) + " registers"); };
+    o.choice ("ddspFamily", 45, 23, 200).item = [m] (int i) { return tx (juce::String (famLong[juce::jlimit (0, 4, i)]) + " ~ " + juce::String ((int) m->info[(size_t) juce::jlimit (0, 4, i)].regs.size()) + " registers"); };
     o.view (254, 23, 434, 24, true, false, [m] (Pen& p, View&, float w, float) { drawStatus (*m, p, w); });
     o.push ("Edit...", 695, 23, 70, "Math: Portable or Native. Saved with the project; not automatable, not in presets.", act.editModel);
     o.view (45, 55, 420, 182, false, true, [m] (Pen& p, View&, float w, float) { drawCard (*m, p, w); });
     o.view (475, 70, 290, 163, false, false, [m] (Pen& p, View& v, float w, float) { drawFamilies (m, p, v, w); }).setTooltip ("Family: the loaded models. Click one to play it. Default: Voices.");
-    o.push ("Load...", 45, 244, 76, "Load a model file (.safetensors): KoniSynth reads every model in its folder and remembers it.", act.load); o.push ("Locate...", 127, 244, 82, "Models folder: choose it, open it or read it again.", act.locate);
-    o.push ("Get models...", 215, 244, 104, "Open the KoniSynth DDSP collection on Hugging Face in the browser. The float16 files are the recommended ones: half the size.", act.models);
+    o.push ("Load...", 45, 244, 76, "Load a model file (.safetensors): KoniSynth reads every model in its folder and remembers it.", act.load); o.push ("Locate...", 127, 244, 82, "Models folder: choose it, open it or read it again. The folder is a global setting; presets keep Family and Register.", act.locate);
+    o.push ("Get models...", 215, 244, 104, "Open the KoniSynth DDSP collection on Hugging Face in the browser. The float16 files are the recommended ones: half the size. Blinks while no model is loaded.", act.models).blink = [m] { return ! m->anyLoaded(); };
+    // Variante de los pesos: no es un parámetro. Si la carpeta solo tiene una, el conmutador la marca y queda atenuado
+    auto& weights = o.flip (386, 244, 120, "fp16", "fp32", "Weights: fp16 (default) or fp32 files of the same models. fp16 is half the size on disk; the difference cannot be heard, and both run at the same speed because the weights are expanded to float32 in memory. Not a parameter: a global setting, like the models folder. Dimmed when the folder holds only one of the two.");
+    weights.get = [m] { return m->koni.ddspPrecision(); };
+    weights.set = [m] (int v) { m->koni.setDdspPrecision (v); };
+    weights.lock = [m] { const auto found = m->koni.ddspVariants(); return found == 1 ? 0 : found == 2 ? 1 : -1; };
     o.view (45, 276, 720, 184, true, true, [m] (Pen& p, View&, float w, float h) { drawPipeline (*m, p, w, h); });
-    o.strip ("ddspRegister", 930, 20, 528, 27, [m] { std::vector<Strip::Option> v; const auto& r = m->fam().regs; for (size_t i = 0; i < r.size(); ++i) v.push_back ({ r[i].name, r.size() == 5 ? juce::String() : "reg" + juce::String (juce::roundToInt ((float) i * 4.0f / (float) (r.size() - 1))), (float) i }); return v; });
-    o.led ("ddspAutoReg", 1476, 17, 110, "Auto by pitch");
+    o.strip ("ddspRegister", 930, 20, 524, 27, [m] { std::vector<Strip::Option> v; const auto& r = m->fam().regs; for (size_t i = 0; i < r.size(); ++i) v.push_back ({ r[i].name, r.size() == 5 ? juce::String() : "reg" + juce::String (juce::roundToInt ((float) i * 4.0f / (float) (r.size() - 1))), (float) i }); return v; });
+    o.led ("ddspAutoReg", 1462, 21, 124, "Auto by pitch");
     o.view (791, 54, 410, 258, false, true, [m] (Pen& p, View& v, float w, float h) { drawMap (m, p, v, w, h); });
     o.strip ("ddspCharacter", 1211, 72, 374, 34, { { "Typical", "typical" }, { "Average", "average" }, { "Generic", "generic" } });
     o.dial ("ddspCharacter", 1250, 158, "Character", false, true); o.dial ("ddspRegisterB", 1345, 158, "Register B"); o.dial ("ddspRegBlend", 1440, 158, "Blend");
@@ -707,7 +1037,7 @@ inline std::unique_ptr<Board> makeArtBoard (MP m, const Actions& act)
     auto b = std::make_unique<Board> (m, juce::Rectangle<float> (35, 3, 1560, 464)); auto& o = *b;
     o.back = [] (Pen& p)
     {
-        p.section (35, 3, 954, 464, "Articulation"); p.section (995, 3, 290, 464, "Tone"); p.section (1291, 3, 304, 464, "Voices"); const C t (0xff8d97a1); p.line ({ 508 * p.kx, 30 * p.ky }, { 508 * p.kx, 460 * p.ky }, C (0xff14171b));
+        p.section (35, 3, 954, 464, "Articulation"); p.section (995, 3, 290, 464, "Tone"); p.section (1291, 3, 304, 464, "Voices"); const C t (faint); p.line ({ 508 * p.kx, 30 * p.ky }, { 508 * p.kx, 460 * p.ky }, white.withAlpha (0.14f));
         p.text (325, 191, "FROM", F::tiny, label); p.text (325, 230, "TO", F::tiny, label); p.text (325, 262, "On the chart: click = From,", F::tiny, t); p.text (325, 276, "Shift+click = To; drag = Morph.", F::tiny, t); p.silk (45, 320, tx ("MORPH ~ MODULATION"), 495);
         p.text (521, 42, "Click = A, Shift+click = B; drag = Blend", F::tiny, t); p.silk (521, 292, tx ("EFFORT ~ INTENTION, NOT VOLUME"), 979); p.text (1005, 42, tx ("after the model ~ the pitch does not change"), F::tiny, t); p.silk (1005, 360, "OUTPUT", 1275); p.silk (1301, 246, "LOAD", 1585);
         p.text (1301, 426, "Each note is one model instance per layer.", F::tiny, t); p.text (1301, 440, "Families in use load their own weights.", F::tiny, t);
@@ -723,7 +1053,7 @@ inline std::unique_ptr<Board> makeArtBoard (MP m, const Actions& act)
         else { p.line ({ r.getX() + 4, r.getY() + 11 }, { r.getRight() - 4, r.getY() + 11 }, c.withAlpha (0.4f)); p.dot ({ lerp (r.getX() + 4, r.getRight() - 4, n > 1 ? (float) i / (float) (n - 1) : 0.0f), r.getY() + 11 }, 2.6f, c); }
         p.text (x, r.getBottom() - 5, m->fam().colours[i].fromLastOccurrenceOf (" ", false, false).substring (0, n >= 5 ? 3 : 8), F::small, c, 0);
     };
-    for (const auto& [id, y] : { std::pair { "ddspColorFrom", 170.0f }, std::pair { "ddspColorTo", 209.0f } }) { auto& s = o.strip (id, 357, y, 138, 34, slots); s.glyph = glyph; s.gap = 2; }
+    for (const auto& [id, y] : { std::pair { "ddspColorFrom", 170.0f }, std::pair { "ddspColorTo", 209.0f } }) { auto& s = o.strip (id, 357, y, 138, 34, slots); s.glyph = glyph; }
     o.strip ("ddspColorModSrc", 45, 327, 450, 34, { { "Off", "off" }, { "LFO", "lfo" }, { "Wheel", "wheel" }, { "AT", "at" }, { "Vel", "vel" }, { "Random", "rnd" } });
     o.dial ("ddspColorMorph", 84, 411, "Morph"); o.dial ("ddspColorModDepth", 164, 411, "Mod Depth"); o.dial ("ddspColorModRate", 244, 411, "LFO Rate"); o.view (287, 372, 208, 88, true, true, [m] (Pen& p, View&, float w, float h) { drawMorphScope (*m, p, w, h); });
     o.view (521, 51, 230, 222, true, true, [m] (Pen& p, View& v, float w, float h) { drawTechnique (m, p, v, w, h); }); o.view (761, 51, 218, 118, true, true, [m] (Pen& p, View&, float w, float h) { drawManifest (*m, p, w, h); });
@@ -742,11 +1072,13 @@ inline std::unique_ptr<Board> makePitchBoard (MP m, const Actions& act)
     auto b = std::make_unique<Board> (m, juce::Rectangle<float> (35, 3, 1560, 464)); auto& o = *b;
     o.back = [] (Pen& p)
     {
-        p.section (35, 3, 520, 464, "Pitch"); p.section (561, 3, 340, 464, "Loudness"); p.section (907, 3, 688, 464, "Ensemble"); const C t (0xff8d97a1);
-        p.text (45, 41, tx ("drag the diamonds on the curve ~ hover a knob to see its part"), F::tiny, t); p.silk (45, 259, tx ("SCOOP ~ GLIDE ~ DRIFT"), 345); p.text (355, 271, "GLIDE WHEN", F::tiny, label); p.text (355, 324, "Legato: only when notes overlap.", F::tiny, t); p.silk (45, 357, "VIBRATO", 345); p.text (45, 460, "Oscillators get f0 per sample; the model sees it 50 times/s, so Rate stops at 12 Hz.", F::tiny, t);
+        p.section (35, 3, 520, 464, "Pitch"); p.section (561, 3, 340, 464, "Loudness"); p.section (907, 3, 688, 464, "Ensemble"); const C t (faint); p.text (1273, 73, "KEY", F::tiny, label);
+        p.text (45, 41, tx ("drag the diamonds ~ hover a knob to see its part"), F::tiny, t); p.silk (45, 259, tx ("SCOOP ~ GLIDE ~ DRIFT"), 345); p.text (355, 271, "GLIDE WHEN", F::tiny, label); p.text (355, 324, "Legato: only when notes overlap.", F::tiny, t); p.silk (45, 357, "VIBRATO", 345); p.text (45, 460, "Oscillators get f0 per sample; the model sees it 50 times/s, so Rate stops at 12 Hz.", F::tiny, t);
         p.text (571, 41, "Expression", F::tiny, label); p.silk (571, 360, "DYNAMICS", 891); p.text (571, 460, "Timbre: share of the dB that the model hears.", F::tiny, t);
         p.text (1172, 41, "performers are anonymous; seeded per project", F::tiny, t); p.text (917, 424, "SATB: each chord note goes to one part (S A T B); a part may use another loaded family.", F::tiny, t); p.text (917, 438, "Unison: each layer is a different training performer of the register (Cast).", F::tiny, t); p.text (917, 452, "Character Only = every layer the same vector: a clone.", F::tiny, t);
     };
+    // El pad X/Y no cabe en el tablero: va en su ventana; el botón queda encendido mientras está abierta
+    o.push ("X/Y Pad...", 369, 23, 100, "X/Y Pad: open or close a floating pad to play with the mouse or two MIDI controllers. X = pitch, Y = level (down = silent). MIDI Learn for each axis in its right-click menu. Lit while the window is open.", act.pad).lit = act.padOpen;
     o.edit (475, 23, { "ddspFall", "ddspFallTime", "ddspOvershoot", "ddspJitter", "ddspVibRateVar", "ddspVibLoud", "ddspWheelVib", "ddspAtVib" }, act.editPitch); o.view (45, 51, 500, 192, true, true, [m] (Pen& p, View& v, float w, float h) { drawPitch (m, p, v, w, h, false); });
     o.dial ("ddspScoop", 82, 304, "Scoop"); o.dial ("ddspScoopTime", 157, 304, "Scoop Time"); o.dial ("ddspGlide", 232, 304, "Glide"); o.dial ("ddspDrift", 307, 304, "Drift"); o.strip ("ddspGlideMode", 355, 278, 190, 30, { { "Always", "always" }, { "Legato", "legato" } });
     o.dial ("ddspVibRate", 82, 402, "Rate"); o.dial ("ddspVibDepth", 157, 402, "Depth"); o.dial ("ddspVibDelay", 232, 402, "Delay"); o.dial ("ddspVibFade", 307, 402, "Fade In"); o.view (355, 346, 190, 92, true, true, [m] (Pen& p, View&, float, float) { drawVibrato (*m, p); });
@@ -754,7 +1086,24 @@ inline std::unique_ptr<Board> makePitchBoard (MP m, const Actions& act)
     o.dial ("ddspAttack", 610, 300, "Attack"); o.dial ("ddspDecay", 690, 300, "Decay"); o.dial ("ddspSustain", 770, 300, "Sustain"); o.dial ("ddspRelease", 850, 300, "Release"); o.dial ("ddspLevel", 610, 402, "Level"); o.dial ("ddspVelLoud", 690, 402, "Vel>Loud"); o.dial ("ddspExprDepth", 770, 402, "Expr Depth"); o.dial ("ddspTimbreFollow", 850, 402, "Timbre", true);
     o.led ("ddspEnsOn", 917, 23, 46, "On"); o.choice ("ddspEnsCast", 966, 23, 196);
     o.edit (1515, 23, { "ddspEnsColorSpread", "ddspEnsEffortSpread", "ddspEnsLoudSpread", "ddspMaxInstances", "ddspPartLevelS", "ddspPartLevelA", "ddspPartLevelT", "ddspPartLevelB" }, act.editEns); o.strip ("ddspEnsMode", 917, 55, 348, 28, { { "Unison", "unison" }, { "SATB", "satb" }, { "Both", "both" } });
-    o.view (917, 90, 340, 218, true, true, [m] (Pen& p, View& v, float w, float h) { drawSatb (m, p, v, w, h); }).setTooltip ("SATB: each held note goes to one part. Click a tag to change the family of the part (S Family, A Family, T Family, B Family); Shift+click goes back."); o.view (1263, 90, 322, 218, true, true, [m] (Pen& p, View& v, float w, float h) { drawStage (m, p, v, w, h, false); });
+    o.choice ("ddspHarmKey", 1300, 57, 70); o.choice ("ddspHarmScale", 1376, 57, 96); // tonalidad de Auto Harmony (Assign); atenuados si no actúa
+    auto choir = std::make_shared<ChoirState>();
+    // Con Auto Harmony la vista de las partes es el coro tocable; si no, las cuatro tesituras
+    o.view (917, 90, 340, 218, true, true, [m, choir] (Pen& p, View& v, float w, float h)
+    {
+        const auto harmonyActive = m->harmony();
+        if (harmonyActive)
+            drawChoir (m, choir, p, v, w, h);
+        else
+            drawSatb (m, p, v, w, h);
+        if (harmonyActive != choir->choirTooltip || v.getTooltip().isEmpty())
+        {
+            choir->choirTooltip = harmonyActive;
+            v.setTooltip (harmonyActive ? "Auto Harmony: drag a singer up or down to sing its note; the engine writes the other three parts in the chosen key. Drag sideways to move the colour (Morph). Click a tag to change the family of the part; Shift+click goes back."
+                                : "SATB: each held note goes to one part. Click a tag to change the family of the part (S Family, A Family, T Family, B Family); Shift+click goes back.");
+        }
+    });
+    o.view (1263, 90, 322, 218, true, true, [m] (Pen& p, View& v, float w, float h) { drawStage (m, p, v, w, h, false); });
     o.dial ("ddspEnsSize", 950, 358, "Layers"); o.dial ("ddspEnsDetune", 1028, 358, "Detune"); o.dial ("ddspEnsTiming", 1106, 358, "Timing"); o.dial ("ddspEnsWidth", 1184, 358, "Width"); o.dial ("ddspEnsVibSpread", 1262, 358, "Vib Spread"); o.dial ("ddspSatbAssign", 1340, 358, "Assign"); o.view (1385, 320, 200, 86, true, true, [m] (Pen& p, View&, float, float) { drawParts (*m, p); });
     return b;
 }
@@ -765,13 +1114,16 @@ inline std::unique_ptr<Board> makeModelDialog (MP m)
 {
     auto b = std::make_unique<Board> (m, juce::Rectangle<float> (0, 0, 620, 170));
     b->back = [] (Pen& p) { p.silk (10, 22, "MATH", 610); const char* l[] = { "Portable (default): KoniSynth's own exp, log, sine and tanh and a fixed summation order, made so that", "a project renders the same on Windows, Linux and macOS.", "Native: the math library of each system; results can differ in the last bits.", "Saved with the project. Not a parameter: it is not automated and not stored in presets." }; for (int i = 0; i < 4; ++i) p.text (10, 86.0f + 18.0f * (float) i, l[i], F::label, label); };
-    b->push ("Portable", 10, 36, 140, "Math: Portable. Default.", [m] { m->koni.setDdspNative (false); }).lit = [m] { return ! m->koni.isDdspNative(); }; b->push ("Native", 158, 36, 140, "Math: Native.", [m] { m->koni.setDdspNative (true); }).lit = [m] { return m->koni.isDdspNative(); };
+    // Dos posiciones, no un parámetro: propiedad de la instancia
+    auto& math = b->flip (10, 38, 190, "Portable", "Native", "Math: Portable (default) uses KoniSynth's own math functions, so a project renders the same on every system. Native uses the math library of each system. Saved with the project; not automatable, not in presets.");
+    math.get = [m] { return m->koni.isDdspNative() ? 1 : 0; };
+    math.set = [m] (int v) { m->koni.setDdspNative (v == 1); };
     return b;
 }
 inline std::unique_ptr<Board> makeArtDialog (MP m)
 {
     auto b = std::make_unique<Board> (m, juce::Rectangle<float> (0, 0, 980, 420)); auto& o = *b;
-    o.back = [] (Pen& p) { p.silk (10, 16, tx ("COLOUR ~ how it follows"), 970); p.silk (10, 316, tx ("TECHNIQUE ~ onset and release"), 480); p.silk (500, 316, "PRESSURE", 970); const C t (0xff8d97a1); p.text (110, 246, "Slew: the model reads it 50 times/s.", F::tiny, t); p.text (440, 246, "Key Track: high notes move to slot 1", F::tiny, t); p.text (440, 260, "(Voices: the vowel opens toward a).", F::tiny, t); p.text (585, 366, "Aftertouch or MPE pressure adds to Effort while the note is held.", F::tiny, t); };
+    o.back = [] (Pen& p) { p.silk (10, 16, tx ("COLOUR ~ how it follows"), 970); p.silk (10, 316, tx ("TECHNIQUE ~ onset and release"), 480); p.silk (500, 316, "PRESSURE", 970); const C t (faint); p.text (110, 246, "Slew: the model reads it 50 times/s.", F::tiny, t); p.text (440, 246, "Key Track: high notes move to slot 1", F::tiny, t); p.text (440, 260, "(Voices: the vowel opens toward a).", F::tiny, t); p.text (585, 366, "Aftertouch or MPE pressure adds to Effort while the note is held.", F::tiny, t); };
     o.view (10, 26, 310, 180, false, true, [m] (Pen& p, View&, float w, float h)
     {
         p.text (8, 14, tx ("SLEW ~ a colour change, 20 ms frames"), F::mono, ph); const auto tau = std::max (0.1f, m->v ("ddspColorSlew")); std::vector<P> s, f; const auto x = [w] (float t) { return 24 + (w - 34) * t / 400; }; const auto y = [h] (float u) { return lerp (h - 24, 34, u); }; const auto at = [tau] (float t) { return t < 40 ? 0.0f : 1 - std::exp (-(t - 40) / tau); };
@@ -802,7 +1154,7 @@ inline std::unique_ptr<Board> makeArtDialog (MP m)
 inline std::unique_ptr<Board> makePitchDialog (MP m)
 {
     auto b = std::make_unique<Board> (m, juce::Rectangle<float> (0, 0, 980, 330)); auto& o = *b;
-    o.back = [] (Pen& p) { p.silk (670, 22, tx ("LEGATO ~ RELEASE"), 970); p.silk (670, 136, "VIBRATO DETAIL", 970); const C t (0xff8d97a1); const char* l[] = { "Overshoot: past the note and back on legato jumps.", "Fall: drop after the note-off, over Fall Time.", "Rate Var: change of rate per cycle (100 % = 15 %).", "Wheel and AT add depth on top of the panel's Depth." }; for (int i = 0; i < 4; ++i) p.text (670, 258.0f + 16.0f * (float) i, l[i], F::tiny, t); };
+    o.back = [] (Pen& p) { p.silk (670, 22, tx ("LEGATO ~ RELEASE"), 970); p.silk (670, 136, "VIBRATO DETAIL", 970); const C t (faint); const char* l[] = { "Overshoot: past the note and back on legato jumps.", "Fall: drop after the note-off, over Fall Time.", "Rate Var: change of rate per cycle (100 % = 15 %).", "Wheel and AT add depth on top of the panel's Depth." }; for (int i = 0; i < 4; ++i) p.text (670, 258.0f + 16.0f * (float) i, l[i], F::tiny, t); };
     o.view (10, 10, 640, 310, true, true, [m] (Pen& p, View& v, float w, float h) { drawPitch (m, p, v, w, h, true); });
     o.dial ("ddspOvershoot", 706, 74, "Overshoot", true); o.dial ("ddspJitter", 784, 74, "Jitter", true); o.dial ("ddspFall", 862, 74, "Fall", true); o.dial ("ddspFallTime", 940, 74, "Fall Time", true); o.dial ("ddspVibRateVar", 706, 188, "Rate Var", true); o.dial ("ddspVibLoud", 784, 188, "Vib>Loud", true); o.dial ("ddspWheelVib", 862, 188, "Wheel>Vib", true); o.dial ("ddspAtVib", 940, 188, "AT>Vib", true);
     return b;
@@ -810,7 +1162,7 @@ inline std::unique_ptr<Board> makePitchDialog (MP m)
 inline std::unique_ptr<Board> makeLoudDialog (MP m)
 {
     auto b = std::make_unique<Board> (m, juce::Rectangle<float> (0, 0, 700, 250)); auto& o = *b;
-    o.back = [] (Pen& p) { const C t (0xff8d97a1); const char* l[] = { "The expression controller", "also moves the intention:", "a swell gets louder and", "more forte." }; for (int i = 0; i < 4; ++i) p.text (556, 130.0f + 16.0f * (float) i, l[i], F::tiny, t); };
+    o.back = [] (Pen& p) { const C t (faint); const char* l[] = { "The expression controller", "also moves the intention:", "a swell gets louder and", "more forte." }; for (int i = 0; i < 4; ++i) p.text (556, 130.0f + 16.0f * (float) i, l[i], F::tiny, t); };
     o.view (10, 10, 530, 230, true, true, [m] (Pen& p, View&, float w, float h)
     {
         p.text (8, 14, tx ("EXPRESSION ~ " + m->valueText ("ddspExprSource")), F::mono, ph); const auto x = [w] (float u) { return lerp (40, w - 40, u); }; const auto y = [h] (float d) { return lerp (30, h - 24, -d / 40); }; const auto e = [h] (float u) { return lerp (h - 24, 30, 0.5f + 0.5f * u); };
@@ -823,7 +1175,7 @@ inline std::unique_ptr<Board> makeLoudDialog (MP m)
 inline std::unique_ptr<Board> makeEnsDialog (MP m)
 {
     auto b = std::make_unique<Board> (m, juce::Rectangle<float> (0, 0, 980, 370)); auto& o = *b;
-    o.back = [] (Pen& p) { p.silk (10, 256, tx ("SPREAD BETWEEN LAYERS ~ CPU CAP"), 400); p.silk (430, 256, "SATB PART LEVELS", 970); const C t (0xff8d97a1); p.text (790, 306, "Level of each part after the model,", F::tiny, t); p.text (790, 320, "to balance families in SATB.", F::tiny, t); };
+    o.back = [] (Pen& p) { p.silk (10, 256, tx ("SPREAD BETWEEN LAYERS ~ CPU CAP"), 400); p.silk (430, 256, "SATB PART LEVELS", 770); p.silk (790, 256, "AUTO HARMONY", 970); const C t (faint); p.text (430, 366, "Part levels: after the model, to balance families in SATB.", F::tiny, t); p.text (970, 366, "Key and Scale act with Assign = Auto Harmony.", F::tiny, t, 1); };
     o.view (10, 10, 460, 226, true, true, [m] (Pen& p, View& v, float w, float h) { drawStage (m, p, v, w, h, true); });
     o.view (480, 10, 490, 226, true, true, [m] (Pen& p, View&, float, float)
     {
@@ -835,7 +1187,8 @@ inline std::unique_ptr<Board> makeEnsDialog (MP m)
         }
         p.text (8, 218, "p1, p2...: training performers of the register, anonymous", F::small);
     });
-    o.dial ("ddspEnsColorSpread", 60, 312, "Colour", true); o.dial ("ddspEnsEffortSpread", 150, 312, "Effort", true); o.dial ("ddspEnsLoudSpread", 240, 312, "Loudness", true); o.dial ("ddspMaxInstances", 340, 312, "Max Inst", true); o.dial ("ddspPartLevelS", 480, 312, "S", true); o.dial ("ddspPartLevelA", 560, 312, "A", true); o.dial ("ddspPartLevelT", 640, 312, "T", true); o.dial ("ddspPartLevelB", 720, 312, "B", true);
+    o.dial ("ddspEnsColorSpread", 60, 312, "Colour", true); o.dial ("ddspEnsEffortSpread", 150, 312, "Effort", true); o.dial ("ddspEnsLoudSpread", 240, 312, "Loudness", true); o.dial ("ddspMaxInstances", 340, 312, "Max Inst", true); o.dial ("ddspPartLevelS", 474, 312, "S", true); o.dial ("ddspPartLevelA", 552, 312, "A", true); o.dial ("ddspPartLevelT", 630, 312, "T", true); o.dial ("ddspPartLevelB", 708, 312, "B", true);
+    o.dial ("ddspHarmKey", 840, 312, "Key"); o.dial ("ddspHarmScale", 925, 312, "Scale");
     return b;
 }
 // Los parámetros que no tienen mando propio en los módulos: entran en el Reset del bloque (los de la SATB se cambian en su vista)

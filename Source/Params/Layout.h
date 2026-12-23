@@ -1857,7 +1857,13 @@ static APVTS::ParameterLayout createLayout()
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspEnsTiming", 1 }, "DDSP Ensemble Timing", NormalisableRange<float> (0.0f, 100.0f), 20.0f, millis));
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspEnsWidth", 1 }, "DDSP Ensemble Width", NormalisableRange<float> (0.0f, 1.0f), 0.7f, percent));
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspEnsVibSpread", 1 }, "DDSP Ensemble Vib Spread", NormalisableRange<float> (0.0f, 1.0f), 0.3f, percent));
-        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspSatbAssign", 1 }, "DDSP SATB Assign", StringArray { "Top Down", "By Range" }, 0));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspSatbAssign", 1 }, "DDSP SATB Assign", StringArray { "Top Down", "By Range", "Auto Harmony" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspHarmKey", 1 }, "DDSP Harmony Key", StringArray { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspHarmScale", 1 }, "DDSP Harmony Scale", StringArray { "Major", "Minor" }, 0));
+    // Pad X/Y: altura continua y nivel (0 = callado, como la mano lejos de la antena en el Theremin). Interpretación: fuera de los presets
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspPadX", 1 }, "DDSP Pad Pitch", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspPadY", 1 }, "DDSP Pad Level", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "ddspPadSnap", 1 }, "DDSP Pad Snap", false));
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspPartFamS", 1 }, "DDSP S Family", StringArray { "Same", "Voices", "Strings", "Brass", "Woodwinds", "Saxophones" }, 0));
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspPartFamA", 1 }, "DDSP A Family", StringArray { "Same", "Voices", "Strings", "Brass", "Woodwinds", "Saxophones" }, 0));
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspPartFamT", 1 }, "DDSP T Family", StringArray { "Same", "Voices", "Strings", "Brass", "Woodwinds", "Saxophones" }, 0));
