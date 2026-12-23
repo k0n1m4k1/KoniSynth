@@ -355,7 +355,7 @@ struct Model : private juce::Timer
         const auto ens = ! on ("ddspEnsOn"); const auto mode = n ("ddspEnsMode"); const auto noTech = fam().techs.isEmpty(), autoReg = on ("ddspAutoReg");
         const auto is = [id] (std::initializer_list<const char*> l) { for (auto* i : l) if (id == i) return true; return false; };
         if (id.substr (0, 11) == "ddspPartFam" || id.substr (0, 13) == "ddspPartLevel" || id == "ddspSatbAssign") return ens || mode == 0;
-        if (is ({ "ddspHarmKey", "ddspHarmScale" })) return ! harmony();
+        if (is ({ "ddspHarmKey", "ddspHarmScale", "ddspLead", "ddspFollow", "ddspFollowers" })) return ! harmony();
         if (id == "ddspRegister") return autoReg;
         if (id == "ddspRegisterB") return autoReg || v (id) < 0.0f || v ("ddspRegBlend") == 0.0f;
         if (id == "ddspRegBlend") return autoReg || blendWhy().isNotEmpty();

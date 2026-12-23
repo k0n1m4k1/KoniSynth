@@ -8,7 +8,7 @@
 // motor). X = altura continua sobre el rango que calcula el motor (DdspEngine::padRange: el ratón y un mando MIDI dan la misma
 // nota); Y = nivel (DdspEngine::padDb; 0 = no suena: es la "nota pulsada"). Pulsar y arrastrar toca; soltar lleva el nivel a 0.
 // Escribe ddspPadX y ddspPadY como gestos (X antes que Y), así el DAW puede grabarlos. Clic derecho: MIDI Learn de cada eje.
-// La rejilla marca los semitonos (Do rotulado) y, con Auto Harmony, los grados de la escala: el pad lleva la soprano.
+// La rejilla marca los semitonos (Do rotulado) y, con Auto Harmony, los grados de la escala: el pad lleva la parte de Lead.
 // Las franjas dicen, con su nombre siempre a la vista, qué registro canta cada zona (Auto by pitch: una octava por registro;
 // la primera y la última llegan al borde) o la tesitura entrenada del registro elegido. Se resalta el registro que suena de
 // verdad: el motor lo elige al empezar la nota y lo mantiene mientras se arrastra.
@@ -177,12 +177,14 @@ private:
         int lowNote = 36, highNote = 84, harmonyKey = 0;
         int soundingRegister = -1; // -1: no suena nada
         juce::String soundingRegisterName;
+        juce::String leadName;     // la parte que lleva el pad con Auto Harmony
         std::vector<Band> bands;
         bool operator== (const Scene& other) const
         {
             return loaded == other.loaded && autoRegister == other.autoRegister && harmony == other.harmony && minorScale == other.minorScale
                 && snap == other.snap && lowNote == other.lowNote && highNote == other.highNote && harmonyKey == other.harmonyKey
-                && soundingRegister == other.soundingRegister && soundingRegisterName == other.soundingRegisterName && bands == other.bands;
+                && soundingRegister == other.soundingRegister && soundingRegisterName == other.soundingRegisterName
+                && leadName == other.leadName && bands == other.bands;
         }
     };
 
@@ -306,7 +308,7 @@ private:
         if (scene.harmony)
         {
             const auto keyName = noteName (60 + scene.harmonyKey).dropLastCharacters (1); // sin la octava
-            reading << "   Auto Harmony in " << keyName << (scene.minorScale ? " minor" : " major") << ": the pad leads the soprano";
+            reading << "   Auto Harmony in " << keyName << (scene.minorScale ? " minor" : " major") << ": the pad leads the " << scene.leadName;
         }
         const auto readingArea = pad.reduced (readingMarginX, readingMarginY).withHeight (readingHeight);
         g.setFont (textFont());
@@ -358,8 +360,9 @@ private:
     int parameterIndex (const char* id) const { return juce::roundToInt (parameterValue (id)); }
     bool parameterOn (const char* id) const { return parameterValue (id) > 0.5f; }
 
-    // Registro que suena: el de la nota sin parte o de la soprano; si no hay, el de la última trama. -1 si no suena nada
-    int readSoundingRegister() const
+    // Registro que suena: el de la nota sin parte o de la parte que lleva el pad; si no hay, el de la última trama. -1 si no
+    // suena nada
+    int readSoundingRegister (int padPart) const
     {
         const auto& monitor = koni.getDdspMonitor();
         if (monitor.instances.load() <= 0)
@@ -368,7 +371,7 @@ private:
         {
             const auto packed = slot.load(); // nota + 1, parte SATB + 1 en los bits 8-10 y registro en 12-14
             const auto part = ((packed >> 8) & 15) - 1; // -1: sin parte; 0: soprano
-            if (packed != 0 && part <= 0)
+            if (packed != 0 && (part < 0 || part == padPart))
                 return (packed >> 12) & 7;
         }
         return monitor.reg.load();
@@ -419,22 +422,26 @@ private:
     Scene readScene() const
     {
         Scene result;
-        // Como DdspEngine::readPad: en SATB el pad lleva la parte S (con su familia) y el rango es el de toda la familia
+        // Como DdspEngine::padPart: en SATB el pad lleva la parte S o, con Auto Harmony, la de Lead (con su familia), y el
+        // rango es el de toda la familia
         const auto satb = parameterOn ("ddspEnsOn") && parameterIndex ("ddspEnsMode") >= 1;
-        const auto sopranoFamily = parameterIndex ("ddspPartFamS"); // 0: la familia del preset; si no, familia + 1
+        result.harmony = satb && parameterIndex ("ddspSatbAssign") == 2;
+        const auto padPart = result.harmony ? juce::jlimit (0, 3, parameterIndex ("ddspLead")) : 0;
+        result.leadName = state.getParameter ("ddspLead")->getCurrentValueAsText().toLowerCase();
+        static constexpr const char* partFamilyIds[] = { "ddspPartFamS", "ddspPartFamA", "ddspPartFamT", "ddspPartFamB" };
+        const auto partFamily = parameterIndex (partFamilyIds[padPart]); // 0: la familia del preset; si no, familia + 1
         auto familyIndex = parameterIndex ("ddspFamily");
-        if (satb && sopranoFamily > 0)
-            familyIndex = sopranoFamily - 1;
+        if (satb && partFamily > 0)
+            familyIndex = partFamily - 1;
         const auto chosenRegister = parameterIndex ("ddspRegister");
         const auto byPitch = parameterOn ("ddspAutoReg");
         result.autoRegister = byPitch && ! satb;
-        result.harmony = satb && parameterIndex ("ddspSatbAssign") == 2;
         result.harmonyKey = juce::jlimit (0, 11, parameterIndex ("ddspHarmKey"));
         result.minorScale = parameterOn ("ddspHarmScale");
         result.snap = parameterOn ("ddspPadSnap");
-        result.soundingRegister = readSoundingRegister();
+        result.soundingRegister = readSoundingRegister (padPart);
 
-        koni.ddspSlot.withCurrent ([&result, familyIndex, chosenRegister, satb, byPitch] (const Ddsp::Bank* bank)
+        koni.ddspSlot.withCurrent ([&result, familyIndex, chosenRegister, satb, byPitch, padPart] (const Ddsp::Bank* bank)
         {
             const Ddsp::Family* loadedFamily = bank != nullptr ? bank->get (familyIndex) : nullptr;
             if (loadedFamily == nullptr || loadedFamily->regs.empty())
@@ -454,8 +461,7 @@ private:
                 addAutoBands (result, *loadedFamily);
                 return;
             }
-            // En SATB, el registro de la soprano: el primero de su familia (DdspEngine::partRegister)
-            const auto shownRegister = satb ? 0 : juce::jlimit (0, registerCount - 1, chosenRegister);
+            const auto shownRegister = satb ? DdspEngine::partRegister (*loadedFamily, padPart) : juce::jlimit (0, registerCount - 1, chosenRegister);
             addTrainedBand (result, *loadedFamily, shownRegister);
         });
         return result;

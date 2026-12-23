@@ -71,6 +71,13 @@ struct DdspEngine
         return juce::jlimit (0, 127, juce::roundToInt (0.5f * (r.lo + r.hi)));
     }
 
+    // Registro de cada parte: Voices salta Countertenor; los instrumentos van de agudo a grave
+    static int partRegister (const Ddsp::Family& f, int part)
+    {
+        static constexpr int voices[] = { 0, 1, 3, 4 };
+        return juce::jmin (f.index == 0 ? voices[part] : part, (int) f.regs.size() - 1);
+    }
+
     // Pad X/Y: rango en semitonos (MIDI), redondeado a Do; al menos 3 octavas. Con Auto, el de toda la familia
     static std::pair<int, int> padRange (const Ddsp::Family& f, bool autoReg, int reg)
     {
@@ -116,6 +123,7 @@ struct DdspEngine
     {
         for (auto& i : inst) i.on = false;
         numHeld = 0;
+        numCues = 0;
         harmonizer.reset(); singing = 0; padOn = false;
         pedal.fill (false); touch.fill (0.0f); polyTouch.fill (0.0f);
         cc2 = cc7 = cc11 = 1.0f;
@@ -132,10 +140,12 @@ struct DdspEngine
             bank = newBank;
             for (auto& i : inst) { i.on = false; i.dec.styleOf = nullptr; }
             numHeld = 0;
+            numCues = 0;
         }
         avx2 = simdActive();
         native = nativeMath.load();
         readControls();
+        readLead();
         readSinger();
         readPad();
         const auto numSamples = buffer.getNumSamples();
@@ -154,6 +164,7 @@ struct DdspEngine
                     padPitch += (padNote - padPitch) * (1.0 - Ddsp::Math::expP (-n / (0.030 * fs)));
                     padLevel += (padDb (p->ddspPadY->load()) - padLevel) * (1.0 - Ddsp::Math::expP (-n / (0.020 * fs)));
                 }
+                playCues (n / fs);
                 for (auto& i : inst) if (i.on) renderInstance (i, l, r, n);
                 for (int k = 0; k < n; ++k)
                 {
@@ -188,6 +199,9 @@ private:
               formant = 0, out = 0, detune = 8, timing = 0.02f, width = 0.7f, vibSpread = 0.3f, colorSpread = 0, effortSpread = 0, loudSpread = 0;
         std::array<int, 4> partFam {};
         std::array<float, 4> partLevel {};
+        float followDelay = 0.0f; // s que tardan en seguir a la voz que guía las demás (Auto Harmony)
+        bool lowerOnly = false;   // solo siguen las partes por debajo de la que guía
+        int lead = 0;             // la parte que llevan las teclas y el pad
     } c;
 
     struct Instance
@@ -230,6 +244,19 @@ private:
     bool padOn = false;
     int taps = 128, numHeld = 0, singing = 0;
     DdspHarmony harmonizer;
+
+    // Auto Harmony: lo que canta una parte. Con Follow, las que no guían lo guardan aquí hasta que les toca
+    struct Cue
+    {
+        double wait = 0.0; // s que faltan
+        int part = 0, key = 60, channel = 1;
+        float velocity = 100.0f;
+        bool attack = false, release = false;
+    };
+    std::array<Cue, 128> cues; // en orden de entrada
+    int numCues = 0;
+    int leader = 0; // la parte que guía
+
     bool avx2 = false, native = false;
     juce::uint64 seed = 1, noteCounter = 0, serials = 0;
     const Params* p = nullptr;
@@ -270,6 +297,7 @@ private:
         c.ens = on (q.ddspEnsOn); c.ensMode = i (q.ddspEnsMode); c.cast = i (q.ddspEnsCast); c.size = i (q.ddspEnsSize);
         c.detune = q.ddspEnsDetune->load(); c.timing = s (q.ddspEnsTiming); c.width = q.ddspEnsWidth->load(); c.vibSpread = q.ddspEnsVibSpread->load();
         c.harmKey = i (q.ddspHarmKey); c.harmMinor = on (q.ddspHarmScale);
+        c.followDelay = s (q.ddspFollow); c.lowerOnly = on (q.ddspFollowers);
         const auto harmonyBefore = harmony();
         c.assign = i (q.ddspSatbAssign); c.colorSpread = q.ddspEnsColorSpread->load(); c.effortSpread = q.ddspEnsEffortSpread->load();
         c.loudSpread = q.ddspEnsLoudSpread->load(); c.maxInst = i (q.ddspMaxInstances);
@@ -281,6 +309,7 @@ private:
             c.polyMode = mode;
             for (auto& v : inst) if (v.on) release (v);
             numHeld = 0; singing = 0;
+            numCues = 0;
             harmonizer.reset();
         }
     }
@@ -292,8 +321,8 @@ private:
         const auto ch = juce::jlimit (1, 16, m.getChannel());
         if (m.isNoteOn()) noteOn (m.getNoteNumber(), ch, (float) m.getVelocity());
         else if (m.isNoteOff()) noteOff (m.getNoteNumber(), ch);
-        else if (m.isAllSoundOff()) { for (auto& i : inst) i.on = false; numHeld = 0; }
-        else if (m.isAllNotesOff()) { for (auto& i : inst) if (i.on) release (i); numHeld = 0; }
+        else if (m.isAllSoundOff()) { for (auto& i : inst) i.on = false; numHeld = 0; numCues = 0; }
+        else if (m.isAllNotesOff()) { for (auto& i : inst) if (i.on) release (i); numHeld = 0; numCues = 0; }
         else if (m.isResetAllControllers()) { cc2 = cc7 = cc11 = 1.0f; touch.fill (0.0f); polyTouch.fill (0.0f); setPedal (ch, false); }
         else if (m.isChannelPressure()) touch[(size_t) ch] = (float) m.getChannelPressureValue() / 127.0f;
         else if (m.isAftertouch()) polyTouch[(size_t) m.getNoteNumber()] = (float) m.getAfterTouchValue() / 127.0f;
@@ -315,41 +344,137 @@ private:
     bool satb() const { return c.ens && c.ensMode >= 1; }
     bool harmony() const { return satb() && c.assign == 2; }
 
-    // Auto Harmony: una voz manda y las cuatro cantan. Con el coro sonando, cada una va a su nota nueva (Glide); si no, entra
+    // Auto Harmony: una voz guía, al instante, y las demás la siguen tras Follow. Con Lower Voices, solo las de debajo:
+    // la soprano lleva a tres, el tenor al bajo y el bajo canta solo; las de encima se quedan como estaban
     void sing (int lead, int note, int ch, float vel, bool attack)
     {
         const auto shift = 12 * c.octave;
         const auto notes = harmonizer.solve (lead, note + shift, c.harmKey, c.harmMinor);
-        bool sounding = false;
-        for (auto& i : inst) sounding = sounding || (i.on && i.held);
-        if (! sounding)
+        leader = lead;
+        for (int part = c.lowerOnly ? lead : 0; part < 4; ++part)
         {
-            for (int part = 0; part < 4; ++part) startNote (notes[(size_t) part] - shift, ch, vel, false, part);
+            Cue cue;
+            cue.part = part;
+            cue.key = notes[(size_t) part] - shift;
+            cue.channel = ch;
+            cue.velocity = vel;
+            cue.attack = attack;
+            sendCue (cue);
+        }
+    }
+    void stopSinging (int parts = 4) // de la soprano hacia abajo
+    {
+        for (int part = 0; part < parts; ++part)
+        {
+            Cue cue;
+            cue.part = part;
+            cue.release = true;
+            sendCue (cue);
+        }
+    }
+
+    void sendCue (Cue cue)
+    {
+        if (cue.part == leader || c.followDelay <= 0.0f)
+        {
+            dropCues (cue.part); // lo que tuviera pendiente de cuando seguía a otra
+            perform (cue);
             return;
         }
-        for (auto& i : inst)
-            if (i.on && i.held && i.part >= 0)
-            {
-                i.key = notes[(size_t) i.part] - shift; i.channel = ch;
-                glideTo (i, target (i));
-                if (attack) { i.envFrom = envelopeAmp (i, i.age); i.age = 0.0; i.vel = vel; i.vibPhase = 0.0; }
-            }
+        if (numCues == (int) cues.size()) performFirstCue();
+        const auto lastWait = numCues > 0 ? cues[(size_t) (numCues - 1)].wait : 0.0;
+        cue.wait = std::max ((double) c.followDelay, lastWait); // al bajar Follow, nadie adelanta a una nota anterior
+        cues[(size_t) numCues++] = cue;
     }
-    // La tecla que manda (Priority) es la soprano, una nota cada vez
+    void dropCues (int part)
+    {
+        const auto end = std::remove_if (cues.begin(), cues.begin() + numCues, [part] (const Cue& cue) { return cue.part == part; });
+        numCues = (int) (end - cues.begin());
+    }
+    void performFirstCue()
+    {
+        const auto first = cues.front();
+        std::move (cues.begin() + 1, cues.begin() + numCues, cues.begin());
+        --numCues;
+        perform (first);
+    }
+    void playCues (double seconds)
+    {
+        for (int k = 0; k < numCues; ++k) cues[(size_t) k].wait -= seconds;
+        while (numCues > 0 && cues.front().wait <= 0.0) performFirstCue();
+    }
+
+    // La parte que ya canta va a su nota nueva (Glide) o se suelta; la que está callada, entra
+    void perform (const Cue& cue)
+    {
+        bool sounding = false;
+        for (auto& i : inst)
+        {
+            if (! i.on || ! i.held || i.part != cue.part) continue;
+            sounding = true;
+            if (cue.release) release (i);
+            else moveTo (i, cue);
+        }
+        if (! sounding && ! cue.release) startNote (cue.key, cue.channel, cue.velocity, false, cue.part);
+    }
+    void moveTo (Instance& i, const Cue& cue)
+    {
+        i.key = cue.key;
+        i.channel = cue.channel;
+        glideTo (i, target (i));
+        if (! cue.attack) return;
+        i.envFrom = envelopeAmp (i, i.age); // desde donde esté: sin escalón
+        i.age = 0.0;
+        i.vel = cue.velocity;
+        i.vibPhase = 0.0;
+    }
+
+    // La tecla que manda (Priority) la canta la parte de Lead, una nota cada vez
     void singHeld (bool attack)
     {
         const auto h = held[(size_t) leadingKey()];
-        sing (0, h.key, h.channel, h.vel, attack && c.polyMode != 2);
+        sing (c.lead, h.key, h.channel, h.vel, attack && c.polyMode != 2);
     }
+    // Al soltar lo que guiaba: vuelve la tecla que siga pulsada y, si no hay ninguna, el coro calla
+    void restoreHeld()
+    {
+        if (numHeld == 0)
+        {
+            stopSinging();
+            return;
+        }
+        if (c.lowerOnly) stopSinging (c.lead); // las de encima de Lead solo sonaban por lo que se ha soltado
+        singHeld (false);
+    }
+    void singPad (bool attack)
+    {
+        const auto key = juce::jlimit (0, 127, juce::roundToInt (padNote) - 12 * c.octave);
+        sing (c.lead, DdspHarmony::snap (key, c.harmKey, c.harmMinor), 0, 127.0f, attack);
+    }
+    // Al cambiar Lead con algo sonando, la parte nueva toma la nota de la tecla o del pad
+    void readLead()
+    {
+        const auto wanted = juce::jlimit (0, 3, juce::roundToInt (p->ddspLead->load()));
+        if (wanted == c.lead) return;
+        c.lead = wanted;
+        if (! harmony() || bank == nullptr || singing != 0) return;
+        if (! padOn && numHeld == 0) return;
+        if (c.lowerOnly) stopSinging (c.lead);
+        if (padOn) singPad (false);
+        else singHeld (false);
+    }
+    // La parte que lleva el pad: la de Lead con Auto Harmony; si no, la S. Sin SATB, ninguna
+    int padPart() const { return harmony() ? c.lead : satb() ? 0 : -1; }
+
     void readPad()
     {
         const auto y = p->ddspPadY->load();
-        const auto* f = bank != nullptr ? partFamily (satb() ? 0 : -1) : nullptr; // sin modelos cargados, callado
+        const auto* f = bank != nullptr ? partFamily (padPart()) : nullptr; // sin modelos cargados, callado
         if (y <= 0.0f || f == nullptr)
         {
             if (! padOn) return;
             padOn = false; // el nivel se queda donde estaba: la suelta la hace Release
-            if (harmony() && numHeld > 0) singHeld (false);
+            if (harmony()) restoreHeld();
             else for (auto& i : inst) if (i.on && i.channel == 0) release (i);
             return;
         }
@@ -362,7 +487,7 @@ private:
         if (start) { padOn = true; padPitch = note; padLevel = padDb (y); }
         if (harmony())
         {
-            if (start || key != before) sing (0, DdspHarmony::snap (key, c.harmKey, c.harmMinor), 0, 127.0f, start);
+            if (start || key != before) singPad (start);
         }
         else if (start) startNote (key, 0, 127.0f, false);
         else for (auto& i : inst) if (i.on && i.held && i.channel == 0) i.key = key;
@@ -376,9 +501,10 @@ private:
         if (harmony() && bank != nullptr)
         {
             const auto part = juce::jlimit (0, 3, (now >> 8) - 1);
+            // De un cantante a otro sin soltar: con Lower Voices, los de encima del segundo callan
+            if (c.lowerOnly && now != 0 && singing != 0 && part != leader && numHeld == 0) stopSinging (part);
             if (now != 0) sing (part, DdspHarmony::snap ((now & 127) - 12 * c.octave, c.harmKey, c.harmMinor), 1, 100.0f, false);
-            else if (numHeld > 0) singHeld (false);
-            else for (auto& i : inst) if (i.on) release (i);
+            else restoreHeld();
         }
         singing = now;
     }
@@ -428,8 +554,7 @@ private:
         if (harmony())
         {
             if (singing != 0) return; // manda el cantante arrastrado
-            if (numHeld > 0) singHeld (false);
-            else for (auto& i : inst) if (i.on) release (i);
+            restoreHeld();
         }
         else if (c.polyMode == 0)
         {
@@ -495,12 +620,6 @@ private:
     {
         const auto f = part >= 0 ? c.partFam[(size_t) part] : 0;
         return bank->get (f == 0 ? c.family : f - 1);
-    }
-    // Registro de cada parte: Voices salta Countertenor; los instrumentos van de agudo a grave
-    static int partRegister (const Ddsp::Family& f, int part)
-    {
-        static constexpr int voices[] = { 0, 1, 3, 4 };
-        return juce::jmin (f.index == 0 ? voices[part] : part, (int) f.regs.size() - 1);
     }
 
     // Parte de una nota: Top Down por su lugar entre las que suenan (aguda S, grave B, internas A y T); By Range, el registro

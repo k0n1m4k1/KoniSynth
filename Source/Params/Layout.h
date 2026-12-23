@@ -1860,6 +1860,9 @@ static APVTS::ParameterLayout createLayout()
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspSatbAssign", 1 }, "DDSP SATB Assign", StringArray { "Top Down", "By Range", "Auto Harmony" }, 0));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspHarmKey", 1 }, "DDSP Harmony Key", StringArray { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }, 0));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspHarmScale", 1 }, "DDSP Harmony Scale", StringArray { "Major", "Minor" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspLead", 1 }, "DDSP Harmony Lead", StringArray { "Soprano", "Alto", "Tenor", "Bass" }, 0));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspFollow", 1 }, "DDSP Harmony Follow", NormalisableRange<float> (0.0f, 1000.0f), 0.0f, millis));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspFollowers", 1 }, "DDSP Harmony Followers", StringArray { "All", "Lower Voices" }, 0));
     // Pad X/Y: altura continua y nivel (0 = callado, como la mano lejos de la antena en el Theremin). Interpretación: fuera de los presets
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspPadX", 1 }, "DDSP Pad Pitch", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspPadY", 1 }, "DDSP Pad Level", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));

@@ -973,7 +973,7 @@ inline void drawChoir (MP m, std::shared_ptr<ChoirState> choir, Pen& p, View& v,
 inline void drawStage (MP m, Pen& p, View& v, float w, float h, bool big)
 {
     const auto on = m->on ("ddspEnsOn"), satb = on && m->n ("ddspEnsMode") == 1; const auto& q = m->mon(); const auto n = juce::jlimit (0, 8, q.layers.load());
-    const auto cx = 0.5f * w, half = cx - 30, base = h - 26, mid = base - (big ? 70.0f : 34.0f), dy = big ? 2.2f : 1.4f; const auto fam = juce::jlimit (0, 4, q.family.load());
+    const auto cx = 0.5f * w, half = cx - 30, base = h - 26, mid = base - (big ? 70.0f : 34.0f), dy = big ? 2.2f : 0.8f; const auto fam = juce::jlimit (0, 4, q.family.load());
     p.text (8, 14, ! m->fam().loaded ? tx ("STAGE ~ no model") : ! on ? tx ("STAGE ~ ensemble off: one performer") : satb ? tx ("STAGE ~ one performer per part") : tx ("STAGE ~ " + juce::String (n) + " per note ~ seeded"), F::mono, ph);
     p.dash ({ 14, base }, { w - 14, base }, dim); p.text (8, base + 18, "L", F::mono); p.text (w - 8, base + 18, "R", F::mono, phd, 1);
     if (on && m->isHot ("ddspEnsWidth")) p.rect (cx - half * m->v ("ddspEnsWidth"), 20, 2 * half * m->v ("ddspEnsWidth"), h - 40, white.withAlpha (0.05f));
@@ -1087,6 +1087,8 @@ inline std::unique_ptr<Board> makePitchBoard (MP m, const Actions& act)
     o.led ("ddspEnsOn", 917, 23, 46, "On"); o.choice ("ddspEnsCast", 966, 23, 196);
     o.edit (1515, 23, { "ddspEnsColorSpread", "ddspEnsEffortSpread", "ddspEnsLoudSpread", "ddspMaxInstances", "ddspPartLevelS", "ddspPartLevelA", "ddspPartLevelT", "ddspPartLevelB" }, act.editEns); o.strip ("ddspEnsMode", 917, 55, 348, 28, { { "Unison", "unison" }, { "SATB", "satb" }, { "Both", "both" } });
     o.choice ("ddspHarmKey", 1300, 57, 70); o.choice ("ddspHarmScale", 1376, 57, 96); // tonalidad de Auto Harmony (Assign); atenuados si no actúa
+    // Quién guía, cuánto tardan los demás y quiénes son: solo con Auto Harmony
+    o.dial ("ddspLead", 1316, 264, "Lead"); o.dial ("ddspFollow", 1424, 264, "Follow"); o.dial ("ddspFollowers", 1532, 264, "Followers");
     auto choir = std::make_shared<ChoirState>();
     // Con Auto Harmony la vista de las partes es el coro tocable; si no, las cuatro tesituras
     o.view (917, 90, 340, 218, true, true, [m, choir] (Pen& p, View& v, float w, float h)
@@ -1103,7 +1105,7 @@ inline std::unique_ptr<Board> makePitchBoard (MP m, const Actions& act)
                                 : "SATB: each held note goes to one part. Click a tag to change the family of the part (S Family, A Family, T Family, B Family); Shift+click goes back.");
         }
     });
-    o.view (1263, 90, 322, 218, true, true, [m] (Pen& p, View& v, float w, float h) { drawStage (m, p, v, w, h, false); });
+    o.view (1263, 90, 322, 130, true, true, [m] (Pen& p, View& v, float w, float h) { drawStage (m, p, v, w, h, false); });
     o.dial ("ddspEnsSize", 950, 358, "Layers"); o.dial ("ddspEnsDetune", 1028, 358, "Detune"); o.dial ("ddspEnsTiming", 1106, 358, "Timing"); o.dial ("ddspEnsWidth", 1184, 358, "Width"); o.dial ("ddspEnsVibSpread", 1262, 358, "Vib Spread"); o.dial ("ddspSatbAssign", 1340, 358, "Assign"); o.view (1385, 320, 200, 86, true, true, [m] (Pen& p, View&, float, float) { drawParts (*m, p); });
     return b;
 }
