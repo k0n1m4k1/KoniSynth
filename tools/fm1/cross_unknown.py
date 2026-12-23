@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 """Instrucciones que Ghidra (ghidra-jieli) decodifica y la tabla de fm1-emu no: qué dice el objdump de JieLi en
 la misma dirección (objdump: desplazamiento desde 0; Ghidra: 0x02000000 + desplazamiento) y si esa dirección es
 inicio de instrucción en el objdump (código) o cae dentro de otra / en una zona que el objdump no lista.

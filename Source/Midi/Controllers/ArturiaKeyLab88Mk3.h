@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Arturia KeyLab 88 mk3 (88 teclas). Fuentes: manual KeyLab mk3 v1.0.4 (Arturia, 30-09-2024; describe los modelos de 49 y
 // 61, y es el que enlaza la página de soporte del 88), arturia.com (88 teclas Fatar TP/110 con aftertouch, 9 faders, 9
 // encoders y el encoder principal, 12 pads × 4 bancos, hasta 4 pedales) y la reseña de Sound On Sound (pedales Sustain,

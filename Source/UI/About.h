@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Extraído de KoniSynth.cpp (2026-10-21): se incluye desde allí, en el mismo punto, dentro de la misma unidad de
 // compilación; usa las declaraciones previas de KoniSynth.cpp (JUCE, Params, utilidades). No es una cabecera independiente.
 #pragma once
@@ -326,9 +327,11 @@ public:
 
         g.setColour (Skin::white().withAlpha (0.8f));
         g.setFont (juce::FontOptions (15.0f));
-        g.drawText ("License: GNU AGPLv3 (see LICENSE and THIRD-PARTY-NOTICES)", r.removeFromTop (22.0f), juce::Justification::centredLeft);
+        g.drawText ("License: GNU AGPLv3 + additional terms (section 7)", r.removeFromTop (22.0f), juce::Justification::centredLeft);
         g.setColour (Skin::white().withAlpha (0.5f));
         g.setFont (juce::FontOptions (12.5f));
+        // Términos adicionales del §7 (ADDITIONAL-TERMS.txt): en dos líneas para no pasar del ancho de la columna (~360 px)
+        g.drawText ("See LICENSE, ADDITIONAL-TERMS and THIRD-PARTY-NOTICES", r.removeFromTop (18.0f), juce::Justification::centredLeft);
         g.drawText ("Copyright (c) 2026 @k0n1m4k1", r.removeFromTop (20.0f), juce::Justification::centredLeft);
 
         // Agradecimientos y aviso de marcas, a todo el ancho bajo el logo, separados por una línea

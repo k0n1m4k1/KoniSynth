@@ -1,3 +1,5 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
+// Includes material from fm1-emu by Joakim Eriksson (MIT) and the EngineMkI tables of Synth_Dexed (msfa Apache-2.0, Dexed GPL-3.0-or-later); that material keeps its own copyright and licence (see THIRD-PARTY-NOTICES.txt)
 // Emulación de alto nivel (HLE) de rutinas del firmware de fábrica del FM-1: se sustituye su código emulado por el
 // equivalente nativo, comprobado bit a bit contra la emulación (Machine::Hle, modo Check). Solo las dos versiones más
 // recientes de fábrica (otras: se emulan, o Check las deja apagadas).

@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Perfiles de controladores MIDI físicos: disposición de controles, peculiaridades conocidas y mapa por defecto a parámetros
 // de KoniSynth. Se incluye desde KoniSynth.cpp (mismo TU, tras MidiLearn). Los CC reales de cada control no van aquí: los
 // aprende el asistente Controller Setup (MIDI Learn), porque dependen del preset cargado en el aparato.

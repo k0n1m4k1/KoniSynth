@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Se incluye desde KoniSynth.cpp (antes de Params/Layout.h) y desde Transport/PlayAlong.h. Solo usa C++.
 #pragma once
 

@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Se incluye desde KoniSynth.cpp, tras UI/N64Panel.h y antes de UI/Editor.h, dentro de la misma unidad de compilación;
 // usa las declaraciones previas (JUCE, Params, Widgets: ParamMenu, paramTooltip, RackSurface; WheelGate; Vl1Panel: VlLook;
 // Skin: MonitorLed). No es una cabecera independiente.

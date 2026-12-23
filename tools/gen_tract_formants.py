@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # Genera Source/Effects/TractFormants.h: formantes F1-F8 y anchos de banda del tracto vocal (modelo de línea de transmisión) a lo
 # largo del eje de vocales del efecto Formant (A E I O U), a partir de las funciones de área medidas por resonancia magnética de
 # B. H. Story, JASA 123(1), 327-335 (2008), Tabla I (44 secciones, glotis -> labios).

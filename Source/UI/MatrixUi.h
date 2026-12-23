@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Se incluye desde KoniSynth.cpp, dentro de la misma unidad de compilación, antes de UI/Widgets.h (la perilla y su menú
 // la usan); usa ModMatrix (Dsp/ModMatrix.h) y JUCE. No es una cabecera independiente.
 #pragma once

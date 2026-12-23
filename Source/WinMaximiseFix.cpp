@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Ventana maximizada del standalone en Windows con la barra de tareas a la izquierda o arriba. JUCE 9.0.4, ventana sin barra
 // de título nativa (juce_Windowing_windows.cpp, WM_NCCALCSIZE): al maximizar recorta el margen respecto al borde del
 // MONITOR (rcMonitor) y no del área de trabajo (rcWork). Con la barra a la izquierda (72 px físicos) el rectángulo propuesto

@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Ruta AVX2 de los osciladores del unísono. Compilado con /arch:AVX2 y /GL- (ver CMakeLists.txt).
 // Solo intrínsecos y funciones con enlace interno: nada de cabeceras con funciones inline compartidas (JUCE, <cmath>,
 // <algorithm>), para que el enlazador no pueda elegir una copia AVX2 de una función común.

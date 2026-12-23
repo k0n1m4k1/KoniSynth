@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Se incluye desde KoniSynth.cpp, tras UI/Vl1Panel.h y antes de UI/Editor.h, dentro de la misma unidad de compilación;
 // usa las declaraciones previas (JUCE, Params, ChipEngine, WheelGate, Widgets: ParamMenu, SortableComboBox,
 // PickComboAttachment, RackSurface; PolivoksPanel: PvLook; Vl1Panel: VlLook). No es una cabecera independiente.

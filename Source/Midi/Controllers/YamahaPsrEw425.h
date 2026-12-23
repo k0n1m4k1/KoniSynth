@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Yamaha PSR-EW425 (76 teclas sensibles). Fuentes: PSR-E473/PSR-EW425 Owner's Manual (Functions 003, 005, 054, 062-067; mandos
 // LIVE CONTROL pág. 30; usa.yamaha.com/files/download/other_assets/8/1543938/psre473_en_om_a1.pdf) y Data List (Implementation
 // Chart, pág. 36). USB-MIDI con el driver estándar de Windows. Envía notas (canal 1: no verificado en la documentación), pitch

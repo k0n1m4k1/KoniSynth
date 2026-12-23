@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Roland CR-78: ritmos preset y FILL IN del aparato. FICHERO GENERADO desde las rejillas de
 // User/Drum Machine/CR-78/HARDWARE.md ("Investigación 2026-12-10", transcritas de las partituras del Owner's Manual p. 6-7;
 // confianza por ritmo en esa tabla). Acento: 'X' donde la pista AC de la partitura acentúa el paso (acento global, SN p. 13).

@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # Todas las pruebas de KoniSynth en un comando: python Tests/run_all.py [--live]
 # Antes: compilar KoniSynth_VST3, KoniSynth_CLAP y KoniBench (Release); CLAP_VALIDATOR = ruta de clap-validator (opcional). --live añade la prueba contra el standalone real (toca la
 # configuración del usuario con copia y restauración byte a byte; no ejecutar con el standalone abierto).

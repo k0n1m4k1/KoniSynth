@@ -1,3 +1,5 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
+// Includes material from fm1-emu by Joakim Eriksson (MIT); that material keeps its own copyright and licence (see THIRD-PARTY-NOTICES.txt)
 // Decodificador de instrucciones pi32v2, la CPU del JieLi AC791N del M-VAVE FM-1.
 //
 // Port a C++ de fm1-emu (Joakim Eriksson, licencia MIT, https://github.com/joakimeriksson/fm1-emu), crate fm1-isa:

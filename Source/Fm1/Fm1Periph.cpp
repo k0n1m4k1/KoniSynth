@@ -1,3 +1,5 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
+// Includes material from fm1-emu by Joakim Eriksson (MIT); that material keeps its own copyright and licence (see THIRD-PARTY-NOTICES.txt)
 // Port a C++ de fm1-emu, crates/fm1-soc/src/periph.rs (MIT), placa FM-1. Ver Fm1Periph.h.
 #include "Fm1Periph.h"
 

@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Diálogo "Agent (MCP)": activar el control por agente, ver su estado y preparar la conexión con el agente (una vez).
 // Cómo funciona: KoniSynth abre un servidor local (Agent/AgentServer.h, solo 127.0.0.1, primer puerto libre de 47800-47899) y
 // anuncia puerto y token en %APPDATA%/KoniSynth/agent. El puente MCP (Agent/KoniSynth-mcp/konisynth_mcp.py, Python) lo arranca

@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Fuentes del Synth en pestañas, en dos grupos: Osc 1 / Wavetable / Sample / String y Osc 2 / Osc 3 / Noise. Solo se ve el
 // contenido de una pestaña por grupo, pero todas suenan sumadas según su nivel (el mezclador no cambia). Cada pestaña lleva
 // un LED rojo encendido si su fuente suena de verdad (nivel > 0 y audible según Mute y Solo); clic derecho: Mute / Solo.

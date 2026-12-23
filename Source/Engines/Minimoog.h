@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Se incluye desde KoniSynth.cpp, en su sitio, dentro de la misma unidad de compilación; usa las declaraciones previas
 // (JUCE, Params, Ladder y polyBlep de Dsp/, KoniTuning, MinimoogLaw de Layout.h). No es una cabecera independiente.
 #pragma once

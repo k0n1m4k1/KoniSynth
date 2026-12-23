@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # PAiA 3750 (Engines/DrumMachine.h, Paia3750): osciladores de doble T calibrados contra una unidad original (vídeo de
 # referencia, User/Drum Machine/PAiA-3750). Comprueba afinación y caída de cada voz [M], el acento del BASS (+10,6 dB del
 # esquema [C]), el nivel del kit frente a la TR-808, los trimmers (más sustain = cola más larga), que el SNARE suena con el

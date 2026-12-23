@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # Extremos del Synth y estado retenido del MIDI:
 # 1) Fases en [0, 1) con más de un ciclo por muestra: nota 127 con Pitch Env +48 st (sierra) y el modulador del modo complejo
 #    con Ratio 16 y AM 100 %. Antes, la fase crecía sin límite y la voz daba picos de 10^3-10^5.

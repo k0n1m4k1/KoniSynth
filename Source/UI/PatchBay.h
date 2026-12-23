@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Panel de conexiones (PATCH): clavijas y cables como en un panel de módulos. Es la vista y el mando de parámetros de
 // enrutado que ya existen (qué modula a qué, qué se sincroniza, adónde va un LFO); las cantidades siguen siendo perillas.
 // Genérico: un Model dice qué clavijas hay, qué cables resultan de los parámetros y qué hace conectar o desenchufar

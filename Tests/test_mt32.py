@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # Motor Roland MT-32 (Munt): sin ROM de Roland válidas no suena ni falla. Con KONI_MT32_ROMS_REAL=<carpeta con las ROM del
 # usuario> comprueba además que suena (Part, parte 1, programa 1; también la parte 3), que el modo Rhythm también y que no se pierden notas al repetir
 # rápido o con acordes que agotan los parciales. Las ROM no se distribuyen

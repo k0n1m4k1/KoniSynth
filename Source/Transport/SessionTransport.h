@@ -1,3 +1,5 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
+// Includes material from ScummVM's General MIDI to MT-32 program table (GPL-3.0-or-later); that material keeps its own copyright and licence (see THIRD-PARTY-NOTICES.txt)
 // Se incluye desde KoniSynth.cpp (y desde Bench/KoniBench.cpp para su prueba unitaria). Solo usa JUCE.
 #pragma once
 #include <bitset>

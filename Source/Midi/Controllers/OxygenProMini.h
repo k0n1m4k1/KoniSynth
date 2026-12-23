@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // M-Audio Oxygen Pro Mini (32 teclas). Disposición según el manual de usuario v1.2: 4 knobs absolutos, 1 encoder,
 // 4 faders, ruedas de pitch y modulación (CC 1), entrada de pedal, 8 pads × 2 bancos; sin aftertouch. Puertos USB: 1 =
 // notas y preset, 3 = Mackie, 4 = editor. La tabla de CC por defecto no está publicada; hay indicios de que los knobs

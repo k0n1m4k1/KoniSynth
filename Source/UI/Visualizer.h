@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Display superior: osciloscopio, analizador de espectro, espectrograma, goniómetro, vúmetros y ARCADE (UI/Arcade.h), sobre el búfer estéreo que
 // el procesador rellena (scopeLeft/scopeRight, sin bloqueos; no añade latencia al audio). Clic: siguiente modo; clic
 // derecho: elegir modo o desacoplar a una ventana propia (redimensionable, doble clic = pantalla completa).

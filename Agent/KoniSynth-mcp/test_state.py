@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 """Prueba del estado de tempo y reloj (status -> clock): cliente MCP -> konisynth_mcp.py -> KoniSynth standalone con audio.
 
 Sin host (standalone) no debe inventar datos del host; tempo efectivo = Arp BPM; reloj propio de Drum Machine y VL-1

@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # Solo con run_all.py --live: usa el standalone real y la configuración del usuario (con copia y restauración byte a byte).
 # Render de pistas (Transport/StemRenderer.h) por las órdenes render_stems / render_status del agente:
 #  - un .mid de prueba de tipo 1 (pista de director con tempo y un CC 7 = 0 en el canal 1, pista A en el canal 1 con C4,

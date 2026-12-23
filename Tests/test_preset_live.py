@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # Solo con run_all.py --live: usa el standalone real y la configuración del usuario (con copia y restauración byte a byte).
 # Versionado de presets contra el standalone real (servidor de agente). Los presets de prueba (zzKoniTest*) se borran.
 import os, json, socket, subprocess, time, shutil, filecmp, glob, re, sys, tempfile

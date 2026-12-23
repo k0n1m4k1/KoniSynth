@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 """Reconstruye las 4 ROM de sonido del Roland TR-707 a partir de grabaciones de sus 15 sonidos.
 
 Para quien no tenga los volcados (MAME sí los tiene: roland_tr707.cpp, CRC a196489b, b05302e5, b0bea07f, 9411943a). Mismo

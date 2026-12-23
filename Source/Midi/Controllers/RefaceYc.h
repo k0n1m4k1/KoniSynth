@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Yamaha reface YC (órgano combo, 37 minimteclas). Fuentes: reface Data List (Yamaha, 23-MAR-2015, págs. 15-19: Control Change
 // Table e Implementation Chart; usa.yamaha.com/files/download/other_assets/7/794817/reface_en_dl_b0.pdf) y Owner's Manual
 // CS/DX/CP/YC (págs. 32-34 y 41-43). Transmite siempre en el canal 1; notas con velocidad 1-127; sin pitch bend, rueda de

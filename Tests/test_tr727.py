@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # TR-727 (Engines/DrumMachine.h, Tr727): sin ROM, el kit calla; con las ROM del usuario (KONI_TR727_ROMS_REAL=<carpeta>,
 # opcional, como test_mt32.py), cada pad suena con la duración de su región y los dos sonidos de una pareja se cortan.
 # Sin esa variable, la segunda parte se salta. KoniSynth no incluye ninguna ROM

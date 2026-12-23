@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Mini-displays de modulación del Synth, a la izquierda de las perillas de su sección: envolventes (Filter Env, Amp Env) y
 // LFO 1 / LFO 2. Dibujan con las fórmulas del motor y llevan asas que mueven los parámetros (ParamDot: hasta dos parámetros
 // por asa, uno por eje, con tooltip, menú del parámetro principal, doble clic = valores por defecto y gesto de

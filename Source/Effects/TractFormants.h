@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Generado por tools/gen_tract_formants.py (no editar a mano): formantes F1-F8 y anchos de banda (Hz) del tracto vocal
 // de Story (2008, MRI) por el modelo de línea de transmisión, en 65 puntos del eje de vocales A E I O U (16 por tramo;
 // A = [ɑ], E = [e], I = [i], O = [o], U = [u]; áreas interpoladas entre vocales). Hombre adulto (tracto de 16,9-19,6 cm).

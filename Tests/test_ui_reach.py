@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # Alcance de la interfaz (estático, sin compilar): todo parámetro de Params/Layout.h tiene un control en Source/UI y todo
 # motor del parámetro "engine" aparece en los grupos del selector de motor (Editor.h). Evita funcionalidad sin forma de usarla
 import os, re, sys, glob

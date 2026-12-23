@@ -1,3 +1,5 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
+// Includes material from the DMXOPL3 General MIDI bank by sneakernets (MIT); that material keeps its own copyright and licence (see THIRD-PARTY-NOTICES.txt)
 // Se incluye desde KoniSynth.cpp, dentro de la misma unidad de compilación. No es una cabecera independiente.
 // Generado por User/OPL/Tools/op2tocpp.py a partir de GENMIDI.op2 de DMXOPL3 (sneakernets, github.com/sneakernets/DMXOPL,
 // rama DMXOPL3; licencia MIT, ver THIRD-PARTY-NOTICES.txt). No editar a mano.

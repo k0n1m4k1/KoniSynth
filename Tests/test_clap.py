@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # clap-validator sobre el .clap compilado (opcional: necesita la variable CLAP_VALIDATOR con la ruta de clap-validator.exe;
 # sin ella se omite). Exige 0 pruebas fallidas
 import os, sys, subprocess, re

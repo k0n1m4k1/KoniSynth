@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # Pruebas unitarias compiladas en KoniBench (sin el plugin): historial de deshacer, transporte, afinación Scala y media
 # banda de la saturación, ritmos de usuario, planificador de notas del agente y filtro Mono. Cada una imprime "N fallos" al final.
 import subprocess, sys, re

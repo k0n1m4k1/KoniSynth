@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 """Genera las fórmulas de Math Models como SVG (Resources/formulas/*.svg) para el diálogo Formula... (UI/MathModelPanel.h).
 
 Usa el motor de fórmulas de matplotlib (mathtext, subconjunto de LaTeX) con los glifos convertidos en trazados: el SVG no

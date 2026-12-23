@@ -1,3 +1,5 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
+// Includes material from fm1-emu by Joakim Eriksson (MIT); that material keeps its own copyright and licence (see THIRD-PARTY-NOTICES.txt)
 // Port a C++ del decodificador de fm1-emu (crate fm1-isa, lib.rs; Joakim Eriksson, licencia MIT). Ver Fm1Isa.h.
 #include "Fm1Isa.h"
 

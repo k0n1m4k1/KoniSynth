@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 """Valida la tabla pi32v2 (tools/fm1/isa_table.py, leída de fm1-emu) contra listados de desensamblado de terceros.
 
 Uso: check_isa.py <fm1-isa/src> <listado> [<listado> ...]

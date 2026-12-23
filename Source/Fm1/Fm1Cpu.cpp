@@ -1,3 +1,5 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
+// Includes material from fm1-emu by Joakim Eriksson (MIT); that material keeps its own copyright and licence (see THIRD-PARTY-NOTICES.txt)
 // Port a C++ del intérprete de referencia de fm1-emu (crate fm1-core, lib.rs; Joakim Eriksson, licencia MIT). Ver
 // Fm1Cpu.h. Los comentarios de campos y de muestras del corpus resumen los del original; las cifras de muestras son
 // las que da fm1-emu, no medidas nuestras.

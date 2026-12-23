@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 """Reconstruye las 4 ROM de sonido del Roland TR-727 a partir de grabaciones de sus 15 sonidos.
 
 No existe un volcado público de las ROM del TR-727 (MAME las marca NO_DUMP). Este programa genera imágenes con la

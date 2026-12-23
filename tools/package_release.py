@@ -1,6 +1,7 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 """Empaqueta una release de KoniSynth: dist/KoniSynth-<versión>-windows-x64.zip y dist/KoniSynth-<versión>-linux-x86_64.zip.
 
-Contenido de cada zip: los tres formatos (VST3, CLAP, standalone), README.md, LICENSE, THIRD-PARTY-NOTICES.txt, docs/ y el
+Contenido de cada zip: los tres formatos (VST3, CLAP, standalone), README.md, LICENSE, ADDITIONAL-TERMS.txt, THIRD-PARTY-NOTICES.txt, docs/ y el
 puente del agente (KoniSynth-mcp, sin .venv ni cachés).
 
 Uso:  python tools/package_release.py [--windows <carpeta Release>] [--linux <carpeta Release>]
@@ -20,7 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
-COMMON = ["README.md", "LICENSE", "THIRD-PARTY-NOTICES.txt"]
+COMMON = ["README.md", "LICENSE", "ADDITIONAL-TERMS.txt", "THIRD-PARTY-NOTICES.txt"]
 BRIDGE = ROOT / "Agent" / "KoniSynth-mcp"
 BRIDGE_FILES = ["konisynth_mcp.py", "analysis.py", "generator.py", "requirements.txt", "README.md"]
 

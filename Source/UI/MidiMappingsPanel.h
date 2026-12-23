@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Ventana MIDI Mappings (menú MIDI): todas las asignaciones de MIDI learn con su fuente, el mando y el nivel (Global, un
 // motor o el preset actual; se cambia en la propia fila) y Remove. Las que no cuentan ahora (de otro motor, o tapadas por
 // una de nivel más alto para el mismo mando) salen atenuadas.

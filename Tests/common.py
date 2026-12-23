@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # Utilidades comunes de las pruebas: rutas del repositorio, render con KoniBench y comprobaciones con tolerancia.
 # Requisitos: compilar antes KoniSynth_VST3 y KoniBench (Release); Python con numpy.
 import os, sys, subprocess

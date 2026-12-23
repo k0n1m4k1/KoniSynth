@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Samples propios de KoniSynth para los motores de samples (SNES, N64): bucles con un número entero de ciclos, generados a la
 // tasa de la consola. N muestras con M ciclos: raíz = tasa·M/N. PCM de 16 bits a ±12000 (margen para los códecs).
 // Se incluye desde KoniSynth.cpp (mismo TU). A 32 kHz da exactamente los mismos valores que la versión original del motor SNES.

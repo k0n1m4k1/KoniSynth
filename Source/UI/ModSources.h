@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Fichas de las fuentes de la matriz de modulación (Dsp/ModMatrix.h), para arrastrarlas sobre un mando: al soltar una sobre un
 // mando que es destino (Knob::itemDropped) se crea su ruta en la primera ranura libre al +25 %. Dos grupos: continuas (LFO,
 // envolventes, rueda, aftertouch, timbre MPE, bend: un valor que se mueve) y por nota (Velocity, Key Track, Random: fijas

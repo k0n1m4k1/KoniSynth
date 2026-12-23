@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # Ejecuta pluginval sobre el VST3 y espera a que termine de verdad.
 # pluginval es una aplicación de ventana: lanzado con & sin redirección, PowerShell no lo espera, y con una tubería
 # (| Select-String) la salida queda en el búfer y parece colgado. Aquí se lanza con Start-Process redirigiendo stdout y

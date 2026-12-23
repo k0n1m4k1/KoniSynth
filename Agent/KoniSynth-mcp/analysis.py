@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 """Rasgos de audio para el agente ("oídos" de KoniSynth-mcp). Solo numpy.
 
 analyze(path) devuelve medidas con unidad en el nombre (dB, Hz, ms, cents). compare(a, b) da las diferencias de b

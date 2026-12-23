@@ -1,3 +1,5 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
+// Includes material from fm1-emu by Joakim Eriksson (MIT) and the EngineMkI tables of Synth_Dexed (msfa Apache-2.0, Dexed GPL-3.0-or-later); that material keeps its own copyright and licence (see THIRD-PARTY-NOTICES.txt)
 // HLE del núcleo de operadores del firmware de fábrica del FM-1 (ver Fm1Hle.h). Las operaciones de los kernels son las de
 // EngineMkI.cpp de Synth_Dexed (codeberg.org/dcoredump/Synth_Dexed, e3f524c; msfa Apache-2.0 con cambios de Dexed GPL-3.0),
 // verificadas contra el firmware en User/FM1/SOUND-ENGINE.md; la disposición de memoria es la del firmware.

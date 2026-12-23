@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 """KoniSynth-mcp: servidor MCP (stdio) que conecta un agente con KoniSynth.
 
 Habla con el servidor de control local del plugin (Source/Agent/AgentServer.h, fase F1): TCP en 127.0.0.1, una línea

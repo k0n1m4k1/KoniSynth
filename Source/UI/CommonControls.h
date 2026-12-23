@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Controles comunes a todos los motores (pie del teclado, ruedas, Chord Memory): cuándo no hacen nada con el motor y los
 // ajustes actuales, para atenuarlos al 35 % como en updateInert. Condiciones medidas con KoniBench motor a motor (2026-12-16:
 // misma nota con y sin el control, render idéntico bit a bit). El arpegiador, el secuenciador y el transporte actúan en todos.

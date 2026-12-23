@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 """Prueba de F3 (escuchar): cliente MCP -> KoniSynth-mcp -> KoniSynth standalone con el dispositivo de audio en marcha.
 
 Comprueba con medidas conocidas: silencio, tono de A4/A2 (cents), brillo según el cutoff, comparación con un seno de

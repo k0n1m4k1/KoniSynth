@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # Medida de CPU y memoria por motor con KoniBench (Windows).
 #
 # Método: KoniBench "render" no cronometra, así que se mide el proceso entero. Cada escenario se renderiza dos veces, una

@@ -2,8 +2,9 @@ KoniSynth - Third-Party Notices
 ===============================
 
 KoniSynth (source code and binaries) is released under the GNU Affero General
-Public License, version 3 (AGPL-3.0-only; see LICENSE). Copyright (C) 2026
-@k0n1m4k1.
+Public License, version 3 (AGPL-3.0-only; see LICENSE), with additional terms
+under its section 7 for the material written by @k0n1m4k1 (see ADDITIONAL-TERMS.txt).
+Copyright (C) 2026 @k0n1m4k1.
 
 The KoniSynth binaries (VST3, CLAP, standalone) also contain the third-party
 components listed below, each under its own licence, all compatible with the

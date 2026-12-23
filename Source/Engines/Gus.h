@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Motor Gravis UltraSound (1992): síntesis wavetable del GF1 con los patches .PAT del usuario (no se incluyen: el juego de
 // Gravis no es redistribuible). Extraído como cabecera: se incluye desde KoniSynth.cpp, dentro de la misma unidad de compilación
 // (usa DataSlot, ZohResampler y Params).

@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Motor N64: la consola no tiene chip de sonido; el RSP mezcla por microcódigo y la AI saca PCM de 16 bits estéreo. Se
 // emula la cadena de la librería de audio de Nintendo (libultra, descompilación decompals/ultralib) y del microcódigo
 // (mupen64plus-rsp-hle, alist.c / audio.c):

@@ -341,7 +341,9 @@ the plugin offline from the command line, for measurements.
 ## License
 
 KoniSynth is free software under the **GNU Affero General Public License v3.0** ([LICENSE](LICENSE)). Copyright (C) 2026
-@k0n1m4k1. Third-party code (JUCE, Nuked-OPLL, Munt, msfa, MTS-ESP, TDA8425_emu, YM7128B_emu...) and its licences are
+@k0n1m4k1. Its code carries [additional terms](ADDITIONAL-TERMS.txt) under section 7 of the licence: copies and modified
+versions must keep the notice "Based on KoniSynth by @k0n1m4k1", be marked as changed, and not use the KoniSynth name or
+logo as their own. Third-party code (JUCE, Nuked-OPLL, Munt, msfa, MTS-ESP, TDA8425_emu, YM7128B_emu...) and its licences are
 listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 
 ### Using KoniSynth in your music

@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Rueda del ratón sobre los mandos: solo cambia un valor cuando el ratón lleva 300 ms quieto encima de ese mando (mando
 // "armado"); antes, la rueda pasa al panel (Component::mouseWheelMove la sube hasta el Viewport) y desplaza la vista. Así,
 // desplazar el panel con la rueda no cambia parámetros al pasar por encima de un mando.

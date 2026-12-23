@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Modo DEMO del display: el bucle de escaparate de las pletinas de coche de los 90 (pantalla gráfica de matriz de puntos) con
 // el logo "KoniSynth". Matriz de 24 filas de puntos cuadrados (2 px de punto + 1 de separación a tamaño nativo), en el tono
 // del fósforo del estilo del display; los puntos apagados se ven al 8 % y un halo tenue ilumina las separaciones.

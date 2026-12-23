@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 """Prueba de extremo a extremo de KoniSynth-mcp: cliente MCP (stdio) -> konisynth_mcp.py -> KoniSynth standalone.
 
 Arranca el standalone con Agent control activado (copia y restaura config.settings y KoniSynth.settings, con

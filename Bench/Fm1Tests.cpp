@@ -1,3 +1,5 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
+// Includes material from fm1-emu by Joakim Eriksson (MIT) (tests); that material keeps its own copyright and licence (see THIRD-PARTY-NOTICES.txt)
 // Pruebas del núcleo pi32v2 del motor FM-1 (Source/Fm1). Sin JUCE.
 //
 // Uso: KoniFm1Tests [--listing <objdump.txt> ...] [--fwsc <paquete.fwsc> [--app <app.bin>] ...]

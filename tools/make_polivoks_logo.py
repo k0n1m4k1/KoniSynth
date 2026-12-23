@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 """Genera el logo ПОЛИВОКС con el emblema de Formanta como SVG (Resources/polivoks/logo.svg) para el rack del Polivoks
 (Source/UI/PolivoksPanel.h). Escalable y sin fuentes: es el contorno de la serigrafía, vectorizado de una foto.
 

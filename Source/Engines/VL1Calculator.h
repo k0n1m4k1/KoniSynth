@@ -1,3 +1,5 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
+// Includes material from the VL1 emulator by PolyValens (CC0/MIT); that material keeps its own copyright and licence (see THIRD-PARTY-NOTICES.txt)
 // Extraído de KoniSynth.cpp: se incluye desde allí, tras Engines/VL1.h, dentro de la misma unidad de compilación.
 // No es una cabecera independiente.
 #pragma once

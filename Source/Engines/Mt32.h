@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Motor Roland MT-32 / CM-32L (1987; síntesis LA: parciales PCM + sintéticos, reverb digital, LCD de 20 caracteres) con Munt
 // mt32emu 2.8.3 (LGPL-2.1+, Source/ThirdParty/mt32emu), sin modificar: fidelidad al aparato con sus bugs (desbordamiento del DAC
 // de la 1.ª generación, reverb y mensajes del LCD según la ROM). Las ROM (control + PCM) son de Roland y no se incluyen: el usuario

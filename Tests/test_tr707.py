@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # TR-707 (Engines/DrumMachine.h, Tr727 con sounds707): sin ROM, el kit calla. KoniSynth no incluye ninguna ROM y aquí no
 # hay ROM reales del 707: la prueba escribe ROM sintéticas (un seno de 1 kHz en toda la ROM) con los nombres de posición
 # (ic34, ic35, ic19, ic22) y comprueba lo que no depende del contenido: la región de cada sonido (duración), las parejas

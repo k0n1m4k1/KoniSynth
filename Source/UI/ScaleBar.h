@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Pie del teclado: Transpose, Key (raíz), Scale, Mode (Off / Round / Filter) y Rounding, como parámetros (preset,
 // automatización, menú de parámetro con MIDI Learn) y, a la derecha, las notas de la escala. Lo aplica Midi/ScaleQuantizer.h.
 // A la izquierda, bajo las baldosas ARP / SEQ / CHORD, el interruptor que las conserva al cambiar de preset (ajuste global).

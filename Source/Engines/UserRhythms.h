@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Ritmos de usuario en ficheros MIDI (banco por motor, 8 ranuras). Cabecera autónoma: usa JUCE (juce_audio_basics) y
 // DrumSlot / RhythmPattern de Engines/RhythmPatterns.h, incluida antes; KoniBench la incluye igual (prueba rhythmtest).
 #pragma once

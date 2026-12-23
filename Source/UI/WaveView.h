@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Display de onda del Synth, a la izquierda de las pestañas de fuentes. Dibuja la fuente de la pestaña elegida con las
 // funciones del propio motor (oscillator y TriShape de Dsp/OscillatorCore.h, el resumen de la wavetable y del sample del
 // procesador) y lleva asas sobre la traza que mueven parámetros: PW, Tri Sym, Tri Round, WT Position, Sample Start / Length /

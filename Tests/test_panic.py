@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # PANIC (aquí con CC 120, el mismo panic() que el botón y la acción de MIDI learn): silencio total desde la muestra en que llega
 # (el bloque se parte en su posición: lo de antes es idéntico a un render sin el CC 120).
 # Por motor, una nota sostenida con reverb, muelles, flanger, eco y Leslie: tras el panic, el pico no pasa del de ese motor en

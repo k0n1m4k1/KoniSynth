@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 """Prueba de F4 (generar con conocimiento): cliente MCP -> KoniSynth-mcp -> KoniSynth standalone.
 
 Comprueba: candidatos válidos que cumplen el estilo, reproducibilidad con la semilla, orden por parecido a una

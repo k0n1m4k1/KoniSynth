@@ -1,3 +1,5 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
+// Includes material from the DMX driver tables as documented by Chocolate Doom (GPL-2.0-or-later); that material keeps its own copyright and licence (see THIRD-PARTY-NOTICES.txt)
 // Se incluye desde KoniSynth.cpp, dentro de la misma unidad de compilación (JUCE ya incluido). No es una cabecera independiente.
 #pragma once
 

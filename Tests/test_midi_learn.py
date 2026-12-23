@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # MIDI learn de acciones: un CC asignado a PANIC silencia; sin flanco (127 -> 100) no repite; tras 0 -> 127 sí
 import sys
 import numpy as np

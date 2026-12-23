@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // JIT del núcleo pi32v2 (J2, diseño en User/FM1/JIT-DESIGN.md): búfer de código ejecutable con W^X y un emisor x86-64
 // mínimo. Solo Windows x64 y Linux x86-64; en el resto (macOS, ARM) jitSupported() es false y se queda el intérprete.
 // Cabecera independiente (sin JUCE ni windows.h): la usan el motor FM-1, KoniFm1Run y KoniFm1Tests.

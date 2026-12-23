@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Asistente Controller Setup: recorre los controles asignables de un perfil (Midi/Controllers) y pide moverlos uno a uno;
 // cada movimiento se asigna con el MIDI Learn de siempre (mismo almacenamiento, mismo aviso de CC 120-127 del editor), en
 // el nivel global: el mapa del aparato vale para todos los motores (un preset o un motor pueden tener el suyo encima).

@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 """Prueba de valores exactos y capturas: cliente MCP (stdio) -> konisynth_mcp.py -> KoniSynth standalone con audio.
 
 get/set con valor real, normalizado y unidad; validación del lote entero antes de cambiar nada; notas no válidas en play;

@@ -1,4 +1,5 @@
 #!/bin/bash
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # KoniSynth: check the environment, build, ad-hoc sign, optionally install and validate on macOS.
 #
 # Written for the /bin/bash 3.2 that ships with macOS: no associative arrays, no mapfile,

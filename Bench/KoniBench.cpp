@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // KoniBench: carga el KoniSynth.vst3 compilado y mide el coste de processBlock sin tarjeta de audio.
 // Uso: KoniBench <ruta a KoniSynth.vst3>
 // Salida por escenario: factor de tiempo real (audio procesado / tiempo de CPU), % de un núcleo y peor bloque

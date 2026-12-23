@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # Voz del Synth: saturación por voz (intermodulación, aliasing, nivel), VCA analógico (Click, Leak), microafinación Scala,
 # cuerda, Osc 2 Wavetable, Osc 3, Mute y Osc 2 / Osc 3 como modulador del Complex
 import sys

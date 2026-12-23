@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 """Prueba del cliente del puente (KoniLink) contra un servidor falso del protocolo de KoniSynth: no hace falta KoniSynth.
 
 Comprueba que una orden no idempotente (play) no se repite si la conexión cae después de enviarla (KoniSynth pudo

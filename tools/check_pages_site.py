@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # Comprueba la web publicada en GitHub Pages contra el sitio generado: cada fichero de la carpeta (páginas, CSS, imágenes...)
 # se pide a la web y debe llegar con su tamaño exacto. Un despliegue puede dejar ficheros vacíos en el servidor sin que el
 # workflow falle (visto el 2026-12-13: ETag "...-0", Content-Length 0); así el run falla y se ve en Actions.

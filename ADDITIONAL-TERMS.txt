@@ -1,0 +1,26 @@
+Additional terms under section 7 of the GNU Affero General Public License v3
+
+KoniSynth - Copyright (C) 2026 @k0n1m4k1
+
+These terms supplement the GNU AGPLv3 (LICENSE) and apply only to the material written
+by @k0n1m4k1. Third-party code (Source/ThirdParty) and the third-party material that some
+KoniSynth files include (each such file says so in its header) keep their own copyright
+and licence, without these terms (see THIRD-PARTY-NOTICES.txt).
+They apply to versions released after 1.2.1; copies of 1.2.1 and earlier remain under
+the plain GNU AGPLv3.
+
+1. Attribution (section 7(b)). Any copy or modified version must preserve, in its
+   source files and in the Appropriate Legal Notices it displays (for example an About
+   box or a credits screen), the notice:
+
+       Based on KoniSynth by @k0n1m4k1 - https://github.com/k0n1m4k1/KoniSynth
+
+2. Modified versions (section 7(c)). A modified version must be marked as changed in
+   reasonable ways and must not be presented as the original KoniSynth.
+
+3. Name and logo (section 7(e)). This licence grants no right to use the name
+   "KoniSynth" or its logo as the name or brand of a modified version.
+
+These terms do not cover music, audio, samples or presets made with KoniSynth: using
+KoniSynth in your music requires no credit (see "Using KoniSynth in your music" in
+README.md).

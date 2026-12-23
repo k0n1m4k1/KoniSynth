@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 """Escribe Source/Fm1/Fm1IsaTable.inc (la tabla de instrucciones pi32v2 en C++) a partir de fm1-emu.
 
 Uso: gen_isa_cpp.py <fm1-emu/crates/fm1-isa/src> <salida.inc> <commit de fm1-emu>

@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Modo ARCADE del display: un matamarcianos horizontal en pixel art que juega solo con la música. Las 48 bandas del analizador
 // (20 Hz - 20 kHz, en dB) generan los enemigos: un ataque en una banda (subida de 6 dB sobre su media) lanza, a la altura de esa
 // banda, rocas (graves), aliens (medios) o destellos (agudos), con tamaño y velocidad según la energía. La nave persigue al

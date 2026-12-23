@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # Ritmos de usuario de punta a punta (Engines/UserRhythms.h): un MIDI escrito aquí con el mismo patrón que uno de fábrica
 # suena bit a bit igual que el de fábrica en la caja de ritmos, el Omnichord (con su bajo en el canal 2) y el VL-1. Usa una
 # carpeta temporal (KONISYNTH_RHYTHMS_DIR) y no toca la del usuario.

@@ -112,7 +112,7 @@ jobs:
           for b in AU/KoniSynth.component VST3/KoniSynth.vst3 CLAP/KoniSynth.clap Standalone/KoniSynth.app; do
             ditto "$R/$b" "$D/$(basename "$b")"
           done
-          cp README.md LICENSE THIRD-PARTY-NOTICES.txt "$D/"
+          cp README.md LICENSE ADDITIONAL-TERMS.txt THIRD-PARTY-NOTICES.txt "$D/"
           ditto docs "$D/docs"
           for f in konisynth_mcp.py analysis.py generator.py requirements.txt README.md; do
             cp "Agent/KoniSynth-mcp/$f" "$D/KoniSynth-mcp/"

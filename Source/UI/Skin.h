@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Skins de la interfaz: Vintage 60s (por defecto: paneles negro mate, nogal, rótulos crema y acentos ámbar), Modern (claro:
 // paneles blanco crema y rótulos en tinta, con las pantallas oscuras; antes, los grises azulados de siempre) y fósforo
 // monocromo, como los monitores de terminal de los 70/80:

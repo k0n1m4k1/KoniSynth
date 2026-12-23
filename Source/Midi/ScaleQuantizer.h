@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Escala de las notas de entrada (pie del teclado): Transpose en semitonos y, con Mode Round, la nota fuera de la escala va
 // a una de la escala (Rounding: Nearest, con empate hacia abajo; Down; Up); con Filter, no suena. Va tras el teclado en
 // pantalla y la grabación (REC guarda lo tocado tal cual) y antes de Scala/MTS-ESP, el secuenciador y el arpegiador.

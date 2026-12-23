@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # Motor Gravis UltraSound (Engines/Gus.h). Los patches de Gravis no se distribuyen: el test genera .PAT sintéticos (formato de
 # PATCH.H del GUS SDK v2.01: cabecera de 129 bytes, instrumento de 63, capa de 47, muestra de 96 + datos) con un seno en bucle y
 # su timidity.cfg, y comprueba con ellos el lector, el tono del GF1 (cálculo del paso de la biblioteca del SDK), la frecuencia

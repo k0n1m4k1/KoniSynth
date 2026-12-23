@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # Regresión bit a bit: render de 12 motores con semilla fija y SHA-256 del WAV frente a Tests/regression_ref.json.
 # "python test_regression.py save" regenera la referencia (solo tras un cambio de sonido intencionado y verificado).
 import os, sys, hashlib, json, wave

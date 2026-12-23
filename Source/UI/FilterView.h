@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Filtro del Synth en la interfaz: FilterSim pasa una señal por el mismo VoiceFilter del motor (Dsp/Filters.h) con la misma
 // etapa de entrada (Drive con tanh, Clean Drive, compensación del ladder, escala 0,5 / x2: Engines/Synth.h, runFilter), y
 // FilterView dibuja su respuesta en frecuencia con un asa para Cutoff (horizontal) y Reso (vertical).

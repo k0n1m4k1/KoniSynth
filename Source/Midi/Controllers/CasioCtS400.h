@@ -1,3 +1,4 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Casio CT-S400 (Casiotone, 61 teclas). Fuente: "CT-S400/CT-S410/LK-S450 MIDI Implementation" (PDF oficial de Casio) y el
 // User's Guide. USB-MIDI class-compliant ("CASIO USB-MIDI"); Bluetooth MIDI con el adaptador WU-BT10. Envía: teclado
 // Upper1 en el canal 1 (Upper2 = 2, Lower = 3; acompañamiento, metrónomo y partes 6-7 en los canales 6-16), Note Off con
