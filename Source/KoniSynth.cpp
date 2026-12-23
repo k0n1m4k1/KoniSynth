@@ -914,11 +914,19 @@ public:
     void processBlock (juce::AudioBuffer<float>& ioBuffer, juce::MidiBuffer& midi) override
     {
         if (notesOffRequested.exchange (false)) // tras un bypass o un reset del host (processBlockBypassed)
+        {
+            // Delante de lo que traiga el bloque: addEvent pone un evento detrás de los de su misma muestra, y las notas de la
+            // muestra 0 (la primera al dar a Play) se apagaban nada más empezar
+            splitHead.clear();
             for (int ch = 1; ch <= 16; ++ch)
             {
                 const juce::uint8 off[3] { (juce::uint8) (0xB0 | (ch - 1)), 123, 0 };
-                midi.addEvent (off, 3, 0);
+                splitHead.addEvent (off, 3, 0);
             }
+            splitHead.addEvents (midi, 0, -1, 0);
+            midi.clear();
+            midi.addEvents (splitHead, 0, -1, 0);
+        }
         const auto n = ioBuffer.getNumSamples();
         const auto cut = allSoundOffAt (midi);
         if (cut <= 0 || cut >= n)
