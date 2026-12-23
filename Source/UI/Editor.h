@@ -154,6 +154,7 @@ public:
         keyboard.attachPlayRange (koni.apvts.state, [this] { editPlayHint(); });
         keyboard.onFavorite = [this] (int n) { loadFavorite (n); };
         keyboard.scaleInfo = [this] { return ScaleBar::info (koni.apvts); };
+        scaleBar.enableSurfaceSwitch ([this] (bool padWanted) { setPadInKeys (padWanted); });
         scaleBar.onChanged = [this]
         {
             keyboard.repaint();
@@ -1583,6 +1584,7 @@ private:
         keyboard.setVisible (keyboardMode() == 0); // el piano en todos los motores (el Theremin y el Stylophone lo doblan a su rango)
         padTab->setVisible (false); // el pad del Theremin y las placas del Stylophone van siempre en su panel
         syncFloatingPad();
+        syncKeysPad();
         if (engine != 18)
             closeDdspPad(); // el pad X/Y del DDSP solo vive con su motor
         signalStrip.setVisible (true); // la tira SIGNAL, en todos los motores (layoutContent la oculta si ENGINE está plegado)
@@ -1886,6 +1888,39 @@ private:
     {
         koni.apvts.state.setProperty ("padMode", mode, nullptr);
         updateMode();
+    }
+
+    // KEYS acoplado enseña el piano o un pad X/Y (propiedad del estado del plugin; interruptor del pie)
+    bool padInKeys() const { return (bool) koni.apvts.state.getProperty ("padInKeys", false); }
+
+    void setPadInKeys (bool padWanted)
+    {
+        koni.apvts.state.setProperty ("padInKeys", padWanted, nullptr);
+        updateMode();
+    }
+
+    std::unique_ptr<juce::Component> makeKeysPad (int forEngine)
+    {
+        if (forEngine == 1)
+            return std::make_unique<ThereminPad> (koni.apvts);
+        if (forEngine == 18)
+            return std::make_unique<DdspPad> (koni);
+        return std::make_unique<NotePad> (koni);
+    }
+
+    // El pad de KEYS es el del motor elegido: se rehace al cambiar de motor y se quita al volver al piano, plegar o flotar
+    void syncKeysPad()
+    {
+        scaleBar.showPadSelected (padInKeys());
+        const auto wanted = padInKeys() && keyboardMode() == 0 ? engine : -1;
+        if (wanted == keysPadEngine)
+            return;
+        keysPad.reset();
+        keysPadEngine = wanted;
+        if (wanted < 0)
+            return;
+        keysPad = std::make_unique<KeysPad> (makeKeysPad (wanted));
+        content.addAndMakeVisible (*keysPad, content.getIndexOfChildComponent (&keyboard) + 1);
     }
 
     // Ventana flotante del pad: se crea con la superficie del motor actual y se cierra si el motor no tiene, o al cambiar
@@ -3451,6 +3486,13 @@ private:
 
     static constexpr int tabStrip = 26, blockGap = 8, transportCompactW = 210;
 
+    // Alto de la banda de KEYS: el pad pide el doble que el piano, pero cede si al rack le quedaría menos de rackMinimum
+    static constexpr int pianoHeight = 100, padHeight = 200, rackMinimum = 380;
+    int keysBandHeight (int available) const
+    {
+        return keysPad == nullptr ? pianoHeight : juce::jlimit (pianoHeight, padHeight, available - rackMinimum);
+    }
+
     // Mueve una pestaña al contenedor que corresponde a su estado (solo si cambia: re-emparentar repinta)
     static void reparent (juce::Component& parent, juce::Component& c)
     {
@@ -3561,7 +3603,7 @@ private:
         {
             scaleBar.setBounds (r.removeFromBottom (30));
             r.removeFromBottom (6);
-            auto band = r.removeFromBottom (100);
+            auto band = r.removeFromBottom (keysBandHeight (r.getHeight()));
             keysBand = band;
             groupTabs[3]->setFolded (false);
             groupTabs[3]->setFloating (false);
@@ -3572,6 +3614,8 @@ private:
             playDock.macroTile.setVisible (true);
             playDock.macroTile.setBounds (band.removeFromRight (PlayDock::macroWidth));
             band.removeFromRight (6);
+            if (keysPad != nullptr)
+                keysPad->setBounds (band);
             keyboard.setBounds (band);
             keyboard.setKeyWidth ((float) band.getWidth() / 75.0f); // 128 notas MIDI = 75 teclas blancas: llena el ancho
             r.removeFromBottom (8);
@@ -4692,6 +4736,20 @@ private:
         void closeButtonPressed() override { if (closed) closed(); }
         std::function<void()> closed;
     };
+    // Pad de KEYS sobre un fondo opaco. El piano sigue debajo, tapado: así el teclado del PC conserva a quién tocar
+    struct KeysPad : juce::Component
+    {
+        explicit KeysPad (std::unique_ptr<juce::Component> surface) : pad (std::move (surface))
+        {
+            setOpaque (true);
+            addAndMakeVisible (*pad);
+        }
+        void paint (juce::Graphics& g) override { g.fillAll (juce::Colours::black); }
+        void resized() override { pad->setBounds (getLocalBounds()); }
+        std::unique_ptr<juce::Component> pad;
+    };
+    std::unique_ptr<KeysPad> keysPad; // nulo: se ve el piano
+    int keysPadEngine = -1;
     std::unique_ptr<SurfaceWindow> floatingPad;
     int floatingPadEngine = -1;
     std::unique_ptr<SurfaceWindow> ddspPadWindow; // pad X/Y del DDSP (toggleDdspPad)

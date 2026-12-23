@@ -4509,6 +4509,7 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/MidiMappingsPanel.h"
 #include "UI/CommonControls.h" // qué controles comunes no actúan en cada motor (ScaleBar, PlayDock)
 #include "UI/ScaleBar.h"
+#include "UI/NotePad.h" // pad X/Y de KEYS (tras ScaleBar: la escala que marca)
 
 #include "UI/AgentCard.h"
 #include "UI/SignalStrip.h" // tras AlgorithmDiagram (portadoras de FM 6-Op y Mega Drive)
