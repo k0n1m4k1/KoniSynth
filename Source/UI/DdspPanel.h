@@ -667,7 +667,7 @@ inline void drawSatb (MP m, Pen& p, View& v, float w, float h)
     const auto fade = on ? 1.0f : 0.35f;
     for (int i = 0; i < 4; ++i)
     {
-        const auto y = 42.0f + 40.0f * (float) i; const auto f = m->partFamily (i), r = m->partRegister (i); const auto& fi = m->info[(size_t) f]; const auto& g = fi.regs[(size_t) r]; const auto c = fi.loaded ? ph : amber; const auto id = Model::partId (i);
+        const auto y = 42.0f + 36.0f * (float) i; const auto f = m->partFamily (i), r = m->partRegister (i); const auto& fi = m->info[(size_t) f]; const auto& g = fi.regs[(size_t) r]; const auto c = fi.loaded ? ph : amber; const auto id = Model::partId (i);
         p.text (10, y + 5, juce::String::charToString ((juce::juce_wchar) partNames[i]), F::title, ph.withAlpha (fade)); p.rect (24, y - 11, 70, 22, dark, 3); p.frame (24, y - 11, 70, 22, (m->isHot (id) ? ph : C (0xff2b6680)).withAlpha (fade)); p.icon (famIcon (f), 26, y - 7, c.withAlpha (fade)); p.text (52, y + 4, famShort[f], F::small, (m->n (id) == 0 ? pale : white).withAlpha (fade));
         p.rect (x (g.lo), y - 5, x (g.hi) - x (g.lo), 10, c.withAlpha (0.18f * fade), 5); p.frame (x (g.lo), y - 5, x (g.hi) - x (g.lo), 10, (fi.loaded ? phd : amber).withAlpha (fade), 5); p.text (x (g.lo) + 4, y - 8, g.name + (fi.loaded ? "" : ": not loaded"), F::small, (fi.loaded ? soft : amber).withAlpha (fade));
         for (const auto& n : notes) if (n.part == i) { const auto out = (float) n.note < g.lo - 0.5f || (float) n.note > g.hi + 0.5f; p.dot ({ x ((float) n.note), y }, 5, out ? amber : white, true); p.text (x ((float) n.note), y + 16, noteName ((float) n.note), F::small, out ? amber : white, 0); }
@@ -1085,13 +1085,15 @@ inline std::unique_ptr<Board> makePitchBoard (MP m, const Actions& act)
     o.choice ("ddspExprSource", 634, 23, 174); o.edit (821, 23, { "ddspExprEffort" }, act.editLoud); o.view (571, 51, 320, 180, true, true, [m] (Pen& p, View& v, float w, float h) { drawLoud (m, p, v, w, h); }); o.view (571, 236, 320, 18, true, false, [m] (Pen& p, View&, float w, float) { drawFollow (*m, p, w); });
     o.dial ("ddspAttack", 610, 300, "Attack"); o.dial ("ddspDecay", 690, 300, "Decay"); o.dial ("ddspSustain", 770, 300, "Sustain"); o.dial ("ddspRelease", 850, 300, "Release"); o.dial ("ddspLevel", 610, 402, "Level"); o.dial ("ddspVelLoud", 690, 402, "Vel>Loud"); o.dial ("ddspExprDepth", 770, 402, "Expr Depth"); o.dial ("ddspTimbreFollow", 850, 402, "Timbre", true);
     o.led ("ddspEnsOn", 917, 23, 46, "On"); o.choice ("ddspEnsCast", 966, 23, 196);
-    o.edit (1515, 23, { "ddspEnsColorSpread", "ddspEnsEffortSpread", "ddspEnsLoudSpread", "ddspMaxInstances", "ddspPartLevelS", "ddspPartLevelA", "ddspPartLevelT", "ddspPartLevelB" }, act.editEns); o.strip ("ddspEnsMode", 917, 55, 348, 28, { { "Unison", "unison" }, { "SATB", "satb" }, { "Both", "both" } });
+    o.edit (1515, 23, { "ddspEnsColorSpread", "ddspEnsEffortSpread", "ddspEnsLoudSpread", "ddspMaxInstances" }, act.editEns);
+    o.strip ("ddspEnsMode", 917, 55, 348, 28, { { "Unison", "unison" }, { "SATB", "satb" }, { "Both", "both" } });
     o.choice ("ddspHarmKey", 1300, 57, 70); o.choice ("ddspHarmScale", 1376, 57, 96); // tonalidad de Auto Harmony (Assign); atenuados si no actúa
     // Quién guía, cuánto tardan los demás y quiénes son: solo con Auto Harmony
     o.dial ("ddspLead", 1316, 264, "Lead"); o.dial ("ddspFollow", 1424, 264, "Follow"); o.dial ("ddspFollowers", 1532, 264, "Followers");
+    constexpr float choirLeft = 917.0f, choirWidth = 340.0f;
     auto choir = std::make_shared<ChoirState>();
     // Con Auto Harmony la vista de las partes es el coro tocable; si no, las cuatro tesituras
-    o.view (917, 90, 340, 218, true, true, [m, choir] (Pen& p, View& v, float w, float h)
+    o.view (choirLeft, 90, choirWidth, 196, true, true, [m, choir] (Pen& p, View& v, float w, float h)
     {
         const auto harmonyActive = m->harmony();
         if (harmonyActive)
@@ -1105,6 +1107,11 @@ inline std::unique_ptr<Board> makePitchBoard (MP m, const Actions& act)
                                 : "SATB: each held note goes to one part. Click a tag to change the family of the part (S Family, A Family, T Family, B Family); Shift+click goes back.");
         }
     });
+    // Nivel de cada parte, bajo su columna del coro
+    static constexpr const char* partLevelIds[] = { "ddspPartLevelS", "ddspPartLevelA", "ddspPartLevelT", "ddspPartLevelB" };
+    const auto columnWidth = (choirWidth - 2.0f * ChoirLayout::sideMargin) / 4.0f;
+    for (int part = 0; part < 4; ++part)
+        o.levelBar (partLevelIds[part], choirLeft + ChoirLayout::sideMargin + columnWidth * (float) part + 3.0f, 290, columnWidth - 6.0f);
     o.view (1263, 90, 322, 130, true, true, [m] (Pen& p, View& v, float w, float h) { drawStage (m, p, v, w, h, false); });
     o.dial ("ddspEnsSize", 950, 358, "Layers"); o.dial ("ddspEnsDetune", 1028, 358, "Detune"); o.dial ("ddspEnsTiming", 1106, 358, "Timing"); o.dial ("ddspEnsWidth", 1184, 358, "Width"); o.dial ("ddspEnsVibSpread", 1262, 358, "Vib Spread"); o.dial ("ddspSatbAssign", 1340, 358, "Assign"); o.view (1385, 320, 200, 86, true, true, [m] (Pen& p, View&, float, float) { drawParts (*m, p); });
     return b;

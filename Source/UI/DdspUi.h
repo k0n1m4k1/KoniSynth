@@ -744,6 +744,28 @@ private:
     int stamp = -1;
 };
 
+// Barra horizontal del tema para un nivel en dB: el valor escrito dentro; doble clic, al defecto
+struct LevelBar : Control
+{
+    LevelBar (std::shared_ptr<Model> model, const char* paramId) : Control (std::move (model), paramId)
+    {
+        auto& state = m->koni.apvts;
+        setInterceptsMouseClicks (false, true);
+        slider.setSliderStyle (juce::Slider::LinearBar);
+        attachment = std::make_unique<APVTS::SliderAttachment> (state, paramId, slider);
+        menu = std::make_unique<ParamMenu> (state, paramId, slider);
+        slider.setDoubleClickReturnValue (true, state.getParameterRange (paramId).convertFrom0to1 (m->par (id).getDefaultValue()));
+        slider.setTooltip (paramTooltip (state, paramId));
+        addAndMakeVisible (slider);
+    }
+    void resized() override { slider.setBounds (getLocalBounds()); }
+
+private:
+    juce::Slider slider;
+    std::unique_ptr<APVTS::SliderAttachment> attachment; // tras slider: muere antes
+    std::unique_ptr<ParamMenu> menu;
+};
+
 struct Led : Control // interruptor del tema con LED rojo (función encendida)
 {
     Led (std::shared_ptr<Model> model, const char* paramId, const juce::String& t) : Control (std::move (model), paramId), toggle (m->koni.apvts, paramId, t)
@@ -846,6 +868,12 @@ struct Board : juce::Component, RackSurface, private juce::Timer
     {
         auto c = std::make_unique<Choice> (m, id); auto& r = *c;
         place (r, { x, y, w, 24.0f }); controls.push_back (std::move (c)); return r;
+    }
+    void levelBar (const char* id, float x, float y, float w)
+    {
+        auto bar = std::make_unique<LevelBar> (m, id);
+        place (*bar, { x, y, w, 20.0f });
+        controls.push_back (std::move (bar));
     }
     void led (const char* id, float x, float y, float w, const char* t) { auto c = std::make_unique<Led> (m, id, t); place (*c, { x, y, w, 24.0f }); controls.push_back (std::move (c)); }
     Push& push (const juce::String& t, float x, float y, float w, const juce::String& tip, std::function<void()> f)

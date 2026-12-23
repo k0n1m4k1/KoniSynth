@@ -326,10 +326,10 @@ static juce::String paramHelp (const juce::String& id)
         { "ddspEnsEffortSpread", "Effort differences between layers (100 % = +/-50).\nDefault: 0 %." },
         { "ddspEnsLoudSpread", "Loudness differences between layers.\nDefault: 0 dB." },
         { "ddspMaxInstances", "CPU cap: total model instances (notes x layers). At the cap, the layers of the oldest notes drop first.\nDefault: 32." },
-        { "ddspPartLevelS", "Level of the S part in SATB modes.\nDefault: 0 dB." },
-        { "ddspPartLevelA", "Level of the A part in SATB modes.\nDefault: 0 dB." },
-        { "ddspPartLevelT", "Level of the T part in SATB modes.\nDefault: 0 dB." },
-        { "ddspPartLevelB", "Level of the B part in SATB modes.\nDefault: 0 dB." },
+        { "ddspPartLevelS", "Level of the soprano (S) part in SATB and Auto Harmony: use the four to balance the choir.\nDefault: 0 dB." },
+        { "ddspPartLevelA", "Level of the alto (A) part in SATB and Auto Harmony: use the four to balance the choir.\nDefault: 0 dB." },
+        { "ddspPartLevelT", "Level of the tenor (T) part in SATB and Auto Harmony: use the four to balance the choir.\nDefault: 0 dB." },
+        { "ddspPartLevelB", "Level of the bass (B) part in SATB and Auto Harmony: use the four to balance the choir.\nDefault: 0 dB." },
         { "ansScore", "The music the ANS plays: the score drawn on its glass plate.\n"
                       "Choose a factory score, or User to draw your own on the plate in the ANS block." },
         { "ansSpeed", "How fast the plate moves, in mm per second (up to 24, as on the ANS).\n"
