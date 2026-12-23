@@ -1391,7 +1391,7 @@ private:
 
     static void addPerformers (const Instance& i, float weight, Style& style)
     {
-        const auto& embeddings = i.family->emb;
+        const auto& embeddings = i.family->performerTable;
         for (int k = 0; k < Ddsp::kZ; ++k)
         {
             auto value = embeddings[(size_t) (i.performerA * Ddsp::kZ + k)];
@@ -1496,9 +1496,9 @@ private:
         for (int slot = 0; slot < Ddsp::kSlots; ++slot)
         {
             for (int k = 0; k < Ddsp::kVowel; ++k)
-                style[(size_t) (vowelStart + k)] += vowel[(size_t) slot] * family.vemb[(size_t) (slot * Ddsp::kVowel + k)];
+                style[(size_t) (vowelStart + k)] += vowel[(size_t) slot] * family.vowelTable[(size_t) (slot * Ddsp::kVowel + k)];
             for (int k = 0; k < Ddsp::kTech; ++k)
-                style[(size_t) (techniqueStart + k)] += technique[(size_t) slot] * family.temb[(size_t) (slot * Ddsp::kTech + k)];
+                style[(size_t) (techniqueStart + k)] += technique[(size_t) slot] * family.techniqueTable[(size_t) (slot * Ddsp::kTech + k)];
         }
     }
 
@@ -1514,10 +1514,10 @@ private:
     static void addEffort (const Ddsp::Family& family, float effort, Style& style)
     {
         constexpr int effortStart = Ddsp::kZ + Ddsp::kVowel + Ddsp::kTech;
-        const auto row = effort < 0.0f ? 1 : 2; // de eemb: 0 sin especificar (o mezzo), 1 piano, 2 forte
+        const auto row = effort < 0.0f ? 1 : 2; // de effortTable: 0 sin especificar (o mezzo), 1 piano, 2 forte
         const auto amount = std::abs (effort);
         for (int k = 0; k < Ddsp::kEffort; ++k)
-            style[(size_t) (effortStart + k)] = (1.0f - amount) * family.eemb[(size_t) k] + amount * family.eemb[(size_t) (row * Ddsp::kEffort + k)];
+            style[(size_t) (effortStart + k)] = (1.0f - amount) * family.effortTable[(size_t) k] + amount * family.effortTable[(size_t) (row * Ddsp::kEffort + k)];
     }
 
     void publishStyle (const Style& style, float morph, float effort)
