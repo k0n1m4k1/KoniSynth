@@ -11,158 +11,296 @@
 // voz, sin cruces, sin quintas ni octavas paralelas, sin duplicar la sensible y con la fundamental en el bajo salvo que
 // compense. Prueba todas las disposiciones posibles (unas 1500) y se queda con la de menor coste. Los pesos son una elección
 // propia, afinada con melodías conocidas. Sin memoria dinámica y determinista: la misma melodía da siempre la misma armonía
-struct DdspHarmony
+class DdspHarmony
 {
-    static constexpr int kLow[4] { 60, 55, 48, 40 }, kHigh[4] { 81, 74, 67, 60 }; // S, A, T, B (MIDI)
-    using Notes = std::array<int, 4>;
+public:
+    enum Part { soprano, alto, tenor, bass, numParts };
+    enum Quality { major, minor, diminished, dominantSeventh, numQualities };
 
-    void reset() { root = quality = -1; notes = { -1, -1, -1, -1 }; }
+    using Notes = std::array<int, numParts>; // MIDI, de aguda a grave
+
+    struct Chord
+    {
+        int root = -1; // grado: semitonos sobre la tónica (0-11); -1 = ninguno
+        int quality = -1;
+
+        bool exists() const { return root >= 0; }
+        bool operator== (const Chord& other) const { return root == other.root && quality == other.quality; }
+    };
+
+    static constexpr Notes lowestNote { 60, 55, 48, 40 };
+    static constexpr Notes highestNote { 81, 74, 67, 60 };
+
+    void reset()
+    {
+        chord = {};
+        notes = silence;
+    }
 
     // A la octava más próxima dentro del rango de la parte
     static int fold (int part, int note)
     {
-        while (note < kLow[part]) note += 12;
-        while (note > kHigh[part]) note -= 12;
+        const auto index = (size_t) part;
+        while (note < lowestNote[index])
+            note += semitonesPerOctave;
+        while (note > highestNote[index])
+            note -= semitonesPerOctave;
         return note;
     }
+
     // Al grado de la escala más próximo (al arrastrar un cantante); en empate, hacia abajo
-    static int snap (int note, int key, bool minor)
+    static int snap (int note, int key, bool minorScale)
     {
-        for (int d = 0; d < 3; ++d)
-            for (const int n : { note - d, note + d })
-                if (inScale ((n - key + 120) % 12, minor)) return n;
+        constexpr int widestGap = 2; // entre dos grados vecinos hay como mucho dos semitonos
+        for (int distance = 0; distance <= widestGap; ++distance)
+        {
+            if (isInScale (degreeOf (note - distance, key), minorScale))
+                return note - distance;
+            if (isInScale (degreeOf (note + distance, key), minorScale))
+                return note + distance;
+        }
         return note;
     }
 
-    Notes solve (int lead, int note, int key, bool minor)
+    // Notas de las cuatro voces cuando leadPart canta leadNote. Recuerda el resultado: es el punto de partida del siguiente
+    Notes solve (int leadPart, int leadNote, int key, bool minorScale)
     {
-        note = fold (lead, note);
-        const auto degree = [key] (int n) { return (n - key + 120) % 12; };
-        const auto same = notes[(size_t) lead] == note && root >= 0; // nota repetida: el mismo acorde
-        Notes best = notes; int bestRoot = root, bestQuality = quality; auto bestCost = 1.0e9f;
-        for (int q = 0; q < 4; ++q)
-            for (int r = 0; r < 12; ++r)
-            {
-                const auto chord = chordCost (r, q, minor);
-                if (chord > 50.0f || member (degree (note), r, q) < 0) continue;
-                auto base = chord + (root < 0 ? 0.0f : change (r, q, minor));
-                if (same) base = r == root && q == quality ? -10.0f : base;
-                Notes v {}; v[(size_t) lead] = note;
-                // Las tres libres, de aguda a grave; la fija entra en su sitio
-                const auto range = [&] (int part, int& lo, int& hi)
-                {
-                    lo = kLow[part]; hi = kHigh[part];
-                    if (part == lead) lo = hi = note;
-                    if (part > 0) { hi = std::min (hi, v[(size_t) (part - 1)]); if (part < 3) lo = std::max (lo, v[(size_t) (part - 1)] - 12); }
-                };
-                int lo[4], hi[4];
-                range (0, lo[0], hi[0]);
-                for (v[0] = lo[0]; v[0] <= hi[0]; ++v[0])
-                {
-                    if (member (degree (v[0]), r, q) < 0) continue;
-                    range (1, lo[1], hi[1]);
-                    for (int a = lo[1]; a <= hi[1]; ++a)
-                    {
-                        if (member (degree (a), r, q) < 0) continue;
-                        v[1] = a;
-                        range (2, lo[2], hi[2]);
-                        for (int t = lo[2]; t <= hi[2]; ++t)
-                        {
-                            if (member (degree (t), r, q) < 0) continue;
-                            v[2] = t;
-                            range (3, lo[3], hi[3]);
-                            for (int b = lo[3]; b <= hi[3]; ++b)
-                            {
-                                if (member (degree (b), r, q) < 0) continue;
-                                v[3] = b;
-                                if (const auto cost = base + voicing (v, r, q, key); cost < bestCost) { bestCost = cost; best = v; bestRoot = r; bestQuality = q; }
-                            }
-                        }
-                    }
-                }
-            }
-        root = bestRoot; quality = bestQuality;
-        return notes = best;
+        Search search;
+        search.leadPart = leadPart;
+        search.leadNote = fold (leadPart, leadNote);
+        search.key = key;
+        search.best = notes;
+        search.bestChord = chord;
+
+        for (int quality = 0; quality < numQualities; ++quality)
+            for (int root = 0; root < semitonesPerOctave; ++root)
+                tryChord (search, { root, quality }, minorScale);
+
+        chord = search.bestChord;
+        notes = search.best;
+        return notes;
     }
 
-    int root = -1, quality = -1;    // grado (0-11 sobre la tónica) y tipo: 0 mayor, 1 menor, 2 disminuido, 3 séptima de dominante
-    Notes notes { -1, -1, -1, -1 };
+    Chord currentChord() const { return chord; }
 
 private:
-    static bool inScale (int d, bool minor)
+    static constexpr int semitonesPerOctave = 12;
+    static constexpr int leadingTone = 11; // grado de la sensible
+    static constexpr int dominant = 7, subdominant = 5, supertonic = 2, tonic = 0;
+    static constexpr Notes silence { -1, -1, -1, -1 };
+
+    // Miembros del acorde; notInChord si la nota no pertenece a él
+    enum Member { rootMember, third, fifth, seventh, numMembers, notInChord = -1 };
+
+    // Búsqueda en curso: lo pedido y la mejor disposición encontrada
+    struct Search
     {
-        constexpr int major = 0b101010110101, natural = 0b010110101101; // bit = grado
-        return ((minor ? natural : major) >> d & 1) != 0;
+        int leadPart = soprano, leadNote = 0, key = 0;
+        Notes candidate {}, best {};
+        Chord bestChord;
+        float bestCost = 1.0e9f;
+    };
+
+    static int degreeOf (int note, int key) { return (note - key + 10 * semitonesPerOctave) % semitonesPerOctave; }
+
+    static bool isInScale (int degree, bool minorScale)
+    {
+        constexpr int majorScale = 0b101010110101; // bit = grado
+        constexpr int naturalMinorScale = 0b010110101101;
+        const auto scale = minorScale ? naturalMinorScale : majorScale;
+        return ((scale >> degree) & 1) != 0;
     }
-    // Lugar en el acorde (0 fundamental, 1 tercera, 2 quinta, 3 séptima) o -1
-    static int member (int d, int r, int q)
+
+    static int memberOf (int degree, const Chord& candidate)
     {
-        const auto i = (d - r + 12) % 12;
-        if (i == 0) return 0;
-        if (i == (q == 1 || q == 2 ? 3 : 4)) return 1;
-        if (i == (q == 2 ? 6 : 7)) return 2;
-        return q == 3 && i == 10 ? 3 : -1;
+        const auto hasMinorThird = candidate.quality == minor || candidate.quality == diminished;
+        const auto thirdInterval = hasMinorThird ? 3 : 4;
+        const auto fifthInterval = candidate.quality == diminished ? 6 : 7;
+        const auto interval = (degree - candidate.root + semitonesPerOctave) % semitonesPerOctave;
+
+        if (interval == 0)
+            return rootMember;
+        if (interval == thirdInterval)
+            return third;
+        if (interval == fifthInterval)
+            return fifth;
+        if (interval == 10 && candidate.quality == dominantSeventh)
+            return seventh;
+        return notInChord;
     }
-    // Lo natural que es el acorde en el tono: los propios y, más caros, los de paso que cubren las notas cromáticas
-    static float chordCost (int r, int q, bool minor)
+
+    //==========================================================================
+    // Búsqueda
+    void tryChord (Search& search, const Chord& candidate, bool minorScale) const
     {
-        constexpr float no = 99.0f;
-        //                                      C     C#    D     D#    E     F     F#    G     G#    A     A#    B
-        static constexpr float major[4][12] { { 0.0f, no,   3.0f, no,   3.2f, 0.3f, no,   0.3f, 4.0f, 3.2f, 3.6f, 4.2f },
-                                              { no,   no,   0.8f, no,   1.8f, 3.5f, no,   no,   no,   0.8f, no,   no },
-                                              { no,   no,   no,   no,   no,   no,   no,   no,   no,   no,   no,   2.5f },
-                                              { 3.6f, no,   3.0f, no,   3.2f, no,   no,   0.6f, no,   3.2f, no,   no } };
-        static constexpr float lesser[4][12] { { 3.6f, 3.6f, 4.0f, 0.9f, no,   3.0f, no,   0.3f, 0.7f, no,   0.9f, no },
-                                              { 0.0f, no,   no,   no,   no,   0.4f, no,   2.0f, no,   no,   no,   no },
-                                              { no,   no,   2.0f, no,   no,   no,   no,   no,   no,   no,   no,   2.5f },
-                                              { 3.6f, no,   no,   no,   no,   no,   no,   0.6f, no,   no,   no,   no } };
-        return minor ? lesser[q][r] : major[q][r];
+        const auto functionCost = chordCost (candidate, minorScale);
+        const auto isUsable = functionCost < unusable;
+        if (! isUsable || memberOf (degreeOf (search.leadNote, search.key), candidate) == notInChord)
+            return;
+
+        const auto leadRepeats = chord.exists() && notes[(size_t) search.leadPart] == search.leadNote;
+        auto cost = functionCost;
+        if (chord.exists())
+            cost += progressionCost (candidate);
+        if (leadRepeats && candidate == chord)
+            cost = -10.0f; // nota repetida: el mismo acorde
+        placePart (search, candidate, cost, soprano);
     }
-    // De un acorde al siguiente: la cadencia tira hacia la tónica; de la dominante no se vuelve a la subdominante
-    float change (int r, int q, bool) const
+
+    // Coloca una parte en cada nota posible del acorde y sigue con la de debajo; con las cuatro, compara el coste
+    void placePart (Search& search, const Chord& candidate, float chordTotal, int part) const
     {
-        const auto dominant = root == 7 && quality != 1;
-        auto cost = r == root && q == quality ? 0.4f : 0.0f;
-        if (dominant && r == 0) cost -= quality == 3 ? 1.2f : 1.0f;
-        if (dominant && (r == 5 || r == 2)) cost += 1.5f;
-        if (root == 5 && (r == 0 || r == 7)) cost -= 0.35f;
-        if (root == 2 && r == 7) cost -= 0.6f;
-        if (quality == 3 && root != 7 && (r - root + 12) % 12 != 5) cost += 2.0f; // dominante secundaria sin resolver
-        return cost;
-    }
-    float voicing (const Notes& v, int r, int q, int key) const
-    {
-        static constexpr float centre[4] { 70.0f, 63.0f, 56.0f, 48.0f };
-        std::array<int, 4> in {}; int count[4] {};
-        auto cost = 0.0f;
-        for (int p = 0; p < 4; ++p)
+        if (part == numParts)
         {
-            in[(size_t) p] = member ((v[(size_t) p] - key + 120) % 12, r, q);
-            ++count[in[(size_t) p]];
-            cost += 0.03f * std::abs ((float) v[(size_t) p] - centre[p]);
-        }
-        if (count[1] == 0) cost += 5.0f;
-        if (count[2] == 0) cost += 0.6f;
-        if (q == 3 && count[3] == 0) cost += 5.0f;
-        if (count[1] > 1) cost += q == 0 || q == 3 ? 1.2f : 0.5f;
-        if (count[3] > 1) cost += 3.0f;
-        for (int p = 0, leading = 0; p < 4; ++p)
-            if ((v[(size_t) p] - key + 120) % 12 == 11 && ++leading > 1) cost += 2.5f;
-        static constexpr float bass[4] { 0.0f, 0.8f, 2.5f, 3.0f };
-        cost += bass[in[3]];
-        for (int p = 0; p < 3; ++p) if (v[(size_t) p] == v[(size_t) (p + 1)]) cost += 1.0f; // unísono
-        if (notes[0] < 0) return cost;
-        for (int p = 0; p < 4; ++p)
-        {
-            const auto step = std::abs (v[(size_t) p] - notes[(size_t) p]);
-            cost += (p == 3 ? 0.05f : 0.12f) * (float) step + (step > 7 ? 0.5f : 0.0f);
-        }
-        for (int a = 0; a < 4; ++a) // quintas y octavas paralelas
-            for (int b = a + 1; b < 4; ++b)
+            const auto cost = chordTotal + voicingCost (search.candidate, candidate, search.key);
+            if (cost < search.bestCost)
             {
-                const auto now = (v[(size_t) a] - v[(size_t) b]) % 12, before = (notes[(size_t) a] - notes[(size_t) b]) % 12;
-                if (now == before && (now == 0 || now == 7) && v[(size_t) a] != notes[(size_t) a] && v[(size_t) b] != notes[(size_t) b]) cost += 3.0f;
+                search.bestCost = cost;
+                search.best = search.candidate;
+                search.bestChord = candidate;
             }
+            return;
+        }
+
+        const auto index = (size_t) part;
+        const auto isLead = part == search.leadPart;
+        auto lowest = isLead ? search.leadNote : lowestNote[index];
+        auto highest = isLead ? search.leadNote : highestNote[index];
+        if (part > soprano)
+        {
+            const auto noteAbove = search.candidate[index - 1];
+            highest = std::min (highest, noteAbove); // sin cruces
+            if (part < bass)
+                lowest = std::max (lowest, noteAbove - semitonesPerOctave); // solo el bajo se separa más de una octava
+        }
+        for (int note = lowest; note <= highest; ++note)
+        {
+            if (memberOf (degreeOf (note, search.key), candidate) == notInChord)
+                continue;
+            search.candidate[index] = note;
+            placePart (search, candidate, chordTotal, part + 1);
+        }
+    }
+
+    //==========================================================================
+    // Costes. Menor es mejor; la escala es arbitraria
+    static constexpr float unusable = 50.0f;
+
+    // Lo natural que es el acorde en el tono: los propios y, más caros, los de paso que cubren las notas cromáticas
+    static float chordCost (const Chord& candidate, bool minorScale)
+    {
+        using CostTable = std::array<std::array<float, semitonesPerOctave>, numQualities>;
+        constexpr float no = 99.0f;
+        //                                         C     C#    D     D#    E     F     F#    G     G#    A     A#    B
+        static constexpr CostTable inMajor { { { { 0.0f, no,   3.0f, no,   3.2f, 0.3f, no,   0.3f, 4.0f, 3.2f, 3.6f, 4.2f } },
+                                               { { no,   no,   0.8f, no,   1.8f, 3.5f, no,   no,   no,   0.8f, no,   no } },
+                                               { { no,   no,   no,   no,   no,   no,   no,   no,   no,   no,   no,   2.5f } },
+                                               { { 3.6f, no,   3.0f, no,   3.2f, no,   no,   0.6f, no,   3.2f, no,   no } } } };
+        static constexpr CostTable inMinor { { { { 3.6f, 3.6f, 4.0f, 0.9f, no,   3.0f, no,   0.3f, 0.7f, no,   0.9f, no } },
+                                               { { 0.0f, no,   no,   no,   no,   0.4f, no,   2.0f, no,   no,   no,   no } },
+                                               { { no,   no,   2.0f, no,   no,   no,   no,   no,   no,   no,   no,   2.5f } },
+                                               { { 3.6f, no,   no,   no,   no,   no,   no,   0.6f, no,   no,   no,   no } } } };
+        const auto& table = minorScale ? inMinor : inMajor;
+        return table[(size_t) candidate.quality][(size_t) candidate.root];
+    }
+
+    // Del acorde anterior al candidato: la cadencia tira hacia la tónica; de la dominante no se vuelve a la subdominante
+    float progressionCost (const Chord& candidate) const
+    {
+        const auto fromDominant = chord.root == dominant && chord.quality != minor;
+        const auto fromSeventh = chord.quality == dominantSeventh;
+        auto cost = candidate == chord ? 0.4f : 0.0f;
+        if (fromDominant && candidate.root == tonic)
+            cost -= fromSeventh ? 1.2f : 1.0f;
+        if (fromDominant && (candidate.root == subdominant || candidate.root == supertonic))
+            cost += 1.5f;
+        if (chord.root == subdominant && (candidate.root == tonic || candidate.root == dominant))
+            cost -= 0.35f;
+        if (chord.root == supertonic && candidate.root == dominant)
+            cost -= 0.6f;
+
+        const auto rootMotion = (candidate.root - chord.root + semitonesPerOctave) % semitonesPerOctave;
+        const auto resolves = rootMotion == subdominant; // una cuarta arriba
+        if (fromSeventh && chord.root != dominant && ! resolves)
+            cost += 2.0f; // dominante secundaria sin resolver
         return cost;
     }
+
+    float voicingCost (const Notes& voicing, const Chord& candidate, int key) const
+    {
+        // Todo se acumula en un mismo total: entre disposiciones casi iguales, el orden de las sumas decide el desempate
+        auto cost = spellingCost (voicing, candidate, key);
+        if (notes == silence)
+            return cost;
+        addMovementCost (voicing, cost);
+        addParallelCost (voicing, cost);
+        return cost;
+    }
+
+    // El acorde en sí: tesitura cómoda, miembros que faltan o se duplican, bajo y unísonos
+    static float spellingCost (const Notes& voicing, const Chord& candidate, int key)
+    {
+        static constexpr std::array<float, numParts> comfortableNote { 70.0f, 63.0f, 56.0f, 48.0f };
+        static constexpr std::array<float, numMembers> bassMemberCost { 0.0f, 0.8f, 2.5f, 3.0f };
+
+        std::array<int, numMembers> count {};
+        int bassMember = rootMember, leadingTones = 0;
+        auto cost = 0.0f;
+        for (size_t part = 0; part < numParts; ++part)
+        {
+            const auto degree = degreeOf (voicing[part], key);
+            bassMember = memberOf (degree, candidate); // la última parte es el bajo
+            ++count[(size_t) bassMember];
+            leadingTones += degree == leadingTone ? 1 : 0;
+            cost += 0.03f * std::abs ((float) voicing[part] - comfortableNote[part]);
+        }
+
+        const auto hasMajorThird = candidate.quality == major || candidate.quality == dominantSeventh;
+        if (count[third] == 0)
+            cost += 5.0f;
+        if (count[fifth] == 0)
+            cost += 0.6f;
+        if (candidate.quality == dominantSeventh && count[seventh] == 0)
+            cost += 5.0f;
+        if (count[third] > 1)
+            cost += hasMajorThird ? 1.2f : 0.5f;
+        if (count[seventh] > 1)
+            cost += 3.0f;
+        cost += 2.5f * (float) std::max (0, leadingTones - 1);
+        cost += bassMemberCost[(size_t) bassMember];
+        for (size_t part = 1; part < numParts; ++part)
+            cost += voicing[part - 1] == voicing[part] ? 1.0f : 0.0f;
+        return cost;
+    }
+
+    // Cada voz se mueve lo menos posible; el bajo, con más libertad
+    void addMovementCost (const Notes& voicing, float& cost) const
+    {
+        for (size_t part = 0; part < numParts; ++part)
+        {
+            const auto step = std::abs (voicing[part] - notes[part]);
+            const auto costPerSemitone = part == bass ? 0.05f : 0.12f;
+            const auto leapCost = step > 7 ? 0.5f : 0.0f; // salto mayor que una quinta
+            cost += costPerSemitone * (float) step + leapCost;
+        }
+    }
+
+    // Quintas y octavas paralelas: dos voces que se mueven y conservan ese intervalo
+    void addParallelCost (const Notes& voicing, float& cost) const
+    {
+        constexpr int perfectFifth = 7, octave = 0;
+        for (size_t upper = 0; upper < numParts; ++upper)
+            for (size_t lower = upper + 1; lower < numParts; ++lower)
+            {
+                const auto interval = (voicing[upper] - voicing[lower]) % semitonesPerOctave;
+                const auto previousInterval = (notes[upper] - notes[lower]) % semitonesPerOctave;
+                const auto isPerfect = interval == octave || interval == perfectFifth;
+                const auto bothMove = voicing[upper] != notes[upper] && voicing[lower] != notes[lower];
+                if (isPerfect && interval == previousInterval && bothMove)
+                    cost += 3.0f;
+            }
+    }
+
+    Chord chord;
+    Notes notes { silence };
 };

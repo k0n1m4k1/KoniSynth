@@ -678,7 +678,7 @@ inline void drawSatb (MP m, Pen& p, View& v, float w, float h)
 // al pulsar y cada vez que cambia; los otros tres los armoniza el motor) y en horizontal mueve el color (ddspColorMorph, como
 // gesto, tras una zona muerta para que un arrastre vertical no lo toque). Diseño propio: cada parte es una campana con su
 // tocado, mayor cuanto más grave; sube por su riel con la nota que suena de verdad (Monitor), se ensancha y abre la boca con
-// el nivel, y la boca toma la forma del color de ahora (en las voces, la vocal). Rangos por parte: DdspHarmony::kLow / kHigh
+// el nivel, y la boca toma la forma del color de ahora (en las voces, la vocal). Rangos por parte: DdspHarmony::lowestNote / highestNote
 namespace ChoirLayout // px de la vista
 {
 constexpr float sideMargin = 6.0f;                           // a cada lado de las cuatro columnas
@@ -854,8 +854,8 @@ inline void dragSinger (Model& m, ChoirState& choir, int part, P position, int p
         choir.movingColour = false;
         return;
     }
-    const auto lowNote = DdspHarmony::kLow[part];
-    const auto highNote = DdspHarmony::kHigh[part];
+    const auto lowNote = DdspHarmony::lowestNote[(size_t) part];
+    const auto highNote = DdspHarmony::highestNote[(size_t) part];
     const auto heightOnRail = (railBottom - position.y) / (railBottom - ChoirLayout::railTop); // 0 abajo .. 1 arriba
     const auto note = juce::jlimit (lowNote, highNote, juce::roundToInt ((float) lowNote + heightOnRail * (float) (highNote - lowNote)));
     if (phase == 0)
@@ -901,8 +901,8 @@ inline void drawChoir (MP m, std::shared_ptr<ChoirState> choir, Pen& p, View& v,
 
     for (int part = 0; part < 4; ++part)
     {
-        const auto lowNote = DdspHarmony::kLow[part];
-        const auto highNote = DdspHarmony::kHigh[part];
+        const auto lowNote = DdspHarmony::lowestNote[(size_t) part];
+        const auto highNote = DdspHarmony::highestNote[(size_t) part];
         const auto columnLeft = sideMargin + columnWidth * (float) part;
         const auto centreX = columnLeft + 0.5f * columnWidth;
         const auto family = m->partFamily (part);
