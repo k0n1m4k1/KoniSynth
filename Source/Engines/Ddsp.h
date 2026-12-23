@@ -275,6 +275,7 @@ private:
         const auto on = [] (std::atomic<float>* v) { return v->load() > 0.5f; };
         const auto s = [] (std::atomic<float>* v) { return 0.001f * v->load(); };
         const auto& q = *p;
+        const auto harmonyBefore = harmony(); // antes de leer Ensemble, su modo y Assign: los tres la apagan
         c.family = i (q.ddspFamily); c.reg = i (q.ddspRegister); c.regB = i (q.ddspRegisterB); c.character = q.ddspCharacter->load();
         c.autoReg = on (q.ddspAutoReg); c.blend = q.ddspRegBlend->load(); c.guard = i (q.ddspRangeGuard);
         c.from = i (q.ddspColorFrom); c.to = i (q.ddspColorTo); c.morph = q.ddspColorMorph->load(); c.modSrc = i (q.ddspColorModSrc);
@@ -298,7 +299,6 @@ private:
         c.detune = q.ddspEnsDetune->load(); c.timing = s (q.ddspEnsTiming); c.width = q.ddspEnsWidth->load(); c.vibSpread = q.ddspEnsVibSpread->load();
         c.harmKey = i (q.ddspHarmKey); c.harmMinor = on (q.ddspHarmScale);
         c.followDelay = s (q.ddspFollow); c.lowerOnly = on (q.ddspFollowers);
-        const auto harmonyBefore = harmony();
         c.assign = i (q.ddspSatbAssign); c.colorSpread = q.ddspEnsColorSpread->load(); c.effortSpread = q.ddspEnsEffortSpread->load();
         c.loudSpread = q.ddspEnsLoudSpread->load(); c.maxInst = i (q.ddspMaxInstances);
         c.partFam = { i (q.ddspPartFamS), i (q.ddspPartFamA), i (q.ddspPartFamT), i (q.ddspPartFamB) };
