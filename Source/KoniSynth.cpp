@@ -13,7 +13,7 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "Params/Attributes.h"
 
 #include "Engines/RhythmPatterns.h"
-#include "Engines/UserRhythms.h"
+#include "Engines/UserRhythms.h"
 #include "Engines/Cr78Rhythms.h"
 
 #include "Dsp/ModMatrix.h"
