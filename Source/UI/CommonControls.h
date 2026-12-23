@@ -30,6 +30,7 @@ inline bool singleVoice (APVTS& s)
         case 8:  return value (s, "pvVoice") == 0 && value (s, "pvPoly") == 0;
         case 10: return value (s, "mdVoice") >= 3;                                   // PSG Noise, DAC Sample, FM Ch3 Special
         case 17: return value (s, "mmPoly") == 0;                                    // Minimoog: monofónico salvo con Poly
+        case 18: return value (s, "ddspPolyMode") != 0;                              // DDSP: Mono y Legato
         default: return false;
     }
 }

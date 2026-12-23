@@ -27,11 +27,84 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "../Source/Midi/MonoNoteFilter.h" // monotest: filtro Mono / Legato (sin el plugin)
 #include "../Source/Engines/VL1Calculator.h" // calctest: calculadora del VL-1 (sin el plugin)
 #include <thread>
+#include "../Source/SimdUnison.h"
+#include "../Source/Engines/DdspModel.h" // ddsptest: decodificador DDSP contra una referencia (sin el plugin)
 #include "../Source/Agent/AudioTap.h" // taptest: reloj de la captura del agente con lectores concurrentes (sin el plugin)
 
 namespace
 {
 constexpr double kSampleRate = 48000.0;
+
+// ddsptest <carpeta de modelos> <referencia>: decodificador DDSP en sus tres rutas contra la salida de otra implementación.
+// Referencia: por caso, int familia, int float16, y 200 tramas de 2 (f0 en Hz, dB) + 17 (estilo) + 146 (salida) float32
+int ddspTest (const juce::File& folder, const juce::File& reference)
+{
+    juce::MemoryBlock data;
+    if (! reference.loadFileAsData (data)) { std::printf ("ddsptest: no se puede leer la referencia\n"); return 1; }
+    constexpr int frames = 200, record = 2 + Ddsp::kStyle + Ddsp::kOut, floats = 2 + frames * record;
+    const auto* f = static_cast<const float*> (data.getData());
+    const auto cases = (int) (data.getSize() / sizeof (float)) / floats;
+    Ddsp::Bank bank[2]; // float32 y float16
+    for (const auto& file : folder.findChildFiles (juce::File::findFiles, true, "*.safetensors"))
+        if (const auto e = Ddsp::Reader::load (file, bank[file.getFileName().contains ("fp16") ? 1 : 0]); e.isNotEmpty())
+        { std::printf ("%s %s\n", file.getFileName().toRawUTF8(), e.toRawUTF8()); return 1; }
+    bool have[5] = {};
+    int skipped = 0; // casos de la referencia cuyo fichero (float32 o float16) no está en la carpeta
+    for (int c = 0; c < cases; ++c) { int head[2]; std::memcpy (head, f + (size_t) c * (size_t) floats, sizeof (head)); have[juce::jlimit (0, 4, head[0])] |= bank[head[1] == 1 ? 1 : 0].get (head[0]) != nullptr; }
+    bool ok = cases > 0;
+    for (int i = 0; i < 5; ++i) if (! have[i]) { std::printf ("falta la familia %d\n", i); ok = false; } // con uno de los dos formatos basta
+    const auto avx2 = juce::SystemStats::hasAVX2() && juce::SystemStats::hasFMA3();
+    for (int c = 0; c < cases; ++c, f += floats)
+    {
+        int head[2];
+        std::memcpy (head, f, sizeof (head));
+        const auto* m = bank[head[1] == 1 ? 1 : 0].get (head[0]);
+        if (m == nullptr) { skipped++; continue; }
+        for (int route = 0; route < 3; ++route) // Portable escalar, Portable AVX2, Native AVX2
+        {
+            if (route > 0 && ! avx2) continue;
+            Ddsp::Decoder d;
+            double worst = 0.0, sum = 0.0;
+            const auto t0 = std::chrono::steady_clock::now();
+            for (int t = 0; t < frames; ++t)
+            {
+                const auto* r = f + 2 + t * record;
+                std::array<float, Ddsp::kStyle> s;
+                std::copy_n (r + 2, Ddsp::kStyle, s.begin());
+                float o[Ddsp::kOut];
+                d.setStyle (*m, s, route > 0);
+                if (route == 2) d.step<true> (*m, r[0], r[1], true, o); else d.step<false> (*m, r[0], r[1], route > 0, o);
+                for (int k = 0; k < Ddsp::kOut; ++k)
+                {
+                    const auto e = std::abs ((double) o[k] - r[2 + Ddsp::kStyle + k]);
+                    worst = std::max (worst, e); sum += e * e;
+                }
+            }
+            const auto us = std::chrono::duration<double, std::micro> (std::chrono::steady_clock::now() - t0).count() / frames;
+            const auto good = worst < 2.0e-3;
+            ok = ok && good;
+            std::printf ("%-10s %s %-15s error max. %.2e  RMS %.2e  %6.1f us/trama (con cambio de estilo)  %s\n", Ddsp::kFamilyIds[head[0]], head[1] == 1 ? "fp16" : "fp32",
+                         route == 0 ? "Portable escalar" : route == 1 ? "Portable AVX2" : "Native AVX2", worst, std::sqrt (sum / (frames * Ddsp::kOut)), us, good ? "ok" : "FALLO");
+        }
+    }
+    for (const auto& b : bank)
+        for (const auto& fam : b.family)
+            if (fam != nullptr)
+                std::printf ("%s: %d registros, reparto desde la octava %d, %.0f %% dentro de lo entrenado\n", Ddsp::kFamilyIds[fam->index], (int) fam->regs.size(), fam->autoOctave, 100.0 * fam->autoFit);
+    // Funciones Portable contra la biblioteca del sistema
+    double ee = 0, le = 0, se = 0;
+    for (int k = 0; k <= 200000; ++k)
+    {
+        const auto x = -40.0 + 80.0 * k / 200000.0, y = std::pow (10.0, -9.0 + 18.0 * k / 200000.0);
+        ee = std::max (ee, std::abs (Ddsp::Math::expP (x) / std::exp (x) - 1.0));
+        le = std::max (le, std::abs (Ddsp::Math::logP (y) - std::log (y)));
+        double s, co, s2, c2; Ddsp::Math::sinCos<false> (x, s, co); Ddsp::Math::sinCos<true> (x, s2, c2);
+        se = std::max ({ se, std::abs (s - s2), std::abs (co - c2) });
+    }
+    ok = ok && ee < 1.0e-10 && le < 1.0e-11 && se < 1.0e-11;
+    std::printf ("Portable: exp %.1e (relativo), log %.1e, seno y coseno %.1e  %s\n", ee, le, se, ok ? "ok" : "FALLO");
+    return ok ? 0 : 1;
+}
 constexpr int kBlockSize = 256;
 constexpr double kSeconds = 10.0;
 
@@ -1834,6 +1907,8 @@ int main (int argc, char** argv)
         return tapTest();
     if (argc >= 2 && juce::String (argv[1]) == "sattest")
         return satTest();
+    if (argc >= 4 && juce::String (argv[1]) == "ddsptest")
+        return ddspTest (juce::File::getCurrentWorkingDirectory().getChildFile (argv[2]), juce::File::getCurrentWorkingDirectory().getChildFile (argv[3]));
     if (argc >= 2 && juce::String (argv[1]) == "eqtest")
         return eqTest();
     if (argc >= 2 && juce::String (argv[1]) == "comptest")
@@ -2008,10 +2083,18 @@ int main (int argc, char** argv)
                                                                          { "String Tension Modulation", 0.5f } }, 8 },
         { "24n. Math Models Mallet (Soft Key), 8 notas", { { "Osc1 Level", 0.0f }, { "String Level", 1.0f }, { "String Excite", 12.0f / 12.0f } }, 8 },
         { "24h. Init sin Osc 1 (referencia de los 24)", { { "Osc1 Level", 0.0f } }, 8 },
+        // DDSP: sin la carpeta de modelos (KONI_DDSP_MODELS o la de los ajustes) mide el silencio. El peor bloque es el dato clave: un
+        // acorde simultáneo calcula las tramas de todas sus voces en el mismo bloque, cada 20 ms
+        { "25a. DDSP Neural Network, 1 nota", { { "Engine", 0.0f, "DDSP Neural Network" } }, 1 },
+        { "25b. DDSP Neural Network, 8 notas", { { "Engine", 0.0f, "DDSP Neural Network" } }, 8 },
+        { "25c. DDSP Neural Network, 8 notas x 4 capas", { { "Engine", 0.0f, "DDSP Neural Network" }, { "DDSP Ensemble", 0.0f, "On" }, { "DDSP Ensemble Size", 0.0f, "4" } }, 8 },
     };
 
+    // KoniBench <vst3> only=<texto>: solo los escenarios cuyo nombre lo contiene
+    const auto only = argc > 2 ? juce::String::fromUTF8 (argv[2]) : juce::String();
     for (const auto& s : scenarios)
-        run (*plugin, s);
+        if (! only.startsWith ("only=") || juce::String::fromUTF8 (s.name).contains (only.substring (5)))
+            run (*plugin, s);
 
     return 0;
 }

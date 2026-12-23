@@ -513,6 +513,18 @@ private:
                 chip ("LOUDNESS", -1, "mmLAttack", "The amplifier with the loudness contour.");
                 modBadge ("MOD", "mmOscMod", "mmModMix", "Modulation: oscillator 3 and noise through the MOD wheel.");
                 break;
+            case 18: // DDSP: familia -> red (articulación) -> [armónicos || ruido] -> salida
+                chip (text ("ddspFamily"), 1, "ddspFamily", "Family of the loaded model that plays.");
+                glyph (arrow);
+                chip ("NETWORK", -1, "ddspEffort", "The neural network: pitch, loudness and articulation in, 80 harmonics and 65 noise bands out, 50 times per second.");
+                glyph (arrow);
+                begin();
+                withBar (chip ("Harmonics", -1, "ddspHarmonics", "Harmonic oscillator bank; the bar is the number of harmonics."), "ddspHarmonics");
+                withBar (chip ("Noise", -1, "ddspNoise", "Filtered noise (breath, bow, air); the bar is its level."), "ddspNoise");
+                end();
+                glyph (arrow);
+                switched ("Ensemble", "ddspEnsOn", "ddspEnsSize", "Several performers per note, or SATB parts.");
+                break;
             default:
                 chip ("Firmware", 1, {}, "The emulated FM-1: its firmware makes the sound.");
                 break;
@@ -1139,7 +1151,7 @@ struct StripControls : juce::Component
     static juce::String shortName (const juce::String& name)
     {
         static const juce::StringArray engineWords { "Theremin", "VL-1", "Stylophone", "Gen", "X-2", "Omnichord", "Drum", "FM", "8-Bit/DPCM",
-                                                     "GB", "Polivoks", "ANS", "MD", "SNES", "N64", "OPL", "OPLL", "MT-32", "GUS", "Minimoog" };
+                                                     "GB", "Polivoks", "ANS", "MD", "SNES", "N64", "OPL", "OPLL", "MT-32", "GUS", "Minimoog", "DDSP" };
         auto words = juce::StringArray::fromTokens (name, " ", "");
         while (words.size() > 1 && (engineWords.contains (words[0])
                                     || (words[0].startsWith ("OP") && words[0].substring (2).containsOnly ("0123456789") && words[0].length() > 2)))

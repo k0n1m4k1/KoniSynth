@@ -89,4 +89,17 @@ struct FmArgs
 
 // numSamples muestras (<= 16): out[i] = suma de las portadoras de los 8 carriles
 void fmRenderAvx2 (FmLanes& lanes, const FmArgs& args, int numSamples, float* out);
+
+// DDSP Neural Network: producto matriz-vector por paneles de 64 filas. w guarda el panel por columnas (cols x 64 floats):
+// acc[r] = fma (w[64 j + r], x[j], acc[r]) con j = 0..cols-1. Cada fila se suma en el orden de j, sea cual sea el ancho del
+// vector: la ruta escalar con std::fma da los mismos bits. 64 filas = 8 registros ymm (latencia del FMA cubierta)
+constexpr int kDdspPanel = 64;
+void ddspPanelAvx2 (const float* w, const float* x, int cols, float* acc);
+
+// Suma de armónicos por Clenshaw en 16 muestras a la vez (cada una con su fase): amplitudes a_k + d_k fr[i], k = 1..count;
+// c2[i] = 2 cos (fase). b[i] es la suma dividida entre sin (fase)
+constexpr int kDdspBlock = 16;
+void ddspOscAvx2 (const double* a, const double* d, int count, const double* fr, const double* c2, double* b);
+// FIR del ruido en 16 muestras: y[i] = sum_t ir[t] x[i - t]
+void ddspFirAvx2 (const float* ir, int taps, const float* x, float* y);
 } // namespace konisimd

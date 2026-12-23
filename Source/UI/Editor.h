@@ -691,6 +691,14 @@ public:
         // el cuerpo de ~469 px de alto en el rack, 469 x 1600 / 505 = 1486 -> 1490 px de ancho mínimo; se estira al ancho visible
         mmSection.withCombo (s, "mmModel").withBody (minimoogPanel, 0, 1490);
         minimoogPanel.make = [this] { return std::make_unique<MinimoogPanel> (koni); };
+        // DDSP Neural Network: tres módulos de 2U (UI/DdspPanel.h, maqueta aprobada: User/UI/DDSP-ML v3_C), 1560 x 464 cada uno
+        ddspSection.withBody (ddspPanel, 0, 1530).withResetSource ([] { return DdspUi::extraIds(); });
+        ddspArtSection.withBody (ddspArtPanel, 0, 1530);
+        ddspPitchSection.withBody (ddspPitchPanel, 0, 1530);
+        for (auto* c : { &ddspSection, &ddspArtSection, &ddspPitchSection }) c->bodyFlush = true;
+        ddspPanel.make = [this] { return DdspUi::makeModelBoard (ddspUi(), ddspActions()); };
+        ddspArtPanel.make = [this] { return DdspUi::makeArtBoard (ddspUi(), ddspActions()); };
+        ddspPitchPanel.make = [this] { return DdspUi::makePitchBoard (ddspUi(), ddspActions()); };
         // ANS: a todo el ancho de la fila (como los paneles de aparato); Speed, Emulsion, placa, registros y herramientas en
         // AnsRack. Los registros son barras, no mandos: entran en el Reset del bloque por su lista
         ansSection.withCombo (s, "ansScore").withExtraToggle (s, "ansHold", "Hold")
@@ -872,7 +880,7 @@ public:
         for (auto* c : std::initializer_list<juce::Component*> { &signalStrip, &waveSection, &filter, &complexSection, &noiseSection, &thereminSection,
                                                                  &vl1Section, &styloSection, &omniSection,
                                                                  &drumSection, &drumPatternSection, &fmSection, &chipSection, &mdSection, &snesSection, &n64Section, &oplSection, &mt32Section, &gusSection, &fm1Section, &pvSection,
-                                                                 &mmSection,
+                                                                 &mmSection, &ddspSection, &ddspArtSection, &ddspPitchSection,
                                                                  &ansSection, &filterEnvSection, &satSection,
                                                                  &ampEnvSection })
             rows.addChildComponent (*c);
@@ -992,7 +1000,7 @@ public:
             const std::pair<const char*, std::vector<int>> groups[] = { { "Synthesizers", { 0, 17, 2, 8, 6, 16 } }, // por año: Minimoog 1970, VL-1 1979...
                                                                         { "Instruments", { 1, 9, 3, 4, 5 } },
                                                                         { "Consoles", { 7, 10, 11, 12 } },
-                                                                        { "Computers", { 13, 14, 15 } } }; // por año: OPL 1984, MT-32 1987, GUS 1992
+                                                                        { "Computers", { 13, 14, 15, 18 } } }; // por año: OPL 1984, MT-32 1987, GUS 1992, DDSP 2020
             for (const auto& [heading, items] : groups)
             {
                 combo.addSectionHeading (heading);
@@ -1095,7 +1103,7 @@ private:
         // VL-1: el piano, sin ritmo (un preset con ritmo lo arranca al cargarlo: al elegir el motor no debe sonar nada solo)
         static const char* names[] = { "Init", "Etheric Theremin", "VL-1 Piano", "Stylophone", "Omnichord 1981 Strum", "808 Kit",
                                        "DX7 E.Piano 1", "", "Polivoks Scream", "ANS Glissandi", "MD Electric Slap Bass", "SNES Echo Strings", "N64 Big Room Choir",
-                                       "OPL2 E.Piano", "MT-32 Piano 1", "GUS Piano", "FM-1 Firmware", "Minimoog Bass" };
+                                       "OPL2 E.Piano", "MT-32 Piano 1", "GUS Piano", "FM-1 Firmware", "Minimoog Bass", "Neural Soprano" };
         return juce::isPositiveAndBelow (engineIndex, (int) std::size (names)) ? names[engineIndex] : "";
     }
 
@@ -1166,6 +1174,55 @@ private:
         m.addItem ("Open ROM folder", [] { const auto f = mt32RomFolder(); f.createDirectory(); f.startAsProcess(); });
         m.addItem ("Rescan", [this] { koni.rebuildMt32(); });
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&mt32Section));
+    }
+
+    // Modelos del DDSP Neural Network: carpeta (global para todas las instancias), abrirla, volver a leerla y el estado
+    void ddspModelMenu()
+    {
+        juce::PopupMenu m;
+        const auto status = koni.getDdspStatus();
+        m.addSectionHeader (status.isEmpty() ? "Models folder: " + ddspModelFolder().getFullPathName() : status);
+        m.addItem ("Choose models folder...", [this]
+        {
+            fileChooser = std::make_unique<juce::FileChooser> ("DDSP models folder (.safetensors)", ddspModelFolder());
+            fileChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                [safe = SafePointer<KoniSynthEditor> (this)] (const juce::FileChooser& fc)
+                {
+                    if (safe != nullptr && fc.getResult() != juce::File())
+                        safe->koni.setDdspFolder (fc.getResult());
+                });
+        });
+        m.addItem ("Open models folder", [] { const auto f = ddspModelFolder(); f.createDirectory(); f.startAsProcess(); });
+        m.addItem ("Rescan", [this] { koni.rebuildDdsp(); });
+        m.showMenuAsync (juce::PopupMenu::Options());
+    }
+    // Load...: un fichero de modelo. Si ya está bajo la carpeta de modelos, se vuelve a leer; si no, la suya pasa a ser la carpeta
+    void loadDdspModel()
+    {
+        fileChooser = std::make_unique<juce::FileChooser> ("DDSP model (.safetensors)", ddspModelFolder(), "*.safetensors");
+        fileChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+            [safe = SafePointer<KoniSynthEditor> (this)] (const juce::FileChooser& fc)
+            {
+                const auto f = fc.getResult();
+                if (safe == nullptr || ! f.existsAsFile()) return;
+                if (f.isAChildOf (ddspModelFolder())) safe->koni.rebuildDdsp();
+                else safe->koni.setDdspFolder (f.getParentDirectory());
+            });
+    }
+    // Estado común de los tres módulos y sus diálogos: vive mientras lo use alguno
+    std::shared_ptr<DdspUi::Model> ddspUi()
+    {
+        auto m = ddspShared.lock();
+        if (m == nullptr) ddspShared = m = std::make_shared<DdspUi::Model> (koni);
+        return m;
+    }
+    DdspUi::Actions ddspActions()
+    {
+        const auto open = [this] (const char* title, auto make, int w, int h) { return std::function<void()> ([this, title, make, w, h] { openPanel (title, make (ddspUi()), w, h); }); };
+        return { [this] { loadDdspModel(); }, [this] { ddspModelMenu(); },
+                 [] { juce::URL ("https://huggingface.co/collections/k0n1m4k1/konisynth-ddsp-neural-network-6b2c10a3ea31c1066d8dc6d4").launchInDefaultBrowser(); },
+                 open ("DDSP Math", DdspUi::makeModelDialog, 650, 230), open ("DDSP Articulation", DdspUi::makeArtDialog, 1010, 480), open ("DDSP Pitch", DdspUi::makePitchDialog, 1010, 390),
+                 open ("DDSP Loudness", DdspUi::makeLoudDialog, 730, 310), open ("DDSP Ensemble", DdspUi::makeEnsDialog, 1010, 430) };
     }
 
     // Patches del Gravis UltraSound: carpeta (global para todas las instancias), abrirla, volver a leerla y el estado
@@ -1473,6 +1530,7 @@ private:
         gusSection.setVisible (engine == 15);
         fm1Section.setVisible (engine == 16);
         mmSection.setVisible (engine == 17);
+        for (auto* c : { &ddspSection, &ddspArtSection, &ddspPitchSection }) c->setVisible (engine == 18);
         // Drum Machine con panel de kit (TR-808, CR-78, Mini Pops 7): su módulo sustituye a Drum Kit y Pattern
         shownDrumPanel = drumKitPanelShown();
         drumKitSection.setVisible (shownDrumPanel);
@@ -1492,7 +1550,8 @@ private:
             { [this] (bool on) { oplBoardPanel.setActive (on); }, engine == 13 },
             { [this] (bool on) { mt32Panel.setActive (on); }, engine == 14 },
             { [this] (bool on) { gusPanel.setActive (on); }, engine == 15 },
-            { [this] (bool on) { minimoogPanel.setActive (on); }, engine == 17 } };
+            { [this] (bool on) { minimoogPanel.setActive (on); }, engine == 17 },
+            { [this] (bool on) { ddspPanel.setActive (on); ddspArtPanel.setActive (on); ddspPitchPanel.setActive (on); }, engine == 18 } };
         for (const auto& [set, on] : lazy) if (! on) set (false);
         for (const auto& [set, on] : lazy) if (on) set (true);
         if (shownDrumPanel)
@@ -2709,6 +2768,7 @@ private:
             case 14: return { { 1.0f, { &mt32Section }, 0 } };
             case 16: return { { 2.4f, { &fm1Section }, 1 } }; // la pantalla del aparato
             case 17: return { { 1.0f, { &mmSection }, 0 } };
+            case 18: return { { 1.0f, { &ddspSection }, 0 }, { 1.0f, { &ddspArtSection }, 0 }, { 1.0f, { &ddspPitchSection }, 0 } };
             case 15: return { { 1.0f, { &gusSection }, 0 } };
             default: return { { 1.0f, { &ansSection }, 1 } };
         }
@@ -3750,6 +3810,12 @@ private:
                 // Minimoog Model D: un solo módulo de 2U con el panel del aparato (MinimoogPanel)
                 m.push_back ({ { { { &mmSection }, {}, true } } });
             }
+            else if (engine == 18)
+            {
+                // DDSP Neural Network: tres módulos de 2U, de izquierda a derecha
+                for (auto* c : { &ddspSection, &ddspArtSection, &ddspPitchSection })
+                    m.push_back ({ { { { c }, {}, true } } });
+            }
             else if (engine == 9)
             {
                 // ANS: un solo módulo de 2U con la placa (AnsRack), al ancho visible
@@ -4679,6 +4745,8 @@ private:
     LazyPanel<SnesPanel> snesPanel;           // ídem con snesSection
     LazyPanel<N64Panel> n64Panel;             // ídem con n64Section
     LazyPanel<MinimoogPanel> minimoogPanel;   // ídem con mmSection
+    LazyPanel<DdspUi::Board> ddspPanel, ddspArtPanel, ddspPitchPanel; // ídem con los tres módulos del DDSP
+    std::weak_ptr<DdspUi::Model> ddspShared;
     LazyPanel<OplBoardPanel> oplBoardPanel;   // ídem con oplSection
     LazyPanel<Mt32Panel> mt32Panel;           // ídem con mt32Section
     DrumStepLeds drumLeds { koni }; // ídem con drumPatternSection
@@ -4713,7 +4781,7 @@ private:
             pvSection { "Polivoks" }, ansSection { "ANS" },
             mdSection { "Sega Mega Drive" }, snesSection { "Nintendo SNES" },
             n64Section { "Nintendo 64" }, oplSection { "Yamaha OPL" }, mt32Section { "Roland MT-32" }, gusSection { "Gravis UltraSound" }, fm1Section { "M-VAVE FM-1" },
-            mmSection { "Minimoog Model D" },
+            mmSection { "Minimoog Model D" }, ddspSection { "DDSP Neural Network" }, ddspArtSection { "DDSP: Articulation, Tone, Voices" }, ddspPitchSection { "DDSP: Pitch, Loudness, Ensemble" },
             flangerSection { "Flanger" }, fshiftSection { "Freq Shifter" }, leslieSection { "Leslie" }, springSection { "Spring Reverb" }, eqSection { "Equalizer" },
             transSection { "Transient" }, deessSection { "De-esser" }, sidechainSection { "Sidechain" }, compSection { "Compressor" }, limiterSection { "Limiter" },
             ampSection { "Amplifier" }, waveSection { "Wave" };

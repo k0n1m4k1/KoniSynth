@@ -182,7 +182,7 @@ target_link_libraries(KoniSynth
 
 # Banco de medida: carga el VST3 compilado y mide processBlock (ver Bench/KoniBench.cpp)
 juce_add_console_app(KoniBench PRODUCT_NAME "KoniBench")
-target_sources(KoniBench PRIVATE Bench/KoniBench.cpp Source/ThirdParty/MTS-ESP/libMTSClient.cpp)
+target_sources(KoniBench PRIVATE Bench/KoniBench.cpp Source/SimdAvx2.cpp Source/ThirdParty/MTS-ESP/libMTSClient.cpp)
 target_compile_definitions(KoniBench PRIVATE
     JUCE_PLUGINHOST_VST3=1
     JUCE_WEB_BROWSER=0

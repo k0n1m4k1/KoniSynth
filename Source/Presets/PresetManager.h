@@ -67,7 +67,7 @@ public:
             }
             case 6: case 13: case 16: add ("FM"); break;                     // FM 6-Op, OPL, M-VAVE FM-1
             case 7: add ("Chip"); if (index ("chipVoice") == 5) add ("Sample"); break; // 8-Bit; DPCM
-            case 9: add ("Additive"); break;                                 // ANS
+            case 9: case 18: add ("Additive"); break;                        // ANS; DDSP (suma de armónicos)
             case 10:                                                         // Mega Drive: según la voz
             {
                 const auto v = index ("mdVoice"); // FM, FM + PSG, PSG Tone, PSG Noise, DAC Sample, FM Ch3 Special

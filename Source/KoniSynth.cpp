@@ -96,6 +96,7 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "Engines/Gus.h"
 #include "Engines/Fm1.h" // M-VAVE FM-1: el firmware del usuario en el emulador de Source/Fm1
 #include "Engines/Minimoog.h" // Minimoog Model D (motor 17)
+#include "Engines/Ddsp.h"     // DDSP Neural Network (motor 18): modelos del usuario
 
 #include "Engines/Polivoks.h"
 
@@ -431,6 +432,36 @@ public:
         gusPatchNames = names;
     }
     void setGusFolder (const juce::File& folder) { setGusPatchFolder (folder); rebuildGus(); }
+
+    // DDSP Neural Network (cualquier hilo salvo el de audio): lee los modelos de la carpeta y los publica. Una vez al elegir el
+    // motor; "Rescan" o una carpeta nueva lo repiten. Si una familia está en float16 y float32, vale el primero por nombre (fp16)
+    void rebuildDdsp()
+    {
+        const juce::ScopedLock loadLock (engineLoadLock);
+        ddspBuilt = true;
+        const auto folder = ddspModelFolder();
+        auto files = folder.findChildFiles (juce::File::findFiles, true, "*.safetensors");
+        files.sort();
+        auto bank = std::make_unique<Ddsp::Bank>();
+        juce::StringArray problems;
+        for (const auto& f : files)
+            if (const auto error = Ddsp::Reader::load (f, *bank); error.isNotEmpty())
+                problems.add (f.getFileName() + " " + error);
+        auto status = problems.joinIntoString ("; ");
+        if (status.isEmpty() && ! bank->any()) status = "No model files (.safetensors) in " + folder.getFullPathName();
+        ddspSlot.replace (bank->any() ? std::move (bank) : nullptr);
+        const juce::ScopedLock sl (sampleInfoLock);
+        ddspStatus = status;
+    }
+    void setDdspFolder (const juce::File& folder) { setDdspModelFolder (folder); rebuildDdsp(); }
+    juce::String getDdspStatus() const { const juce::ScopedLock sl (sampleInfoLock); return ddspStatus; }
+    DdspEngine::Monitor& getDdspMonitor() { return ddspEngine.monitor; }
+    // Math (Portable / Native): propiedad de la instancia, como la calidad del ladder: con el proyecto, no en los presets
+    bool isDdspNative() const { return ddspEngine.nativeMath.load(); }
+    void setDdspNative (bool native) { apvts.state.setProperty (ddspMathProp, native ? 1 : 0, nullptr); ddspEngine.nativeMath = native; }
+    DataSlot<Ddsp::Bank> ddspSlot; // la UI lo lee con withCurrent
+    // Nota de prueba del panel, en un motor suyo (hilo de mensajes): lo que sale de la red con los parámetros actuales
+    void previewDdsp (DdspEngine& e, const Ddsp::Bank* bank, int key, float vel) const { e.preview (params, bank, key, vel); }
 
     // TR-909 (cualquier hilo salvo el de audio): lee las ROM de charles y platillos de su carpeta y las publica. Una vez al
     // elegir ese kit; "Rescan" o una carpeta nueva lo repiten. Son 96 KiB: se quedan cargadas aunque se cambie de kit
@@ -781,6 +812,7 @@ public:
         chipEngine.prepare (sampleRate, samplesPerBlock);
         polivoks.prepare (sampleRate);
         minimoog.prepare (sampleRate);
+        ddspEngine.prepare (sampleRate);
         ansEngine.prepare (sampleRate);
         easterEgg.prepare (sampleRate);
         mdEngine.prepare (sampleRate, samplesPerBlock);
@@ -796,6 +828,8 @@ public:
             rebuildMt32();
         if ((int) params.engine->load() == 15 && ! gusBuilt) // Gravis: los patches, la primera vez (también sin editor: KoniBench)
             rebuildGus();
+        if ((int) params.engine->load() == 18 && ! ddspBuilt) // DDSP: los modelos, igual
+            rebuildDdsp();
         if (wantsTr909Roms() && ! tr909RomsBuilt) // TR-909: sus ROM, la primera vez (también sin editor: KoniBench)
             rebuildTr909Roms();
         if (wantsTr727Roms() && ! tr727RomsBuilt) // TR-727, igual
@@ -1285,6 +1319,7 @@ public:
         const auto gusOn = engine == 15;
         const auto fm1On = engine == 16;
         const auto mmOn = engine == 17;
+        const auto ddspOn = engine == 18;
         if (thereminOn)
         {
             if (! thereminWasOn)
@@ -1403,6 +1438,15 @@ public:
                 minimoog.reset();
             }
             minimoog.render (buffer, midi, params, inputMono.data()); // la entrada de audio va a EXTERNAL INPUT del mezclador
+        }
+        else if (ddspOn)
+        {
+            if (! ddspWasOn)
+            {
+                allVoicesOff();
+                ddspEngine.reset();
+            }
+            ddspEngine.render (buffer, midi, params, ddspSlot.current.load());
         }
         else if (n64On)
         {
@@ -1537,6 +1581,7 @@ public:
         gusWasOn = gusOn;
         fm1WasOn = fm1On;
         mmWasOn = mmOn;
+        ddspWasOn = ddspOn;
 
         // Captura "engine" del agente: la salida del motor con sus efectos propios, antes de todo lo añadido (Agent/AudioTap.h)
         if (auto* tap = agentTapActive.load (std::memory_order_acquire))
@@ -1999,6 +2044,7 @@ public:
         osc3WavetableSlot.blocksDone.fetch_add (1, std::memory_order_release);
         mt32Engine.slot.blocksDone.fetch_add (1, std::memory_order_release);
         gusEngine.slot.blocksDone.fetch_add (1, std::memory_order_release);
+        ddspSlot.blocksDone.fetch_add (1, std::memory_order_release);
         drumMachine.rom909.blocksDone.fetch_add (1, std::memory_order_release);
         drumMachine.rom727.blocksDone.fetch_add (1, std::memory_order_release);
         drumMachine.rom707.blocksDone.fetch_add (1, std::memory_order_release);
@@ -2645,6 +2691,7 @@ public:
                 perfMacros.update();
                 syncRandomState();
                 filterQualityRequested = juce::jlimit (0, 2, (int) apvts.state.getProperty (filterQualityProp, 0)); // sin ella: Classic
+                ddspEngine.nativeMath = (int) apvts.state.getProperty (ddspMathProp, 0) == 1; // sin ella: Portable
                 satQualityRequested = juce::jlimit (0, 2, (int) apvts.state.getProperty (satQualityProp, 0));
                 fxOrderText = "?"; // fuerza la relectura
                 refreshFxOrder();
@@ -2911,7 +2958,7 @@ private:
             const auto base = KoniRandom::key (rc.seed, (juce::uint64) pos);
             auto seedFor = [base] (juce::uint64 stream) { return (juce::int64) KoniRandom::key (base, stream); };
             theremin.reseed (seedFor (1)); stylophone.reseed (seedFor (2)); drumMachine.reseed (seedFor (3));
-            polivoks.reseed (seedFor (4)); ansEngine.reseed (seedFor (5)); arp.reseed (seedFor (6)); minimoog.reseed (seedFor (10));
+            polivoks.reseed (seedFor (4)); ansEngine.reseed (seedFor (5)); arp.reseed (seedFor (6)); minimoog.reseed (seedFor (10)); ddspEngine.reseed (seedFor (11));
             media.reseed (seedFor (7)); underwater.reseed (seedFor (8)); omnichord.reseed (seedFor (9));
             for (int i = 0; i < synth.getNumVoices(); ++i)
                 if (auto* v = dynamic_cast<SynthVoice*> (synth.getVoice (i))) v->reseed (seedFor (100u + (juce::uint64) i));
@@ -3311,7 +3358,7 @@ private:
         fmEngine.reset();
         chipEngine.reset();
         polivoks.reset();
-        minimoog.reset();
+        minimoog.reset(); ddspEngine.reset();
         ansEngine.reset();
         ansEngine.stopHold();
         mdEngine.reset();
@@ -3546,6 +3593,7 @@ private:
     bool chipWasOn = false;
     PolivoksEngine polivoks;
     MinimoogEngine minimoog;
+    DdspEngine ddspEngine;
     bool pvWasOn = false;
     AnsEngine ansEngine;
     bool ansWasOn = false;
@@ -3555,11 +3603,13 @@ private:
     bool snesWasOn = false;
     N64Engine n64Engine;
     OplEngine oplEngine;
-    bool n64WasOn = false, oplWasOn = false, mt32WasOn = false, gusWasOn = false, fm1WasOn = false, mmWasOn = false;
+    bool n64WasOn = false, oplWasOn = false, mt32WasOn = false, gusWasOn = false, fm1WasOn = false, mmWasOn = false, ddspWasOn = false;
     Mt32Engine mt32Engine;
     GusEngine gusEngine;
     Fm1Engine fm1Engine; // (su hilo se para en su destructor)
     bool fm1Tried = false; // se intentó arrancar el firmware con el motor elegido (Rescan lo repite)
+    bool ddspBuilt = false; // se intentó leer la carpeta de modelos DDSP (una vez; Rescan lo repite)
+    juce::String ddspStatus; // protegido por sampleInfoLock
     bool gusBuilt = false; // se intentó leer la carpeta de patches (una vez; Rescan lo repite)
     bool tr909RomsBuilt = false; // se intentó leer la carpeta de ROM del TR-909 (una vez; Rescan lo repite)
     juce::String tr909RomStatus; // protegido por sampleInfoLock
@@ -3877,6 +3927,9 @@ private:
             rebuildMt32(); // solo con el motor elegido: desactivado no carga ROM ni ocupa memoria
         if ((int) params.engine->load() == 15 && ! gusBuilt)
             rebuildGus(); // igual: los patches solo se leen con el Gravis elegido
+        if ((int) params.engine->load() == 18 && ! ddspBuilt)
+            rebuildDdsp(); // y los modelos, con el DDSP elegido
+        ddspSlot.collect();
         if (wantsTr909Roms() && ! tr909RomsBuilt)
             rebuildTr909Roms(); // y las ROM del TR-909, con ese kit elegido
         if (wantsTr727Roms() && ! tr727RomsBuilt)
@@ -4240,7 +4293,7 @@ private:
     bool mediaWasOn = false;
     std::atomic<bool> panicRequested { false };
     std::atomic<bool> notesOffRequested { false }; // All Notes Off pendiente tras un bypass o un reset del host
-    static inline const juce::Identifier filterQualityProp { "filterQuality" };
+    static inline const juce::Identifier filterQualityProp { "filterQuality" }, ddspMathProp { "ddspMath" };
     std::atomic<int> filterQualityRequested { 0 };
     static inline const juce::Identifier satQualityProp { "satQuality" };
     std::atomic<int> satQualityRequested { 0 };
@@ -4404,6 +4457,7 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/SnesPanel.h"       // panel del motor SNES con el aspecto de la consola (tras ChipPanel)
 #include "UI/N64Panel.h"        // panel del motor N64 con el aspecto de la consola (tras ChipPanel)
 #include "UI/MinimoogPanel.h"   // panel del motor Minimoog con la disposición del aparato (tras Vl1Panel: VlLook)
+#include "UI/DdspPanel.h"       // panel del motor DDSP Neural Network (maqueta User/UI/DDSP-ML v3_C)
 #include "UI/Mt32Panel.h"       // panel del motor Roland MT-32 con el frontal del aparato (tras Displays: Mt32Lcd, y ChipPanel)
 #include "UI/OplBoardPanel.h"   // panel del motor OPL: la placa de cada modelo (tras ChipPanel: ChipButton, RackSurface)
 #include "UI/GusPanel.h"        // panel del motor Gravis UltraSound: la tarjeta (tras Displays: GusDisplay)

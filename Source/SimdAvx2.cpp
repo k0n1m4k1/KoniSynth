@@ -241,6 +241,59 @@ void fmRenderAvx2 (FmLanes& l, const FmArgs& a, int numSamples, float* out)
         out[i] = _mm_cvtss_f32 (h);
     }
 }
+
+void ddspPanelAvx2 (const float* w, const float* x, int cols, float* acc)
+{
+    auto a0 = _mm256_loadu_ps (acc),      a1 = _mm256_loadu_ps (acc + 8),  a2 = _mm256_loadu_ps (acc + 16), a3 = _mm256_loadu_ps (acc + 24);
+    auto a4 = _mm256_loadu_ps (acc + 32), a5 = _mm256_loadu_ps (acc + 40), a6 = _mm256_loadu_ps (acc + 48), a7 = _mm256_loadu_ps (acc + 56);
+    for (int j = 0; j < cols; ++j, w += kDdspPanel)
+    {
+        const auto v = _mm256_broadcast_ss (x + j);
+        a0 = _mm256_fmadd_ps (_mm256_loadu_ps (w), v, a0);
+        a1 = _mm256_fmadd_ps (_mm256_loadu_ps (w + 8), v, a1);
+        a2 = _mm256_fmadd_ps (_mm256_loadu_ps (w + 16), v, a2);
+        a3 = _mm256_fmadd_ps (_mm256_loadu_ps (w + 24), v, a3);
+        a4 = _mm256_fmadd_ps (_mm256_loadu_ps (w + 32), v, a4);
+        a5 = _mm256_fmadd_ps (_mm256_loadu_ps (w + 40), v, a5);
+        a6 = _mm256_fmadd_ps (_mm256_loadu_ps (w + 48), v, a6);
+        a7 = _mm256_fmadd_ps (_mm256_loadu_ps (w + 56), v, a7);
+    }
+    _mm256_storeu_ps (acc, a0);      _mm256_storeu_ps (acc + 8, a1);  _mm256_storeu_ps (acc + 16, a2); _mm256_storeu_ps (acc + 24, a3);
+    _mm256_storeu_ps (acc + 32, a4); _mm256_storeu_ps (acc + 40, a5); _mm256_storeu_ps (acc + 48, a6); _mm256_storeu_ps (acc + 56, a7);
+}
+
+void ddspOscAvx2 (const double* a, const double* d, int count, const double* fr, const double* c2, double* b)
+{
+    __m256d f[4], c[4], b1[4], b2[4];
+    for (int v = 0; v < 4; ++v)
+    {
+        f[v] = _mm256_loadu_pd (fr + 4 * v); c[v] = _mm256_loadu_pd (c2 + 4 * v);
+        b1[v] = b2[v] = _mm256_setzero_pd();
+    }
+    for (int k = count - 1; k >= 0; --k)
+    {
+        const auto ak = _mm256_broadcast_sd (a + k), dk = _mm256_broadcast_sd (d + k);
+        for (int v = 0; v < 4; ++v)
+        {
+            const auto t = _mm256_fmadd_pd (c[v], b1[v], _mm256_sub_pd (_mm256_fmadd_pd (dk, f[v], ak), b2[v]));
+            b2[v] = b1[v]; b1[v] = t;
+        }
+    }
+    for (int v = 0; v < 4; ++v)
+        _mm256_storeu_pd (b + 4 * v, b1[v]);
+}
+
+void ddspFirAvx2 (const float* ir, int taps, const float* x, float* y)
+{
+    auto y0 = _mm256_setzero_ps(), y1 = _mm256_setzero_ps();
+    for (int t = 0; t < taps; ++t)
+    {
+        const auto c = _mm256_broadcast_ss (ir + t);
+        y0 = _mm256_fmadd_ps (c, _mm256_loadu_ps (x - t), y0);
+        y1 = _mm256_fmadd_ps (c, _mm256_loadu_ps (x - t + 8), y1);
+    }
+    _mm256_storeu_ps (y, y0); _mm256_storeu_ps (y + 8, y1);
+}
 } // namespace konisimd
 
 #else
@@ -251,5 +304,8 @@ namespace konisimd
 void unisonStepAvx2 (UnisonLanes&, int, double, double, float& left, float& right, double, double, double) { left = right = 0.0f; }
 void complexStepAvx2 (UnisonLanes&, const ComplexArgs&, double, float& left, float& right, float& firstMod) { left = right = firstMod = 0.0f; }
 void fmRenderAvx2 (FmLanes&, const FmArgs&, int numSamples, float* out) { for (int i = 0; i < numSamples; ++i) out[i] = 0.0f; }
+void ddspPanelAvx2 (const float*, const float*, int, float*) {}
+void ddspOscAvx2 (const double*, const double*, int, const double*, const double*, double*) {}
+void ddspFirAvx2 (const float*, int, const float*, float*) {}
 } // namespace konisimd
 #endif

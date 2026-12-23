@@ -21,7 +21,7 @@ SEED = '--prop=randomSeed=5EED'  # aleatoriedad reproducible (Dsp/RandomClock.h)
 # leído de allí); una prueba que fija Gain / outputGain decide ella
 ENGINES = ['KoniSynth', 'Theremin', 'Casio VL-1', 'Stylophone', 'Omnichord', 'Drum Machine', 'Yamaha DX7 (FM 6-Op)', '8-Bit/DPCM', 'Polivoks',
            'ANS', 'Mega Drive', 'SNES', 'N64', 'OPL (AdLib / Sound Blaster)', 'Roland MT-32', 'Gravis UltraSound', 'M-VAVE FM-1',
-           'Minimoog Model D']
+           'Minimoog Model D', 'DDSP Neural Network']
 
 
 def _engine_trims():
