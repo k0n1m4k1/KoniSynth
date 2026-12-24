@@ -1,0 +1,43 @@
+# Relanza la compilación de una Release cuando GitHub no encontró equipo libre para un trabajo (suele ser macOS): lo cancela
+# a los 15 minutos sin arrancarlo. Solo por esa causa: un error de compilación o una cancelación a mano se quedan como están
+# (tools/rerun_without_runner.py). Si se agota el tiempo del trabajo y aún falta máquina, sigue en otra ejecución.
+# A mano: gh workflow run rerun-without-runner.yml -f run_id=<ejecución>
+name: Rerun without runner
+
+on:
+  workflow_run:
+    workflows: [Release builds]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Id of the Release builds run
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  checks: read
+  actions: write
+
+env:
+  RUN_ID: ${{ inputs.run_id || github.event.workflow_run.id }}
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+concurrency:
+  group: rerun-${{ inputs.run_id || github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  rerun:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v7
+      - name: Rerun until a runner is free
+        run: |
+          python3 tools/rerun_without_runner.py "$RUN_ID" && exit 0
+          [ $? -eq 75 ] || exit 1
+          gh workflow run rerun-without-runner.yml -f run_id="$RUN_ID"
