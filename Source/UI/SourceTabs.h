@@ -8,6 +8,34 @@
 // Se incluye desde KoniSynth.cpp (mismo TU), tras UI/Widgets.h.
 #pragma once
 
+// Pestaña de carpeta: la activa, del color de la cara del bloque (Skin::panelFace con la banda de título) y abierta hacia él:
+// baja hasta el borde inferior de la barra y tapa el canto superior del marco, sin línea debajo. Las inactivas, más bajas y
+// apagadas, terminan en ese canto (shelf). Devuelve lo que ocupa
+inline juce::Rectangle<float> paintFolderTab (juce::Graphics& g, juce::Rectangle<float> full, float shelf, bool selected, bool highlighted)
+{
+    const auto r = selected ? full.withTrimmedTop (1.0f) : full.withTrimmedTop (3.0f).withBottom (shelf);
+    const auto face = Skin::panelFace().top.overlaidWith (juce::Colours::white.withAlpha (0.035f));
+    g.setColour ((selected ? face : face.darker (0.45f)).brighter (highlighted ? 0.1f : 0.0f));
+    g.fillRect (r);
+
+    // Contorno como el del marco (negro 55 %) por arriba y los lados; nada por abajo
+    juce::Path edge;
+    edge.startNewSubPath (r.getX() + 0.5f, r.getBottom());
+    edge.lineTo (r.getX() + 0.5f, r.getY() + 4.0f);
+    edge.quadraticTo (r.getX() + 0.5f, r.getY() + 0.5f, r.getX() + 4.0f, r.getY() + 0.5f);
+    edge.lineTo (r.getRight() - 4.0f, r.getY() + 0.5f);
+    edge.quadraticTo (r.getRight() - 0.5f, r.getY() + 0.5f, r.getRight() - 0.5f, r.getY() + 4.0f);
+    edge.lineTo (r.getRight() - 0.5f, r.getBottom());
+    g.setColour (juce::Colours::black.withAlpha (selected ? 0.55f : 0.4f));
+    g.strokePath (edge, juce::PathStrokeType (1.0f));
+    if (selected) // luz en el canto superior, como la del marco
+    {
+        g.setColour (juce::Colours::white.withAlpha (0.10f));
+        g.drawHorizontalLine (juce::roundToInt (r.getY() + 1.5f), r.getX() + 4.0f, r.getRight() - 4.0f);
+    }
+    return r;
+}
+
 class SourceTabs : public Section, private juce::Timer
 {
 public:
@@ -77,34 +105,8 @@ private:
 
         void paintButton (juce::Graphics& g, bool highlighted, bool) override
         {
-            // Pestaña de carpeta: la activa, del color de la cara del bloque (Skin::panelFace con la banda de título) y abierta
-            // hacia él: baja hasta el borde inferior de la barra y tapa el canto superior del marco, sin línea debajo. Las
-            // inactivas, más bajas y apagadas, terminan en el canto del marco: su línea queda debajo de ellas
             const auto selected = owner.current == index;
-            const auto full = getLocalBounds().toFloat();
-            const auto r = selected ? full.withTrimmedTop (1.0f) : full.withTrimmedTop (3.0f).withBottom (cardTop);
-            const auto face = Skin::panelFace().top.overlaidWith (juce::Colours::white.withAlpha (0.035f));
-            juce::Path shape;
-            shape.addRoundedRectangle (r.getX(), r.getY(), r.getWidth(), r.getHeight(), 0.0f, 0.0f, true, true, false, false);
-            g.setColour ((selected ? face : face.darker (0.45f)).brighter (highlighted ? 0.1f : 0.0f));
-            g.fillPath (shape);
-            {
-                // Contorno como el del marco (negro 55 %) por arriba y los lados; nada por abajo
-                juce::Path edge;
-                edge.startNewSubPath (r.getX() + 0.5f, r.getBottom());
-                edge.lineTo (r.getX() + 0.5f, r.getY() + 4.0f);
-                edge.quadraticTo (r.getX() + 0.5f, r.getY() + 0.5f, r.getX() + 4.0f, r.getY() + 0.5f);
-                edge.lineTo (r.getRight() - 4.0f, r.getY() + 0.5f);
-                edge.quadraticTo (r.getRight() - 0.5f, r.getY() + 0.5f, r.getRight() - 0.5f, r.getY() + 4.0f);
-                edge.lineTo (r.getRight() - 0.5f, r.getBottom());
-                g.setColour (juce::Colours::black.withAlpha (selected ? 0.55f : 0.4f));
-                g.strokePath (edge, juce::PathStrokeType (1.0f));
-                if (selected) // luz en el canto superior, como la del marco
-                {
-                    g.setColour (juce::Colours::white.withAlpha (0.10f));
-                    g.drawHorizontalLine (juce::roundToInt (r.getY() + 1.5f), r.getX() + 4.0f, r.getRight() - 4.0f);
-                }
-            }
+            const auto r = paintFolderTab (g, getLocalBounds().toFloat(), cardTop, selected, highlighted);
             // LED rojo encendido/apagado, como los interruptores de la interfaz
             const auto d = juce::jmin (12.0f, r.getHeight() - 5.0f); // inactiva (14,5 px de alto): 9,5 px
             const auto led = juce::Rectangle<float> (d, d).withCentre ({ r.getX() + 6.0f + d * 0.5f, r.getCentreY() });

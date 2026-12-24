@@ -413,7 +413,7 @@ public:
         signalStrip.onNavigate = [this] (const juce::String& anchor, const juce::StringArray& ids)
         {
             const auto id = anchor.isNotEmpty() ? anchor : ids[0];
-            auto* c = id.isNotEmpty() ? findParamControl (rows, id) : nullptr;
+            auto* c = id.isNotEmpty() ? revealParamControl (id) : nullptr;
             slideToComponent (c);
         };
         signalStrip.onShowControls = [this] (const juce::String& title, const juce::String& anchor, const juce::StringArray& ids,
@@ -692,14 +692,11 @@ public:
         // el cuerpo de ~469 px de alto en el rack, 469 x 1600 / 505 = 1486 -> 1490 px de ancho mínimo; se estira al ancho visible
         mmSection.withCombo (s, "mmModel").withBody (minimoogPanel, 0, 1490);
         minimoogPanel.make = [this] { return std::make_unique<MinimoogPanel> (koni); };
-        // DDSP Neural Network: tres módulos de 2U (UI/DdspPanel.h, maqueta aprobada: User/UI/DDSP-ML v3_C), 1560 x 464 cada uno
+        // DDSP Neural Network: un módulo de 2U con sus tres tableros en pestañas a su izquierda (UI/DdspTabs.h)
         ddspSection.withBody (ddspPanel, 0, 1530).withResetSource ([] { return DdspUi::extraIds(); });
-        ddspArtSection.withBody (ddspArtPanel, 0, 1530);
-        ddspPitchSection.withBody (ddspPitchPanel, 0, 1530);
-        for (auto* c : { &ddspSection, &ddspArtSection, &ddspPitchSection }) c->bodyFlush = true;
-        ddspPanel.make = [this] { return DdspUi::makeModelBoard (ddspUi(), ddspActions()); };
-        ddspArtPanel.make = [this] { return DdspUi::makeArtBoard (ddspUi(), ddspActions()); };
-        ddspPitchPanel.make = [this] { return DdspUi::makePitchBoard (ddspUi(), ddspActions()); };
+        ddspSection.bodyFlush = true;
+        ddspPanel.make = [this] { return std::make_unique<DdspBoards> (ddspUi(), ddspActions()); };
+        ddspPanel.setup = [this] (DdspBoards&) { ddspTabs.showSelected(); };
         // ANS: a todo el ancho de la fila (como los paneles de aparato); Speed, Emulsion, placa, registros y herramientas en
         // AnsRack. Los registros son barras, no mandos: entran en el Reset del bloque por su lista
         ansSection.withCombo (s, "ansScore").withExtraToggle (s, "ansHold", "Hold")
@@ -881,7 +878,7 @@ public:
         for (auto* c : std::initializer_list<juce::Component*> { &signalStrip, &waveSection, &filter, &complexSection, &noiseSection, &thereminSection,
                                                                  &vl1Section, &styloSection, &omniSection,
                                                                  &drumSection, &drumPatternSection, &fmSection, &chipSection, &mdSection, &snesSection, &n64Section, &oplSection, &mt32Section, &gusSection, &fm1Section, &pvSection,
-                                                                 &mmSection, &ddspSection, &ddspArtSection, &ddspPitchSection,
+                                                                 &mmSection, &ddspTabs,
                                                                  &ansSection, &filterEnvSection, &satSection,
                                                                  &ampEnvSection })
             rows.addChildComponent (*c);
@@ -1554,7 +1551,8 @@ private:
         gusSection.setVisible (engine == 15);
         fm1Section.setVisible (engine == 16);
         mmSection.setVisible (engine == 17);
-        for (auto* c : { &ddspSection, &ddspArtSection, &ddspPitchSection }) c->setVisible (engine == 18);
+        ddspTabs.setVisible (engine == 18);
+        ddspTabs.showSelected();
         // Drum Machine con panel de kit (TR-808, CR-78, Mini Pops 7): su módulo sustituye a Drum Kit y Pattern
         shownDrumPanel = drumKitPanelShown();
         drumKitSection.setVisible (shownDrumPanel);
@@ -1575,7 +1573,7 @@ private:
             { [this] (bool on) { mt32Panel.setActive (on); }, engine == 14 },
             { [this] (bool on) { gusPanel.setActive (on); }, engine == 15 },
             { [this] (bool on) { minimoogPanel.setActive (on); }, engine == 17 },
-            { [this] (bool on) { ddspPanel.setActive (on); ddspArtPanel.setActive (on); ddspPitchPanel.setActive (on); }, engine == 18 } };
+            { [this] (bool on) { ddspPanel.setActive (on); }, engine == 18 } };
         for (const auto& [set, on] : lazy) if (! on) set (false);
         for (const auto& [set, on] : lazy) if (on) set (true);
         if (shownDrumPanel)
@@ -2853,7 +2851,7 @@ private:
             case 14: return { { 1.0f, { &mt32Section }, 0 } };
             case 16: return { { 2.4f, { &fm1Section }, 1 } }; // la pantalla del aparato
             case 17: return { { 1.0f, { &mmSection }, 0 } };
-            case 18: return { { 1.0f, { &ddspSection }, 0 }, { 1.0f, { &ddspArtSection }, 0 }, { 1.0f, { &ddspPitchSection }, 0 } };
+            case 18: return { { 1.0f, { &ddspTabs }, 0 } };
             case 15: return { { 1.0f, { &gusSection }, 0 } };
             default: return { { 1.0f, { &ansSection }, 1 } };
         }
@@ -3096,6 +3094,13 @@ private:
         return nullptr;
     }
 
+    // Ídem en el rack; si está en otra pestaña del DDSP, antes la abre
+    juce::Component* revealParamControl (const juce::String& id)
+    {
+        ddspTabs.reveal (id);
+        return findParamControl (rows, id);
+    }
+
     // IDs de los mandos visibles de c (en su orden), sin la tira SIGNAL
     void visibleParamIds (juce::Component& c, juce::StringArray& ids)
     {
@@ -3109,12 +3114,13 @@ private:
 
     // Etiqueta de una ficha de la tira SIGNAL: sus controles en una ventana anclada a la ficha (CallOutBox), con los mismos
     // parámetros que el panel. Sin lista propia (operadores), los de la sección que contiene el mando de anchor (en el
-    // panel o en la ventana de ENGINE). Se cierra al pulsar fuera; no cambia el panel ni el scroll
+    // panel o en la ventana de ENGINE). Se cierra al pulsar fuera; no cambia el panel (salvo la
+    // pestaña del DDSP, si el mando está en otra) ni el scroll
     void showStripControls (const juce::String& heading, const juce::String& anchor, juce::StringArray ids, juce::Rectangle<int> area)
     {
         if (ids.isEmpty() && anchor.isNotEmpty())
         {
-            auto* c = findParamControl (rows, anchor);
+            auto* c = revealParamControl (anchor);
             if (c == nullptr && engineWindow != nullptr)
                 c = findParamControl (*engineWindow, anchor);
             while (c != nullptr && dynamic_cast<Section*> (c) == nullptr)
@@ -3899,9 +3905,8 @@ private:
             }
             else if (engine == 18)
             {
-                // DDSP Neural Network: tres módulos de 2U, de izquierda a derecha
-                for (auto* c : { &ddspSection, &ddspArtSection, &ddspPitchSection })
-                    m.push_back ({ { { { c }, {}, true } } });
+                // DDSP Neural Network: un solo módulo de 2U con pestañas (DdspTabs)
+                m.push_back ({ { { { &ddspTabs }, {}, true } } });
             }
             else if (engine == 9)
             {
@@ -4854,7 +4859,7 @@ private:
     LazyPanel<SnesPanel> snesPanel;           // ídem con snesSection
     LazyPanel<N64Panel> n64Panel;             // ídem con n64Section
     LazyPanel<MinimoogPanel> minimoogPanel;   // ídem con mmSection
-    LazyPanel<DdspUi::Board> ddspPanel, ddspArtPanel, ddspPitchPanel; // ídem con los tres módulos del DDSP
+    LazyPanel<DdspBoards> ddspPanel; // ídem con el del DDSP
     std::weak_ptr<DdspUi::Model> ddspShared;
     LazyPanel<OplBoardPanel> oplBoardPanel;   // ídem con oplSection
     LazyPanel<Mt32Panel> mt32Panel;           // ídem con mt32Section
@@ -4890,10 +4895,11 @@ private:
             pvSection { "Polivoks" }, ansSection { "ANS" },
             mdSection { "Sega Mega Drive" }, snesSection { "Nintendo SNES" },
             n64Section { "Nintendo 64" }, oplSection { "Yamaha OPL" }, mt32Section { "Roland MT-32" }, gusSection { "Gravis UltraSound" }, fm1Section { "M-VAVE FM-1" },
-            mmSection { "Minimoog Model D" }, ddspSection { "DDSP Neural Network" }, ddspArtSection { "DDSP: Articulation, Tone, Voices" }, ddspPitchSection { "DDSP: Pitch, Loudness, Ensemble" },
+            mmSection { "Minimoog Model D" }, ddspSection { "DDSP Neural Network" },
             flangerSection { "Flanger" }, fshiftSection { "Freq Shifter" }, leslieSection { "Leslie" }, springSection { "Spring Reverb" }, eqSection { "Equalizer" },
             transSection { "Transient" }, deessSection { "De-esser" }, sidechainSection { "Sidechain" }, compSection { "Compressor" }, limiterSection { "Limiter" },
             ampSection { "Amplifier" }, waveSection { "Wave" };
+    DdspTabs ddspTabs { koni.apvts.state, ddspSection, ddspPanel }; // contiene ddspSection
     Section drumKitSection { "Drum Machine" }; // Drum Machine con panel de kit (TR-808, CR-78, Mini Pops 7): ver drumKitPanelShown
     std::unique_ptr<PanelDialog> panel;
     juce::Component::SafePointer<ParamPanel> paramPanel; // el último diálogo de parámetros abierto (nulo al cerrarse)

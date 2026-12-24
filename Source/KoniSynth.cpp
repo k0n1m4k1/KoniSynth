@@ -4591,6 +4591,7 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/N64Panel.h"        // panel del motor N64 con el aspecto de la consola (tras ChipPanel)
 #include "UI/MinimoogPanel.h"   // panel del motor Minimoog con la disposición del aparato (tras Vl1Panel: VlLook)
 #include "UI/DdspPanel.h"       // panel del motor DDSP Neural Network (maqueta User/UI/DDSP-ML v3_C)
+#include "UI/DdspTabs.h"        // sus tres tableros en un módulo con pestañas (tras SourceTabs: paintFolderTab)
 #include "UI/Mt32Panel.h"       // panel del motor Roland MT-32 con el frontal del aparato (tras Displays: Mt32Lcd, y ChipPanel)
 #include "UI/OplBoardPanel.h"   // panel del motor OPL: la placa de cada modelo (tras ChipPanel: ChipButton, RackSurface)
 #include "UI/GusPanel.h"        // panel del motor Gravis UltraSound: la tarjeta (tras Displays: GusDisplay)
