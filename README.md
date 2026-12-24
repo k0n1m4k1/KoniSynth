@@ -17,7 +17,7 @@
 
 **Open-source synth lab with circuit- and firmware-accurate emulations of the Moog Minimoog Model D, Stylophone, Yamaha DX7, Casio VL-1,
 Polivoks, Nintendo NES and Game Boy chips, Suzuki Omnichord, Sega Mega Drive (YM2612 and YM3438 FM), Roland
-TR-606/TR-707/TR-808/TR-909, M-VAVE FM-1 and others.** Eighteen engines spanning a century of electronic instruments,
+TR-606/TR-707/TR-808/TR-909, M-VAVE FM-1 and others.** Nineteen engines spanning a century of electronic instruments,
 from the 1920 theremin to a 2026 FM synth, in one free plugin: **VST3**, **CLAP** and **standalone**, on **Windows**
 and **Linux**, and on **macOS** with an **Audio Unit** for Logic Pro: see [macOS](#macos).
 
@@ -31,11 +31,14 @@ and **Linux**, and on **macOS** with an **Audio Unit** for Logic Pro: see [macOS
   Mega Drive, SNES, N64, NES and Game Boy, each with the chip's own limits.
 - **A synth of its own.** The Synth engine is not an emulation: a Moog-style ladder, 14 filters, unison, wavetable, samples,
   physical models, analog drift, an 8-slot matrix and MPE.
+- **Neural voices and instruments, on your CPU.** Singers, strings, brass, woodwinds and saxophones from a small neural network
+  that plays live from MIDI, with no server: consonants, four-part harmony from one finger, and
+  [open models](https://huggingface.co/collections/k0n1m4k1/konisynth-ddsp-neural-network-6b2c10a3ea31c1066d8dc6d4) of our own.
 - **Play any MIDI file, and render it.** A built-in MIDI player with a play-along mode, and **Render Stems**: one WAV per
   track, each with its own preset, faster than real time.
 - **Measured, not guessed.** Hardware figures come from datasheets, decaps and reference emulators, cited in the code;
   sounds are checked against recordings and by ear.
-- **568 factory presets**, an AI agent interface (MCP), and no added latency.
+- **613 factory presets**, an AI agent interface (MCP), and no added latency.
 - **Light on the stage.** MinimalDAW shrinks the window to one bar (engine, presets, PANIC) for playing from a MIDI
   controller: one Synth note goes from 24 % of a core with the full window to 4 % ([measured](docs/specifications.md#minimaldaw)).
 
@@ -78,6 +81,7 @@ Each engine opens its own panel, laid out like the original front panel:
 | Roland MT-32 | MT-32 / CM-32L through Munt, with **your own ROMs**; its LCD and named patch list | [mt32.md](docs/engines/mt32.md) |
 | Gravis UltraSound | GF1 wavetable chip (Classic, MAX, Extreme) with **your own patches**: output rate set by the active voices, logarithmic volume ramps, card memory | [gravis-ultrasound.md](docs/engines/gravis-ultrasound.md) |
 | M-VAVE FM-1 | Runs the FM-1's own `.fwsc` firmware on an emulated CPU, with its 240 x 240 screen; **bring your own firmware** (stock or community), none is included; it starts with *None* until you choose one in *Firmware* | (manual pending; figures in [specifications.md](docs/specifications.md)) |
+| DDSP Neural Network | Voices, strings, brass, woodwinds and saxophones from a small neural network (DDSP, 2020), with choirs, Auto Harmony, consonants and solfège; **bring the model files**, a free download from [Hugging Face](https://huggingface.co/collections/k0n1m4k1/konisynth-ddsp-neural-network-6b2c10a3ea31c1066d8dc6d4) (non-commercial licence) | [ddsp.md](docs/engines/ddsp.md) |
 
 ## Features
 
@@ -103,13 +107,15 @@ Each engine opens its own panel, laid out like the original front panel:
 **Performance**
 - Arpeggiator, step sequencer (up to 32 steps), chord memory (one-finger chords, learned from your keyboard), 8 macros, MIDI Learn on every knob and on the transport buttons, undo/redo.
   The first three live next to the on-screen keyboard (see [Arpeggiator, sequencer and chord memory](#arpeggiator-sequencer-and-chord-memory)).
+- X/Y pad for every engine in place of the piano: continuous pitch and level, with snap, hold, automatic transitions and
+  routes of marks ([guide](docs/guides/16-xy-pad.md)).
 - Transpose and a scale quantizer (14 scales) under the on-screen keyboard; the computer keyboard plays too.
 - Fine tune, Scala `.scl`/`.kbm` microtuning and MTS-ESP.
 - Audio input through the effects, or as the modulator of a vocoder (VP-330 with 10 bands, 16 or 32 bands).
 - Transport: record the session to WAV, play audio files, import and export MIDI (SysEx too).
 
 **Presets**
-- 568 factory presets, including recreations of well-known instruments from the 1920s to today.
+- 613 factory presets, including recreations of well-known instruments from the 1920s to today.
 - A searchable browser with filters by category and engine, favorites on keys 1-9, export and import of user presets.
 - Every preset says how to play it, and the keyboard greys out the keys outside its range.
 

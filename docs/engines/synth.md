@@ -700,7 +700,7 @@ These are the Synth's own design choices, not an emulation of a particular unit.
 
 ## Factory presets
 
-325 of the 568 factory presets use the Synth; none of them uses a sample. In the browser, the **Sample** tag marks a
+325 of the 613 factory presets use the Synth; none of them uses a sample. In the browser, the **Sample** tag marks a
 preset that plays a sample of its own, and the **Math** tag one that uses the Math Models source (any of its models,
 Modal included). The 77 added in 1.0.0 and the new categories are described in [Synth preset bank](../preset-bank-2026-10-28.md).
 
