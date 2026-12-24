@@ -7,7 +7,7 @@
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#installation)
 [![Formats](https://img.shields.io/badge/formats-VST3%20%7C%20CLAP%20%7C%20AU%20%7C%20standalone-lightgrey)](#installation)
 
-**Version 1.2.1** · by **@k0n1m4k1** 🇪🇸 · GNU AGPLv3
+**Version 1.2.2** · by **@k0n1m4k1** 🇪🇸 · GNU AGPLv3
 
 **[Website](https://konisynth.es)** · **[Manual](https://konisynth.es/manual/)** ·
 **[Download](https://github.com/k0n1m4k1/KoniSynth/releases)** · [Specifications](docs/specifications.md)
@@ -315,7 +315,7 @@ any of the three.
 
 | Suite | What it checks |
 |---|---|
-| `test_units.py` | Undo/redo, transport (WAV bit-exact, MIDI timing), play along, Scala tuning, saturation |
+| `test_units.py` | Undo/redo, transport (WAV bit-exact, MIDI timing), play along, Scala tuning, saturation, PAiA 3750 sequencer, skin textures released before the plugin is unloaded |
 | `test_regression.py` | Bit-exact renders of 12 engines with a fixed seed against stored hashes |
 | `test_filters.py` | Filter responses and slopes, ladder self-oscillation, stability and quality modes, Clean Drive |
 | `test_voice.py` | Per-voice saturation, analog VCA, microtuning, plucked string, Osc 2 wavetable and sample, effects order |
@@ -328,7 +328,7 @@ any of the three.
 | `test_paia.py` | PAiA 3750 voices against an original unit: pitch and decay of each voice, the BASS accent, kit level, trimmers |
 | `test_tr707.py` | TR-707 with synthetic ROMs: sound regions, choke pairs, key maps, sliders, pattern memory; silent without ROMs |
 | `test_tr727.py` | TR-727 silent without ROMs; with `KONI_TR727_ROMS_REAL` each pad plays its region |
-| `test_panic.py` | PANIC silences every engine and effect tail |
+| `test_panic.py` | PANIC silences every engine and effect tail, and stops the rhythms that play on their own |
 | `test_extremes.py` | Synth phases at extreme pitch and modulation, and no stuck notes after All Notes Off |
 
 With `--live`, two more suites drive the real standalone: preset versioning (`test_preset_live.py`) and Render Stems

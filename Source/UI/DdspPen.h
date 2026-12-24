@@ -73,6 +73,45 @@ inline Colour ink (Colour colour)
 enum class Face { mono, small, tiny, silk, title, label, value, button };
 enum class Anchor { left, centre, right };
 
+inline juce::String installedOr (const char* preferred, const juce::String& fallback)
+{
+    return juce::Font::findAllTypefaceNames().contains (preferred) ? juce::String (preferred) : fallback;
+}
+
+inline const juce::String& monospaced()
+{
+    static const auto name = installedOr ("Consolas", juce::Font::getDefaultMonospacedFontName());
+    return name;
+}
+
+inline const juce::String& sansSerif()
+{
+    static const auto name = installedOr ("Segoe UI", juce::Font::getDefaultSansSerifFontName());
+    return name;
+}
+
+inline juce::Font makeFont (const juce::String& typeface, float points, bool isBold)
+{
+    return juce::Font (juce::FontOptions (typeface, 12.0f, isBold ? juce::Font::bold : juce::Font::plain).withPointHeight (points));
+}
+
+// Las letras, creadas una vez. Como Skin::Textures, no pueden ser estáticas: en Windows retienen DirectWrite, y se soltarían al
+// descargar el DLL. Las borra JUCE al cerrarse la última instancia. Solo hilo de mensajes
+struct Fonts final : public juce::DeletedAtShutdown
+{
+    ~Fonts() override { clearSingletonInstance(); }
+
+    const std::array<juce::Font, 8> byFace { makeFont (monospaced(), 10.5f, false), makeFont (monospaced(), 9.5f, false),
+                                             makeFont (sansSerif(), 10.0f, true),   makeFont (sansSerif(), 10.5f, true),
+                                             makeFont (sansSerif(), 12.5f, true),   makeFont (sansSerif(), 12.0f, true),
+                                             makeFont (sansSerif(), 11.5f, false),  makeFont (sansSerif(), 11.0f, true) }; // en el orden de Face
+
+    JUCE_DECLARE_SINGLETON_SINGLETHREADED_INLINE (Fonts, false)
+
+private:
+    Fonts() = default;
+};
+
 struct Pen
 {
     juce::Graphics& g;
@@ -82,11 +121,7 @@ struct Pen
     // Letra
     static juce::Font font (Face face)
     {
-        static const juce::Font fonts[] = { makeFont (monospaced(), 10.5f, false), makeFont (monospaced(), 9.5f, false),
-                                            makeFont (sansSerif(), 10.0f, true),   makeFont (sansSerif(), 10.5f, true),
-                                            makeFont (sansSerif(), 12.5f, true),   makeFont (sansSerif(), 12.0f, true),
-                                            makeFont (sansSerif(), 11.5f, false),  makeFont (sansSerif(), 11.0f, true) }; // en el orden de Face
-        return fonts[(int) face];
+        return Fonts::getInstance()->byFace[(size_t) face];
     }
 
     static float width (const juce::String& text, Face face) { return juce::GlyphArrangement::getStringWidth (font (face), text); }
@@ -342,27 +377,5 @@ struct Pen
 
 private:
     static juce::Rectangle<float> circle (Point centre, float radius) { return { centre.x - radius, centre.y - radius, 2.0f * radius, 2.0f * radius }; }
-
-    static juce::String installedOr (const char* preferred, const juce::String& fallback)
-    {
-        return juce::Font::findAllTypefaceNames().contains (preferred) ? juce::String (preferred) : fallback;
-    }
-
-    static const juce::String& monospaced()
-    {
-        static const auto name = installedOr ("Consolas", juce::Font::getDefaultMonospacedFontName());
-        return name;
-    }
-
-    static const juce::String& sansSerif()
-    {
-        static const auto name = installedOr ("Segoe UI", juce::Font::getDefaultSansSerifFontName());
-        return name;
-    }
-
-    static juce::Font makeFont (const juce::String& typeface, float points, bool isBold)
-    {
-        return juce::Font (juce::FontOptions (typeface, 12.0f, isBold ? juce::Font::bold : juce::Font::plain).withPointHeight (points));
-    }
 };
 } // namespace DdspUi

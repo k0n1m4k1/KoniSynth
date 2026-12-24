@@ -72,6 +72,7 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "Dsp/Biquad.h"
 #include "Dsp/BlepBuffer.h" // antes de la caja de ritmos: las ROM del TR-909 se reconstruyen con escalones de banda limitada
 
+#include "Engines/PaiaSequencer.h"
 #include "Engines/DrumMachine.h"
 
 #include "Engines/Omnichord.h"
@@ -656,29 +657,20 @@ public:
     // TR-606 (DrumMachine: stepReset606...): STEP RESET, salto al D.S., compás de arranque de TRACK PLAY (índice en la memoria
     // de 704), patrón que suena (1-32; 0 nada) y compás de la pista que suena (índice; -1 fuera de TRACK PLAY)
     void drum606StepReset() { drumMachine.stepReset606.store (true); }
-    // PAiA 3750 (DrumMachine: secuenciador de eventos). Pads: índice DrumMachine::PaiaPad (0-6 sonidos, REST, REPEAT, RESET,
-    // PLAY, BRIDGE, PROGRAM); el audio los aplica en el bloque siguiente
-    void paiaTouch (int pad, bool down)
-    {
-        const auto bit = 1u << pad;
-        if (down)
-        {
-            drumMachine.paiaHeld.fetch_or (bit);
-            drumMachine.paiaPressed.fetch_or (bit);
-        }
-        else
-            drumMachine.paiaHeld.fetch_and (~bit);
-    }
-    int getPaiaScore() const { return drumMachine.paiaScore.load(); }
-    void setPaiaScore (int i) { drumMachine.paiaScore.store (juce::jlimit (0, 1, i)); }
+    // PAiA 3750: pads de su secuenciador (PaiaSequencer::Pad); el audio los aplica en el bloque siguiente
+    void paiaTouch (int pad, bool down) { drumMachine.paia.touch (pad, down); }
+    bool isPaiaHeld (int pad) const { return drumMachine.paia.isHeld (pad); }
+    int getPaiaScore() const { return drumMachine.paia.score.load(); }
+    void setPaiaScore (int i) { drumMachine.paia.score.store (juce::jlimit (0, 1, i)); }
     bool getPaiaSave() const { return paiaSave.load(); }
     void setPaiaSave (bool on) { paiaSave.store (on); }
     // LED: bit 0 PROGRAM, 1 BRIDGE, 2 en marcha (PLAY)
     int getPaiaLeds() const
     {
-        return (drumMachine.paiaProgramOn.load() ? 1 : 0) | (drumMachine.paiaBridgeOn.load() ? 2 : 0) | (drumMachine.paiaPlayOn.load() ? 4 : 0);
+        const auto& paia = drumMachine.paia;
+        return (paia.isProgramming() ? 1 : 0) | (paia.isInBridge() ? 2 : 0) | (paia.isPlaying() ? 4 : 0);
     }
-    int getPaiaCounter() const { return drumMachine.paiaCounter.load(); }
+    int getPaiaCounter() const { return drumMachine.paia.currentEvent(); }
     void drum606Segno() { drumMachine.segno606.store (true); }
     void set606TrackStart (int index) { drumMachine.trackStart606.store (index); }
     int get606Playing() const { return drumMachine.playing606.load (std::memory_order_relaxed); }
@@ -2309,11 +2301,11 @@ public:
             {
                 auto* e = xml->createNewChildElement ("PAIA");
                 e->setAttribute ("save", paiaSave.load() ? 1 : 0);
-                e->setAttribute ("score", drumMachine.paiaScore.load());
+                e->setAttribute ("score", drumMachine.paia.score.load());
                 if (paiaSave.load())
                 {
                     juce::String hex;
-                    for (const auto& b : drumMachine.paiaMem)
+                    for (const auto& b : drumMachine.paia.memory)
                         hex << juce::String::toHexString ((int) b.load()).paddedLeft ('0', 2);
                     e->setAttribute ("memory", hex);
                 }
@@ -2523,10 +2515,10 @@ public:
                 {
                     const auto* e = xml->getChildByName ("PAIA");
                     paiaSave.store (e == nullptr || e->getIntAttribute ("save", 1) != 0);
-                    drumMachine.paiaScore.store (e != nullptr ? juce::jlimit (0, 1, e->getIntAttribute ("score", 0)) : 0);
+                    drumMachine.paia.score.store (e != nullptr ? juce::jlimit (0, 1, e->getIntAttribute ("score", 0)) : 0);
                     const auto hex = e != nullptr ? e->getStringAttribute ("memory") : juce::String();
-                    for (size_t i = 0; i < drumMachine.paiaMem.size(); ++i)
-                        drumMachine.paiaMem[i].store ((std::uint8_t) (hex.length() >= (int) (2 * i + 2) ? hex.substring ((int) (2 * i), (int) (2 * i + 2)).getHexValue32() : 0));
+                    for (size_t i = 0; i < drumMachine.paia.memory.size(); ++i)
+                        drumMachine.paia.memory[i].store ((std::uint8_t) (hex.length() >= (int) (2 * i + 2) ? hex.substring ((int) (2 * i), (int) (2 * i + 2)).getHexValue32() : 0));
                     if (e != nullptr)
                         xml->removeChildElement (xml->getChildByName ("PAIA"), true);
                 }

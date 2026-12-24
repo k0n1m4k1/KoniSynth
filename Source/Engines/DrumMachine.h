@@ -2426,9 +2426,15 @@ struct DrumMachine
 {
     void prepare (double sr) { sampleRate = sr; kit.prepare (sr); reset(); }
     void reseed (juce::int64 seed) { kit.reseed (seed); }
-    void reset() { kit.reset(); clock.restart(); paiaNext = 0.0; pattern = pattern2 = -2; m808Running = m78Running = m606Running = m909Running = m727Running = false; numFlam909 = numFlam727 = 0; ledStep.store (-1, std::memory_order_relaxed); }
+    void reset() { kit.reset(); clock.restart(); paia.restartClock(); pattern = pattern2 = -2; m808Running = m78Running = m606Running = m909Running = m727Running = false; numFlam909 = numFlam727 = 0; ledStep.store (-1, std::memory_order_relaxed); }
     // PANIC (silencio total): el ritmo queda parado hasta la siguiente nota, otra elección de ritmo o Play (hilo de audio)
-    void stopRhythm() { rhythmStopped = true; stopSelTaken = false; resumeRhythm.store (false); }
+    void stopRhythm()
+    {
+        rhythmStopped = true;
+        stopSelTaken = false;
+        resumeRhythm.store (false);
+        paia.stop(); // su PLAY queda enclavado: sin esto seguiría sonando
+    }
 
     // TR-909: ROM de charles y platillos que aporta el usuario (KoniSynth::rebuildTr909Roms las lee y las publica aquí)
     DataSlot<Tr909Roms> rom909;
@@ -2437,17 +2443,7 @@ struct DrumMachine
     // TR-707: las suyas (KoniSynth::rebuildTr707Roms; mismo formato, Tr727Roms con is707)
     DataSlot<Tr727Roms> rom707;
 
-    // PAiA 3750: secuenciador de eventos (User/Drum Machine/PAiA-3750/MANUAL-NOTES.md §3). Memoria de 2 × 5101: 4 páginas de
-    // 64 eventos (SCORE 1, SCORE 2, puente de 1, puente de 2), un byte por evento: bits 0-6 = los sonidos (Paia3750::Sound),
-    // bit 7 = REPEAT (en el aparato, en lógica inversa; aquí 1 = REPEAT). Ningún bit = REST. La escribe el hilo de audio
-    // (PROGRAM) y la UI (cargar, borrar); se lee desde los dos
-    enum PaiaPad { paiaRest = 7, paiaRepeat, paiaReset, paiaPlay, paiaBridge, paiaProgram, numPaiaPads };
-    static constexpr int paiaEvents = 64, paiaPages = 4;
-    std::array<std::atomic<std::uint8_t>, paiaEvents * paiaPages> paiaMem {};
-    std::atomic<std::uint32_t> paiaPressed { 0 }, paiaHeld { 0 }; // pads tocados (los consume el audio) y mantenidos (bit = PaiaPad)
-    std::atomic<int> paiaScore { 0 };                             // SCORE 1 / 2
-    std::atomic<int> paiaCounter { 0 };                           // contador de eventos (IC12), para la UI
-    std::atomic<bool> paiaProgramOn { false }, paiaBridgeOn { false }, paiaPlayOn { false }; // LED PROGRAM, LED BRIDGE, PLAY
+    PaiaSequencer paia; // PAiA 3750: pads, memoria y reloj de su secuenciador
 
 
     // LED encendido de la fila de pasos (se lee desde la UI): posición en el compás del último paso, 0..15; -1 parado
@@ -2710,7 +2706,13 @@ struct DrumMachine
         const auto pattern727 = isTr7x7 (kitIndex) && track727 == 0 ? juce::jlimit (0, 64, choice606 (is707 ? p.d707Pattern : p.d727Pattern)) : 0;
         const auto mode727 = pattern727 > 0 || track727 > 0;
         // PAiA 3750: su secuenciador (en marcha o programando) calla la lista de ritmos, como las memorias de los demás
-        const auto modePaia = kitIndex == kitPaia && runPaia (out.getNumSamples(), (double) p.drumTempo->load(), accent, hits, numHits);
+        const auto playPaiaSound = [&] (int sample, int sound)
+        {
+            if (numHits < (int) hits.size())
+                hits[(size_t) numHits++] = { sample, (int) DrumVoice::WBPA + sound, 0.75f + 0.5f * accent }; // nivel fijo del aparato
+        };
+        const auto modePaia = kitIndex == kitPaia
+                              && paia.process (out.getNumSamples(), sampleRate, (double) p.drumTempo->load(), transport, playPaiaSound);
         const auto memoryMode = mode808 || mode606 || mode909 || mode727 || modePaia; // la lista de ritmos (Pattern, + Pattern) calla
         // Parado por PANIC: vuelve, desde el principio, si se elige otra cosa (ritmo de la lista, memoria o pista, teclas del
         // CR-78, kit; también al cargar un preset) o con Play del lateral (resumeRhythm). Antes solo volvía con una nota MIDI:
@@ -3714,109 +3716,6 @@ struct DrumMachine
         stepCount.store (running ? clock.lastFired : -1, std::memory_order_relaxed);
     }
 
-    // PAiA 3750: pads y reloj del secuenciador en este bloque (MANUAL-NOTES.md §3.3-3.6). Los pads tocados se aplican al
-    // principio del bloque (latencia de un bloque como mucho, como un clic en la UI). Reloj: un evento por semicorchea del
-    // BPM (Tempo); el aparato no tiene escala (TEMPO "off" ... "max", hasta ~11 eventos/s [C], 165 BPM en semicorcheas).
-    // Devuelve si el secuenciador está activo (en marcha o en PROGRAM)
-    template <typename Hits>
-    bool runPaia (int n, double bpm, float accent, Hits& hits, int& numHits)
-    {
-        const auto bit = [] (int pad) { return 1u << pad; };
-        const auto pressed = paiaPressed.exchange (0);
-        const auto held = paiaHeld.load();
-        auto program = paiaProgramOn.load(), bridge = paiaBridgeOn.load(), playing = paiaPlayOn.load();
-        auto counter = paiaCounter.load();
-        const auto page = [&] { return (bridge ? 2 : 0) + juce::jlimit (0, 1, paiaScore.load()); };
-        const auto at = [&] (int i) -> std::atomic<std::uint8_t>& { return paiaMem[(size_t) (page() * paiaEvents + (i & (paiaEvents - 1)))]; };
-        const auto level = 0.75f + 0.5f * accent; // nivel fijo del aparato (fire lo lleva a 1)
-        const auto sound = [&] (int sample, unsigned voices)
-        {
-            for (int v = 0; v < Paia3750::numSounds; ++v)
-                if ((voices >> v & 1u) != 0 && numHits < (int) hits.size())
-                    hits[(size_t) numHits++] = { sample, (int) DrumVoice::WBPA + v, level };
-        };
-        // Un ciclo de reloj en lectura: el evento del contador; el REPEAT vuelve al principio sin ocupar tiempo (§3.1) y, con
-        // BRIDGE tocado en ese momento, pasa al puente; si no, vuelve a la parte principal (§3.4)
-        const auto step = [&] (int sample)
-        {
-            auto e = (unsigned) at (counter).load();
-            if ((e & 0x80u) != 0)
-            {
-                counter = 0;
-                bridge = (paiaHeld.load() & bit (paiaBridge)) != 0;
-                e = (unsigned) at (0).load();
-                if ((e & 0x80u) != 0) e = 0; // REPEAT en el primer evento: patrón vacío
-            }
-            sound (sample, e & 0x7fu);
-            counter = (counter + 1) & (paiaEvents - 1); // sin REPEAT, da la vuelta a los 64 (§3.1)
-        };
-        // Un ciclo en escritura: el evento de los pads (REST = ninguno) en el contador, suena y avanza
-        const auto write = [&] (int sample, unsigned pads)
-        {
-            at (counter).store ((std::uint8_t) (pads & 0x7fu));
-            sound (sample, pads & 0x7fu);
-            counter = (counter + 1) & (paiaEvents - 1);
-        };
-        const auto drums = (pressed & 0xffu); // 7 sonidos y REST
-        if ((pressed & bit (paiaReset)) != 0) // RESET: contador a 0, fuera de PROGRAM y de PLAY; BRIDGE tocado = modo puente
-        {
-            counter = 0;
-            program = playing = false;
-            bridge = (held & bit (paiaBridge)) != 0;
-        }
-        if ((pressed & bit (paiaProgram)) != 0) program = true;
-        if ((pressed & bit (paiaRepeat)) != 0)
-        {
-            if (program) // marca el punto de repetición y vuelve al principio
-            {
-                at (counter).store (0x80u);
-                counter = 0;
-            }
-            else // en marcha: vuelve al principio; con BRIDGE tocado, al del puente (§3.5)
-            {
-                counter = 0;
-                bridge = (held & bit (paiaBridge)) != 0;
-            }
-        }
-        const auto period = 60.0 / (juce::jmax (1.0, bpm) * 4.0) * sampleRate;
-        if (drums != 0)
-        {
-            if (program)
-                write (0, drums);
-            else if ((drums & bit (paiaRest)) != 0) // REST fuera de PROGRAM: avance manual de un evento (§3.6)
-                step (0);
-            else // fuera de PROGRAM, un pad de sonido suena sin avanzar [E: el manual no lo describe]
-                sound (0, drums & 0x7fu);
-            paiaNext = period; // mantenido, se repite al ritmo del TEMPO
-        }
-        if ((pressed & bit (paiaPlay)) != 0 && ! playing)
-        {
-            playing = true;
-            paiaNext = 0.0;
-        }
-        // Reloj: corre en PLAY, o con un pad mantenido (en PROGRAM escribe; fuera, REST es un PLAY no enclavado)
-        const auto holdWrite = program && (held & 0xffu) != 0;
-        const auto holdRest = ! program && (held & bit (paiaRest)) != 0;
-        if (playing || holdWrite || holdRest)
-        {
-            while (paiaNext < (double) n)
-            {
-                const auto sample = juce::jmax (0, (int) paiaNext);
-                if (holdWrite) write (sample, paiaHeld.load() & 0xffu);
-                else step (sample);
-                paiaNext += period;
-            }
-            paiaNext -= (double) n;
-        }
-        else
-            paiaNext = 0.0;
-        paiaProgramOn.store (program);
-        paiaBridgeOn.store (bridge);
-        paiaPlayOn.store (playing);
-        paiaCounter.store (counter);
-        return playing || program;
-    }
-
     // CR-78 CANCEL VOICE (OM p. 3, elemento 19; SN PDF p. 9 punto 4: se lee en cada ciclo, efecto inmediato): la voz de un
     // golpe de ritmo preset que su tecla calla. Grupos del panel: CYMBAL + HIGH HAT, BASS DRUM, SNARE DRUM, COW BELL +
     // CLAVES. Supuesto [E], refinable: los ritmos de usuario (los PROGRAM RHYTHM del aparato) no se callan, el OM solo nombra
@@ -3870,7 +3769,6 @@ struct DrumMachine
     // compás (-1 = arranque), compases contados para AUTO FILL IN (la intro no cuenta) y última variación (0 A, 1 B)
     // TR-808, memoria: secuenciador en marcha, patrón del banco en curso (-1 = por elegir, -2 = compás vacío), paso dentro del
     // compás (-1 = arranque), compases contados para AUTO FILL IN (la intro no cuenta) y última variación (0 A, 1 B)
-    double paiaNext = 0.0; // muestras hasta el próximo ciclo del reloj de la PAiA
     bool m808Running = false;
     int m808Slot = -1, m808Pos = -1, m808Count = 0, m808LastAb = 1;
     int m808Grid = 0; // pasos por negra con los que corre el reloj (0 = arranque)

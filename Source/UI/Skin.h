@@ -263,10 +263,27 @@ inline void screen (juce::Graphics& g, juce::Rectangle<float> r, float radius = 
     scanlines (g, glassArea.toNearestInt());
 }
 
+// Mosaicos de los skins, dibujados una vez. En Windows cada juce::Image retiene el dispositivo Direct3D, así que no pueden ser
+// variables estáticas: se destruirían al descargar el DLL, con el cargador de Windows bloqueado, y el controlador de NVIDIA
+// se queda esperando a sus hilos para siempre (issue #2). JUCE borra este objeto al cerrarse la última instancia, antes de
+// la descarga; si se abre otra, se vuelven a dibujar. Solo hilo de mensajes
+struct Textures final : public juce::DeletedAtShutdown
+{
+    ~Textures() override { clearSingletonInstance(); }
+
+    juce::Image grain, circuit, brushed, walnut;
+    std::array<juce::Image, count> phosphor; // por skin
+
+    JUCE_DECLARE_SINGLETON_SINGLETHREADED_INLINE (Textures, false)
+
+private:
+    Textures() = default;
+};
+
 // Grano de tubo (Vintage 60s): mosaico de 128 × 128 con semilla fija, cada píxel blanco con alfa aleatorio de 0 a 6 %
 inline const juce::Image& grainTile()
 {
-    static juce::Image img;
+    auto& img = Textures::getInstance()->grain;
     if (img.isNull())
     {
         img = juce::Image (juce::Image::ARGB, 128, 128, true);
@@ -332,7 +349,7 @@ inline void glass (juce::Graphics& g, juce::Rectangle<float> r, float radius = 8
 // elemento se dibuja también desplazado ±512 px para que no haya cortes en los bordes del mosaico
 inline const juce::Image& circuitTile()
 {
-    static juce::Image img;
+    auto& img = Textures::getInstance()->circuit;
     if (img.isValid())
         return img;
     constexpr int size = 512, grid = 8;
@@ -402,7 +419,7 @@ inline const juce::Image& circuitTile()
 // 512 × 64 con semilla fija, generado una vez
 inline const juce::Image& brushedTile()
 {
-    static juce::Image streaks;
+    auto& streaks = Textures::getInstance()->brushed;
     if (streaks.isNull())
     {
         streaks = juce::Image (juce::Image::ARGB, 512, 64, true);
@@ -425,7 +442,7 @@ inline const juce::Image& brushedTile()
 // con semilla fija, generado una vez; todas las frecuencias son múltiplos enteros del periodo, así que empalma sin costura
 inline const juce::Image& walnutTile()
 {
-    static juce::Image img;
+    auto& img = Textures::getInstance()->walnut;
     if (img.isNull())
     {
         constexpr int w = 512, h = 256;
@@ -546,8 +563,7 @@ inline void paintBackground (juce::Graphics& g, juce::Rectangle<int> area, juce:
     const auto r = ramp();
     g.setColour (map (plain));
     g.fillRect (area);
-    static juce::Image tile[count];
-    auto& img = tile[current()];
+    auto& img = Textures::getInstance()->phosphor[(size_t) current()];
     if (img.isNull())
     {
         img = juce::Image (juce::Image::ARGB, 128, 128, true);
