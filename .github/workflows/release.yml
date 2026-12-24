@@ -1,7 +1,9 @@
 # Binarios de producción de una Release: Windows x64, Linux x86-64 y macOS universal (arm64 + x86_64), con el enlace
 # completo de release (KONISYNTH_FAST_LINK=OFF) y sin la ruta del repo incrustada. Al publicar una Release en GitHub
 # (creada a mano o con `gh release create`, no con GITHUB_TOKEN: esas no disparan workflows) se compilan las tres
-# plataformas y sus zips se adjuntan a la Release. A mano (workflow_dispatch) solo deja los zips como artefactos del run.
+# plataformas y cada zip se adjunta en cuanto está, sin esperar a los demás: si una plataforma falla o no hay equipo libre,
+# las otras salen igual, y basta relanzar los trabajos fallidos (`gh run rerun <run> --failed`) para añadirla después.
+# A mano (workflow_dispatch) solo deja los zips como artefactos del run.
 # Los zips llevan docs/ en Markdown; el manual en HTML está en konisynth.es. macOS va sin firmar (firma ad hoc): el
 # usuario quita la cuarentena a mano (docs/BUILDING-macos.md).
 name: Release builds
@@ -121,23 +123,51 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: zip-macos, path: dist/*.zip }
 
-  publish:
+  attach-windows:
     if: github.event_name == 'release'
-    needs: [windows, linux, macos]
-    runs-on: ubuntu-latest
+    needs: windows
     permissions:
       contents: write
       id-token: write
       attestations: write
+    uses: ./.github/workflows/attach-release.yml
+    with: { artifact: zip-windows }
+
+  attach-linux:
+    if: github.event_name == 'release'
+    needs: linux
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/attach-release.yml
+    with: { artifact: zip-linux }
+
+  attach-macos:
+    if: github.event_name == 'release'
+    needs: macos
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/attach-release.yml
+    with: { artifact: zip-macos }
+
+  # SHA256SUMS.txt con los zips que haya en la Release, aunque falte alguna plataforma; al relanzarla, se rehace
+  checksums:
+    if: always() && github.event_name == 'release'
+    needs: [attach-windows, attach-linux, attach-macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/download-artifact@v8
-        with: { pattern: zip-*, merge-multiple: true, path: dist }
-      - name: Checksums
-        run: cd dist && sha256sum *.zip > SHA256SUMS.txt && cat SHA256SUMS.txt
-      - uses: actions/attest-build-provenance@v4
-        with:
-          subject-path: dist/*.zip
-      - name: Attach to the release
-        run: gh release upload "$GITHUB_REF_NAME" dist/*.zip dist/SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: SHA-256 of the attached zips
+        run: |
+          gh release view "$GITHUB_REF_NAME" --json assets \
+            --jq '.assets[] | select(.name | endswith(".zip")) | "\(.digest | ltrimstr("sha256:"))  \(.name)"' > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          [ -s SHA256SUMS.txt ] || { echo "No zips attached"; exit 1; }
+          gh release upload "$GITHUB_REF_NAME" SHA256SUMS.txt --clobber
