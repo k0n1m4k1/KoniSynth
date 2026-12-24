@@ -7,6 +7,7 @@
 #include "DdspHarmony.h"
 #include "DdspControls.h"
 #include "DdspConsonants.h"
+#include "DdspSolfege.h"
 #include "../Midi/PadHand.h"
 
 //==============================================================================
@@ -32,7 +33,8 @@ struct DdspEngine
     // Cantante arrastrado en el panel (Auto Harmony): 0 = ninguno; si no, (parte + 1) << 8 | nota. El audio lo lee en cada bloque
     std::atomic<int> singRequest { 0 };
 
-    static constexpr int noVowel = -1; // sin Random Vowel: mandan From, To y Morph
+    static constexpr int noVowel = -1; // sin Random Vowel ni Solfège: mandan From, To y Morph
+    static constexpr int noDegree = -1;
 
     // Lo que dibuja el panel. Lo escribe el hilo de audio sin cerrojos (cada valor por separado: puede mezclar dos tramas)
     struct Monitor
@@ -49,6 +51,7 @@ struct DdspEngine
         std::atomic<int> family { -1 }, reg { 0 };
         std::atomic<int> vowel { noVowel };                    // la de Random Vowel que canta la última nota
         std::atomic<int> consonant { Ddsp::Speech::none };     // la de su última sílaba
+        std::atomic<int> degree { noDegree };                  // y, con Solfège, su nombre
         std::atomic<juce::uint32> frames { 0 };
         std::array<std::atomic<float>, 17> activity {};
         // Capas de la última nota: intérprete (posición en el registro, -1 = el Character) y desplazamientos sembrados
@@ -184,9 +187,10 @@ private:
     // Lo que canta una tecla. La consonante, solo al pulsarla: al volver a una nota o al arrastrar, sigue la vocal
     struct Syllable
     {
-        int vowel = noVowel;                       // de Random Vowel
+        int vowel = noVowel;                       // de Random Vowel o Solfège
         int consonant = Ddsp::Speech::none;
         double gap = 0.0;                          // s desde la sílaba anterior
+        int degree = noDegree;                     // de Solfège
     };
 
     struct Segment // con una consonante en marcha: armónicos de 5 en 5 ms, no de trama en trama
@@ -222,8 +226,9 @@ private:
         double gainL = 0.70710678, gainR = 0.70710678;
         int performerA = -1, performerB = -1; // filas de emb; -1: el Character
 
-        int vowel = noVowel;             // de Random Vowel
+        int vowel = noVowel;             // de Random Vowel o Solfège
         int consonant = Ddsp::Speech::none;
+        int degree = noDegree;           // de Solfège
         bool quickAttack = false;        // con consonante, Attack se acorta
         Ddsp::Speech::Gesture gesture;
         Segment segment;
@@ -459,7 +464,7 @@ private:
             cue.key = notes[(size_t) part] - shift;
             cue.channel = channel;
             cue.velocity = velocity;
-            cue.syllable = syllableNow();
+            cue.syllable = syllableOf (note); // todas, la de quien guía
             cue.attack = attack;
             sendCue (cue);
         }
@@ -670,12 +675,16 @@ private:
         }
         if (starts)
         {
-            startNote (key, padChannel, fullVelocity, false, noPart, syllableNow());
+            startNote (key, padChannel, fullVelocity, false, noPart, syllableOf (key));
             return;
         }
         for (auto& i : instances)
             if (i.on && i.held && i.channel == padChannel)
+            {
                 i.key = key;
+                if (controls.solfege != DdspControls::solfegeOff)
+                    articulate (i, syllableOf (key), false);
+            }
     }
 
     void releasePad()
@@ -826,7 +835,7 @@ private:
         for (auto& i : instances)
             if (i.isNote() && i.key == key && i.channel == channel)
                 fadeOut (i);
-        startNote (key, channel, velocity, glidesFromLast (overlap), noPart, syllableNow());
+        startNote (key, channel, velocity, glidesFromLast (overlap), noPart, syllableOf (key));
         if (controls.satb())
             reassignParts();
     }
@@ -852,7 +861,7 @@ private:
         for (auto& i : instances)
             if (i.isNote() && i.channel != padChannel)
                 fadeOut (i);
-        startNote (h.key, h.channel, h.velocity, glidesFromLast (overlap), noPart, syllableNow());
+        startNote (h.key, h.channel, h.velocity, glidesFromLast (overlap), noPart, syllableOf (h.key));
     }
 
     void slurTo (const Held& h, bool attack)
@@ -865,7 +874,7 @@ private:
                 continue;
             i.key = h.key;
             i.channel = h.channel;
-            articulate (i, syllableNow(), false);
+            articulate (i, syllableOf (h.key), false);
             glideTo (i, targetNote (i));
             if (! restarts)
                 continue;
@@ -965,7 +974,7 @@ private:
     static double unitPositive (juce::uint64 a, juce::uint64 b) { return 0.5 + 0.5 * unit (a, b); }           // [0, 1)
 
     //==========================================================================
-    // Sílabas: Random Vowel y Consonant. Con sus propias claves: apagados, los renders no cambian
+    // Sílabas: Random Vowel, Consonant y Solfège. Con sus propias claves: apagados, los renders no cambian
     void forgetSyllable()
     {
         chosen = {};
@@ -988,7 +997,22 @@ private:
         ++syllableDraws;
     }
 
-    Syllable syllableNow() const { return isArticulating ? chosen : Syllable { chosen.vowel }; }
+    Syllable syllableOf (int key) const
+    {
+        auto syllable = controls.solfege == DdspControls::solfegeOff ? chosen : solfegeOf (key);
+        if (! isArticulating)
+            syllable.consonant = Ddsp::Speech::none;
+        return syllable;
+    }
+
+    Syllable solfegeOf (int key) const
+    {
+        const auto isTonal = controls.solfege == DdspControls::solfegeTonal;
+        const auto doNote = isTonal ? Ddsp::Solfege::doOf (controls.harmonyKey, controls.harmonyMinor) : 0;
+        const auto degree = Ddsp::Solfege::degreeOf (key, doNote);
+        const auto& name = Ddsp::Solfege::nameOf (degree);
+        return { name.vowel, name.consonant, chosen.gap, degree };
+    }
 
     int nextVowel() const
     {
@@ -1144,6 +1168,7 @@ private:
         i.count = 0;
         i.quietFrames = 0;
         i.gesture.stop();
+        i.quickAttack = false;
         i.lfoPhase = controls.colourLfoGlobal ? 0.0 : unitPositive (i.seed, 10u);
         i.noteRandom = unitPositive (noteSeed, 11u);
     }
@@ -1284,6 +1309,7 @@ private:
             return;
         }
         i.levelAtRelease = envelope (i, i.age);
+        closeSyllable (i);
         i.released = true;
         i.offAge = 0.0;
     }
@@ -1478,8 +1504,9 @@ private:
         if (i.serial == shownNote)
         {
             publishStyle (style, morph, effort);
-            monitor.vowel = controls.randomVowel ? i.vowel : noVowel;
+            monitor.vowel = controls.choosesVowel() ? i.vowel : noVowel;
             monitor.consonant = i.consonant;
+            monitor.degree = i.degree;
         }
     }
 
@@ -1547,7 +1574,7 @@ private:
     SlotWeights colourTarget (const Instance& i, float morph, double ahead) const
     {
         SlotWeights weights {};
-        if (controls.randomVowel && i.vowel != noVowel && isVoices (*i.family))
+        if (controls.choosesVowel() && i.vowel != noVowel && isVoices (*i.family))
         {
             weights[(size_t) i.vowel] = 1.0f;
             return weights;
@@ -1978,18 +2005,29 @@ private:
     void articulate (Instance& i, const Syllable& syllable, bool afterSilence)
     {
         i.vowel = syllable.vowel;
+        i.degree = syllable.degree;
         const auto repeatsChord = ! afterSilence && i.gesture.isStarting (chordWindow);
         if (repeatsChord)
             return;
         const auto isSpoken = syllable.consonant != Ddsp::Speech::none && controls.consonantAmount > 0.0f && isVoices (*i.family);
         i.consonant = isSpoken ? syllable.consonant : Ddsp::Speech::none;
-        i.quickAttack = isSpoken;
+        i.quickAttack = i.quickAttack || isSpoken; // sin consonante nueva, el Attack en marcha no cambia
         if (! isSpoken)
             return;
         constexpr double entryLevel = 0.44; // la voz entra con Attack ya empezado [E]
         if (afterSilence)
             i.attackFrom = entryLevel;
         i.gesture.start (syllable.consonant, afterSilence, syllable.gap, controls.consonantAmount);
+        i.segment.isReady = false;
+    }
+
+    void closeSyllable (Instance& i) // al soltar: la l de sol
+    {
+        const auto coda = i.degree != noDegree ? Ddsp::Solfege::nameOf (i.degree).coda : (int) Ddsp::Speech::none;
+        const auto isSpoken = coda != Ddsp::Speech::none && controls.consonantAmount > 0.0f && isVoices (*i.family);
+        if (! isSpoken || i.gesture.isActive()) // una nota tan corta que aún está en su consonante acaba sin ella
+            return;
+        i.gesture.startCoda (coda, controls.consonantAmount);
         i.segment.isReady = false;
     }
 

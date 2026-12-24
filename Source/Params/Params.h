@@ -170,7 +170,7 @@ struct Params
         ddspFamily = get ("ddspFamily"); ddspRegister = get ("ddspRegister"); ddspCharacter = get ("ddspCharacter"); ddspRegisterB = get ("ddspRegisterB");
         ddspAutoReg = get ("ddspAutoReg"); ddspRegBlend = get ("ddspRegBlend"); ddspRangeGuard = get ("ddspRangeGuard"); ddspColorFrom = get ("ddspColorFrom");
         ddspColorTo = get ("ddspColorTo"); ddspColorMorph = get ("ddspColorMorph"); ddspColorModSrc = get ("ddspColorModSrc"); ddspColorModDepth = get ("ddspColorModDepth");
-        ddspColorModRate = get ("ddspColorModRate"); ddspColorLfoMode = get ("ddspColorLfoMode"); ddspColorSlew = get ("ddspColorSlew"); ddspColorKeyTrack = get ("ddspColorKeyTrack"); ddspRandomVowel = get ("ddspRandomVowel"); ddspConsonant = get ("ddspConsonant"); ddspConsonantAmount = get ("ddspConsonantAmount");
+        ddspColorModRate = get ("ddspColorModRate"); ddspColorLfoMode = get ("ddspColorLfoMode"); ddspColorSlew = get ("ddspColorSlew"); ddspColorKeyTrack = get ("ddspColorKeyTrack"); ddspRandomVowel = get ("ddspRandomVowel"); ddspConsonant = get ("ddspConsonant"); ddspConsonantAmount = get ("ddspConsonantAmount"); ddspSolfege = get ("ddspSolfege");
         ddspTechA = get ("ddspTechA"); ddspTechB = get ("ddspTechB"); ddspTechBlend = get ("ddspTechBlend"); ddspEffort = get ("ddspEffort");
         ddspVelEffort = get ("ddspVelEffort"); ddspOnsetTech = get ("ddspOnsetTech"); ddspOnsetTime = get ("ddspOnsetTime"); ddspReleaseTech = get ("ddspReleaseTech");
         ddspAtEffort = get ("ddspAtEffort"); ddspGlideMode = get ("ddspGlideMode"); ddspGlide = get ("ddspGlide"); ddspScoop = get ("ddspScoop");
@@ -381,7 +381,7 @@ struct Params
     std::array<FmOp, 6> fmOp {}; // índice 0 = OP1
     std::atomic<float> *ddspFamily {}, *ddspRegister {}, *ddspCharacter {}, *ddspRegisterB {}, *ddspAutoReg {}, *ddspRegBlend {},
                        *ddspRangeGuard {}, *ddspColorFrom {}, *ddspColorTo {}, *ddspColorMorph {}, *ddspColorModSrc {}, *ddspColorModDepth {},
-                       *ddspColorModRate {}, *ddspColorLfoMode {}, *ddspColorSlew {}, *ddspColorKeyTrack {}, *ddspRandomVowel {}, *ddspConsonant {}, *ddspConsonantAmount {}, *ddspTechA {}, *ddspTechB {},
+                       *ddspColorModRate {}, *ddspColorLfoMode {}, *ddspColorSlew {}, *ddspColorKeyTrack {}, *ddspRandomVowel {}, *ddspConsonant {}, *ddspConsonantAmount {}, *ddspSolfege {}, *ddspTechA {}, *ddspTechB {},
                        *ddspTechBlend {}, *ddspEffort {}, *ddspVelEffort {}, *ddspOnsetTech {}, *ddspOnsetTime {}, *ddspReleaseTech {},
                        *ddspAtEffort {}, *ddspGlideMode {}, *ddspGlide {}, *ddspScoop {}, *ddspScoopTime {}, *ddspDrift {},
                        *ddspFall {}, *ddspFallTime {}, *ddspOvershoot {}, *ddspJitter {}, *ddspVibRate {}, *ddspVibDepth {},

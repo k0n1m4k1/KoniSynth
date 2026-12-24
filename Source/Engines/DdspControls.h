@@ -11,6 +11,7 @@ struct DdspControls
     enum RangeGuard { guardOff, guardWarn, guardFold };
     enum ColourSource { colourFixed, colourLfo, colourWheel, colourTouch, colourVelocity, colourRandom };
     enum ConsonantChoice { consonantOff, consonantRandom, firstConsonant }; // desde firstConsonant, en el orden de Ddsp::Speech
+    enum SolfegeMode { solfegeOff, solfegeFixed, solfegeTonal }; // do fijo, o el do de Key y Scale
     enum ExpressionSource { expressionOff, expressionCc11, expressionCc2, expressionCc7, expressionTouch, expressionPressure };
     enum PolyMode { poly, mono, legato };
     enum Priority { lastKey, lowestKey, highestKey };
@@ -32,6 +33,7 @@ struct DdspControls
     bool randomVowel = false;       // cada tecla, otra vocal: manda sobre From, To y Morph
     int consonant = consonantOff;   // delante de la vocal de cada tecla
     float consonantAmount = 1.0f;
+    int solfege = solfegeOff;       // cada nota canta su nombre: manda sobre las dos
 
     // Técnica vocal y esfuerzo
     int techA = 0, techB = 2;
@@ -74,6 +76,7 @@ struct DdspControls
 
     bool layered() const { return ensembleOn && ensembleMode != satbSolo; }
     bool satb() const { return ensembleOn && ensembleMode != unison; }
+    bool choosesVowel() const { return randomVowel || solfege != solfegeOff; }
     bool harmony() const { return satb() && partAssign == autoHarmony; }
 
     void read (const Params& p)
@@ -124,6 +127,7 @@ private:
         randomVowel = isOn (p.ddspRandomVowel);
         consonant = index (p.ddspConsonant);
         consonantAmount = number (p.ddspConsonantAmount);
+        solfege = index (p.ddspSolfege);
         techA = index (p.ddspTechA);
         techB = index (p.ddspTechB);
         techBlend = number (p.ddspTechBlend);

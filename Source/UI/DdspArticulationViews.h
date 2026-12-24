@@ -9,11 +9,17 @@ namespace DdspUi
 {
 inline void paintColourSummary (PanelState& state, Pen& pen, View&, float, float)
 {
+    if (state.isSolfege())
+    {
+        const auto name = state.sungName();
+        pen.text (0, 16, dotted (state.valueText ("ddspSolfege") + " ~ " + (name.isEmpty() ? juce::String ("play a note") : "now " + name)), Face::mono, trace);
+        return;
+    }
     const auto name = state.consonantName();
     const auto consonant = name.isEmpty() ? juce::String() : " ~ consonant " + name;
-    if (state.isRandomVowel())
+    if (state.isVowelPerKey())
     {
-        const auto vowel = state.randomVowel();
+        const auto vowel = state.sungVowel();
         const auto now = vowel == DdspEngine::noVowel ? juce::String ("play a note") : "now " + state.family().colours[vowel];
         pen.text (0, 16, dotted ("random vowel ~ " + now + consonant), Face::mono, trace);
         return;
@@ -159,11 +165,11 @@ inline void paintColourChart (PanelState& state, Pen& pen, View& view, float wid
     const auto count = state.family().colours.size();
     const auto places = state.familyIndex() == voicesFamily ? paintVowelChart (pen, count, width, height)
                                                             : paintTechniqueChart (pen, state.familyIndex(), count, width, height);
-    if (state.isRandomVowel())
+    if (state.isVowelPerKey())
     {
         for (int index = 0; index < count; ++index)
             paintColourSpot (state, pen, view, places[(size_t) index], index, false, false, width);
-        if (const auto vowel = state.randomVowel(); vowel != DdspEngine::noVowel)
+        if (const auto vowel = state.sungVowel(); vowel != DdspEngine::noVowel)
             pen.ring (places[(size_t) vowel], 12.0f, amber, 2.2f);
         return;
     }
@@ -195,7 +201,7 @@ inline void paintColourChart (PanelState& state, Pen& pen, View& view, float wid
 // Lo que cambia con el color, ilustrativo: la boca, el punto de contacto del arco, la sordina o la forma de la nota
 using ColourWeights = std::array<float, 6>;
 
-inline void paintMouth (Pen& pen, const ColourWeights& weights, float width, float height)
+inline void paintMouth (Pen& pen, const ColourWeights& weights, const juce::String& sungName, float width, float height)
 {
     auto mouthWidth = 0.0f, mouthOpening = 0.0f;
     for (size_t index = 0; index < weights.size(); ++index)
@@ -206,6 +212,7 @@ inline void paintMouth (Pen& pen, const ColourWeights& weights, float width, flo
     constexpr float widestRounded = 24.0f, widestOpening = 30.0f;
     pen.text (8, 14, "MOUTH (illustrative)", Face::small);
     pen.lips ({ 0.5f * width, 0.5f * height + 4 }, mouthWidth, mouthOpening, trace, 1.25f, true);
+    pen.text (width - 8, 22, sungName, Face::title, amber, Anchor::right);
     pen.text (8, height - 7, "jaw " + percent (mouthOpening / widestOpening), Face::small);
     pen.text (width - 8, height - 7, mouthWidth < widestRounded ? "lips rounded" : "lips spread", Face::small, traceDim, Anchor::right);
 }
@@ -300,7 +307,7 @@ inline void paintColourObject (PanelState& state, Pen& pen, View&, float width, 
     const auto weights = state.colourWeights();
     switch (state.familyIndex())
     {
-        case voices:  paintMouth (pen, weights, width, height); return;
+        case voices:  paintMouth (pen, weights, state.sungName(), width, height); return;
         case strings: paintBow (pen, weights, width, height); break;
         case brass:   paintBell (pen, weights, width, height); break;
         default:      paintNoteShape (pen, weights, width, height); break;

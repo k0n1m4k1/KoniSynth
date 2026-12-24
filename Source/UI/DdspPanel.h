@@ -136,9 +136,10 @@ inline void paintArticulationBoard (Pen& pen)
 {
     pen.section (35, 3, 954, 464, "Articulation");
     pen.line ({ 508 * pen.stretchX, 30 * pen.stretchY }, { 508 * pen.stretchX, 460 * pen.stretchY }, white.withAlpha (0.14f));
-    pen.text (325, 191, "FROM", Face::tiny, labelText);
-    pen.text (325, 230, "TO", Face::tiny, labelText);
-    pen.text (325, 270, "CONSONANT", Face::tiny, labelText);
+    pen.text (325, 184, "FROM", Face::tiny, labelText);
+    pen.text (325, 211, "TO", Face::tiny, labelText);
+    pen.text (325, 238, "CONSONANT", Face::tiny, labelText);
+    pen.text (325, 265, "SING", Face::tiny, labelText);
     pen.silk (45, 320, dotted ("MORPH ~ MODULATION"), 495);
     paintCaptions (pen, 521, 42, 0, { "Click = A, Shift+click = B; drag = Blend" });
     pen.silk (521, 292, dotted ("EFFORT ~ INTENTION, NOT VOLUME"), 979);
@@ -158,9 +159,10 @@ inline void addColourControls (Board& board, PanelState& state)
     board.view ({ 45, 51, 272, 250 }, live, onScreen, paintColourChart).setTooltip ("On the chart: click = From, Shift+click = To, drag the diamond = Morph.");
     board.view ({ 325, 51, 170, 112 }, live, onScreen, paintColourObject);
     const auto colourText = [&state] (int index) { return state.family().colours[index]; }; // las vocales o técnicas de la familia
-    board.choice ("ddspColorFrom", 393, 174, 102).itemText = colourText;
-    board.choice ("ddspColorTo", 393, 214, 102).itemText = colourText;
-    board.choice ("ddspConsonant", 393, 254, 102);
+    board.choice ("ddspColorFrom", 393, 168, 102).itemText = colourText;
+    board.choice ("ddspColorTo", 393, 195, 102).itemText = colourText;
+    board.choice ("ddspConsonant", 393, 222, 102);
+    board.choice ("ddspSolfege", 393, 249, 102);
     board.toggle ("ddspRandomVowel", 325, 283, 170, "Random Vowel");
     board.keyRow ("ddspColorModSrc", { 45, 327, 450, 34 },
                   { { "Off", "off" }, { "LFO", "lfo" }, { "Wheel", "wheel" }, { "AT", "at" }, { "Vel", "vel" }, { "Random", "rnd" } });

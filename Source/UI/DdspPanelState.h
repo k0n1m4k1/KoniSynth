@@ -332,26 +332,35 @@ struct PanelState : private juce::Timer
     float morphAt (double seconds) const { return clamp01 (value ("ddspColorMorph") + value ("ddspColorModDepth") * morphSource (seconds)); }
     float morphNow() const { return isPlaying() ? liveMonitor().morph.load() : morphAt (0.0); }
 
-    // Random Vowel: la vocal que suena; sin notas, o apagado, noVowel
-    bool isRandomVowel() const { return isOn ("ddspRandomVowel") && familyIndex() == voicesFamily; }
-    int randomVowel() const { return isRandomVowel() && isPlaying() ? liveMonitor().vowel.load() : DdspEngine::noVowel; }
+    // Random Vowel y Solfège eligen la vocal de cada tecla: la que suena; sin notas, o apagados, noVowel
+    bool isSolfege() const { return choice ("ddspSolfege") != DdspControls::solfegeOff && familyIndex() == voicesFamily; }
+    bool isVowelPerKey() const { return isSolfege() || (isOn ("ddspRandomVowel") && familyIndex() == voicesFamily); }
+    int sungVowel() const { return isVowelPerKey() && isPlaying() ? liveMonitor().vowel.load() : DdspEngine::noVowel; }
+
+    juce::String sungName() const // do, re, mi...; vacío sin notas o sin Solfège
+    {
+        const auto degree = isSolfege() && isPlaying() ? liveMonitor().degree.load() : DdspEngine::noDegree;
+        return degree == DdspEngine::noDegree ? juce::String() : juce::String (Ddsp::Solfege::nameOf (degree).text);
+    }
 
     juce::String consonantName() const // la elegida; con Random, la que suena
     {
-        constexpr int off = 0, random = 1;
         const auto wanted = choice ("ddspConsonant");
-        if (wanted == off || familyIndex() != voicesFamily)
+        if (wanted == DdspControls::consonantOff || familyIndex() != voicesFamily)
             return {};
-        if (wanted != random)
+        if (wanted != DdspControls::consonantRandom)
             return valueText ("ddspConsonant");
         const auto sounding = isPlaying() ? liveMonitor().consonant.load() : (int) Ddsp::Speech::none;
-        return sounding == Ddsp::Speech::none ? juce::String ("random") : parameter ("ddspConsonant").getText (parameter ("ddspConsonant").convertTo0to1 ((float) (sounding + random)), 8);
+        if (sounding == Ddsp::Speech::none)
+            return "random";
+        const auto& parameterInfo = parameter ("ddspConsonant");
+        return parameterInfo.getText (parameterInfo.convertTo0to1 ((float) (sounding + DdspControls::firstConsonant - 1)), 8);
     }
 
     std::array<float, 6> colourWeights() const // de ahora
     {
         std::array<float, 6> weights {};
-        if (const auto vowel = randomVowel(); vowel != DdspEngine::noVowel)
+        if (const auto vowel = sungVowel(); vowel != DdspEngine::noVowel)
         {
             weights[(size_t) vowel] = 1.0f;
             return weights;
@@ -414,16 +423,17 @@ private:
             add ({ "ddspRegisterB" }, [] (const PanelState& state) { return state.isAutoRegister() || state.value ("ddspRegBlend") == 0.0f; });
             add ({ "ddspRegBlend" }, [] (const PanelState& state) { return state.isAutoRegister() || state.blendObstacle().isNotEmpty(); });
 
-            add ({ "ddspRandomVowel", "ddspConsonant" }, [] (const PanelState& state) { return ! state.hasVoices(); });
-            add ({ "ddspConsonantAmount" }, [] (const PanelState& state) { return ! state.hasVoices() || state.choice ("ddspConsonant") == 0; });
-            add ({ "ddspColorFrom", "ddspColorMorph", "ddspColorModSrc" }, [] (const PanelState& state) { return state.isRandomVowel(); });
+            add ({ "ddspSolfege" }, [] (const PanelState& state) { return ! state.hasVoices(); });
+            add ({ "ddspRandomVowel", "ddspConsonant" }, [] (const PanelState& state) { return ! state.hasVoices() || state.isSolfege(); });
+            add ({ "ddspConsonantAmount" }, [] (const PanelState& state) { return ! state.hasVoices() || (state.choice ("ddspConsonant") == DdspControls::consonantOff && ! state.isSolfege()); });
+            add ({ "ddspColorFrom", "ddspColorMorph", "ddspColorModSrc" }, [] (const PanelState& state) { return state.isVowelPerKey(); });
             add ({ "ddspColorTo" }, [] (const PanelState& state)
             {
                 const auto isModulated = state.choice ("ddspColorModSrc") != 0 && state.value ("ddspColorModDepth") > 0.0f;
-                return state.isRandomVowel() || (state.value ("ddspColorMorph") == 0.0f && ! isModulated);
+                return state.isVowelPerKey() || (state.value ("ddspColorMorph") == 0.0f && ! isModulated);
             });
-            add ({ "ddspColorModDepth" }, [] (const PanelState& state) { return state.isRandomVowel() || state.choice ("ddspColorModSrc") == 0; });
-            add ({ "ddspColorModRate", "ddspColorLfoMode" }, [] (const PanelState& state) { return state.isRandomVowel() || state.choice ("ddspColorModSrc") != 1; });
+            add ({ "ddspColorModDepth" }, [] (const PanelState& state) { return state.isVowelPerKey() || state.choice ("ddspColorModSrc") == 0; });
+            add ({ "ddspColorModRate", "ddspColorLfoMode" }, [] (const PanelState& state) { return state.isVowelPerKey() || state.choice ("ddspColorModSrc") != 1; });
 
             add ({ "ddspTechA", "ddspTechBlend", "ddspOnsetTech", "ddspReleaseTech" }, hasNoTechniques);
             add ({ "ddspTechB" }, [] (const PanelState& state)
@@ -444,7 +454,12 @@ private:
                  [] (const PanelState& state) { return ! state.isEnsembleOn() || state.choice ("ddspEnsMode") == 1; });
             add ({ "ddspPartFamS", "ddspPartFamA", "ddspPartFamT", "ddspPartFamB", "ddspPartLevelS", "ddspPartLevelA", "ddspPartLevelT", "ddspPartLevelB", "ddspSatbAssign" },
                  [] (const PanelState& state) { return ! state.isSatb(); });
-            add ({ "ddspHarmKey", "ddspHarmScale", "ddspLead", "ddspFollow", "ddspFollowers" }, [] (const PanelState& state) { return ! state.isAutoHarmony(); });
+            add ({ "ddspLead", "ddspFollow", "ddspFollowers" }, [] (const PanelState& state) { return ! state.isAutoHarmony(); });
+            add ({ "ddspHarmKey", "ddspHarmScale" }, [] (const PanelState& state)
+            {
+                const auto isTonalDo = state.isSolfege() && state.choice ("ddspSolfege") == DdspControls::solfegeTonal;
+                return ! state.isAutoHarmony() && ! isTonalDo;
+            });
             return table;
         }();
         return rules;

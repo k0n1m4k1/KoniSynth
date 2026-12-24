@@ -16,7 +16,7 @@
 // de hombre)
 namespace Ddsp::Speech
 {
-enum Consonant { none, letterM, letterL, letterR, letterS, letterP, letterB, letterD, numConsonants };
+enum Consonant { none, letterM, letterL, letterR, letterS, letterF, letterP, letterB, letterD, numConsonants };
 
 constexpr int numFormants = 3;
 using Formants = std::array<double, numFormants>;
@@ -90,6 +90,7 @@ inline const Timing& timingOf (int consonant)
         { 0.080, 0.085, 0.0, { 0.012, 0.050, 0.050 } },    // l oscura
         { 0.115, 0.115, 0.0, { 0.018, 0.040, 0.040 } },    // r fuerte: tres contactos
         { 0.085, 0.085, 0.006, { 0.022, 0.045, 0.045 } },  // s castellana
+        { 0.090, 0.090, 0.004, { 0.022, 0.040, 0.040 } },  // f [E]
         { 0.0, 0.065, 0.010, { 0.020, 0.030, 0.030 } },    // p sin aspirar
         { 0.060, 0.065, 0.004, { 0.030, 0.050, 0.050 } },  // b
         { 0.055, 0.055, 0.008, { 0.050, 0.080, 0.070 } } }; // d
@@ -116,6 +117,7 @@ inline const Resonator* resonatorOf (int consonant)
     }
 }
 
+inline bool isFricative (int consonant) { return consonant == letterS || consonant == letterF; }
 inline bool isVoicedStop (int consonant) { return consonant == letterB || consonant == letterD; } // cierran sin callar la voz
 
 inline Formants releaseFormants (int consonant, const Formants& vowel, double scale) // de dónde salen los formantes hacia la vocal
@@ -128,6 +130,7 @@ inline Formants releaseFormants (int consonant, const Formants& vowel, double sc
         case letterM:  return { 280.0, locus (720.0, 0.75), vowel[2] - 250.0 };
         case letterP:  return { std::min (vowel[0], 330.0), locus (720.0, 0.75), vowel[2] - 250.0 };
         case letterS:  return { std::min (vowel[0], 340.0), locus (1700.0, 0.4), mix (vowel[2], 2650.0 * scale, 0.5) };
+        case letterF:  return { std::min (vowel[0], 340.0), locus (1000.0, 0.7), vowel[2] - 200.0 };
         case letterB:  return { std::min (vowel[0], 330.0), locus (720.0, 0.85), vowel[2] - 150.0 };
         case letterD:  return { std::min (vowel[0], 300.0), locus (1800.0, 0.25), mix (vowel[2], 2650.0 * scale, 0.5) };
         default: return vowel;
@@ -152,10 +155,25 @@ public:
         isFresh = afterSilence;
         amount = newAmount;
         speed = juce::jlimit (fastest, 1.0, gap / unhurried);
+        isCoda = false;
         const auto& timing = timingOf (consonant);
         release = speed * (isFresh ? timing.onset : timing.closure);
         approach = isFresh ? 0.0 : 0.022 * speed;
         end = release + timing.voiceDelay + *std::max_element (std::begin (timing.move), std::end (timing.move));
+        age = 0.0;
+        noiseBuilt = false;
+    }
+
+    // Consonante final: se cierra y ya no se abre, la nota se apaga en ella
+    void startCoda (int newConsonant, double newAmount)
+    {
+        consonant = newConsonant;
+        isFresh = false;
+        isCoda = true;
+        amount = newAmount;
+        speed = 1.0;
+        approach = 0.060;
+        release = end = std::numeric_limits<double>::max();
         age = 0.0;
         noiseBuilt = false;
     }
@@ -197,7 +215,8 @@ public:
         switch (consonant)
         {
             case letterP:  gain = stopGate (time); break;
-            case letterS:  gain = fricativeGate (time); break;
+            case letterS:
+            case letterF:  gain = fricativeGate (time); break;
             case letterR:  gain = trillGate (time); break;
             default: break;
         }
@@ -216,7 +235,7 @@ public:
     // La fricción suena antes de la suelta; la explosión, desde ella. m, l y r no llevan ruido
     bool needsNoise() const
     {
-        if (consonant == letterS)
+        if (isFricative (consonant))
             return true;
         return (consonant == letterP || isVoicedStop (consonant)) && isReleased();
     }
@@ -234,6 +253,11 @@ public:
         if (consonant == letterS)
         {
             noiseLevel = gainFor (-15.0, toFilter (false, [scale] (double hz) { return fricationDb (hz, 6000.0 * scale); }));
+            return;
+        }
+        if (consonant == letterF)
+        {
+            noiseLevel = gainFor (-20.0, toFilter (false, labiodentalDb)); // unos 8 dB bajo la s [E]
             return;
         }
         if (consonant == letterB)
@@ -256,7 +280,7 @@ public:
     double noiseSample (double burst, double breath, double ahead) const
     {
         const auto time = age + ahead;
-        if (consonant == letterS)
+        if (isFricative (consonant))
             return burst * noiseLevel * smoothstep ((time - 0.5 * approach) / 0.040) * smoothstep ((release + 0.006 - time) / 0.022);
         const auto since = time - release;
         if (since < 0.0)
@@ -281,7 +305,8 @@ private:
     double closure (double time) const // 0: vocal; 1: cerrada
     {
         const auto opening = isVoicedStop (consonant) ? 0.004 : 0.008;
-        const auto closes = isFresh ? 1.0 : smoothstep ((time - 0.5 * approach) / 0.012);
+        const auto closing = isCoda ? 0.045 : 0.012;
+        const auto closes = isFresh ? 1.0 : smoothstep ((time - 0.5 * approach) / closing);
         const auto opens = smoothstep ((release - time) / opening + 0.5);
         return amount * std::min (closes, opens);
     }
@@ -396,7 +421,7 @@ private:
         return isFresh ? 0.0 : 1.0 - smoothstep ((time - 0.6 * approach) / 0.012);
     }
 
-    double fricativeGate (double time) const // s: la voz calla mientras dura
+    double fricativeGate (double time) const // s, f: la voz calla mientras dura
     {
         const auto before = isFresh ? 0.0 : 1.0 - smoothstep ((time - 0.5 * approach) / 0.022);
         const auto after = time < release - 0.02 ? 0.0 : smoothstep ((time - release + 0.006) / 0.020);
@@ -440,6 +465,11 @@ private:
         return std::max (peak, -9.0 * distance - (distance > 0.05 ? 3.0 : 0.0));
     }
 
+    static double labiodentalDb (double hz) // f: débil y casi plana, sin pico [E]
+    {
+        return -12.0 * std::max (0.0, octaves (1200.0 / std::max (hz, 100.0))) - 6.0 * std::max (0.0, octaves (hz / 8000.0));
+    }
+
     static double aspirationDb (double hz, const Formants& vowel, double scale) // ruido con los formantes de la vocal
     {
         const auto peak = [hz] (double centre, double width) { return -10.0 / Math::logP (10.0) * Math::logP (1.0 + square ((hz - centre) / width)); };
@@ -448,7 +478,7 @@ private:
 
     //==========================================================================
     int consonant = none;
-    bool isFresh = true, noiseBuilt = false;
+    bool isFresh = true, isCoda = false, noiseBuilt = false;
     double age = 0.0, release = 0.0, approach = 0.0, end = 0.0; // s
     double speed = 1.0, amount = 1.0;
     double noiseLevel = 0.0, noiseBreath = 0.0;
