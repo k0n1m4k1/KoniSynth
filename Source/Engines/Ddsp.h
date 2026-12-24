@@ -6,6 +6,7 @@
 #include "DdspModel.h"
 #include "DdspHarmony.h"
 #include "DdspControls.h"
+#include "DdspConsonants.h"
 #include "../Midi/PadHand.h"
 
 //==============================================================================
@@ -47,6 +48,7 @@ struct DdspEngine
         std::atomic<float> velocity { 100.0f }, expr { 1.0f }, touch { 0.0f }, peakL { 0.0f }, peakR { 0.0f };
         std::atomic<int> family { -1 }, reg { 0 };
         std::atomic<int> vowel { noVowel };                    // la de Random Vowel que canta la última nota
+        std::atomic<int> consonant { Ddsp::Speech::none };     // la de su última sílaba
         std::atomic<juce::uint32> frames { 0 };
         std::array<std::atomic<float>, 17> activity {};
         // Capas de la última nota: intérprete (posición en el registro, -1 = el Character) y desplazamientos sembrados
@@ -76,7 +78,7 @@ struct DdspEngine
         if (bank == nullptr)
             return;
         noteCounter = 0;
-        startNote (key, 1, velocity, false, noPart, noVowel);
+        startNote (key, 1, velocity, false, noPart, {});
         auto& i = instances[0];
         if (! i.on)
             return;
@@ -101,7 +103,7 @@ struct DdspEngine
     {
         seed = (juce::uint64) newSeed;
         noteCounter = 0;
-        forgetVowel();
+        forgetSyllable();
         time = 0.0;
     }
 
@@ -114,6 +116,8 @@ struct DdspEngine
         {
             i.filterA.assign ((size_t) taps, 0.0f);
             i.filterB.assign ((size_t) taps, 0.0f);
+            i.burstFilter.assign ((size_t) taps, 0.0f);
+            i.breathFilter.assign ((size_t) taps, 0.0f);
             i.noise.assign ((size_t) (taps + kBlock), 0.0f);
         }
         filterNow.assign ((size_t) taps, 0.0f);
@@ -128,7 +132,7 @@ struct DdspEngine
         harmonizer.reset();
         singing = 0;
         padOn = false;
-        forgetVowel();
+        forgetSyllable();
         pedal.fill (false);
         resetControllers();
         for (auto& note : monitor.note)
@@ -177,6 +181,21 @@ private:
     using SlotWeights = std::array<float, Ddsp::kSlots>;
     using Style = std::array<float, Ddsp::kStyle>;
 
+    // Lo que canta una tecla. La consonante, solo al pulsarla: al volver a una nota o al arrastrar, sigue la vocal
+    struct Syllable
+    {
+        int vowel = noVowel;                       // de Random Vowel
+        int consonant = Ddsp::Speech::none;
+        double gap = 0.0;                          // s desde la sílaba anterior
+    };
+
+    struct Segment // con una consonante en marcha: armónicos de 5 en 5 ms, no de trama en trama
+    {
+        double start = 0.0, end = 0.0; // muestras desde la trama A
+        std::array<double, Ddsp::kHarm> amplitude {}, step {};
+        bool isReady = false;
+    };
+
     struct Instance
     {
         bool on = false, held = false, released = false;
@@ -204,6 +223,11 @@ private:
         int performerA = -1, performerB = -1; // filas de emb; -1: el Character
 
         int vowel = noVowel;             // de Random Vowel
+        int consonant = Ddsp::Speech::none;
+        bool quickAttack = false;        // con consonante, Attack se acorta
+        Ddsp::Speech::Gesture gesture;
+        Segment segment;
+        std::vector<float> burstFilter, breathFilter; // ruido de la consonante
         SlotWeights colourWeights {};    // suavizados
         bool styleReady = false;
 
@@ -245,8 +269,9 @@ private:
     struct Cue
     {
         double wait = 0.0; // s que faltan
-        int part = 0, key = 60, channel = 1, vowel = noVowel;
+        int part = 0, key = 60, channel = 1;
         float velocity = 100.0f;
+        Syllable syllable;
         bool attack = false, release = false;
     };
 
@@ -434,7 +459,7 @@ private:
             cue.key = notes[(size_t) part] - shift;
             cue.channel = channel;
             cue.velocity = velocity;
-            cue.vowel = vowelNow;
+            cue.syllable = syllableNow();
             cue.attack = attack;
             sendCue (cue);
         }
@@ -504,13 +529,13 @@ private:
                 moveTo (i, cue);
         }
         if (! sounding && ! cue.release)
-            startNote (cue.key, cue.channel, cue.velocity, false, cue.part, cue.vowel);
+            startNote (cue.key, cue.channel, cue.velocity, false, cue.part, cue.syllable);
     }
 
     void moveTo (Instance& i, const Cue& cue)
     {
         i.key = cue.key;
-        i.vowel = cue.vowel;
+        articulate (i, cue.syllable, false);
         glideTo (i, targetNote (i));
         i.channel = cue.channel; // después: el glide sale de donde esté, también si la llevaba el pad
         if (cue.attack)
@@ -576,12 +601,13 @@ private:
         constexpr float draggedVelocity = 100.0f;
         const auto part = juce::jlimit (0, numParts - 1, requestedPart);
         if (singing == 0) // al agarrarlo; mientras se arrastra, la misma
-            nextVowel();
+            nextSyllable();
         // De un cantante a otro sin soltar: con Lower Voices, los de encima del segundo callan
         const auto jumped = singing != 0 && part != leader;
         if (controls.onlyLowerFollow && jumped && numHeld == 0)
             stopSinging (part);
         sing (part, snapToHarmony (note - 12 * controls.octave), 1, draggedVelocity, false);
+        isArticulating = false;
     }
 
     int snapToHarmony (int note) const { return DdspHarmony::snap (note, controls.harmonyKey, controls.harmonyMinor); }
@@ -627,9 +653,10 @@ private:
             padOn = true;
             padPitch = note;
             padLevel = PadHand::levelDb (y);
-            nextVowel();
+            nextSyllable();
         }
         playPad (starts, keyBefore);
+        isArticulating = false;
     }
 
     void playPad (bool starts, int keyBefore)
@@ -643,7 +670,7 @@ private:
         }
         if (starts)
         {
-            startNote (key, padChannel, fullVelocity, false, noPart, vowelNow);
+            startNote (key, padChannel, fullVelocity, false, noPart, syllableNow());
             return;
         }
         for (auto& i : instances)
@@ -714,7 +741,7 @@ private:
         held[(size_t) numHeld] = { key, channel, velocity, true, ++serials };
         ++numHeld;
         monitor.velocity = velocity;
-        nextVowel();
+        nextSyllable();
 
         if (controls.harmony())
         {
@@ -725,6 +752,7 @@ private:
             playPoly (key, channel, velocity, overlap);
         else
             playMono (overlap, true);
+        isArticulating = false;
     }
 
     void noteOff (int key, int channel)
@@ -798,7 +826,7 @@ private:
         for (auto& i : instances)
             if (i.isNote() && i.key == key && i.channel == channel)
                 fadeOut (i);
-        startNote (key, channel, velocity, glidesFromLast (overlap), noPart, vowelNow);
+        startNote (key, channel, velocity, glidesFromLast (overlap), noPart, syllableNow());
         if (controls.satb())
             reassignParts();
     }
@@ -824,7 +852,7 @@ private:
         for (auto& i : instances)
             if (i.isNote() && i.channel != padChannel)
                 fadeOut (i);
-        startNote (h.key, h.channel, h.velocity, glidesFromLast (overlap), noPart, vowelNow);
+        startNote (h.key, h.channel, h.velocity, glidesFromLast (overlap), noPart, syllableNow());
     }
 
     void slurTo (const Held& h, bool attack)
@@ -837,7 +865,7 @@ private:
                 continue;
             i.key = h.key;
             i.channel = h.channel;
-            i.vowel = vowelNow;
+            articulate (i, syllableNow(), false);
             glideTo (i, targetNote (i));
             if (! restarts)
                 continue;
@@ -936,37 +964,63 @@ private:
     static double unit (juce::uint64 a, juce::uint64 b) { return KoniRandom::unit (KoniRandom::key (a, b)); } // [-1, 1)
     static double unitPositive (juce::uint64 a, juce::uint64 b) { return 0.5 + 0.5 * unit (a, b); }           // [0, 1)
 
-    void forgetVowel()
+    //==========================================================================
+    // Sílabas: Random Vowel y Consonant. Con sus propias claves: apagados, los renders no cambian
+    void forgetSyllable()
     {
-        vowelNow = noVowel;
-        vowelDraws = 0;
-        lastVowelTime = -chordWindow;
+        chosen = {};
+        isArticulating = false;
+        syllableDraws = 0;
+        lastSyllableTime = -chordWindow;
     }
 
-    // Random Vowel: otra vocal, distinta de la que se cantaba. Las teclas de un acorde comparten la suya. Con su propia clave: apagado,
-    // los renders no cambian
-    void nextVowel()
+    // Al pulsar. Las teclas de un acorde comparten la sílaba
+    void nextSyllable()
     {
-        if (! controls.randomVowel)
-        {
-            vowelNow = noVowel;
+        isArticulating = true;
+        const auto gap = time - lastSyllableTime;
+        if (gap < chordWindow)
             return;
-        }
-        const auto isSameChord = vowelNow != noVowel && time - lastVowelTime < chordWindow;
-        if (isSameChord)
-            return;
+        chosen.gap = gap;
+        chosen.vowel = nextVowel();
+        chosen.consonant = nextConsonant();
+        lastSyllableTime = time;
+        ++syllableDraws;
+    }
+
+    Syllable syllableNow() const { return isArticulating ? chosen : Syllable { chosen.vowel }; }
+
+    int nextVowel() const
+    {
         constexpr int numVowels = 5; // a e i o u, sin "other"
         constexpr juce::uint64 vowelStream = 0x564f57454c; // "VOWEL"
-        const auto before = vowelNow != noVowel ? vowelNow : controls.colourFrom;
-        const auto others = before < numVowels ? numVowels - 1 : numVowels;
-        const auto draw = unitPositive (KoniRandom::key (seed, vowelStream), vowelDraws);
-        const auto picked = std::min ((int) (draw * others), others - 1);
-        vowelNow = picked >= before ? picked + 1 : picked;
-        lastVowelTime = time;
-        ++vowelDraws;
+        if (! controls.randomVowel)
+            return noVowel;
+        return drawOther (chosen.vowel != noVowel ? chosen.vowel : controls.colourFrom, numVowels, vowelStream);
     }
 
-    void startNote (int key, int channel, float velocity, bool glide, int givenPart, int vowel)
+    int nextConsonant() const
+    {
+        using namespace Ddsp::Speech;
+        constexpr int first = none + 1;
+        constexpr juce::uint64 consonantStream = 0x434f4e53; // "CONS"
+        if (controls.consonant == DdspControls::consonantOff)
+            return none;
+        if (controls.consonant == DdspControls::consonantRandom)
+            return first + drawOther (chosen.consonant - first, numConsonants - first, consonantStream);
+        return first + controls.consonant - DdspControls::firstConsonant;
+    }
+
+    int drawOther (int before, int count, juce::uint64 stream) const // de 0 a count - 1, distinto de before
+    {
+        const auto excludes = before >= 0 && before < count;
+        const auto others = excludes ? count - 1 : count;
+        const auto draw = unitPositive (KoniRandom::key (seed, stream), syllableDraws);
+        const auto picked = std::min ((int) (draw * others), others - 1);
+        return excludes && picked >= before ? picked + 1 : picked;
+    }
+
+    void startNote (int key, int channel, float velocity, bool glide, int givenPart, const Syllable& syllable)
     {
         auto part = givenPart;
         if (part == noPart && controls.satb())
@@ -993,8 +1047,8 @@ private:
             i.family = family;
             i.serial = serial;
             i.velocity = velocity;
-            i.vowel = vowel;
             begin (i, noteSeed);
+            articulate (i, syllable, true);
             spreadLayer (i, wantedLayers);
             castLayer (i);
             placeLayer (i, wantedLayers);
@@ -1089,6 +1143,7 @@ private:
         i.styleReady = false;
         i.count = 0;
         i.quietFrames = 0;
+        i.gesture.stop();
         i.lfoPhase = controls.colourLfoGlobal ? 0.0 : unitPositive (i.seed, 10u);
         i.noteRandom = unitPositive (noteSeed, 11u);
     }
@@ -1350,6 +1405,12 @@ private:
 
     //==========================================================================
     // Sonoridad (dB respecto al pico)
+    double attackOf (const Instance& i) const
+    {
+        constexpr double longestWithConsonant = 0.025; // más lento, la consonante no se oye
+        return i.quickAttack ? std::min ((double) controls.attack, longestWithConsonant) : (double) controls.attack;
+    }
+
     double envelope (const Instance& i, double age) const
     {
         if (i.released) // caída lineal en dB hasta el suelo
@@ -1357,14 +1418,15 @@ private:
             const auto u = (i.offAge + (age - i.age)) / controls.releaseTime;
             return u >= 1.0 ? kFloor : i.levelAtRelease + (kFloor - i.levelAtRelease) * u;
         }
-        if (age < controls.attack) // subida lineal en amplitud
+        const auto attack = attackOf (i);
+        if (age < attack) // subida lineal en amplitud
         {
             constexpr double dbPerNeper = 8.685889638065036;
-            const auto amplitude = i.attackFrom + (1.0 - i.attackFrom) * age / controls.attack;
+            const auto amplitude = i.attackFrom + (1.0 - i.attackFrom) * age / attack;
             return std::max ((double) kFloor, dbPerNeper * Ddsp::Math::logP (std::max (1.0e-5, amplitude)));
         }
         constexpr double decayReach = 0.9932620530009145; // 1 - e^-5
-        const auto u = std::min (1.0, (age - controls.attack) / controls.decay);
+        const auto u = std::min (1.0, (age - attack) / controls.decay);
         return controls.sustain * (1.0 - Ddsp::Math::expP (-5.0 * u)) / decayReach;
     }
 
@@ -1417,6 +1479,7 @@ private:
         {
             publishStyle (style, morph, effort);
             monitor.vowel = controls.randomVowel ? i.vowel : noVowel;
+            monitor.consonant = i.consonant;
         }
     }
 
@@ -1598,6 +1661,8 @@ private:
         return reference + level - velocityLoss - expressionLoss + vibrato + i.loudness + padGain (i);
     }
 
+    float partLevel (const Instance& i) const { return i.part >= 0 ? controls.partLevel[(size_t) i.part] : 0.0f; }
+
     // Calcula la trama del instante age + ahead en amplitudeB y filterB
     void computeFrame (Instance& i, double ahead)
     {
@@ -1615,8 +1680,7 @@ private:
         const auto reference = referenceLoudness (i);
         const auto wanted = loudness (i, reference, level, ahead);
         const auto heard = juce::jlimit ((double) kModelFloor, 0.0, reference + controls.timbreFollow * (wanted - reference));
-        const auto partLevel = i.part >= 0 ? controls.partLevel[(size_t) i.part] : 0.0f;
-        const auto gain = isOff ? 0.0 : Ddsp::Math::dbToGain (wanted - heard + partLevel);
+        const auto gain = isOff ? 0.0 : Ddsp::Math::dbToGain (wanted - heard + partLevel (i));
         const auto f0 = juce::jlimit (16.0, 12000.0, hertz (pitch (i, ahead)));
 
         if (native)
@@ -1743,7 +1807,8 @@ private:
     {
         i.position = 0.0;
         i.count = i.nextCount = 0;
-        i.ramp = controls.attack < Ddsp::kFrameSeconds ? controls.attack : 0.0;
+        const auto isRamped = controls.attack < Ddsp::kFrameSeconds && ! i.gesture.isActive(); // con consonante, su propia entrada
+        i.ramp = isRamped ? controls.attack : 0.0;
         const auto slot = freeSlot (i);
         computeFrame (i, 0.0);
         advanceFrame (i, (1.0 - slot) * Ddsp::kFrameSeconds);
@@ -1805,6 +1870,7 @@ private:
         alignas (32) double frameFraction[kBlock]; // 0 en la trama A, 1 en la B
         alignas (32) double sine[kBlock], twiceCosine[kBlock], harmonics[kBlock];
         alignas (32) float noise[kBlock];
+        float consonant[kBlock] = {};              // su ruido
         bool startsCycle = false;
     };
 
@@ -1817,6 +1883,8 @@ private:
         Block block;
         renderHarmonics (i, block, n);
         renderNoise (i, block, n);
+        if (i.gesture.isActive())
+            articulateBlock (i, block, n);
         mixInstance (i, block, left, right, n);
         if (i.fast && i.fade <= 0.0)
             i.on = false;
@@ -1875,7 +1943,16 @@ private:
         // Ningún armónico sobre Nyquist aunque la altura suba dentro de la trama
         const auto belowNyquist = (int) (0.5 / std::max (i.increment, 1.0e-6));
         const auto count = std::min (std::max (i.count, i.nextCount), belowNyquist);
-        Ddsp::oscBank (avx2, i.amplitudeA.data(), i.amplitudeStep.data(), count, block.frameFraction, block.twiceCosine, block.harmonics);
+        if (! i.gesture.isActive())
+        {
+            Ddsp::oscBank (avx2, i.amplitudeA.data(), i.amplitudeStep.data(), count, block.frameFraction, block.twiceCosine, block.harmonics);
+            return;
+        }
+        prepareSegment (i);
+        alignas (32) double segmentFraction[kBlock];
+        for (int k = 0; k < kBlock; ++k)
+            segmentFraction[k] = std::min (1.0, (i.position + k - i.segment.start) / (i.segment.end - i.segment.start));
+        Ddsp::oscBank (avx2, i.segment.amplitude.data(), i.segment.step.data(), count, segmentFraction, block.twiceCosine, block.harmonics);
     }
 
     // Ruido blanco uniforme por el FIR interpolado entre las dos tramas (un valor por bloque)
@@ -1889,7 +1966,134 @@ private:
         for (size_t t = 0; t < filterNow.size(); ++t)
             filterNow[t] = i.filterA[t] + (i.filterB[t] - i.filterA[t]) * middle;
         Ddsp::fir (avx2, filterNow.data(), taps, input, block.noise);
+        if (i.gesture.isActive() && i.gesture.needsNoise())
+            renderConsonantNoise (i, input, block, n);
         std::memmove (history, history + n, (size_t) (taps - 1) * sizeof (float)); // historial para el bloque siguiente
+    }
+
+    //==========================================================================
+    // Consonantes
+
+    // Una sílaba nueva en la instancia. afterSilence: la nota empieza; si no, la voz ya sonaba
+    void articulate (Instance& i, const Syllable& syllable, bool afterSilence)
+    {
+        i.vowel = syllable.vowel;
+        const auto repeatsChord = ! afterSilence && i.gesture.isStarting (chordWindow);
+        if (repeatsChord)
+            return;
+        const auto isSpoken = syllable.consonant != Ddsp::Speech::none && controls.consonantAmount > 0.0f && isVoices (*i.family);
+        i.consonant = isSpoken ? syllable.consonant : Ddsp::Speech::none;
+        i.quickAttack = isSpoken;
+        if (! isSpoken)
+            return;
+        constexpr double entryLevel = 0.44; // la voz entra con Attack ya empezado [E]
+        if (afterSilence)
+            i.attackFrom = entryLevel;
+        i.gesture.start (syllable.consonant, afterSilence, syllable.gap, controls.consonantAmount);
+        i.segment.isReady = false;
+    }
+
+    double tractScale (const Instance& i) const // Formant también lo cambia
+    {
+        return Ddsp::Speech::tractScale (i.registerIndex) * Ddsp::Math::semitones (controls.formant);
+    }
+
+    Ddsp::Speech::Formants vowelFormants (const Instance& i) const
+    {
+        auto formants = Ddsp::Speech::vowelFormants (i.registerIndex, i.colourWeights);
+        for (auto& formant : formants)
+            formant *= Ddsp::Math::semitones (controls.formant);
+        return formants;
+    }
+
+    // RMS de los armónicos en el pico de la nota, antes de que la red llegue a él: la red da lo pedido -0,6 dB (medido en las
+    // cinco vocales y registros: desviación típica de 0,8 dB)
+    double voiceRms (const Instance& i) const
+    {
+        constexpr double measuredOffset = -0.6;
+        return Ddsp::Math::dbToGain (loudness (i, referenceLoudness (i), 0.0, 0.0) + partLevel (i) + measuredOffset);
+    }
+
+    // Tramos de 5 ms, cuatro por trama de la red: cada uno empieza donde acabó el anterior
+    void prepareSegment (Instance& i) const
+    {
+        constexpr double segmentsPerFrame = 4.0;
+        auto& segment = i.segment;
+        const auto isInside = segment.isReady && i.position >= segment.start && i.position < segment.end;
+        if (isInside)
+            return;
+        const auto length = frameLength / segmentsPerFrame;
+        std::array<double, Ddsp::kHarm> first;
+        if (segment.isReady)
+            for (size_t k = 0; k < first.size(); ++k)
+                first[k] = segment.amplitude[k] + segment.step[k];
+        else
+            first = articulatedHarmonics (i, i.position);
+        segment.start = i.position;
+        segment.end = std::min (frameLength, length * (std::floor (i.position / length + 1.0e-6) + 1.0));
+        const auto last = articulatedHarmonics (i, segment.end);
+        for (size_t k = 0; k < first.size(); ++k)
+            segment.step[k] = last[k] - first[k];
+        segment.amplitude = first;
+        segment.isReady = true;
+    }
+
+    std::array<double, Ddsp::kHarm> articulatedHarmonics (const Instance& i, double position) const
+    {
+        std::array<double, Ddsp::kHarm> harmonics;
+        for (size_t k = 0; k < harmonics.size(); ++k)
+            harmonics[k] = std::max (0.0, i.amplitudeA[k] + i.amplitudeStep[k] * position / frameLength);
+        const auto count = std::max (i.count, i.nextCount);
+        i.gesture.shape (harmonics, count, i.increment * rate, vowelFormants (i), tractScale (i), (position - i.position) / rate);
+        return harmonics;
+    }
+
+    void renderConsonantNoise (Instance& i, const float* input, Block& block, int n) const
+    {
+        if (! i.gesture.isNoiseBuilt())
+        {
+            const auto toFilter = [this, &i] (bool isBreath, auto&& bandDb) { return designFilter (isBreath ? i.breathFilter : i.burstFilter, bandDb); };
+            i.gesture.buildNoise (vowelFormants (i), tractScale (i), voiceRms (i), rate, toFilter);
+        }
+        alignas (32) float burst[kBlock], aspiration[kBlock];
+        Ddsp::fir (avx2, i.burstFilter.data(), taps, input, burst);
+        Ddsp::fir (avx2, i.breathFilter.data(), taps, input, aspiration);
+        for (int k = 0; k < n; ++k)
+            block.consonant[k] = (float) i.gesture.noiseSample (input[k], burst[k], aspiration[k], k / rate);
+    }
+
+    // Bandas (dB en función de Hz) -> FIR. Devuelve el RMS del ruido blanco uniforme al pasar por él
+    template <typename BandDb> double designFilter (std::vector<float>& filter, BandDb&& bandDb) const
+    {
+        constexpr double lowestHz = 100.0, floorDb = -50.0, whitePower = 1.0 / 3.0;
+        std::fill (filter.begin(), filter.end(), 0.0f);
+        for (int band = 0; band < Ddsp::kBands; ++band)
+        {
+            const auto hz = std::max (lowestHz, band * Ddsp::kModelFs / 128.0);
+            const auto weight = (float) Ddsp::Math::dbToGain (std::max (floorDb, bandDb (hz)));
+            const auto* row = cosines.data() + (size_t) (band * taps);
+            for (int n = 0; n < taps; ++n)
+                filter[(size_t) n] += weight * row[n];
+        }
+        double energy = 0.0;
+        for (const auto value : filter)
+            energy += (double) value * value;
+        return std::sqrt (energy * whitePower);
+    }
+
+    void articulateBlock (const Instance& i, Block& block, int n) const // ganancias de la voz y del soplo, y ruido de la consonante
+    {
+        const auto end = n / rate;
+        const auto voiceStart = i.gesture.voiceGain (0.0), voiceEnd = i.gesture.voiceGain (end);
+        const auto breathStart = i.gesture.breathGain (0.0), breathEnd = i.gesture.breathGain (end);
+        for (int k = 0; k < n; ++k)
+        {
+            const auto share = k / (double) n;
+            const auto voice = voiceStart + (voiceEnd - voiceStart) * share;
+            const auto airflow = breathStart + (breathEnd - breathStart) * share;
+            block.harmonics[k] *= voice;
+            block.noise[k] = (float) (block.noise[k] * voice * airflow) + block.consonant[k];
+        }
     }
 
     void mixInstance (Instance& i, const Block& block, float* left, float* right, int n) const
@@ -1924,6 +2128,8 @@ private:
             i.offAge += seconds;
         if (i.age > i.ramp)
             i.ramp = 0.0;
+        if (i.gesture.isActive())
+            i.gesture.advance (seconds);
         if (startsCycle)
             i.jitterTarget = i.nextRandom(); // valor nuevo por ciclo, suavizado
         i.jitter += (i.jitterTarget - i.jitter) * std::min (1.0, jitterSpeed * seconds);
@@ -1972,9 +2178,10 @@ private:
     juce::uint64 seed = 1, noteCounter = 0, serials = 0;
     juce::uint64 shownNote = 0;                 // la que enseña el panel (serial)
     double lastNote = noNote;
-    int vowelNow = noVowel;                     // Random Vowel: la última sorteada
-    juce::uint64 vowelDraws = 0;
-    double lastVowelTime = -chordWindow;
+    Syllable chosen;                            // la de la última tecla
+    bool isArticulating = false;                // mientras se atiende esa tecla
+    juce::uint64 syllableDraws = 0;
+    double lastSyllableTime = -chordWindow;
     std::vector<float> cosines, filterNow;
 
     std::array<Held, 128> held {};

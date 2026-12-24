@@ -41,8 +41,10 @@ inline void paintArticulationDialog (Pen& pen)
     paintCaptions (pen, 110, 246, 0, { "Slew: the model reads it 50 times/s." });
     paintCaptions (pen, 440, 246, 14, { "Key Track: high notes move to slot 1", "(Voices: the vowel opens toward a)." });
     pen.silk (10, 316, dotted ("TECHNIQUE ~ onset and release"), 480);
-    pen.silk (500, 316, "PRESSURE", 970);
-    paintCaptions (pen, 585, 366, 0, { "Aftertouch or MPE pressure adds to Effort while the note is held." });
+    pen.silk (500, 316, "PRESSURE", 770);
+    paintCaptions (pen, 585, 359, 14, { "Aftertouch or MPE pressure adds to", "Effort while the note is held." });
+    pen.silk (790, 316, "CONSONANT", 970);
+    paintCaptions (pen, 875, 359, 14, { "How marked", "it is." });
 }
 
 inline void paintSlew (PanelState& state, Pen& pen, View&, float width, float height) // un cambio de color y lo que recibe el modelo, por tramas
@@ -153,7 +155,8 @@ inline std::unique_ptr<Board> makeArtDialog (std::shared_ptr<PanelState> state)
                                       { "ddspOnsetTech", 60, 366, "Onset" },
                                       { "ddspOnsetTime", 160, 366, "Onset Time" },
                                       { "ddspReleaseTech", 260, 366, "Release" },
-                                      { "ddspAtEffort", 540, 366, "AT>Effort" } });
+                                      { "ddspAtEffort", 540, 366, "AT>Effort" },
+                                      { "ddspConsonantAmount", 830, 366, "Amount" } });
     return board;
 }
 

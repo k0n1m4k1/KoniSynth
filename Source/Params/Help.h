@@ -256,6 +256,8 @@ static juce::String paramHelp (const juce::String& id)
         { "ddspColorSlew", "Smoothing of colour changes (one-pole).\nDefault: 40 ms (2 frames)." },
         { "ddspColorKeyTrack", "Colour follows pitch: above the centre of the trained range the morph moves toward slot 1 (Voices: the vowel opens toward a).\nDefault: 0 %." },
         { "ddspRandomVowel", "Voices: every key you press sings another vowel (a e i o u), never the same twice in a row. The notes of a chord share it, and so do the ensemble layers and the voices that follow in Auto Harmony. From, To and Morph rest while it is on; Slew smooths the change in legato.\nDefault: Off." },
+        { "ddspConsonant", "Voices: a consonant before the vowel of every key you press, one of six or Random: another one each time, never the same twice in a row. With Random Vowel, 30 syllables. The vowel arrives 10 to 115 ms after the key (fast notes shorten it) and Attack is 25 ms at most, so the consonant is heard. In Auto Harmony the voices that follow sing the same syllable.\nDefault: Off." },
+        { "ddspConsonantAmount", "How marked the consonants are: closure, movement of the formants and noise.\nDefault: 100 %." },
         { "ddspTechA", "Technique at Blend 0 %, as declared by the model (Voices: normal, belt, breathy, falsetto, mixed, pharyngeal). Inert if the model declares no second group (instrument families: their technique is the colour).\nDefault: slot 1." },
         { "ddspTechB", "Technique reached at Blend 100 %, and the target of Onset and Release.\nDefault: slot 3." },
         { "ddspTechBlend", "Blend from Tech A to Tech B.\nDefault: 0 %." },

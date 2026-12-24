@@ -138,7 +138,7 @@ inline void paintArticulationBoard (Pen& pen)
     pen.line ({ 508 * pen.stretchX, 30 * pen.stretchY }, { 508 * pen.stretchX, 460 * pen.stretchY }, white.withAlpha (0.14f));
     pen.text (325, 191, "FROM", Face::tiny, labelText);
     pen.text (325, 230, "TO", Face::tiny, labelText);
-    paintCaptions (pen, 325, 262, 14, { "On the chart: click = From,", "Shift+click = To; drag = Morph." });
+    pen.text (325, 270, "CONSONANT", Face::tiny, labelText);
     pen.silk (45, 320, dotted ("MORPH ~ MODULATION"), 495);
     paintCaptions (pen, 521, 42, 0, { "Click = A, Shift+click = B; drag = Blend" });
     pen.silk (521, 292, dotted ("EFFORT ~ INTENTION, NOT VOLUME"), 979);
@@ -184,13 +184,14 @@ inline void paintColourKey (const PanelState& state, Pen& pen, juce::Rectangle<f
 inline void addColourControls (Board& board, PanelState& state)
 {
     board.view ({ 45, 24, 450, 22 }, live, onPlate, paintColourSummary);
-    board.view ({ 45, 51, 272, 250 }, live, onScreen, paintColourChart);
+    board.view ({ 45, 51, 272, 250 }, live, onScreen, paintColourChart).setTooltip ("On the chart: click = From, Shift+click = To, drag the diamond = Morph.");
     board.view ({ 325, 51, 170, 112 }, live, onScreen, paintColourObject);
     for (const auto& [id, y] : { std::pair { "ddspColorFrom", 170.0f }, std::pair { "ddspColorTo", 209.0f } })
     {
         auto& row = board.keyRow (id, { 357, y, 138, 34 }, [&state] { return colourKeys (state); });
         row.paintGlyph = [&state] (Pen& pen, juce::Rectangle<float> key, int index, Colour colour) { paintColourKey (state, pen, key, index, colour); };
     }
+    board.choice ("ddspConsonant", 393, 254, 102);
     board.toggle ("ddspRandomVowel", 325, 283, 170, "Random Vowel");
     board.keyRow ("ddspColorModSrc", { 45, 327, 450, 34 },
                   { { "Off", "off" }, { "LFO", "lfo" }, { "Wheel", "wheel" }, { "AT", "at" }, { "Vel", "vel" }, { "Random", "rnd" } });
@@ -202,7 +203,7 @@ inline void addColourControls (Board& board, PanelState& state)
 
 inline void addTechniqueControls (Board& board, const Actions& actions)
 {
-    board.editButton (909, 23, { "ddspColorLfoMode", "ddspColorSlew", "ddspColorKeyTrack", "ddspOnsetTech", "ddspOnsetTime", "ddspReleaseTech", "ddspAtEffort" }, actions.editArticulation);
+    board.editButton (909, 23, { "ddspColorLfoMode", "ddspColorSlew", "ddspColorKeyTrack", "ddspOnsetTech", "ddspOnsetTime", "ddspReleaseTech", "ddspAtEffort", "ddspConsonantAmount" }, actions.editArticulation);
     board.view ({ 521, 51, 230, 222 }, live, onScreen, paintTechniqueWheel);
     board.view ({ 761, 51, 218, 118 }, live, onScreen, paintExciterOrManifest);
     board.view ({ 521, 300, 300, 96 }, live, onScreen, paintEffort);
@@ -368,7 +369,7 @@ inline std::unique_ptr<Board> makePitchBoard (std::shared_ptr<PanelState> state,
 inline juce::StringArray extraIds() // los parámetros sin mando propio en los tableros: entran en el Reset del módulo
 {
     return { "ddspFamily", "ddspPartFamS", "ddspPartFamA", "ddspPartFamT", "ddspPartFamB",
-             "ddspColorLfoMode", "ddspColorSlew", "ddspColorKeyTrack", "ddspOnsetTech", "ddspOnsetTime", "ddspReleaseTech", "ddspAtEffort",
+             "ddspColorLfoMode", "ddspColorSlew", "ddspColorKeyTrack", "ddspOnsetTech", "ddspOnsetTime", "ddspReleaseTech", "ddspAtEffort", "ddspConsonantAmount",
              "ddspFall", "ddspFallTime", "ddspOvershoot", "ddspJitter", "ddspVibRateVar", "ddspVibLoud", "ddspWheelVib", "ddspAtVib",
              "ddspExprEffort",
              "ddspEnsColorSpread", "ddspEnsEffortSpread", "ddspEnsLoudSpread", "ddspMaxInstances",

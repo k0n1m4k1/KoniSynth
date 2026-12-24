@@ -336,6 +336,18 @@ struct PanelState : private juce::Timer
     bool isRandomVowel() const { return isOn ("ddspRandomVowel") && familyIndex() == voicesFamily; }
     int randomVowel() const { return isRandomVowel() && isPlaying() ? liveMonitor().vowel.load() : DdspEngine::noVowel; }
 
+    juce::String consonantName() const // la elegida; con Random, la que suena
+    {
+        constexpr int off = 0, random = 1;
+        const auto wanted = choice ("ddspConsonant");
+        if (wanted == off || familyIndex() != voicesFamily)
+            return {};
+        if (wanted != random)
+            return valueText ("ddspConsonant");
+        const auto sounding = isPlaying() ? liveMonitor().consonant.load() : (int) Ddsp::Speech::none;
+        return sounding == Ddsp::Speech::none ? juce::String ("random") : parameter ("ddspConsonant").getText (parameter ("ddspConsonant").convertTo0to1 ((float) (sounding + random)), 8);
+    }
+
     std::array<float, 6> colourWeights() const // de ahora
     {
         std::array<float, 6> weights {};
@@ -402,7 +414,8 @@ private:
             add ({ "ddspRegisterB" }, [] (const PanelState& state) { return state.isAutoRegister() || state.value ("ddspRegBlend") == 0.0f; });
             add ({ "ddspRegBlend" }, [] (const PanelState& state) { return state.isAutoRegister() || state.blendObstacle().isNotEmpty(); });
 
-            add ({ "ddspRandomVowel" }, [] (const PanelState& state) { return ! state.hasVoices(); });
+            add ({ "ddspRandomVowel", "ddspConsonant" }, [] (const PanelState& state) { return ! state.hasVoices(); });
+            add ({ "ddspConsonantAmount" }, [] (const PanelState& state) { return ! state.hasVoices() || state.choice ("ddspConsonant") == 0; });
             add ({ "ddspColorFrom", "ddspColorMorph", "ddspColorModSrc" }, [] (const PanelState& state) { return state.isRandomVowel(); });
             add ({ "ddspColorTo" }, [] (const PanelState& state)
             {

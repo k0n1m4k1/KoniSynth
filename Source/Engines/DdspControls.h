@@ -10,6 +10,7 @@ struct DdspControls
     // Índices de los parámetros de elección (Params/Layout.h)
     enum RangeGuard { guardOff, guardWarn, guardFold };
     enum ColourSource { colourFixed, colourLfo, colourWheel, colourTouch, colourVelocity, colourRandom };
+    enum ConsonantChoice { consonantOff, consonantRandom, firstConsonant }; // desde firstConsonant, en el orden de Ddsp::Speech
     enum ExpressionSource { expressionOff, expressionCc11, expressionCc2, expressionCc7, expressionTouch, expressionPressure };
     enum PolyMode { poly, mono, legato };
     enum Priority { lastKey, lowestKey, highestKey };
@@ -29,6 +30,8 @@ struct DdspControls
     float colourMorph = 0.0f, colourDepth = 0.0f, colourRate = 0.3f, colourSlew = 0.04f, colourKeyTrack = 0.0f;
     bool colourLfoGlobal = false;
     bool randomVowel = false;       // cada tecla, otra vocal: manda sobre From, To y Morph
+    int consonant = consonantOff;   // delante de la vocal de cada tecla
+    float consonantAmount = 1.0f;
 
     // Técnica vocal y esfuerzo
     int techA = 0, techB = 2;
@@ -119,6 +122,8 @@ private:
         colourSlew = seconds (p.ddspColorSlew);
         colourKeyTrack = number (p.ddspColorKeyTrack);
         randomVowel = isOn (p.ddspRandomVowel);
+        consonant = index (p.ddspConsonant);
+        consonantAmount = number (p.ddspConsonantAmount);
         techA = index (p.ddspTechA);
         techB = index (p.ddspTechB);
         techBlend = number (p.ddspTechBlend);

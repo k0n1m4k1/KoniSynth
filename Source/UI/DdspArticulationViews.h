@@ -9,15 +9,17 @@ namespace DdspUi
 {
 inline void paintColourSummary (PanelState& state, Pen& pen, View&, float, float)
 {
+    const auto name = state.consonantName();
+    const auto consonant = name.isEmpty() ? juce::String() : " ~ consonant " + name;
     if (state.isRandomVowel())
     {
         const auto vowel = state.randomVowel();
         const auto now = vowel == DdspEngine::noVowel ? juce::String ("play a note") : "now " + state.family().colours[vowel];
-        pen.text (0, 16, dotted ("random vowel ~ " + now), Face::mono, trace);
+        pen.text (0, 16, dotted ("random vowel ~ " + now + consonant), Face::mono, trace);
         return;
     }
     const auto group = state.familyIndex() == voicesFamily ? "vowel " : "technique ";
-    pen.text (0, 16, dotted (group + state.colourName ("ddspColorFrom") + " -> " + state.colourName ("ddspColorTo") + "  " + percent (state.morphNow())), Face::mono, trace);
+    pen.text (0, 16, dotted (group + state.colourName ("ddspColorFrom") + " -> " + state.colourName ("ddspColorTo") + "  " + percent (state.morphNow()) + consonant), Face::mono, trace);
 }
 
 //==============================================================================
