@@ -191,6 +191,7 @@ inline void addColourControls (Board& board, PanelState& state)
         auto& row = board.keyRow (id, { 357, y, 138, 34 }, [&state] { return colourKeys (state); });
         row.paintGlyph = [&state] (Pen& pen, juce::Rectangle<float> key, int index, Colour colour) { paintColourKey (state, pen, key, index, colour); };
     }
+    board.toggle ("ddspRandomVowel", 325, 283, 170, "Random Vowel");
     board.keyRow ("ddspColorModSrc", { 45, 327, 450, 34 },
                   { { "Off", "off" }, { "LFO", "lfo" }, { "Wheel", "wheel" }, { "AT", "at" }, { "Vel", "vel" }, { "Random", "rnd" } });
     board.dials (Dial::Kind::normal, { { "ddspColorMorph", 84, 411, "Morph" },

@@ -28,6 +28,7 @@ struct DdspControls
     int colourFrom = 0, colourTo = 3, colourSource = colourFixed;
     float colourMorph = 0.0f, colourDepth = 0.0f, colourRate = 0.3f, colourSlew = 0.04f, colourKeyTrack = 0.0f;
     bool colourLfoGlobal = false;
+    bool randomVowel = false;       // cada tecla, otra vocal: manda sobre From, To y Morph
 
     // Técnica vocal y esfuerzo
     int techA = 0, techB = 2;
@@ -117,6 +118,7 @@ private:
         colourLfoGlobal = isOn (p.ddspColorLfoMode);
         colourSlew = seconds (p.ddspColorSlew);
         colourKeyTrack = number (p.ddspColorKeyTrack);
+        randomVowel = isOn (p.ddspRandomVowel);
         techA = index (p.ddspTechA);
         techB = index (p.ddspTechB);
         techBlend = number (p.ddspTechBlend);

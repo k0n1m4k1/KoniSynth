@@ -9,6 +9,13 @@ namespace DdspUi
 {
 inline void paintColourSummary (PanelState& state, Pen& pen, View&, float, float)
 {
+    if (state.isRandomVowel())
+    {
+        const auto vowel = state.randomVowel();
+        const auto now = vowel == DdspEngine::noVowel ? juce::String ("play a note") : "now " + state.family().colours[vowel];
+        pen.text (0, 16, dotted ("random vowel ~ " + now), Face::mono, trace);
+        return;
+    }
     const auto group = state.familyIndex() == voicesFamily ? "vowel " : "technique ";
     pen.text (0, 16, dotted (group + state.colourName ("ddspColorFrom") + " -> " + state.colourName ("ddspColorTo") + "  " + percent (state.morphNow())), Face::mono, trace);
 }
@@ -150,6 +157,14 @@ inline void paintColourChart (PanelState& state, Pen& pen, View& view, float wid
     const auto count = state.family().colours.size();
     const auto places = state.familyIndex() == voicesFamily ? paintVowelChart (pen, count, width, height)
                                                             : paintTechniqueChart (pen, state.familyIndex(), count, width, height);
+    if (state.isRandomVowel())
+    {
+        for (int index = 0; index < count; ++index)
+            paintColourSpot (state, pen, view, places[(size_t) index], index, false, false, width);
+        if (const auto vowel = state.randomVowel(); vowel != DdspEngine::noVowel)
+            pen.ring (places[(size_t) vowel], 12.0f, amber, 2.2f);
+        return;
+    }
     const auto fromIndex = std::min (state.choice ("ddspColorFrom"), count - 1);
     const auto toIndex = std::min (state.choice ("ddspColorTo"), count - 1);
     const auto from = places[(size_t) fromIndex], to = places[(size_t) toIndex];

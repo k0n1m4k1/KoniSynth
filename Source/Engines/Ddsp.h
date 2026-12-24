@@ -31,6 +31,8 @@ struct DdspEngine
     // Cantante arrastrado en el panel (Auto Harmony): 0 = ninguno; si no, (parte + 1) << 8 | nota. El audio lo lee en cada bloque
     std::atomic<int> singRequest { 0 };
 
+    static constexpr int noVowel = -1; // sin Random Vowel: mandan From, To y Morph
+
     // Lo que dibuja el panel. Lo escribe el hilo de audio sin cerrojos (cada valor por separado: puede mezclar dos tramas)
     struct Monitor
     {
@@ -44,6 +46,7 @@ struct DdspEngine
         std::atomic<float> f0 { 0.0f }, db { -80.0f }, gain { -80.0f }, morph { 0.0f }, effort { 0.0f };
         std::atomic<float> velocity { 100.0f }, expr { 1.0f }, touch { 0.0f }, peakL { 0.0f }, peakR { 0.0f };
         std::atomic<int> family { -1 }, reg { 0 };
+        std::atomic<int> vowel { noVowel };                    // la de Random Vowel que canta la última nota
         std::atomic<juce::uint32> frames { 0 };
         std::array<std::atomic<float>, 17> activity {};
         // Capas de la última nota: intérprete (posición en el registro, -1 = el Character) y desplazamientos sembrados
@@ -73,7 +76,7 @@ struct DdspEngine
         if (bank == nullptr)
             return;
         noteCounter = 0;
-        startNote (key, 1, velocity, false);
+        startNote (key, 1, velocity, false, noPart, noVowel);
         auto& i = instances[0];
         if (! i.on)
             return;
@@ -98,6 +101,7 @@ struct DdspEngine
     {
         seed = (juce::uint64) newSeed;
         noteCounter = 0;
+        forgetVowel();
         time = 0.0;
     }
 
@@ -124,6 +128,7 @@ struct DdspEngine
         harmonizer.reset();
         singing = 0;
         padOn = false;
+        forgetVowel();
         pedal.fill (false);
         resetControllers();
         for (auto& note : monitor.note)
@@ -165,6 +170,8 @@ struct DdspEngine
 
 private:
     static constexpr double noNote = -1.0;
+    static constexpr int noPart = -1;              // la elige el reparto SATB, si lo hay
+    static constexpr double chordWindow = 0.05;    // s: las teclas de un acorde no llegan a la vez
     static constexpr int padChannel = 0;           // ninguna tecla suelta la nota del pad
     static constexpr float fullVelocity = 127.0f;
     using SlotWeights = std::array<float, Ddsp::kSlots>;
@@ -196,6 +203,7 @@ private:
         double gainL = 0.70710678, gainR = 0.70710678;
         int performerA = -1, performerB = -1; // filas de emb; -1: el Character
 
+        int vowel = noVowel;             // de Random Vowel
         SlotWeights colourWeights {};    // suavizados
         bool styleReady = false;
 
@@ -237,7 +245,7 @@ private:
     struct Cue
     {
         double wait = 0.0; // s que faltan
-        int part = 0, key = 60, channel = 1;
+        int part = 0, key = 60, channel = 1, vowel = noVowel;
         float velocity = 100.0f;
         bool attack = false, release = false;
     };
@@ -426,6 +434,7 @@ private:
             cue.key = notes[(size_t) part] - shift;
             cue.channel = channel;
             cue.velocity = velocity;
+            cue.vowel = vowelNow;
             cue.attack = attack;
             sendCue (cue);
         }
@@ -495,12 +504,13 @@ private:
                 moveTo (i, cue);
         }
         if (! sounding && ! cue.release)
-            startNote (cue.key, cue.channel, cue.velocity, false, cue.part);
+            startNote (cue.key, cue.channel, cue.velocity, false, cue.part, cue.vowel);
     }
 
     void moveTo (Instance& i, const Cue& cue)
     {
         i.key = cue.key;
+        i.vowel = cue.vowel;
         glideTo (i, targetNote (i));
         i.channel = cue.channel; // después: el glide sale de donde esté, también si la llevaba el pad
         if (cue.attack)
@@ -565,6 +575,8 @@ private:
     {
         constexpr float draggedVelocity = 100.0f;
         const auto part = juce::jlimit (0, numParts - 1, requestedPart);
+        if (singing == 0) // al agarrarlo; mientras se arrastra, la misma
+            nextVowel();
         // De un cantante a otro sin soltar: con Lower Voices, los de encima del segundo callan
         const auto jumped = singing != 0 && part != leader;
         if (controls.onlyLowerFollow && jumped && numHeld == 0)
@@ -615,6 +627,7 @@ private:
             padOn = true;
             padPitch = note;
             padLevel = PadHand::levelDb (y);
+            nextVowel();
         }
         playPad (starts, keyBefore);
     }
@@ -630,7 +643,7 @@ private:
         }
         if (starts)
         {
-            startNote (key, padChannel, fullVelocity, false);
+            startNote (key, padChannel, fullVelocity, false, noPart, vowelNow);
             return;
         }
         for (auto& i : instances)
@@ -701,6 +714,7 @@ private:
         held[(size_t) numHeld] = { key, channel, velocity, true, ++serials };
         ++numHeld;
         monitor.velocity = velocity;
+        nextVowel();
 
         if (controls.harmony())
         {
@@ -784,7 +798,7 @@ private:
         for (auto& i : instances)
             if (i.isNote() && i.key == key && i.channel == channel)
                 fadeOut (i);
-        startNote (key, channel, velocity, glidesFromLast (overlap));
+        startNote (key, channel, velocity, glidesFromLast (overlap), noPart, vowelNow);
         if (controls.satb())
             reassignParts();
     }
@@ -810,7 +824,7 @@ private:
         for (auto& i : instances)
             if (i.isNote() && i.channel != padChannel)
                 fadeOut (i);
-        startNote (h.key, h.channel, h.velocity, glidesFromLast (overlap));
+        startNote (h.key, h.channel, h.velocity, glidesFromLast (overlap), noPart, vowelNow);
     }
 
     void slurTo (const Held& h, bool attack)
@@ -823,6 +837,7 @@ private:
                 continue;
             i.key = h.key;
             i.channel = h.channel;
+            i.vowel = vowelNow;
             glideTo (i, targetNote (i));
             if (! restarts)
                 continue;
@@ -891,7 +906,6 @@ private:
     // Las notas de un acorde llegan de una en una: durante 50 ms, la que ya sonaba cambia de parte si la nueva la desplaza
     void reassignParts()
     {
-        constexpr double chordWindow = 0.05;
         for (auto& i : instances)
         {
             if (! i.on || ! i.held || i.age >= chordWindow)
@@ -922,10 +936,40 @@ private:
     static double unit (juce::uint64 a, juce::uint64 b) { return KoniRandom::unit (KoniRandom::key (a, b)); } // [-1, 1)
     static double unitPositive (juce::uint64 a, juce::uint64 b) { return 0.5 + 0.5 * unit (a, b); }           // [0, 1)
 
-    void startNote (int key, int channel, float velocity, bool glide, int givenPart = -1)
+    void forgetVowel()
+    {
+        vowelNow = noVowel;
+        vowelDraws = 0;
+        lastVowelTime = -chordWindow;
+    }
+
+    // Random Vowel: otra vocal, distinta de la que se cantaba. Las teclas de un acorde comparten la suya. Con su propia clave: apagado,
+    // los renders no cambian
+    void nextVowel()
+    {
+        if (! controls.randomVowel)
+        {
+            vowelNow = noVowel;
+            return;
+        }
+        const auto isSameChord = vowelNow != noVowel && time - lastVowelTime < chordWindow;
+        if (isSameChord)
+            return;
+        constexpr int numVowels = 5; // a e i o u, sin "other"
+        constexpr juce::uint64 vowelStream = 0x564f57454c; // "VOWEL"
+        const auto before = vowelNow != noVowel ? vowelNow : controls.colourFrom;
+        const auto others = before < numVowels ? numVowels - 1 : numVowels;
+        const auto draw = unitPositive (KoniRandom::key (seed, vowelStream), vowelDraws);
+        const auto picked = std::min ((int) (draw * others), others - 1);
+        vowelNow = picked >= before ? picked + 1 : picked;
+        lastVowelTime = time;
+        ++vowelDraws;
+    }
+
+    void startNote (int key, int channel, float velocity, bool glide, int givenPart, int vowel)
     {
         auto part = givenPart;
-        if (part < 0 && controls.satb())
+        if (part == noPart && controls.satb())
             part = partFor (key);
         const auto* family = familyOfPart (part);
         if (family == nullptr)
@@ -949,6 +993,7 @@ private:
             i.family = family;
             i.serial = serial;
             i.velocity = velocity;
+            i.vowel = vowel;
             begin (i, noteSeed);
             spreadLayer (i, wantedLayers);
             castLayer (i);
@@ -1369,7 +1414,10 @@ private:
         addEffort (family, effort, style);
         i.decoder.setStyle (family, style, avx2);
         if (i.serial == shownNote)
+        {
             publishStyle (style, morph, effort);
+            monitor.vowel = controls.randomVowel ? i.vowel : noVowel;
+        }
     }
 
     void addIdentity (const Instance& i, Style& style) const
@@ -1436,6 +1484,11 @@ private:
     SlotWeights colourTarget (const Instance& i, float morph, double ahead) const
     {
         SlotWeights weights {};
+        if (controls.randomVowel && i.vowel != noVowel && isVoices (*i.family))
+        {
+            weights[(size_t) i.vowel] = 1.0f;
+            return weights;
+        }
         if (! usesPanelArticulation (i))
         {
             weights[0] = 1.0f;
@@ -1919,6 +1972,9 @@ private:
     juce::uint64 seed = 1, noteCounter = 0, serials = 0;
     juce::uint64 shownNote = 0;                 // la que enseña el panel (serial)
     double lastNote = noNote;
+    int vowelNow = noVowel;                     // Random Vowel: la última sorteada
+    juce::uint64 vowelDraws = 0;
+    double lastVowelTime = -chordWindow;
     std::vector<float> cosines, filterNow;
 
     std::array<Held, 128> held {};

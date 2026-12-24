@@ -261,6 +261,16 @@ struct PanelState : private juce::Timer
         return chosen == 0 ? familyIndex() : chosen - 1;
     }
 
+    bool hasVoices() const // canta alguna voz: la familia del panel o la de una parte
+    {
+        if (familyIndex() == voicesFamily)
+            return true;
+        for (int part = 0; part < numParts; ++part)
+            if (isSatb() && partFamily (part) == voicesFamily)
+                return true;
+        return false;
+    }
+
     int partRegister (int part) const
     {
         static constexpr int voiceOfPart[numParts] = { 0, 1, 3, 4 }; // Soprano, Mezzo, Tenor, Baritone-Bass
@@ -322,9 +332,18 @@ struct PanelState : private juce::Timer
     float morphAt (double seconds) const { return clamp01 (value ("ddspColorMorph") + value ("ddspColorModDepth") * morphSource (seconds)); }
     float morphNow() const { return isPlaying() ? liveMonitor().morph.load() : morphAt (0.0); }
 
+    // Random Vowel: la vocal que suena; sin notas, o apagado, noVowel
+    bool isRandomVowel() const { return isOn ("ddspRandomVowel") && familyIndex() == voicesFamily; }
+    int randomVowel() const { return isRandomVowel() && isPlaying() ? liveMonitor().vowel.load() : DdspEngine::noVowel; }
+
     std::array<float, 6> colourWeights() const // de ahora
     {
         std::array<float, 6> weights {};
+        if (const auto vowel = randomVowel(); vowel != DdspEngine::noVowel)
+        {
+            weights[(size_t) vowel] = 1.0f;
+            return weights;
+        }
         const auto morph = morphNow();
         const auto last = family().colours.size() - 1;
         weights[(size_t) std::min (choice ("ddspColorFrom"), last)] += 1.0f - morph;
@@ -383,13 +402,15 @@ private:
             add ({ "ddspRegisterB" }, [] (const PanelState& state) { return state.isAutoRegister() || state.value ("ddspRegBlend") == 0.0f; });
             add ({ "ddspRegBlend" }, [] (const PanelState& state) { return state.isAutoRegister() || state.blendObstacle().isNotEmpty(); });
 
+            add ({ "ddspRandomVowel" }, [] (const PanelState& state) { return ! state.hasVoices(); });
+            add ({ "ddspColorFrom", "ddspColorMorph", "ddspColorModSrc" }, [] (const PanelState& state) { return state.isRandomVowel(); });
             add ({ "ddspColorTo" }, [] (const PanelState& state)
             {
                 const auto isModulated = state.choice ("ddspColorModSrc") != 0 && state.value ("ddspColorModDepth") > 0.0f;
-                return state.value ("ddspColorMorph") == 0.0f && ! isModulated;
+                return state.isRandomVowel() || (state.value ("ddspColorMorph") == 0.0f && ! isModulated);
             });
-            add ({ "ddspColorModDepth" }, [] (const PanelState& state) { return state.choice ("ddspColorModSrc") == 0; });
-            add ({ "ddspColorModRate", "ddspColorLfoMode" }, [] (const PanelState& state) { return state.choice ("ddspColorModSrc") != 1; });
+            add ({ "ddspColorModDepth" }, [] (const PanelState& state) { return state.isRandomVowel() || state.choice ("ddspColorModSrc") == 0; });
+            add ({ "ddspColorModRate", "ddspColorLfoMode" }, [] (const PanelState& state) { return state.isRandomVowel() || state.choice ("ddspColorModSrc") != 1; });
 
             add ({ "ddspTechA", "ddspTechBlend", "ddspOnsetTech", "ddspReleaseTech" }, hasNoTechniques);
             add ({ "ddspTechB" }, [] (const PanelState& state)
