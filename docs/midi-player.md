@@ -11,7 +11,7 @@ through the current engine, lets you play one of its parts yourself, and renders
 - Drag it next to the main window's edge to dock it: it then moves with the main window.
 - It shows time, title, the current BPM of the file and a mini spectrum.
 - Volume, tempo (25-150 %, sticks at 100 %) and a seek bar. Seeking keeps each channel's program and controllers.
-- A-B loop: SET A, SET B, CLEAR. **RECENT**: the last 8 files.
+- A-B loop: SET A, SET B, CLEAR. To unload the file, use **...** > Unload MIDI File in the transport. **RECENT**: the last 8 files.
 
 ## Tracks
 

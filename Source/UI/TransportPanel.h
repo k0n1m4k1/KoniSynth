@@ -21,7 +21,7 @@ public:
         stop.setTooltip ("Stop: ends recording and playback and goes back to the start. Right-click: MIDI Learn.");
         play.setTooltip ("Play / Pause: plays the loaded source. An audio file is mixed into the output; a MIDI file plays the "
                          "current sound as if it came from your controller (record it to render it to WAV). Right-click: MIDI Learn.");
-        more.setTooltip ("Load an audio file, import or export MIDI, open the MIDI Music Player (pick a track and play along), open the recordings folder.");
+        more.setTooltip ("Load or unload an audio file, import or export MIDI, open the MIDI Music Player (pick a track and play along), open the recordings folder.");
         rec.onClick = [this] { toggleRecord(); };
         stop.onClick = [this] { transport.stop(); refresh(); };
         play.onClick = [this] { if (transport.isPlaying()) transport.pause(); else transport.play(); refresh(); };
@@ -166,6 +166,9 @@ private:
         juce::PopupMenu m;
         m.addItem ("Load Audio File", [this] { choose (false); });
         m.addItem ("Import MIDI File", [this] { choose (true); });
+        const auto source = transport.getSource();
+        m.addItem (source == SessionTransport::Source::midi ? "Unload MIDI File" : "Unload Audio File",
+                   source != SessionTransport::Source::none, false, [this] { transport.unload(); refresh(); });
         m.addItem ("Export Take MIDI", transport.hasTakeMidi(), false, [this] { exportMidi(); });
         m.addItem ("MIDI Music Player", onMidiPlayer != nullptr, false, [this] { if (onMidiPlayer) onMidiPlayer(); });
         m.addSeparator();

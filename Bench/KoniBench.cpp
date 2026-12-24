@@ -680,6 +680,48 @@ int transportTest()
         check (! t.isPlaying() && offs == (int) got.size() && worst <= 13,
                "PLAY .mid: " + juce::String ((int) got.size()) + " notas, " + juce::String (offs) + " apagadas; error máximo " + juce::String (worst) + " muestras");
     }
+    // 4a) Descargar la fuente: el .mid a media nota (se apaga) y el audio sonando; después PLAY no hace nada
+    {
+        const auto runBlock = [&t] (juce::MidiBuffer& midi, juce::AudioBuffer<float>& out)
+        {
+            midi.clear();
+            out.clear();
+            t.injectMidi (midi, bs);
+            t.processAudio (out);
+        };
+        const auto isEmpty = [&t]
+        {
+            t.play();
+            return ! t.isPlaying() && t.getSource() == SessionTransport::Source::none && t.getSourceName().isEmpty() && t.getLengthSeconds() == 0.0;
+        };
+        juce::MidiBuffer midi;
+        juce::AudioBuffer<float> out (2, bs);
+        t.loadMidi (mid);
+        t.setLoop (0.0, 1.0);
+        t.play();
+        auto noteOn = false;
+        for (int b = 0; ! noteOn && b < blocks; ++b)
+        {
+            runBlock (midi, out);
+            for (const auto m : midi) noteOn = noteOn || m.getMessage().isNoteOn();
+        }
+        t.unload();
+        runBlock (midi, out);
+        auto offs = 0;
+        for (const auto m : midi) offs += m.getMessage().isNoteOff() ? 1 : 0;
+        check (noteOn && offs == 1 && isEmpty() && t.getSong() == nullptr && t.getLoopB() < 0.0, "descargar el .mid sonando: apaga su nota y no queda nada cargado");
+
+        t.loadAudio (wav);
+        juce::Thread::sleep (100);
+        t.play();
+        runBlock (midi, out);
+        const auto before = out.getMagnitude (0, bs);
+        t.unload();
+        runBlock (midi, out);
+        check (before > 0.1f && out.getMagnitude (0, bs) == 0.0f && isEmpty(), "descargar el audio sonando: silencio y no queda nada cargado");
+        check (mid.existsAsFile() && wav.existsAsFile(), "los ficheros siguen en el disco");
+        check (t.loadMidi (mid).isEmpty() && t.getSource() == SessionTransport::Source::midi, "después se puede volver a cargar");
+    }
     // 4b) Un .mid con SysEx (p. ej. patches propios de un juego para el MT-32): la importación los conserva y PLAY los inyecta
     {
         juce::MidiMessageSequence seq;
