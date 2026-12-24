@@ -315,7 +315,7 @@ any of the three.
 
 | Suite | What it checks |
 |---|---|
-| `test_units.py` | Undo/redo, transport (WAV bit-exact, MIDI timing), play along, Scala tuning, saturation |
+| `test_units.py` | Undo/redo, transport (WAV bit-exact, MIDI timing), play along, Scala tuning, saturation, skin textures released before the plugin is unloaded |
 | `test_regression.py` | Bit-exact renders of 12 engines with a fixed seed against stored hashes |
 | `test_filters.py` | Filter responses and slopes, ladder self-oscillation, stability and quality modes, Clean Drive |
 | `test_voice.py` | Per-voice saturation, analog VCA, microtuning, plucked string, Osc 2 wavetable and sample, effects order |

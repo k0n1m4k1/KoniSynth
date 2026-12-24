@@ -28,6 +28,11 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "../Source/Engines/VL1Calculator.h" // calctest: calculadora del VL-1 (sin el plugin)
 #include <thread>
 #include "../Source/Agent/AudioTap.h" // taptest: reloj de la captura del agente con lectores concurrentes (sin el plugin)
+static std::unique_ptr<juce::PropertiesFile> openConfig() { return nullptr; } // la pide Skin.h; skintest no lee ajustes
+#include "../Source/UI/Skin.h" // skintest: las texturas se sueltan antes de descargar el plugin
+#if JUCE_WINDOWS // sin windows.h: sus macros (near, far...) chocan con nombres de este fichero
+extern "C" __declspec (dllimport) struct HINSTANCE__* __stdcall GetModuleHandleW (const wchar_t*);
+#endif
 
 namespace
 {
@@ -1823,6 +1828,34 @@ int formulaTest (const juce::File& dir, const juce::File& outDir)
     return count > 0 && failures == 0 ? 0 : 1;
 }
 
+// skintest: las texturas de Skin.h retienen los dispositivos Direct3D de JUCE, y tienen que soltarse al cerrar JUCE y no al
+// descargar el DLL (issue #2). Testigo: d3d10warp.dll, el adaptador por software que JUCE abre en cualquier equipo Windows
+int skinTest()
+{
+    int fails = 0;
+   #if JUCE_WINDOWS
+    const auto check = [&fails] (const char* what, bool expected)
+    {
+        const auto loaded = GetModuleHandleW (L"d3d10warp.dll") != nullptr;
+        std::printf ("%s Direct3D %s %s\n", loaded == expected ? "OK   " : "FALLO", loaded ? "abierto" : "cerrado", what);
+        if (loaded != expected) ++fails;
+    };
+    for (int pass = 1; pass <= 2; ++pass) // la segunda: otra instancia sin descargar el DLL
+    {
+        {
+            juce::ScopedJuceInitialiser_GUI init;
+            const std::array<const juce::Image*, 4> tiles { &Skin::grainTile(), &Skin::circuitTile(), &Skin::brushedTile(), &Skin::walnutTile() };
+            for (const auto* tile : tiles)
+                if (! tile->isValid()) ++fails;
+            check ("con las texturas dibujadas", true);
+        }
+        check ("tras cerrar JUCE", false);
+    }
+   #endif
+    std::printf ("%d fallos\n", fails);
+    return fails == 0 ? 0 : 1;
+}
+
 } // namespace
 
 int main (int argc, char** argv)
@@ -1842,6 +1875,8 @@ int main (int argc, char** argv)
         return schedTest();
     if (argc >= 2 && juce::String (argv[1]) == "calctest")
         return calcTest();
+    if (argc >= 2 && juce::String (argv[1]) == "skintest")
+        return skinTest();
     if (argc >= 2 && juce::String (argv[1]) == "monotest")
         return monoTest();
     if (argc >= 2 && juce::String (argv[1]) == "tuningtest")
