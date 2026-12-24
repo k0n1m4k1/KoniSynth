@@ -58,8 +58,8 @@ Each engine opens its own panel, laid out like the original front panel:
 | **Roland TR-808** (1980) | **Roland TR-909** (1983) |
 | ![SNES](docs/images/engines/snes.png) | ![Yamaha OPL3](docs/images/engines/opl-opl3.png) |
 | **SNES** S-DSP: BRR samples and echo | **Yamaha OPL3** (1990), here in 4-operator mode |
-| ![Roland MT-32](docs/images/engines/mt32.png) |  |
-| **Roland MT-32** (1987), through Munt with your ROMs |  |
+| ![Roland MT-32](docs/images/engines/mt32.png) | ![DDSP Neural Network](docs/images/engines/ddsp-pitch.png) |
+| **Roland MT-32** (1987), through Munt with your ROMs | **DDSP Neural Network**, here a quartet that follows one finger |
 
 | Engine | What it is | Manual |
 |---|---|---|
