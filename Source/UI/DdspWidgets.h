@@ -140,8 +140,6 @@ struct KeyRow : Control, juce::SettableTooltipClient
         WheelGate::enable (*this);
     }
 
-    std::function<void (Pen&, juce::Rectangle<float> key, int option, Colour)> paintGlyph; // dibujo propio en lugar del icono y el texto
-
     void refresh() override
     {
         Control::refresh();
@@ -244,12 +242,7 @@ private:
         const auto colour = white.withAlpha (inkAlpha (isOn, index));
         pen.key (key, isOn, index == hovered);
 
-        if (paintGlyph)
-        {
-            pen.keyLed (key.getTopLeft() + Point (4.5f, 4.5f), isOn, 1.8f);
-            paintGlyph (pen, key, index, colour);
-        }
-        else if (height() >= tallKey)
+        if (height() >= tallKey)
         {
             pen.keyLed (key.getTopLeft() + Point (7.0f, 7.0f), isOn);
             pen.icon (option.icon, key.getCentreX() - 12.0f, key.getY() + 3.0f, colour);
@@ -281,43 +274,56 @@ struct Choice : Control // desplegable del tema (pantalla de fósforo de KoniLoo
     Choice (std::shared_ptr<PanelState> panelState, const char* parameterId) : Control (std::move (panelState), parameterId)
     {
         setInterceptsMouseClicks (false, true);
-        const auto& parameter = state->parameter (id);
-        const auto count = std::max (2, parameter.getNumSteps());
-        for (int index = 0; index < count; ++index) // antes del attachment
-            box.addItem (parameter.getText ((float) index / (float) (count - 1), 64), index + 1);
-        attachment = std::make_unique<APVTS::ComboBoxAttachment> (state->koni.apvts, parameterId, box);
+        itemText = [this] (int index) { return optionName (index); };
+        box.onChange = [this] { state->choose (id, (float) (box.getSelectedId() - 1)); };
         menu = std::make_unique<ParamMenu> (state->koni.apvts, parameterId, box);
         box.setTooltip (paramTooltip (state->koni.apvts, parameterId));
         addAndMakeVisible (box);
     }
 
-    std::function<juce::String (int)> itemText; // si depende del modelo cargado
+    std::function<juce::String (int)> itemText; // el nombre del parámetro, salvo que dependa del modelo cargado. Vacío: no se ofrece
 
     void resized() override { box.setBounds (getLocalBounds()); }
 
     void refresh() override
     {
         Control::refresh();
-        if (itemText && std::exchange (shownStamp, state->familiesStamp) != state->familiesStamp)
-            renameItems();
+        const std::pair latest { state->familiesStamp, state->familyIndex() };
+        if (std::exchange (shownNames, latest) != latest)
+            listItems();
+        showValue();
     }
 
 private:
-    void renameItems()
+    int numOptions() const { return std::max (2, state->parameter (id).getNumSteps()); }
+
+    juce::String optionName (int index) const { return state->parameter (id).getText ((float) index / (float) (numOptions() - 1), 64); }
+
+    void listItems()
     {
-        const auto selected = box.getSelectedId(); // changeItemText no cambia el texto visible: se vuelve a elegir
-        for (int index = 0; index < box.getNumItems(); ++index)
-            if (const auto text = itemText (index); box.getItemText (index) != text)
-                box.changeItemText (index + 1, text);
-        if (selected != 0)
-            box.setSelectedId (selected, juce::dontSendNotification);
+        juce::StringArray names;
+        for (int index = 0; index < numOptions(); ++index)
+            if (const auto text = itemText (index); text.isNotEmpty())
+                names.add (text);
+        if (std::exchange (shownItems, names) == names)
+            return;
+        box.clear (juce::dontSendNotification);
+        box.addItemList (names, 1);
+        showValue();
         box.resized(); // la letra de fósforo se recalcula con los nombres nuevos
     }
 
+    void showValue() // un valor por encima de la última (otra familia) cae en ella
+    {
+        const auto wanted = std::min (state->choice (id) + 1, box.getNumItems());
+        if (box.getSelectedId() != wanted)
+            box.setSelectedId (wanted, juce::dontSendNotification);
+    }
+
     juce::ComboBox box;
-    std::unique_ptr<APVTS::ComboBoxAttachment> attachment; // tras box: muere antes
     std::unique_ptr<ParamMenu> menu;
-    int shownStamp = -1;
+    std::pair<int, int> shownNames { -1, -1 }; // relectura de los modelos y familia
+    juce::StringArray shownItems;
 };
 
 //==============================================================================

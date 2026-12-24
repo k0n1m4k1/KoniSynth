@@ -152,45 +152,14 @@ inline void paintArticulationBoard (Pen& pen)
     paintCaptions (pen, 1301, 426, 14, { "Each note is one model instance per layer.", "Families in use load their own weights." });
 }
 
-inline std::vector<KeyRow::Option> colourKeys (const PanelState& state)
-{
-    std::vector<KeyRow::Option> keys;
-    for (const auto& name : state.family().colours)
-        keys.push_back ({ name, {}, (float) keys.size() });
-    return keys;
-}
-
-inline void paintColourKey (const PanelState& state, Pen& pen, juce::Rectangle<float> key, int index, Colour colour) // la boca de la vocal o el sitio de la técnica
-{
-    constexpr int manyColours = 5;
-    const auto& names = state.family().colours;
-    const auto count = names.size();
-    const auto y = key.getY() + 11;
-    if (state.familyIndex() == voicesFamily)
-    {
-        pen.lips ({ key.getCentreX(), y }, vowels[index].mouthWidth, vowels[index].mouthOpening, colour, 0.24f, false);
-    }
-    else
-    {
-        const auto left = key.getX() + 4, right = key.getRight() - 4;
-        const auto share = count > 1 ? (float) index / (float) (count - 1) : 0.0f;
-        pen.line ({ left, y }, { right, y }, colour.withAlpha (0.4f));
-        pen.dot ({ lerp (left, right, share), y }, 2.6f, colour);
-    }
-    const auto lastWord = names[index].fromLastOccurrenceOf (" ", false, false);
-    pen.text (key.getCentreX(), key.getBottom() - 5, lastWord.substring (0, count >= manyColours ? 3 : 8), Face::small, colour, Anchor::centre);
-}
-
 inline void addColourControls (Board& board, PanelState& state)
 {
     board.view ({ 45, 24, 450, 22 }, live, onPlate, paintColourSummary);
     board.view ({ 45, 51, 272, 250 }, live, onScreen, paintColourChart).setTooltip ("On the chart: click = From, Shift+click = To, drag the diamond = Morph.");
     board.view ({ 325, 51, 170, 112 }, live, onScreen, paintColourObject);
-    for (const auto& [id, y] : { std::pair { "ddspColorFrom", 170.0f }, std::pair { "ddspColorTo", 209.0f } })
-    {
-        auto& row = board.keyRow (id, { 357, y, 138, 34 }, [&state] { return colourKeys (state); });
-        row.paintGlyph = [&state] (Pen& pen, juce::Rectangle<float> key, int index, Colour colour) { paintColourKey (state, pen, key, index, colour); };
-    }
+    const auto colourText = [&state] (int index) { return state.family().colours[index]; }; // las vocales o técnicas de la familia
+    board.choice ("ddspColorFrom", 393, 174, 102).itemText = colourText;
+    board.choice ("ddspColorTo", 393, 214, 102).itemText = colourText;
     board.choice ("ddspConsonant", 393, 254, 102);
     board.toggle ("ddspRandomVowel", 325, 283, 170, "Random Vowel");
     board.keyRow ("ddspColorModSrc", { 45, 327, 450, 34 },

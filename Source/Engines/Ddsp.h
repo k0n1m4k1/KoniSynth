@@ -2053,13 +2053,13 @@ private:
         if (! i.gesture.isNoiseBuilt())
         {
             const auto toFilter = [this, &i] (bool isBreath, auto&& bandDb) { return designFilter (isBreath ? i.breathFilter : i.burstFilter, bandDb); };
-            i.gesture.buildNoise (vowelFormants (i), tractScale (i), voiceRms (i), rate, toFilter);
+            i.gesture.buildNoise (vowelFormants (i), tractScale (i), voiceRms (i), toFilter);
         }
         alignas (32) float burst[kBlock], aspiration[kBlock];
         Ddsp::fir (avx2, i.burstFilter.data(), taps, input, burst);
         Ddsp::fir (avx2, i.breathFilter.data(), taps, input, aspiration);
         for (int k = 0; k < n; ++k)
-            block.consonant[k] = (float) i.gesture.noiseSample (input[k], burst[k], aspiration[k], k / rate);
+            block.consonant[k] = (float) i.gesture.noiseSample (burst[k], aspiration[k], k / rate);
     }
 
     // Bandas (dB en función de Hz) -> FIR. Devuelve el RMS del ruido blanco uniforme al pasar por él

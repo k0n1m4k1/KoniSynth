@@ -12,10 +12,11 @@
 //   - La voz (armónicos y soplo), con una ganancia por muestra.
 //   - El ruido de la consonante: explosión, aspiración o fricción.
 // Formantes de cada vocal: medidos en el modelo de voces. Consonantes: puntos de partida de Klatt 1980 (tablas II y III) y Quilis
-// 1993; tiempos y niveles, ajustados de oído [E]
+// 1993; tiempos y niveles, ajustados de oído [E]. b y d: medidas en 47 sílabas cantadas de VocalSet (19 voces; formantes, en las
+// de hombre)
 namespace Ddsp::Speech
 {
-enum Consonant { none, letterM, letterL, letterR, letterS, letterP, letterK, numConsonants };
+enum Consonant { none, letterM, letterL, letterR, letterS, letterP, letterB, letterD, numConsonants };
 
 constexpr int numFormants = 3;
 using Formants = std::array<double, numFormants>;
@@ -88,9 +89,10 @@ inline const Timing& timingOf (int consonant)
         { 0.075, 0.075, 0.0, { 0.020, 0.035, 0.035 } },    // m
         { 0.080, 0.085, 0.0, { 0.012, 0.050, 0.050 } },    // l oscura
         { 0.115, 0.115, 0.0, { 0.018, 0.040, 0.040 } },    // r fuerte: tres contactos
-        { 0.105, 0.105, 0.006, { 0.022, 0.045, 0.045 } },  // s castellana
+        { 0.085, 0.085, 0.006, { 0.022, 0.045, 0.045 } },  // s castellana
         { 0.0, 0.065, 0.010, { 0.020, 0.030, 0.030 } },    // p sin aspirar
-        { 0.0, 0.060, 0.030, { 0.025, 0.060, 0.060 } } };  // k
+        { 0.060, 0.065, 0.004, { 0.030, 0.050, 0.050 } },  // b
+        { 0.055, 0.055, 0.008, { 0.050, 0.080, 0.070 } } }; // d
     return table[consonant];
 }
 
@@ -114,16 +116,7 @@ inline const Resonator* resonatorOf (int consonant)
     }
 }
 
-// k: la explosión y F2 siguen a la vocal. Ante e, i, hacia F3 (0: vocal de atrás; 1: de delante)
-inline double frontness (const Formants& vowel, double scale) { return smoothstep ((vowel[1] / scale - 1400.0) / 300.0); }
-
-inline Formants velarFormants (const Formants& vowel, double scale)
-{
-    const auto middle = juce::jlimit (0.0, 1.0, 1.0 - std::abs (vowel[1] / scale - 1300.0) / 400.0);
-    const auto second = std::min (1.25 * vowel[1], std::max (vowel[1], 1990.0 * scale));
-    const auto third = mix (vowel[2], 2850.0 * scale, frontness (vowel, scale)) - 400.0 * scale * middle;
-    return { std::min (vowel[0], 280.0), second, third };
-}
+inline bool isVoicedStop (int consonant) { return consonant == letterB || consonant == letterD; } // cierran sin callar la voz
 
 inline Formants releaseFormants (int consonant, const Formants& vowel, double scale) // de dónde salen los formantes hacia la vocal
 {
@@ -135,7 +128,8 @@ inline Formants releaseFormants (int consonant, const Formants& vowel, double sc
         case letterM:  return { 280.0, locus (720.0, 0.75), vowel[2] - 250.0 };
         case letterP:  return { std::min (vowel[0], 330.0), locus (720.0, 0.75), vowel[2] - 250.0 };
         case letterS:  return { std::min (vowel[0], 340.0), locus (1700.0, 0.4), mix (vowel[2], 2650.0 * scale, 0.5) };
-        case letterK:  return velarFormants (vowel, scale);
+        case letterB:  return { std::min (vowel[0], 330.0), locus (720.0, 0.85), vowel[2] - 150.0 };
+        case letterD:  return { std::min (vowel[0], 300.0), locus (1800.0, 0.25), mix (vowel[2], 2650.0 * scale, 0.5) };
         default: return vowel;
     }
 }
@@ -190,6 +184,8 @@ public:
             return;
         if (consonant == letterM)
             blendMurmur (harmonics, count, f0, loudest, closed);
+        else if (isVoicedStop (consonant))
+            blendVoiceBar (harmonics, count, loudest, closed, juce::jlimit (0.0, 1.0, time / release));
         else if (const auto* own = resonatorOf (consonant))
             blendResonator (harmonics, count, f0, loudest, closed, *own, onset, scale);
     }
@@ -200,20 +196,18 @@ public:
         auto gain = 1.0;
         switch (consonant)
         {
-            case letterP:
-            case letterK:  gain = stopGate (time); break;
+            case letterP:  gain = stopGate (time); break;
             case letterS:  gain = fricativeGate (time); break;
             case letterR:  gain = trillGate (time); break;
             default: break;
         }
-        const auto entry = isFresh && consonant != letterP && consonant != letterK ? smoothstep (time / 0.012) : 1.0;
+        const auto entry = isFresh && consonant != letterP ? smoothstep (time / 0.012) : 1.0;
         return entry * (1.0 - amount * (1.0 - gain));
     }
 
     double breathGain (double ahead) const // del soplo de la voz, además: el cierre lo tapa
     {
-        const auto closedDb = resonatorOf (consonant) != nullptr ? -6.0 : -18.0;
-        return Math::dbToGain (closedDb * closure (age + ahead));
+        return Math::dbToGain (closedBreathDb() * closure (age + ahead));
     }
 
     //==========================================================================
@@ -224,13 +218,13 @@ public:
     {
         if (consonant == letterS)
             return true;
-        return (consonant == letterP || consonant == letterK) && isReleased();
+        return (consonant == letterP || isVoicedStop (consonant)) && isReleased();
     }
 
     // Prepara los filtros una vez, con la vocal de ese momento. reference: RMS de la vocal. toFilter pasa 65 bandas (dB) a un FIR y
     // devuelve la raíz de su energía
     template <typename BandsToFilter>
-    void buildNoise (const Formants& vowel, double scale, double reference, double rate, BandsToFilter&& toFilter)
+    void buildNoise (const Formants& vowel, double scale, double reference, BandsToFilter&& toFilter)
     {
         if (noiseBuilt)
             return;
@@ -239,21 +233,27 @@ public:
         const auto gainFor = [this, reference] (double db, double filterRms) { return amount * reference * Math::dbToGain (db) / std::max (filterRms, 1.0e-9); };
         if (consonant == letterS)
         {
-            noiseLevel = gainFor (-9.0, toFilter (false, [scale] (double hz) { return fricationDb (hz, 4300.0 * scale); }));
+            noiseLevel = gainFor (-15.0, toFilter (false, [scale] (double hz) { return fricationDb (hz, 6000.0 * scale); }));
             return;
         }
-        const auto breathDb = consonant == letterP ? -26.0 : -27.0;
-        noiseBreath = gainFor (breathDb + burstBoost, toFilter (true, [&vowel, scale] (double hz) { return aspirationDb (hz, vowel, scale); }));
-        if (consonant == letterP)
-            noiseLevel = gainFor (-13.0 + burstBoost, toFilter (false, labialBurstDb));
-        else
-            tuneCavity (vowel, scale, rate, gainFor (-7.0 + burstBoost, 1.0));
+        if (consonant == letterB)
+        {
+            noiseLevel = gainFor (-22.0 + burstBoost, toFilter (false, labialBurstDb));
+            return;
+        }
+        if (consonant == letterD)
+        {
+            noiseLevel = gainFor (-18.0 + burstBoost, toFilter (false, [scale] (double hz) { return alveolarBurstDb (hz, scale); }));
+            return;
+        }
+        noiseBreath = gainFor (-26.0 + burstBoost, toFilter (true, [&vowel, scale] (double hz) { return aspirationDb (hz, vowel, scale); }));
+        noiseLevel = gainFor (-13.0 + burstBoost, toFilter (false, labialBurstDb));
     }
 
     bool isNoiseBuilt() const { return noiseBuilt; }
 
-    // Una muestra: source, ruido blanco; burst y breath, el mismo ruido por los dos filtros
-    double noiseSample (double source, double burst, double breath, double ahead)
+    // Una muestra: burst y breath son el mismo ruido blanco por los dos filtros
+    double noiseSample (double burst, double breath, double ahead) const
     {
         const auto time = age + ahead;
         if (consonant == letterS)
@@ -263,10 +263,7 @@ public:
             return 0.0;
         const auto voiceDelay = timingOf (consonant).voiceDelay;
         const auto aspiration = breath * noiseBreath * smoothstep (since / 0.004) * smoothstep ((voiceDelay + 0.012 - since) / 0.012);
-        if (consonant == letterP)
-            return aspiration + burst * noiseLevel * std::min (1.0, since / 0.0004) * Math::expP (-since / 0.004);
-        const auto puff = source * velarPuff (since);
-        return aspiration + cavity[0].next (puff) + cavity[1].next (puff);
+        return aspiration + burst * noiseLevel * std::min (1.0, since / 0.0004) * Math::expP (-since / 0.004);
     }
 
 private:
@@ -274,10 +271,18 @@ private:
     static constexpr double burstBoost = 2.92;   // dB [E]
 
     //==========================================================================
+    double closedBreathDb() const
+    {
+        if (isVoicedStop (consonant))
+            return -40.0;
+        return resonatorOf (consonant) != nullptr ? -6.0 : -18.0;
+    }
+
     double closure (double time) const // 0: vocal; 1: cerrada
     {
+        const auto opening = isVoicedStop (consonant) ? 0.004 : 0.008;
         const auto closes = isFresh ? 1.0 : smoothstep ((time - 0.5 * approach) / 0.012);
-        const auto opens = smoothstep ((release - time) / 0.008 + 0.5);
+        const auto opens = smoothstep ((release - time) / opening + 0.5);
         return amount * std::min (closes, opens);
     }
 
@@ -345,6 +350,14 @@ private:
             blend (harmonics[(size_t) index], loudest, murmurDb ((index + 1) * f0), closed);
     }
 
+    // b, d: la voz que se oye a través de las mejillas y el cuello; se apaga según se llena la boca. progress: 0..1 del cierre
+    static void blendVoiceBar (std::array<double, kHarm>& harmonics, int count, double loudest, double closed, double progress)
+    {
+        constexpr double firstDb = -12.0, slope = -12.5, fallDb = -5.0; // el primer armónico, dB por octava y lo que cae
+        for (int index = 0; index < count; ++index)
+            blend (harmonics[(size_t) index], loudest, firstDb + fallDb * progress + slope * octaves (index + 1.0), closed);
+    }
+
     static double resonanceDb (double hz, double centre, double width) // 0 dB en continua
     {
         const auto top = square (centre) + 0.25 * square (width);
@@ -376,7 +389,7 @@ private:
     }
 
     //==========================================================================
-    double stopGate (double time) const // p, k: silencio hasta la voz
+    double stopGate (double time) const // p: silencio hasta la voz
     {
         if (time >= release)
             return smoothstep ((time - release - timingOf (consonant).voiceDelay + 0.003) / 0.014);
@@ -411,9 +424,15 @@ private:
         return -6.0 * octaves (std::max (hz, 500.0) / 500.0) - 12.0 * std::max (0.0, octaves (250.0 / hz));
     }
 
+    static double alveolarBurstDb (double hz, double scale) // d: ancha, con el centro hacia 4 kHz
+    {
+        constexpr double width = 1.3; // octavas
+        return -6.0 * square (octaves (std::max (hz, 100.0) / (4000.0 * scale)) / width);
+    }
+
     static double fricationDb (double hz, double centre) // s con la punta de la lengua
     {
-        constexpr double width = 0.55; // octavas
+        constexpr double width = 0.6; // octavas
         const auto distance = octaves (hz / centre);
         const auto peak = -6.0 * square (distance / width);
         if (distance <= 0.0)
@@ -428,59 +447,10 @@ private:
     }
 
     //==========================================================================
-    // k: un soplo breve por la resonancia de la cavidad de delante y, más débil, por la siguiente
-    struct TwoPole
-    {
-        double gain = 0.0, a1 = 0.0, a2 = 0.0, y1 = 0.0, y2 = 0.0;
-
-        double next (double x)
-        {
-            const auto y = gain * x + a1 * y1 + a2 * y2;
-            y2 = y1;
-            y1 = y;
-            return y;
-        }
-    };
-
-    static double velarPuff (double since) // de entrada redondeada: un soplo, no un chasquido
-    {
-        constexpr double rise = 0.003, fall = 0.008;
-        return smoothstep (since / rise) * Math::expP (-since / fall);
-    }
-
-    static TwoPole tuned (double hz, double width, double level, double rate)
-    {
-        constexpr double puffEnergy = 0.0025;   // s: integral de velarPuff al cuadrado
-        constexpr double sounding = 0.012;      // s en que el soplo tiene el nivel pedido
-        constexpr double noisePower = 1.0 / 3.0;
-        const auto radius = Math::expP (-juce::MathConstants<double>::pi * width / rate);
-        const auto squared = radius * radius;
-        double sine, cosine;
-        Math::sinCos<false> (hz / rate, sine, cosine);
-        const auto doubled = 2.0 * cosine * cosine - 1.0;
-        const auto energy = (1.0 + squared) / ((1.0 - squared) * (1.0 - 2.0 * squared * doubled + squared * squared)); // de su respuesta
-        TwoPole result;
-        result.gain = level * std::sqrt (sounding / (noisePower * puffEnergy * energy));
-        result.a1 = 2.0 * radius * cosine;
-        result.a2 = -squared;
-        return result;
-    }
-
-    void tuneCavity (const Formants& vowel, double scale, double rate, double level)
-    {
-        constexpr double width = 150.0, secondLevel = 0.22;
-        const auto onset = velarFormants (vowel, scale);
-        const auto centre = mix (onset[1], onset[2], frontness (vowel, scale));
-        cavity[0] = tuned (centre, width, level, rate);
-        cavity[1] = tuned (std::min (3.0 * centre, 5200.0 * scale), 3.0 * width, secondLevel * level, rate);
-    }
-
-    //==========================================================================
     int consonant = none;
     bool isFresh = true, noiseBuilt = false;
     double age = 0.0, release = 0.0, approach = 0.0, end = 0.0; // s
     double speed = 1.0, amount = 1.0;
     double noiseLevel = 0.0, noiseBreath = 0.0;
-    std::array<TwoPole, 2> cavity;
 };
 } // namespace Ddsp::Speech

@@ -1810,7 +1810,7 @@ static APVTS::ParameterLayout createLayout()
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspColorSlew", 1 }, "DDSP Colour Slew", NormalisableRange<float> (0.0f, 500.0f), 40.0f, millis));
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspColorKeyTrack", 1 }, "DDSP Colour Key Track", NormalisableRange<float> (-1.0f, 1.0f), 0.0f, percent));
         l.add (std::make_unique<AudioParameterBool> (ParameterID { "ddspRandomVowel", 1 }, "DDSP Random Vowel", false));
-        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspConsonant", 1 }, "DDSP Consonant", StringArray { "Off", "Random", "M", "L", "R", "S", "P", "K" }, 0));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspConsonant", 1 }, "DDSP Consonant", StringArray { "Off", "Random", "M", "L", "R", "S", "P", "B", "D" }, 0));
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspConsonantAmount", 1 }, "DDSP Consonant Amount", NormalisableRange<float> (0.0f, 1.0f), 1.0f, percent));
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspTechA", 1 }, "DDSP Tech A", StringArray { "1", "2", "3", "4", "5", "6" }, 0));
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspTechB", 1 }, "DDSP Tech B", StringArray { "1", "2", "3", "4", "5", "6" }, 2));
