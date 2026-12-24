@@ -552,6 +552,7 @@ private:
     std::array<GusJumper*, 4> jumpers { &keys, &multi, &bits, &library };
     static constexpr std::array<float, 4> jumperX { 582.0f, 662.0f, 742.0f, 806.0f };
     GusButton patches;
+    MissingFrame patchesMissing { patches, [this] { return ! koni.hasGusBank(); } };
     GusDisplay voiceMap;
     std::vector<Placed> placed;
     int shownState = -1;

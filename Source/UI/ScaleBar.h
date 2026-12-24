@@ -5,10 +5,20 @@
 // Va siempre con el teclado: bajo él acoplado, plegado con él y en su ventana si flota (otra instancia, Editor.h). Se incluye desde KoniSynth.cpp (mismo TU)
 class ScaleBar : public juce::Component, private juce::Timer
 {
+    // KEYS / PAD: qué hay encima del pie, el piano o el pad X/Y
+    struct SurfaceSwitch : juce::ToggleButton
+    {
+        void paintButton (juce::Graphics& g, bool over, bool) override
+        {
+            SlideSwitch::drawSlide (g, getLocalBounds().toFloat(), { "KEYS", "PAD" }, getToggleState() ? 1 : 0, -1, over);
+        }
+    };
+
 public:
     // Columna bajo las tres baldosas de PLAY: Transpose empieza donde la rueda PITCH (comprobado en UI/PlayDock.h)
     static constexpr int playColumn = 330;
-    static constexpr int minWidth = playColumn + 834; // con los cinco controles de la escala enteros
+    static constexpr int surfaceSwitchWidth = 124;
+    static constexpr int minWidth = playColumn + 834 + surfaceSwitchWidth + 8; // con los cinco controles de la escala enteros
 
     explicit ScaleBar (APVTS& st) : s (st)
     {
@@ -43,8 +53,19 @@ public:
             l->setJustificationType (juce::Justification::centredRight);
             addAndMakeVisible (*l);
         }
+        surfaceSwitch.setTooltip ("KEYS: the piano. PAD: an X/Y pad in its place, for any engine: continuous pitch from C1 to C7 (right-click it to change the range). "
+                                  "The Theremin shows its own pad.");
+        addChildComponent (surfaceSwitch);
         startTimerHz (8);
     }
+
+    void enableSurfaceSwitch (std::function<void (bool padWanted)> onChange)
+    {
+        surfaceSwitch.onClick = [this, onChange = std::move (onChange)] { onChange (surfaceSwitch.getToggleState()); };
+        surfaceSwitch.setVisible (true);
+        resized();
+    }
+    void showPadSelected (bool padShown) { surfaceSwitch.setToggleState (padShown, juce::dontSendNotification); }
 
     void paint (juce::Graphics& g) override
     {
@@ -89,6 +110,11 @@ public:
         put (typeLabel, 42, type, 150);
         put (modeLabel, 40, mode, 80);
         put (roundLabel, 66, rounding, 90);
+        if (surfaceSwitch.isVisible())
+        {
+            surfaceSwitch.setBounds (r.removeFromRight (surfaceSwitchWidth));
+            r.removeFromRight (8);
+        }
         notesArea = r;
     }
 
@@ -132,15 +158,14 @@ public:
     {
         if ((int) s.getRawParameterValue ("scaleMode")->load() == ScaleQuantizer::off || CommonControls::keysPickSounds (s)) return { 0, 0 };
         const auto rootPc = (int) s.getRawParameterValue ("scaleRoot")->load();
-        const auto m = (int) ScaleQuantizer::mask ((int) s.getRawParameterValue ("scaleType")->load());
-        const auto abs = ((m << rootPc) | (m >> (12 - rootPc))) & 0xfff; // rotación de los grados a la raíz
-        return { abs, rootPc };
+        return { ScaleQuantizer::absoluteMask ((int) s.getRawParameterValue ("scaleType")->load(), rootPc), rootPc };
     }
 
 private:
 
     APVTS& s;
     juce::ToggleButton keep;
+    SurfaceSwitch surfaceSwitch;
     juce::Slider transpose;
     juce::ComboBox root, type, mode, rounding;
     juce::Label transposeLabel { {}, "TRANSPOSE" }, rootLabel { {}, "KEY" }, typeLabel { {}, "SCALE" }, modeLabel { {}, "MODE" },

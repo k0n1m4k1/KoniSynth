@@ -13,6 +13,8 @@
 - **Right-click a key:** set the recommended range of the preset (Range starts at / ends at / Only / Clear range), edit
   the play hint shown when the preset loads (**Edit play hint...**), or move the computer-keyboard start (**PC keyboard
   starts at ...**).
+- The **KEYS / PAD** switch, at the right end of the scale bar, puts an [X/Y pad](16-xy-pad.md) in place of the piano:
+  continuous pitch and level, for any engine.
 - The **KEYS** tab on the left folds the row; right-click it for Docked, Folded or Floating window.
 
 ## Scale bar

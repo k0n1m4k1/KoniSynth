@@ -41,6 +41,9 @@ fine pitch, use a 14-bit source: a CC pair (CC 0-31 with CC 32-63), the pitch wh
 the vertical button at the right of the pad, also opens the pad in its own resizable window; the one in the panel keeps
 working. Click it again, or close the window, to close it.
 
+The strip above the pad has the keys SNAP, HOLD, PATH and TRANSITION, and its right-click menu the same options as the pad of
+the other engines, except the range (here it is Range): see the [X/Y pad](../guides/16-xy-pad.md) guide.
+
 ### LFO (LFO 1)
 
 | Control | What it does in this engine | Range / default |

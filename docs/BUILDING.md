@@ -95,12 +95,12 @@ What is ready in the code:
 ## Tests
 
 ```
-python Tests/run_all.py                 # 10 suites (see README); needs KoniSynth_VST3 + KoniBench in Release and numpy
+python Tests/run_all.py                 # 16 suites (see README); needs KoniSynth_VST3 + KoniBench in Release and numpy
 CLAP_VALIDATOR=<path> python Tests/run_all.py   # also runs clap-validator on KoniSynth_CLAP (0 failures with 0.4.1)
 ```
 
-The test scripts run on Windows (they expect `build/.../KoniBench.exe`, see `Tests/common.py`); KoniBench has not been built on
-Linux yet.
+The test scripts run on Windows (they expect `build/.../KoniBench.exe`, see `Tests/common.py`); KoniBench also
+builds on Linux (GCC 13.3).
 
 ## Agent bridge (optional)
 

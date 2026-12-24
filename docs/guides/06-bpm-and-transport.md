@@ -21,7 +21,7 @@ The red display shows the tempo with one decimal (for example `120.0`).
 | ● (record) | Records what KoniSynth plays to a WAV file (32-bit float) and the incoming MIDI to a .mid file, in `Documents/KoniSynth/Recordings`. The time shows `REC` and blinks while recording. |
 | ■ (stop) | Stops recording or playback. |
 | ▶ (play / pause) | Plays the loaded audio or MIDI file; green while playing. |
-| ... | Menu: Load Audio File, Import MIDI File, Export Take MIDI (after a recording), MIDI Music Player, Show Last Recording, Open Recordings Folder. |
+| ... | Menu: Load Audio File, Import MIDI File, Unload Audio File (or Unload MIDI File, whichever is loaded; the file stays on disk), Export Take MIDI (after a recording), MIDI Music Player, Show Last Recording, Open Recordings Folder. |
 
 The time display shows `minutes:seconds.tenths`, and under it the name of the loaded source or "no source". A
 right-click on the background of the transport opens the same menu as **...**; a right-click on ●, ■ or ▶ assigns it to

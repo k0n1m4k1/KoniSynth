@@ -142,6 +142,7 @@ devices belong to the host, so a track costs less than these standalone figures.
 | [OPL (AdLib / Sound Blaster)](engines/opl.md) | 1.08 % | 1.18 % | 0.16 | <= 0.1 MiB |
 | [Roland MT-32](engines/mt32.md) | 0.27 % | 0.46 % | 0.75 per MIDI message (cable emulation) | +3.0 MiB |
 | [Gravis UltraSound](engines/gravis-ultrasound.md) | 0.25 % | 0.31 % | 0.34-0.99 | +5.6 MiB |
+| [DDSP Neural Network](engines/ddsp.md) (development build of 1.3.0) | 2.26 % | 16.8 % | 0 (breath and bow noise: 1.45) | +49 MiB |
 | M-VAVE FM-1 (official firmware V16) | 10.34 % | 13.45 % | 30.2 (reported to the DAW: the emulator runs 30 ms ahead) | +131 MiB |
 
 | Drum Machine kit | CPU, pattern | CPU, all voices every 0.5 s | Internal delay (ms, 48 kHz) | Extra memory when used |
@@ -193,5 +194,7 @@ devices belong to the host, so a track costs less than these standalone figures.
 The Polivoks (4 samples) and the M-VAVE FM-1 (30.2 ms) report their delay to the DAW. The other internal delays (see each page) are not reported: they are below 1.2 ms (58 samples at 48 kHz), except the MT-32's emulated MIDI cable (0.75 ms per message, adding up as on the real unit), and they do not depend on the computer's load, only on the engine settings and the sample rate.
 Effects such as the amp simulator, the tube oversampling and the limiter look-ahead add their own latency, which is
 reported.
+
+The DDSP Neural Network needs its model files; it was measured in a later session than the rest, in which the Synth took 0.58 % and 4.73 %.
 
 The M-VAVE FM-1 needs the user's firmware file; it was measured with the official firmware V16 and its JIT (Windows x64 and Linux x86-64; on macOS and ARM it uses the slower interpreter). In an export the emulator runs in the audio thread, so the figure includes it; live, it runs in a thread of its own. It has no manual page yet.

@@ -67,7 +67,7 @@ public:
             }
             case 6: case 13: case 16: add ("FM"); break;                     // FM 6-Op, OPL, M-VAVE FM-1
             case 7: add ("Chip"); if (index ("chipVoice") == 5) add ("Sample"); break; // 8-Bit; DPCM
-            case 9: add ("Additive"); break;                                 // ANS
+            case 9: case 18: add ("Additive"); break;                        // ANS; DDSP (suma de armónicos)
             case 10:                                                         // Mega Drive: según la voz
             {
                 const auto v = index ("mdVoice"); // FM, FM + PSG, PSG Tone, PSG Noise, DAC Sample, FM Ch3 Special
@@ -973,14 +973,15 @@ private:
     static constexpr const char* wavetableAttribute = "wtPath", * osc2WavetableAttribute = "osc2WtPath", * osc3WavetableAttribute = "osc3WtPath";
     static constexpr const char* cabIrAttribute = "cabIrPath";
 
-    // Parámetros que forman parte de un preset. Quedan fuera los de interpretación (el pad del theremin):
+    // Parámetros que forman parte de un preset. Quedan fuera los de interpretación (los pads X/Y):
     // tocar no debe marcar el preset como modificado ni guardarse en él.
     juce::Array<juce::RangedAudioParameter*> rangedParameters() const
     {
         juce::Array<juce::RangedAudioParameter*> result;
         for (auto* p : apvts.processor.getParameters())
             if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (p))
-                if (rp->getParameterID() != "thereminPitch" && rp->getParameterID() != "thereminVolume")
+                if (const auto& id = rp->getParameterID();
+                    id != "thereminPitch" && id != "thereminVolume" && id != "padX" && id != "padY" && id != "padLow" && id != "padHigh")
                     result.add (rp);
         return result;
     }

@@ -63,6 +63,10 @@
   "title": "Synth effects guide: reverb, echo, chorus, amp – KoniSynth",
   "desc": "What each synth effect does and which knob to turn first: reverb, echo, chorus, phaser, Leslie, guitar amp, compressor, tape and more, with presets to try."
  },
+ "guides/16-xy-pad.html": {
+  "title": "X/Y pad: play any synth like a theremin – KoniSynth",
+  "desc": "How to use the X/Y pad of KoniSynth on any engine: continuous pitch and level, snap to scale, hold, transitions, routes of marks and MIDI joysticks."
+ },
  "engines/synth.html": {
   "title": "Free analog-style synth: ladder filter, MPE – KoniSynth",
   "desc": "The Synth engine of KoniSynth: a free polyphonic synth with a Moog-style ladder filter, unison, wavetables, samples, physical models and MPE."
@@ -133,7 +137,11 @@
  },
  "engines/minimoog.html": {
   "title": "Minimoog Model D plugin, free and circuit-accurate – KoniSynth",
-  "desc": "A free emulation of the Moog Minimoog (1970 and 1978 boards, plus the Model C prototype): three oscillators, a mixer that overdrives the ladder filter, and the 44 patch sheets."
+  "desc": "A free emulation of the Moog Minimoog (1970 and 1978 boards, plus the Model C prototype): three oscillators, a mixer that overdrives the ladder filter, and 93 patch sheets."
+ },
+ "engines/ddsp.html": {
+  "title": "Neural voices and instruments plugin (DDSP) – KoniSynth",
+  "desc": "A free plugin with a neural network that sings and plays strings, brass, woodwinds and saxophones live from MIDI, on your CPU, with open DDSP models."
  },
  "engines/drum-machine/mini-pops-7.html": {
   "title": "Korg Mini Pops 7 plugin: Oxygène rhythms – KoniSynth",

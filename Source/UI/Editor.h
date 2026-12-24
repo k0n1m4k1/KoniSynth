@@ -154,6 +154,7 @@ public:
         keyboard.attachPlayRange (koni.apvts.state, [this] { editPlayHint(); });
         keyboard.onFavorite = [this] (int n) { loadFavorite (n); };
         keyboard.scaleInfo = [this] { return ScaleBar::info (koni.apvts); };
+        scaleBar.enableSurfaceSwitch ([this] (bool padWanted) { setPadInKeys (padWanted); });
         scaleBar.onChanged = [this]
         {
             keyboard.repaint();
@@ -412,7 +413,7 @@ public:
         signalStrip.onNavigate = [this] (const juce::String& anchor, const juce::StringArray& ids)
         {
             const auto id = anchor.isNotEmpty() ? anchor : ids[0];
-            auto* c = id.isNotEmpty() ? findParamControl (rows, id) : nullptr;
+            auto* c = id.isNotEmpty() ? revealParamControl (id) : nullptr;
             slideToComponent (c);
         };
         signalStrip.onShowControls = [this] (const juce::String& title, const juce::String& anchor, const juce::StringArray& ids,
@@ -684,6 +685,8 @@ public:
                   .withHeaderControl ("Firmware", fm1FirmwareBox, 220) // los .fwsc de la carpeta de firmwares (no es un parámetro)
                   // la pantalla (240 px, a escala 2 si cabe) con los mandos del panel a los lados
                   .withBody (fm1Device, 0, Fm1Device::kLeftMin + Fm1Device::kRightMin + 240 + 40);
+        fm1Missing = std::make_unique<MissingFrame> (*fm1Section.headerButton (0),
+                                                     [this] { return fm1BoxFiles.isEmpty() && koni.fm1Loaded() == juce::File(); });
         fm1Section.stretchToFill = true; // todo el ancho de la fila: la pantalla llega a todo el alto y sobra para los mandos
         // Minimoog Model D: un solo módulo con el panel del aparato (UI/MinimoogPanel.h, maqueta aprobada: User/Minimoog/Panel):
         // cada mando en su sitio de la foto ortogonal; debajo, el controlador de la mano izquierda y el listón con la insignia.
@@ -691,6 +694,11 @@ public:
         // el cuerpo de ~469 px de alto en el rack, 469 x 1600 / 505 = 1486 -> 1490 px de ancho mínimo; se estira al ancho visible
         mmSection.withCombo (s, "mmModel").withBody (minimoogPanel, 0, 1490);
         minimoogPanel.make = [this] { return std::make_unique<MinimoogPanel> (koni); };
+        // DDSP Neural Network: un módulo de 2U con sus tres tableros en pestañas a su izquierda (UI/DdspTabs.h)
+        ddspSection.withBody (ddspPanel, 0, 1530).withResetSource ([] { return DdspUi::extraIds(); });
+        ddspSection.bodyFlush = true;
+        ddspPanel.make = [this] { return std::make_unique<DdspBoards> (ddspUi(), ddspActions()); };
+        ddspPanel.setup = [this] (DdspBoards&) { ddspTabs.showSelected(); };
         // ANS: a todo el ancho de la fila (como los paneles de aparato); Speed, Emulsion, placa, registros y herramientas en
         // AnsRack. Los registros son barras, no mandos: entran en el Reset del bloque por su lista
         ansSection.withCombo (s, "ansScore").withExtraToggle (s, "ansHold", "Hold")
@@ -872,7 +880,7 @@ public:
         for (auto* c : std::initializer_list<juce::Component*> { &signalStrip, &waveSection, &filter, &complexSection, &noiseSection, &thereminSection,
                                                                  &vl1Section, &styloSection, &omniSection,
                                                                  &drumSection, &drumPatternSection, &fmSection, &chipSection, &mdSection, &snesSection, &n64Section, &oplSection, &mt32Section, &gusSection, &fm1Section, &pvSection,
-                                                                 &mmSection,
+                                                                 &mmSection, &ddspTabs,
                                                                  &ansSection, &filterEnvSection, &satSection,
                                                                  &ampEnvSection })
             rows.addChildComponent (*c);
@@ -992,7 +1000,7 @@ public:
             const std::pair<const char*, std::vector<int>> groups[] = { { "Synthesizers", { 0, 17, 2, 8, 6, 16 } }, // por año: Minimoog 1970, VL-1 1979...
                                                                         { "Instruments", { 1, 9, 3, 4, 5 } },
                                                                         { "Consoles", { 7, 10, 11, 12 } },
-                                                                        { "Computers", { 13, 14, 15 } } }; // por año: OPL 1984, MT-32 1987, GUS 1992
+                                                                        { "Computers", { 13, 14, 15, 18 } } }; // por año: OPL 1984, MT-32 1987, GUS 1992, DDSP 2020
             for (const auto& [heading, items] : groups)
             {
                 combo.addSectionHeading (heading);
@@ -1032,6 +1040,7 @@ public:
         displayWindow.reset();
         floatingKeyboard.reset();
         floatingPad.reset();
+        closeDdspPad();
         if (auto* area = hookedNotification.getComponent())
             area->removeComponentListener (this);
         if (auto* window = hookedWindow.getComponent(); window != nullptr && window->getPeer() != nullptr)
@@ -1095,7 +1104,7 @@ private:
         // VL-1: el piano, sin ritmo (un preset con ritmo lo arranca al cargarlo: al elegir el motor no debe sonar nada solo)
         static const char* names[] = { "Init", "Etheric Theremin", "VL-1 Piano", "Stylophone", "Omnichord 1981 Strum", "808 Kit",
                                        "DX7 E.Piano 1", "", "Polivoks Scream", "ANS Glissandi", "MD Electric Slap Bass", "SNES Echo Strings", "N64 Big Room Choir",
-                                       "OPL2 E.Piano", "MT-32 Piano 1", "GUS Piano", "FM-1 Firmware", "Minimoog Bass" };
+                                       "OPL2 E.Piano", "MT-32 Piano 1", "GUS Piano", "FM-1 Firmware", "Minimoog Bass", "Neural Soprano" };
         return juce::isPositiveAndBelow (engineIndex, (int) std::size (names)) ? names[engineIndex] : "";
     }
 
@@ -1166,6 +1175,77 @@ private:
         m.addItem ("Open ROM folder", [] { const auto f = mt32RomFolder(); f.createDirectory(); f.startAsProcess(); });
         m.addItem ("Rescan", [this] { koni.rebuildMt32(); });
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&mt32Section));
+    }
+
+    // Modelos del DDSP Neural Network: carpeta (global para todas las instancias), abrirla, volver a leerla y el estado
+    void ddspModelMenu()
+    {
+        juce::PopupMenu m;
+        const auto status = koni.getDdspStatus();
+        m.addSectionHeader (status.isEmpty() ? "Models folder: " + ddspModelFolder().getFullPathName() : status);
+        m.addItem ("Choose models folder...", [this]
+        {
+            fileChooser = std::make_unique<juce::FileChooser> ("DDSP models folder (.safetensors)", ddspModelFolder());
+            fileChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                [safe = SafePointer<KoniSynthEditor> (this)] (const juce::FileChooser& fc)
+                {
+                    if (safe != nullptr && fc.getResult() != juce::File())
+                        safe->koni.setDdspFolder (fc.getResult());
+                });
+        });
+        m.addItem ("Open models folder", [] { const auto f = ddspModelFolder(); f.createDirectory(); f.startAsProcess(); });
+        m.addItem ("Rescan", [this] { koni.rebuildDdsp(); });
+        m.showMenuAsync (juce::PopupMenu::Options());
+    }
+    // Load...: un fichero de modelo. El procesador decide la carpeta y la variante (fp16 o fp32) que ese fichero fija
+    void loadDdspModel()
+    {
+        fileChooser = std::make_unique<juce::FileChooser> ("DDSP model (.safetensors)", ddspModelFolder(), "*.safetensors");
+        fileChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+            [safe = SafePointer<KoniSynthEditor> (this)] (const juce::FileChooser& fc)
+            {
+                const auto f = fc.getResult();
+                if (safe == nullptr || ! f.existsAsFile()) return;
+                safe->koni.chooseDdspFile (f);
+            });
+    }
+    // Estado común de los tres módulos y sus diálogos: vive mientras lo use alguno
+    std::shared_ptr<DdspUi::PanelState> ddspUi()
+    {
+        auto m = ddspShared.lock();
+        if (m == nullptr) ddspShared = m = std::make_shared<DdspUi::PanelState> (koni);
+        return m;
+    }
+    DdspUi::Actions ddspActions()
+    {
+        const auto open = [this] (const char* title, auto make, int w, int h) { return std::function<void()> ([this, title, make, w, h] { openPanel (title, make (ddspUi()), w, h); }); };
+        return { [this] { loadDdspModel(); }, [this] { ddspModelMenu(); },
+                 [] { juce::URL ("https://huggingface.co/collections/k0n1m4k1/konisynth-ddsp-neural-network-6b2c10a3ea31c1066d8dc6d4").launchInDefaultBrowser(); },
+                 open ("DDSP Math", DdspUi::makeModelDialog, 650, 230), open ("DDSP Articulation", DdspUi::makeArtDialog, 1010, 480), open ("DDSP Pitch", DdspUi::makePitchDialog, 1010, 390),
+                 open ("DDSP Loudness", DdspUi::makeLoudDialog, 730, 310), open ("DDSP Ensemble", DdspUi::makeEnsDialog, 1010, 430),
+                 [this] { toggleDdspPad(); }, [this] { return ddspPadWindow != nullptr; } };
+    }
+    // Pad X/Y del DDSP (botón "X/Y Pad..." del panel): en su ventana, porque en el tablero no cabe. Es aparte del pad flotante
+    // del Theremin y el Stylophone (padMode): lo abre y lo cierra su botón, y se cierra al cambiar de motor
+    void closeDdspPad()
+    {
+        if (ddspPadWindow == nullptr)
+            return;
+        if (auto* body = ddspPadWindow->getContentComponent())
+            body->setLookAndFeel (nullptr); // antes de que muera: el tema es del editor
+        ddspPadWindow.reset();
+    }
+    void toggleDdspPad()
+    {
+        if (ddspPadWindow != nullptr)
+            return closeDdspPad();
+        auto body = std::make_unique<NotePad> (koni);
+        body->setLookAndFeel (&lookAndFeel); // una ventana propia no hereda el tema del editor
+        ddspPadWindow = std::make_unique<SurfaceWindow> ("KoniSynth DDSP X/Y Pad", std::move (body), 900, 340,
+                                                         [safe = juce::Component::SafePointer<KoniSynthEditor> (this)]
+                                                         {
+                                                             if (safe != nullptr) juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->closeDdspPad(); });
+                                                         });
     }
 
     // Patches del Gravis UltraSound: carpeta (global para todas las instancias), abrirla, volver a leerla y el estado
@@ -1473,6 +1553,8 @@ private:
         gusSection.setVisible (engine == 15);
         fm1Section.setVisible (engine == 16);
         mmSection.setVisible (engine == 17);
+        ddspTabs.setVisible (engine == 18);
+        ddspTabs.showSelected();
         // Drum Machine con panel de kit (TR-808, CR-78, Mini Pops 7): su módulo sustituye a Drum Kit y Pattern
         shownDrumPanel = drumKitPanelShown();
         drumKitSection.setVisible (shownDrumPanel);
@@ -1492,7 +1574,8 @@ private:
             { [this] (bool on) { oplBoardPanel.setActive (on); }, engine == 13 },
             { [this] (bool on) { mt32Panel.setActive (on); }, engine == 14 },
             { [this] (bool on) { gusPanel.setActive (on); }, engine == 15 },
-            { [this] (bool on) { minimoogPanel.setActive (on); }, engine == 17 } };
+            { [this] (bool on) { minimoogPanel.setActive (on); }, engine == 17 },
+            { [this] (bool on) { ddspPanel.setActive (on); }, engine == 18 } };
         for (const auto& [set, on] : lazy) if (! on) set (false);
         for (const auto& [set, on] : lazy) if (on) set (true);
         if (shownDrumPanel)
@@ -1501,6 +1584,9 @@ private:
         keyboard.setVisible (keyboardMode() == 0); // el piano en todos los motores (el Theremin y el Stylophone lo doblan a su rango)
         padTab->setVisible (false); // el pad del Theremin y las placas del Stylophone van siempre en su panel
         syncFloatingPad();
+        syncKeysPad();
+        if (engine != 18)
+            closeDdspPad(); // el pad X/Y del DDSP solo vive con su motor
         signalStrip.setVisible (true); // la tira SIGNAL, en todos los motores (layoutContent la oculta si ENGINE está plegado)
         for (auto* c : std::initializer_list<juce::Component*> { &waveSection, sourceTabs.get(), &filter, &complexSection, osc2Tabs.get(), osc3Tabs.get(), &noiseSection, &filterEnvSection, &satSection, &ampEnvSection,
                                                                  &lfo2Section, &controllerSection, &modBar })
@@ -1729,6 +1815,8 @@ private:
                 if (safe != nullptr) juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->setKeyboardMode (0); }); // al cerrar: vuelve abajo
             });
             floatingKeyboard->keys.scaleInfo = [this] { return ScaleBar::info (koni.apvts); };
+            keysWindowGrowth = 0;
+            floatingKeyboard->bar.enableSurfaceSwitch ([this] (bool padWanted) { setPadInKeys (padWanted); });
             floatingKeyboard->bar.onChanged = [this]
             {
                 keyboard.repaint();
@@ -1776,6 +1864,8 @@ private:
         r.removeFromRight (6);
         w.keys.setBounds (r);
         w.keys.setKeyWidth ((float) r.getWidth() / 52.0f); // ~4 octavas y media visibles
+        if (keysPad != nullptr && keysPadFloats)
+            keysPad->setBounds (r);
     }
 
     // Al abrir o cerrar una capa con el teclado flotante: la ventana crece o encoge en lo que cambia la capa (el teclado
@@ -1802,6 +1892,60 @@ private:
     {
         koni.apvts.state.setProperty ("padMode", mode, nullptr);
         updateMode();
+    }
+
+    // KEYS acoplado enseña el piano o un pad X/Y (propiedad del estado del plugin; interruptor del pie)
+    bool padInKeys() const { return (bool) koni.apvts.state.getProperty ("padInKeys", false); }
+
+    void setPadInKeys (bool padWanted)
+    {
+        koni.apvts.state.setProperty ("padInKeys", padWanted, nullptr);
+        updateMode();
+    }
+
+    std::unique_ptr<juce::Component> makeKeysPad (int forEngine)
+    {
+        if (forEngine == 1)
+            return std::make_unique<ThereminPad> (koni.apvts);
+        return std::make_unique<NotePad> (koni);
+    }
+
+    // El pad de KEYS es el del motor elegido: se rehace al cambiar de motor o al pasar a la ventana de KEYS, y se quita al volver
+    // al piano o plegar
+    void syncKeysPad()
+    {
+        const auto isFloating = floatingKeyboard != nullptr;
+        scaleBar.showPadSelected (padInKeys());
+        if (isFloating)
+            floatingKeyboard->bar.showPadSelected (padInKeys());
+        const auto wanted = padInKeys() && keyboardMode() != 1 ? engine : -1;
+        if (wanted == keysPadEngine && isFloating == keysPadFloats)
+            return;
+        keysPad.reset();
+        keysPadEngine = wanted;
+        keysPadFloats = isFloating;
+        if (wanted >= 0)
+            keysPad = std::make_unique<KeysPad> (makeKeysPad (wanted));
+        if (isFloating)
+            showPadInKeysWindow();
+        else if (keysPad != nullptr)
+            content.addAndMakeVisible (*keysPad, content.getIndexOfChildComponent (&rowsView) + 1); // sobre el rack y bajo las capas de PLAY
+    }
+
+    // En su ventana, el pad tapa el teclado; si es bajo, la ventana crece y al volver al piano recupera su alto
+    void showPadInKeysWindow()
+    {
+        auto& body = floatingKeyboard->body;
+        auto growth = -keysWindowGrowth;
+        if (keysPad != nullptr)
+        {
+            body.addAndMakeVisible (*keysPad);
+            keysPad->setBounds (floatingKeyboard->keys.getBounds());
+            growth = juce::jmax (0, KeysPad::preferredHeight - floatingKeyboard->keys.getHeight());
+        }
+        keysWindowGrowth += growth;
+        if (growth != 0)
+            floatingKeyboard->setContentComponentSize (body.getWidth(), body.getHeight() + growth);
     }
 
     // Ventana flotante del pad: se crea con la superficie del motor actual y se cierra si el motor no tiene, o al cambiar
@@ -2709,6 +2853,7 @@ private:
             case 14: return { { 1.0f, { &mt32Section }, 0 } };
             case 16: return { { 2.4f, { &fm1Section }, 1 } }; // la pantalla del aparato
             case 17: return { { 1.0f, { &mmSection }, 0 } };
+            case 18: return { { 1.0f, { &ddspTabs }, 0 } };
             case 15: return { { 1.0f, { &gusSection }, 0 } };
             default: return { { 1.0f, { &ansSection }, 1 } };
         }
@@ -2951,6 +3096,13 @@ private:
         return nullptr;
     }
 
+    // Ídem en el rack; si está en otra pestaña del DDSP, antes la abre
+    juce::Component* revealParamControl (const juce::String& id)
+    {
+        ddspTabs.reveal (id);
+        return findParamControl (rows, id);
+    }
+
     // IDs de los mandos visibles de c (en su orden), sin la tira SIGNAL
     void visibleParamIds (juce::Component& c, juce::StringArray& ids)
     {
@@ -2964,12 +3116,13 @@ private:
 
     // Etiqueta de una ficha de la tira SIGNAL: sus controles en una ventana anclada a la ficha (CallOutBox), con los mismos
     // parámetros que el panel. Sin lista propia (operadores), los de la sección que contiene el mando de anchor (en el
-    // panel o en la ventana de ENGINE). Se cierra al pulsar fuera; no cambia el panel ni el scroll
+    // panel o en la ventana de ENGINE). Se cierra al pulsar fuera; no cambia el panel (salvo la
+    // pestaña del DDSP, si el mando está en otra) ni el scroll
     void showStripControls (const juce::String& heading, const juce::String& anchor, juce::StringArray ids, juce::Rectangle<int> area)
     {
         if (ids.isEmpty() && anchor.isNotEmpty())
         {
-            auto* c = findParamControl (rows, anchor);
+            auto* c = revealParamControl (anchor);
             if (c == nullptr && engineWindow != nullptr)
                 c = findParamControl (*engineWindow, anchor);
             while (c != nullptr && dynamic_cast<Section*> (c) == nullptr)
@@ -3487,6 +3640,8 @@ private:
             playDock.macroTile.setVisible (true);
             playDock.macroTile.setBounds (band.removeFromRight (PlayDock::macroWidth));
             band.removeFromRight (6);
+            if (keysPad != nullptr)
+                keysPad->setBounds (band.withTop (juce::jmax (r.getY(), band.getBottom() - KeysPad::preferredHeight)));
             keyboard.setBounds (band);
             keyboard.setKeyWidth ((float) band.getWidth() / 75.0f); // 128 notas MIDI = 75 teclas blancas: llena el ancho
             r.removeFromBottom (8);
@@ -3749,6 +3904,11 @@ private:
             {
                 // Minimoog Model D: un solo módulo de 2U con el panel del aparato (MinimoogPanel)
                 m.push_back ({ { { { &mmSection }, {}, true } } });
+            }
+            else if (engine == 18)
+            {
+                // DDSP Neural Network: un solo módulo de 2U con pestañas (DdspTabs)
+                m.push_back ({ { { { &ddspTabs }, {}, true } } });
             }
             else if (engine == 9)
             {
@@ -4601,8 +4761,30 @@ private:
         void closeButtonPressed() override { if (closed) closed(); }
         std::function<void()> closed;
     };
+    // Pad de KEYS: la banda no crece, el pad flota por arriba sobre el rack, como las capas de PLAY. Fondo opaco: el piano sigue
+    // debajo, tapado, y así el teclado del PC conserva a quién tocar
+    struct KeysPad : juce::Component
+    {
+        static constexpr int preferredHeight = 200 + PadControls::stripHeight;
+
+        explicit KeysPad (std::unique_ptr<juce::Component> surface) : pad (std::move (surface))
+        {
+            setOpaque (true);
+            addAndMakeVisible (*pad);
+            shadow.setOwner (this);
+        }
+        void paint (juce::Graphics& g) override { g.fillAll (juce::Colours::black); }
+        void resized() override { pad->setBounds (getLocalBounds()); }
+        std::unique_ptr<juce::Component> pad;
+        juce::DropShadower shadow { juce::DropShadow (juce::Colours::black.withAlpha (0.7f), 12, { 0, -3 }) };
+    };
+    std::unique_ptr<KeysPad> keysPad; // nulo: se ve el piano
+    int keysPadEngine = -1;
+    bool keysPadFloats = false;
+    int keysWindowGrowth = 0; // px que creció la ventana de KEYS para el pad
     std::unique_ptr<SurfaceWindow> floatingPad;
     int floatingPadEngine = -1;
+    std::unique_ptr<SurfaceWindow> ddspPadWindow; // pad X/Y del DDSP (toggleDdspPad)
     std::unique_ptr<GroupTab> padTab;
     juce::TextButton optionsButton { "Options" }; // solo standalone: sustituye al de la ventana de JUCE
     juce::Component::SafePointer<juce::Component> hookedWindow, hookedOptions, hookedNotification;
@@ -4668,6 +4850,7 @@ private:
     juce::ComboBox fm1FirmwareBox; // ídem, antes que fm1Section
     static constexpr int fm1NoneId = 100000; // "None" en fm1FirmwareBox (los firmwares van de 1 a n)
     juce::Array<juce::File> fm1BoxFiles;
+    std::unique_ptr<MissingFrame> fm1Missing; // sin ningún .fwsc que elegir
     int fm1BoxTicks = 0;
     int shownDx7Bank = -1;
     LazyPanel<Dx7Panel> dx7Panel; // ídem con fmSection (cuerpo de la sección)
@@ -4679,6 +4862,8 @@ private:
     LazyPanel<SnesPanel> snesPanel;           // ídem con snesSection
     LazyPanel<N64Panel> n64Panel;             // ídem con n64Section
     LazyPanel<MinimoogPanel> minimoogPanel;   // ídem con mmSection
+    LazyPanel<DdspBoards> ddspPanel; // ídem con el del DDSP
+    std::weak_ptr<DdspUi::PanelState> ddspShared;
     LazyPanel<OplBoardPanel> oplBoardPanel;   // ídem con oplSection
     LazyPanel<Mt32Panel> mt32Panel;           // ídem con mt32Section
     DrumStepLeds drumLeds { koni }; // ídem con drumPatternSection
@@ -4713,10 +4898,11 @@ private:
             pvSection { "Polivoks" }, ansSection { "ANS" },
             mdSection { "Sega Mega Drive" }, snesSection { "Nintendo SNES" },
             n64Section { "Nintendo 64" }, oplSection { "Yamaha OPL" }, mt32Section { "Roland MT-32" }, gusSection { "Gravis UltraSound" }, fm1Section { "M-VAVE FM-1" },
-            mmSection { "Minimoog Model D" },
+            mmSection { "Minimoog Model D" }, ddspSection { "DDSP Neural Network" },
             flangerSection { "Flanger" }, fshiftSection { "Freq Shifter" }, leslieSection { "Leslie" }, springSection { "Spring Reverb" }, eqSection { "Equalizer" },
             transSection { "Transient" }, deessSection { "De-esser" }, sidechainSection { "Sidechain" }, compSection { "Compressor" }, limiterSection { "Limiter" },
             ampSection { "Amplifier" }, waveSection { "Wave" };
+    DdspTabs ddspTabs { koni.apvts.state, ddspSection, ddspPanel }; // contiene ddspSection
     Section drumKitSection { "Drum Machine" }; // Drum Machine con panel de kit (TR-808, CR-78, Mini Pops 7): ver drumKitPanelShown
     std::unique_ptr<PanelDialog> panel;
     juce::Component::SafePointer<ParamPanel> paramPanel; // el último diálogo de parámetros abierto (nulo al cerrarse)

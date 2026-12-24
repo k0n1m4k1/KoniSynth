@@ -13,7 +13,7 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "Params/Attributes.h"
 
 #include "Engines/RhythmPatterns.h"
-#include "Engines/UserRhythms.h"
+#include "Engines/UserRhythms.h"
 #include "Engines/Cr78Rhythms.h"
 
 #include "Dsp/ModMatrix.h"
@@ -97,6 +97,7 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "Engines/Gus.h"
 #include "Engines/Fm1.h" // M-VAVE FM-1: el firmware del usuario en el emulador de Source/Fm1
 #include "Engines/Minimoog.h" // Minimoog Model D (motor 17)
+#include "Engines/Ddsp.h"     // DDSP Neural Network (motor 18): modelos del usuario
 
 #include "Engines/Polivoks.h"
 
@@ -131,6 +132,7 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "Midi/Controllers/YamahaPsrEw425.h"
 #include "Midi/Controllers/ArturiaKeyLab88Mk3.h"
 
+#include "Midi/PadHand.h"
 #include "Midi/Arpeggiator.h"
 
 #include "Midi/StepSequencer.h"
@@ -432,6 +434,55 @@ public:
         gusPatchNames = names;
     }
     void setGusFolder (const juce::File& folder) { setGusPatchFolder (folder); rebuildGus(); }
+
+    // DDSP Neural Network (cualquier hilo salvo el de audio): lee los modelos de la carpeta y los publica. Una vez al elegir el
+    // motor; "Rescan" o una carpeta nueva lo repiten. Primero la variante elegida (float16 o float32); las familias que solo estén
+    // en la otra se cargan de ella
+    void rebuildDdsp()
+    {
+        const juce::ScopedLock loadLock (engineLoadLock);
+        ddspBuilt = true;
+        const auto folder = ddspModelFolder();
+        auto files = folder.findChildFiles (juce::File::findFiles, true, "*.safetensors");
+        files.sort();
+        auto bank = std::make_unique<Ddsp::Bank>();
+        juce::StringArray problems;
+        const auto precision = ddspModelPrecision();
+        int found = 0;
+        for (const auto pass : { precision, 1 - precision })
+            for (const auto& f : files)
+                if (const auto error = Ddsp::Reader::load (f, *bank, pass, &found); error.isNotEmpty())
+                    problems.addIfNotAlreadyThere (f.getFileName() + " " + error);
+        ddspFound = found; ddspWanted = precision;
+        auto status = problems.joinIntoString ("; ");
+        if (status.isEmpty() && ! bank->any()) status = "No model files (.safetensors) in " + folder.getFullPathName();
+        ddspSlot.replace (bank->any() ? std::move (bank) : nullptr);
+        const juce::ScopedLock sl (sampleInfoLock);
+        ddspStatus = status;
+    }
+    void setDdspFolder (const juce::File& folder) { setDdspModelFolder (folder); rebuildDdsp(); }
+    // Variante de los pesos: la elegida (0 float16, 1 float32) y las que hay en la carpeta (bit 0 fp16, bit 1 fp32)
+    int ddspPrecision() const { return ddspWanted.load(); }
+    int ddspVariants() const { return ddspFound.load(); }
+    void setDdspPrecision (int precision) { setDdspModelPrecision (precision); rebuildDdsp(); }
+    // Load...: ese fichero manda, así que fija también su variante
+    void chooseDdspFile (const juce::File& file)
+    {
+        Ddsp::Bank probe; int found = 0;
+        Ddsp::Reader::load (file, probe, -1, &found);
+        if (found == 1 || found == 2) setDdspModelPrecision (found - 1);
+        if (file.isAChildOf (ddspModelFolder())) rebuildDdsp(); else setDdspFolder (file.getParentDirectory());
+    }
+    // Auto Harmony desde el panel: el cantante part (0 S - 3 B) lleva la nota; part < 0, lo suelta
+    void ddspSing (int part, int note) { ddspEngine.singRequest = part < 0 ? 0 : ((juce::jlimit (0, 3, part) + 1) << 8) | juce::jlimit (0, 127, note); }
+    juce::String getDdspStatus() const { const juce::ScopedLock sl (sampleInfoLock); return ddspStatus; }
+    DdspEngine::Monitor& getDdspMonitor() { return ddspEngine.monitor; }
+    // Math (Portable / Native): propiedad de la instancia, como la calidad del ladder: con el proyecto, no en los presets
+    bool isDdspNative() const { return ddspEngine.nativeMath.load(); }
+    void setDdspNative (bool native) { apvts.state.setProperty (ddspMathProp, native ? 1 : 0, nullptr); ddspEngine.nativeMath = native; }
+    DataSlot<Ddsp::Bank> ddspSlot; // la UI lo lee con withCurrent
+    // Nota de prueba del panel, en un motor suyo (hilo de mensajes): lo que sale de la red con los parámetros actuales
+    void previewDdsp (DdspEngine& e, const Ddsp::Bank* bank, int key, float vel) const { e.preview (params, bank, key, vel); }
 
     // TR-909 (cualquier hilo salvo el de audio): lee las ROM de charles y platillos de su carpeta y las publica. Una vez al
     // elegir ese kit; "Rescan" o una carpeta nueva lo repiten. Son 96 KiB: se quedan cargadas aunque se cambie de kit
@@ -773,6 +824,7 @@ public:
         chipEngine.prepare (sampleRate, samplesPerBlock);
         polivoks.prepare (sampleRate);
         minimoog.prepare (sampleRate);
+        ddspEngine.prepare (sampleRate);
         ansEngine.prepare (sampleRate);
         easterEgg.prepare (sampleRate);
         mdEngine.prepare (sampleRate, samplesPerBlock);
@@ -788,6 +840,8 @@ public:
             rebuildMt32();
         if ((int) params.engine->load() == 15 && ! gusBuilt) // Gravis: los patches, la primera vez (también sin editor: KoniBench)
             rebuildGus();
+        if ((int) params.engine->load() == 18 && ! ddspBuilt) // DDSP: los modelos, igual
+            rebuildDdsp();
         if (wantsTr909Roms() && ! tr909RomsBuilt) // TR-909: sus ROM, la primera vez (también sin editor: KoniBench)
             rebuildTr909Roms();
         if (wantsTr727Roms() && ! tr727RomsBuilt) // TR-727, igual
@@ -928,6 +982,89 @@ public:
     float bendSemitones (const juce::MidiMessage& m) const
     {
         return (float) (m.getPitchWheelValue() - 8192) / 8192.0f * params.bendRange->load();
+    }
+
+    // Teclas que eligen un sonido: la Drum Machine y las partes de ritmo del MT-32 y del GUS
+    bool keysPickSounds() const
+    {
+        const auto engine = (int) params.engine->load();
+        return engine == 5 || (engine == 14 && params.mt32Mode->load() > 0.5f) || (engine == 15 && params.gusMode->load() > 0.5f);
+    }
+
+    // Pad X/Y en los motores que se tocan por notas: las suyas se añaden a las del bloque. El Theremin y el DDSP leen su pad ellos
+    // mismos, y donde cada tecla es un sonido no hay altura que deslizar. Al cambiar de motor, la nota mantenida (Hold) se apaga
+    void playPadHand (juce::MidiBuffer& midi, int numSamples, bool hasOtherNotes)
+    {
+        constexpr int thereminIndex = 1, ddspIndex = 18, channel = 1;
+        constexpr float velocity = 0.8f; // como las placas del Stylophone: el pad no mide la fuerza
+        const auto engine = (int) params.engine->load();
+        if (engine != padEngine && soundingPad != nullptr)
+            silencePad (soundingPad);
+        padEngine = engine;
+        const auto* levelId = engine == thereminIndex ? "thereminVolume" : "padY";
+        soundingPad = apvts.getParameter (levelId)->getValue() > 0.0f ? levelId : nullptr;
+
+        PadHand::Input hand;
+        const auto range = PadHand::Range::fromOctaves ((int) params.padLow->load(), (int) params.padHigh->load());
+        hand.pitch = range.pitchOf (params.padX->load());
+        if (engine != thereminIndex && engine != ddspIndex && ! keysPickSounds())
+            hand.y = params.padY->load();
+        if ((int) params.scaleMode->load() != ScaleQuantizer::off)
+            hand.scaleMask = ScaleQuantizer::absoluteMask ((int) params.scaleType->load(), (int) params.scaleRoot->load());
+        hand.widestOffset = takesPitchByMidi() ? PadHand::midiRange : range.width();
+        hand.hasOtherNotes = hasOtherNotes;
+        const auto notes = padHand.advance (numSamples / getSampleRate(), hand);
+        const auto play = [&] (const juce::MidiMessage& message)
+        {
+            midi.addEvent (message, 0);
+            keyboardState.processNextMidiEvent (message); // el piano en pantalla la muestra
+        };
+        if (notes.on != PadHand::noNote)
+            play (juce::MidiMessage::noteOn (channel, notes.on, velocity));
+        if (notes.off != PadHand::noNote)
+            play (juce::MidiMessage::noteOff (channel, notes.off));
+        params.padBend = padHand.offset();
+    }
+
+    void silencePad (const char* levelId) // suelta la nota que mantiene ese pad
+    {
+        if (auto* level = apvts.getParameter (levelId); level->getValue() > 0.0f)
+            level->setValueNotifyingHost (0.0f);
+    }
+
+    // Motores que solo reciben la altura por MIDI: MT-32, GUS y FM-1
+    bool takesPitchByMidi() const
+    {
+        const auto engine = (int) params.engine->load();
+        return engine >= 14 && engine <= 16;
+    }
+
+    // Pad de KEYS en esos motores: pitch bend con el rango abierto a 24 semitonos (RPN 0) mientras dura el desvío; después
+    // vuelve el suyo, 12 en el MT-32 y 2 en los demás. Va delante de las notas del bloque
+    void sendPadBend (juce::MidiBuffer& midi)
+    {
+        constexpr int centre = 8192, channel = 1;
+        const auto bend = params.padBend.load();
+        const auto isBent = bend != 0.0f;
+        if (! takesPitchByMidi() || (! isBent && ! padRangeOpen))
+            return;
+        bendScratch.clear();
+        const auto sendRange = [this] (int semitones)
+        {
+            for (const auto [controller, value] : { std::pair (101, 0), std::pair (100, 0), std::pair (6, semitones), std::pair (101, 127), std::pair (100, 127) })
+                bendScratch.addEvent (juce::MidiMessage::controllerEvent (channel, controller, value), 0);
+        };
+        if (isBent && ! padRangeOpen)
+            sendRange ((int) PadHand::midiRange);
+        const auto wheel = juce::jlimit (0, 16383, centre + juce::roundToInt ((float) centre * bend / PadHand::midiRange));
+        if (wheel != padWheel || isBent != padRangeOpen)
+            bendScratch.addEvent (juce::MidiMessage::pitchWheel (channel, wheel), 0);
+        if (! isBent)
+            sendRange ((int) params.engine->load() == 14 ? 12 : 2);
+        padWheel = wheel;
+        padRangeOpen = isBent;
+        bendScratch.addEvents (midi, 0, -1, 0);
+        midi.swapWith (bendScratch);
     }
 
     void processSegment (juce::AudioBuffer<float>& ioBuffer, juce::MidiBuffer& midi)
@@ -1164,6 +1301,7 @@ public:
         }
         else
             keyboardState.processNextMidiBuffer (midi, 0, numSamples, true); // mezcla las notas del teclado en pantalla
+        playPadHand (midi, numSamples, noteOns() > 0);
         if (agentInControl)
         {
             userNoteOns += noteOns() - beforeKeyboard; // teclado en pantalla
@@ -1181,10 +1319,8 @@ public:
         {
             // Transpose y escala (Midi/ScaleQuantizer.h). En la Drum Machine y la parte de ritmo del MT-32 la nota elige el
             // sonido: ahí no se transpone ni se ajusta
-            const auto eng = (int) params.engine->load();
-            const auto noteIsSound = eng == 5 || (eng == 14 && params.mt32Mode->load() > 0.5f) || (eng == 15 && params.gusMode->load() > 0.5f);
             noteScale.process (midi, (int) params.keyTranspose->load(), (int) params.scaleMode->load(), (int) params.scaleRoot->load(),
-                           (int) params.scaleType->load(), (int) params.scaleRound->load(), noteIsSound);
+                           (int) params.scaleType->load(), (int) params.scaleRound->load(), keysPickSounds());
         }
         tuning.filterNotes (midi); // teclas sin mapear del .kbm ('x') o filtradas por el maestro MTS-ESP
 
@@ -1266,6 +1402,8 @@ public:
             }
         }
 
+        sendPadBend (midi);
+
         // Motor: Synth (voces), Theremin, Casio VL-1 o Stylophone; al cambiar de motor se cortan las notas para que no queden congeladas
         const auto engine = (int) params.engine->load();
         const auto thereminOn = engine == 1;
@@ -1285,6 +1423,7 @@ public:
         const auto gusOn = engine == 15;
         const auto fm1On = engine == 16;
         const auto mmOn = engine == 17;
+        const auto ddspOn = engine == 18;
         if (thereminOn)
         {
             if (! thereminWasOn)
@@ -1404,6 +1543,15 @@ public:
             }
             minimoog.render (buffer, midi, params, inputMono.data()); // la entrada de audio va a EXTERNAL INPUT del mezclador
         }
+        else if (ddspOn)
+        {
+            if (! ddspWasOn)
+            {
+                allVoicesOff();
+                ddspEngine.reset();
+            }
+            ddspEngine.render (buffer, midi, params, ddspSlot.current.load());
+        }
         else if (n64On)
         {
             if (! n64WasOn)
@@ -1452,7 +1600,7 @@ public:
         {
             // Poly: 8 voces. Mono/Legato: filtro monofónico + 1 voz. Unison: filtro monofónico + las 8 voces en cada nota
             // (VoiceManager::stackAll). Al cambiar de modo se corta lo que sonaba
-            const auto mode = (int) params.voiceMode->load();
+            const auto mode = params.activeVoiceMode();
             // Unison: voces por nota (Unison Stack 1/2/4/8); con todas las voces en una nota, la línea monofónica de siempre
             const auto voiceCount = 8 + 4 * juce::jlimit (0, 2, (int) params.voiceCount->load());
             const auto stackVoices = 1 << juce::jlimit (0, 3, (int) params.unisonStack->load());
@@ -1513,6 +1661,7 @@ public:
             else if (paraSynth.getVoice (0)->isVoiceActive())
                 paraSynth.allNotesOff (0, false);
         }
+        padHand.applyLevel (buffer, numSamples);
         // Nivel fijo del motor (engineTrimDb, Layout.h), con rampa por bloque al cambiar de motor
         {
             const auto trim = gainLinearFromDb (engineTrimFor (engine));
@@ -1537,6 +1686,7 @@ public:
         gusWasOn = gusOn;
         fm1WasOn = fm1On;
         mmWasOn = mmOn;
+        ddspWasOn = ddspOn;
 
         // Captura "engine" del agente: la salida del motor con sus efectos propios, antes de todo lo añadido (Agent/AudioTap.h)
         if (auto* tap = agentTapActive.load (std::memory_order_acquire))
@@ -1999,6 +2149,7 @@ public:
         osc3WavetableSlot.blocksDone.fetch_add (1, std::memory_order_release);
         mt32Engine.slot.blocksDone.fetch_add (1, std::memory_order_release);
         gusEngine.slot.blocksDone.fetch_add (1, std::memory_order_release);
+        ddspSlot.blocksDone.fetch_add (1, std::memory_order_release);
         drumMachine.rom909.blocksDone.fetch_add (1, std::memory_order_release);
         drumMachine.rom727.blocksDone.fetch_add (1, std::memory_order_release);
         drumMachine.rom707.blocksDone.fetch_add (1, std::memory_order_release);
@@ -2372,6 +2523,13 @@ public:
                         xml->removeChildElement (xml->getChildByName ("PAIA"), true);
                 }
 
+                // La nota que mantenía un pad con Hold no vuelve a sonar al abrir el proyecto. Sin Hold, un nivel distinto de 0 es
+                // del DAW: se respeta
+                if (xml->getBoolAttribute ("padHold"))
+                    for (const auto* id : { "padY", "thereminVolume" })
+                        if (auto* level = xml->getChildByAttribute ("id", id))
+                            level->setAttribute ("value", 0.0);
+
                 // Estados anteriores al KSL del OPL en dB/oct (sin la marca kslDb="1"): con OPL2/OPL3 se intercambian 1 y 2 para que suene
                 // igual. La marca no se queda en el estado: la pone getStateInformation al guardar
                 if (xml->getIntAttribute (kslDbAttribute, 0) != 1)
@@ -2645,6 +2803,7 @@ public:
                 perfMacros.update();
                 syncRandomState();
                 filterQualityRequested = juce::jlimit (0, 2, (int) apvts.state.getProperty (filterQualityProp, 0)); // sin ella: Classic
+                ddspEngine.nativeMath = (int) apvts.state.getProperty (ddspMathProp, 0) == 1; // sin ella: Portable
                 satQualityRequested = juce::jlimit (0, 2, (int) apvts.state.getProperty (satQualityProp, 0));
                 fxOrderText = "?"; // fuerza la relectura
                 refreshFxOrder();
@@ -2911,7 +3070,7 @@ private:
             const auto base = KoniRandom::key (rc.seed, (juce::uint64) pos);
             auto seedFor = [base] (juce::uint64 stream) { return (juce::int64) KoniRandom::key (base, stream); };
             theremin.reseed (seedFor (1)); stylophone.reseed (seedFor (2)); drumMachine.reseed (seedFor (3));
-            polivoks.reseed (seedFor (4)); ansEngine.reseed (seedFor (5)); arp.reseed (seedFor (6)); minimoog.reseed (seedFor (10));
+            polivoks.reseed (seedFor (4)); ansEngine.reseed (seedFor (5)); arp.reseed (seedFor (6)); minimoog.reseed (seedFor (10)); ddspEngine.reseed (seedFor (11));
             media.reseed (seedFor (7)); underwater.reseed (seedFor (8)); omnichord.reseed (seedFor (9));
             for (int i = 0; i < synth.getNumVoices(); ++i)
                 if (auto* v = dynamic_cast<SynthVoice*> (synth.getVoice (i))) v->reseed (seedFor (100u + (juce::uint64) i));
@@ -3145,6 +3304,11 @@ public:
     // 0-127; -1 nada; el audio lo recoge al principio del bloque); wheelShown, el último bend global y CC 1 que llegaron a
     // los motores (controlador, asignaciones, pantalla y .mid), para dibujarlas
     std::array<std::atomic<int>, MidiLearn::wheelCount> screenWheel { -1, -1 };
+    PadHand padHand;         // altura y nivel del pad X/Y (UI/NotePad.h)
+    int padEngine = -1;        // el motor del último bloque; -1, ninguno aún
+    const char* soundingPad = nullptr; // el nivel del pad que sonaba en él; nulo, ninguno
+    int padWheel = 8192;       // último pitch bend mandado por sendPadBend
+    bool padRangeOpen = false; // con el rango abierto a 24 semitonos
     std::array<std::atomic<int>, MidiLearn::wheelCount> wheelShown { 8192, 0 };
     bool lastChordFirst = true;
     juce::MidiBuffer splitHead = [] { juce::MidiBuffer b; b.ensureSize (4096); return b; }(),  // processBlock partido en un CC 120
@@ -3293,6 +3457,9 @@ private:
     // con un control mantenido (Theremin, monitor de entrada) vuelve a sonar en cuanto llega su señal
     void panic()
     {
+        silencePad ("padY");
+        silencePad ("thereminVolume");
+        padHand.reset();
         allVoicesOff();
         keyboardState.allNotesOff (0); // suelta también las teclas pulsadas en pantalla
         agentSession.revokeRequested.store (true); // PANIC también cierra la sesión del agente (AgentSession::tick)
@@ -3311,7 +3478,7 @@ private:
         fmEngine.reset();
         chipEngine.reset();
         polivoks.reset();
-        minimoog.reset();
+        minimoog.reset(); ddspEngine.reset();
         ansEngine.reset();
         ansEngine.stopHold();
         mdEngine.reset();
@@ -3546,6 +3713,7 @@ private:
     bool chipWasOn = false;
     PolivoksEngine polivoks;
     MinimoogEngine minimoog;
+    DdspEngine ddspEngine;
     bool pvWasOn = false;
     AnsEngine ansEngine;
     bool ansWasOn = false;
@@ -3555,11 +3723,14 @@ private:
     bool snesWasOn = false;
     N64Engine n64Engine;
     OplEngine oplEngine;
-    bool n64WasOn = false, oplWasOn = false, mt32WasOn = false, gusWasOn = false, fm1WasOn = false, mmWasOn = false;
+    bool n64WasOn = false, oplWasOn = false, mt32WasOn = false, gusWasOn = false, fm1WasOn = false, mmWasOn = false, ddspWasOn = false;
     Mt32Engine mt32Engine;
     GusEngine gusEngine;
     Fm1Engine fm1Engine; // (su hilo se para en su destructor)
     bool fm1Tried = false; // se intentó arrancar el firmware con el motor elegido (Rescan lo repite)
+    std::atomic<int> ddspFound { 0 }, ddspWanted { 0 }; // variantes de los modelos: las que hay y la elegida
+    bool ddspBuilt = false; // se intentó leer la carpeta de modelos DDSP (una vez; Rescan lo repite)
+    juce::String ddspStatus; // protegido por sampleInfoLock
     bool gusBuilt = false; // se intentó leer la carpeta de patches (una vez; Rescan lo repite)
     bool tr909RomsBuilt = false; // se intentó leer la carpeta de ROM del TR-909 (una vez; Rescan lo repite)
     juce::String tr909RomStatus; // protegido por sampleInfoLock
@@ -3877,6 +4048,9 @@ private:
             rebuildMt32(); // solo con el motor elegido: desactivado no carga ROM ni ocupa memoria
         if ((int) params.engine->load() == 15 && ! gusBuilt)
             rebuildGus(); // igual: los patches solo se leen con el Gravis elegido
+        if ((int) params.engine->load() == 18 && ! ddspBuilt)
+            rebuildDdsp(); // y los modelos, con el DDSP elegido
+        ddspSlot.collect();
         if (wantsTr909Roms() && ! tr909RomsBuilt)
             rebuildTr909Roms(); // y las ROM del TR-909, con ese kit elegido
         if (wantsTr727Roms() && ! tr727RomsBuilt)
@@ -4240,7 +4414,7 @@ private:
     bool mediaWasOn = false;
     std::atomic<bool> panicRequested { false };
     std::atomic<bool> notesOffRequested { false }; // All Notes Off pendiente tras un bypass o un reset del host
-    static inline const juce::Identifier filterQualityProp { "filterQuality" };
+    static inline const juce::Identifier filterQualityProp { "filterQuality" }, ddspMathProp { "ddspMath" };
     std::atomic<int> filterQualityRequested { 0 };
     static inline const juce::Identifier satQualityProp { "satQuality" };
     std::atomic<int> satQualityRequested { 0 };
@@ -4355,6 +4529,7 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/Overlay.h" // antes de Widgets: el menú de parámetro abre "Set value..." en un Overlay
 #include "UI/MatrixUi.h" // antes de Widgets: la perilla es destino de las fuentes de la matriz
 #include "UI/Widgets.h"
+#include "UI/MissingFrame.h" // borde rojo de los botones de cargar cuando faltan ficheros del usuario
 #include "UI/SourceTabs.h"
 #include "UI/PatchBay.h"
 #include "UI/ModSources.h"
@@ -4372,8 +4547,8 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/PresetBar.h"
 #include "UI/PresetBrowser.h"
 
-#include "UI/ThereminPad.h"
 #include "UI/StylophonePad.h"
+#include "UI/DdspPad.h"
 
 #include "UI/About.h"
 
@@ -4395,6 +4570,10 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/Dx7Panel.h" // panel del motor FM 6-Op con la disposición del DX7
 #include "UI/PolivoksPanel.h" // panel del motor Polivoks con la disposición del aparato
 #include "UI/PanelSwitch.h"    // interruptor deslizante de los paneles de Theremin y Stylophone
+#include "UI/CommonControls.h" // qué controles comunes no actúan en cada motor (ScaleBar, PlayDock)
+#include "UI/ScaleBar.h"
+#include "UI/PadControls.h" // opciones y menú comunes a los pads X/Y
+#include "UI/ThereminPad.h"
 #include "UI/ThereminPanel.h"  // panel del motor Theremin con la estética del aparato (tras ModViews: LfoView)
 #include "UI/StylophonePanel.h" // paneles 1968 / S-1 / Gen X-2 del motor Stylophone (tras ModViews: StageEnvView)
 #include "UI/OmnichordPanel.h"  // paneles OM-27 / OM-84 del motor Omnichord: botones de acorde, placa y ritmos
@@ -4404,6 +4583,8 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/SnesPanel.h"       // panel del motor SNES con el aspecto de la consola (tras ChipPanel)
 #include "UI/N64Panel.h"        // panel del motor N64 con el aspecto de la consola (tras ChipPanel)
 #include "UI/MinimoogPanel.h"   // panel del motor Minimoog con la disposición del aparato (tras Vl1Panel: VlLook)
+#include "UI/DdspPanel.h"       // panel del motor DDSP Neural Network (maqueta User/UI/DDSP-ML v3_C)
+#include "UI/DdspTabs.h"        // sus tres tableros en un módulo con pestañas (tras SourceTabs: paintFolderTab)
 #include "UI/Mt32Panel.h"       // panel del motor Roland MT-32 con el frontal del aparato (tras Displays: Mt32Lcd, y ChipPanel)
 #include "UI/OplBoardPanel.h"   // panel del motor OPL: la placa de cada modelo (tras ChipPanel: ChipButton, RackSurface)
 #include "UI/GusPanel.h"        // panel del motor Gravis UltraSound: la tarjeta (tras Displays: GusDisplay)
@@ -4424,8 +4605,7 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/SettingsPanel.h"
 #include "UI/ControllerSetupPanel.h"
 #include "UI/MidiMappingsPanel.h"
-#include "UI/CommonControls.h" // qué controles comunes no actúan en cada motor (ScaleBar, PlayDock)
-#include "UI/ScaleBar.h"
+#include "UI/NotePad.h" // pad X/Y de KEYS (tras ScaleBar: la escala que marca)
 
 #include "UI/AgentCard.h"
 #include "UI/SignalStrip.h" // tras AlgorithmDiagram (portadoras de FM 6-Op y Mega Drive)

@@ -169,6 +169,29 @@ static juce::File fm1FirmwareFolder()
     return chosenOr (config != nullptr ? config->getValue ("fm1Firmware") : juce::String(), "FM-1");
 }
 
+// Carpeta de modelos del DDSP Neural Network (.safetensors, también en subcarpetas): la elegida (clave ddspModels) o ROMs/DDSP.
+// KONI_DDSP_MODELS (pruebas y KoniBench) la sustituye sin tocar el ajuste del usuario. KoniSynth no incluye ningún modelo: sin
+// ellos, el motor calla
+static juce::File ddspModelFolder()
+{
+    if (const auto env = juce::SystemStats::getEnvironmentVariable ("KONI_DDSP_MODELS", {}); env.isNotEmpty())
+        return juce::File (env);
+    auto config = openConfig();
+    return chosenOr (config != nullptr ? config->getValue ("ddspModels") : juce::String(), "DDSP");
+}
+
+static void setDdspModelFolder (const juce::File& folder) { setConfigText ("ddspModels", folder.getFullPathName()); }
+
+// Variante de los modelos si están las dos en la carpeta (clave ddspPrecision): 0 float16 (por defecto), 1 float32. Con
+// KONI_DDSP_MODELS (pruebas), la de KONI_DDSP_PRECISION, para no depender del ajuste del usuario
+static int ddspModelPrecision()
+{
+    if (juce::SystemStats::getEnvironmentVariable ("KONI_DDSP_MODELS", {}).isNotEmpty())
+        return juce::SystemStats::getEnvironmentVariable ("KONI_DDSP_PRECISION", {}) == "32" ? 1 : 0;
+    return configText ("ddspPrecision") == "32" ? 1 : 0;
+}
+static void setDdspModelPrecision (int precision) { setConfigText ("ddspPrecision", precision == 1 ? "32" : "16"); }
+
 // Donde empieza el selector de bancos DX7 (.syx): ROMs/DX7 (el .syx elegido va en el preset; no es un ajuste)
 static juce::File dx7BankFolder() { return romsFolder ("DX7"); }
 

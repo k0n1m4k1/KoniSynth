@@ -51,7 +51,8 @@ static juce::String engineDisplayName (int k, const juce::StringArray& choices)
         { 16, "M-VAVE FM-1 (2026)" }, // presentado a mediados de junio de 2026 (Synth Anatomy, MATRIXSYNTH 27-06-2026)
         // Los dos primeros modelos, ambos de 1970: el prototipo Model C y las primeras unidades de serie del Model D (n.º 1001).
         // El Model D 1978 (placa D) lleva su año en su opción de mmModel, como los chips de OPL o los kits de Drum Machine
-        { 17, "Moog Minimoog Model C/D (1970)" } };
+        { 17, "Moog Minimoog Model C/D (1970)" },
+        { 18, "DDSP Neural Network (2020)" } }; // año de la técnica: Engel et al., ICLR 2020
     if (const auto it = shown.find (k); it != shown.end())
         return it->second;
     return juce::isPositiveAndBelow (k, choices.size()) ? choices[k] : juce::String ("?");

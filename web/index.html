@@ -17,14 +17,14 @@
 <meta property="og:site_name" content="KoniSynth">
 <meta property="og:url" content="https://konisynth.es/">
 <meta property="og:title" content="KoniSynth: a century of synthesizers in one free plugin">
-<meta property="og:description" content="A free, open-source synth plugin (VST3, CLAP, AU and standalone) with 18 engines, from the 1920 theremin to the sound chips of 80s and 90s video games. Play the Stylophone, Omnichord, Casio VL-1, DX7 and TR-808 as they really were, or our own Moog-style synth for the cosmic sounds of Vangelis and Jean-Michel Jarre.">
+<meta property="og:description" content="A free, open-source synth plugin (VST3, CLAP, AU and standalone) with 19 engines, from the 1920 theremin to the sound chips of 80s and 90s video games. Play the Stylophone, Omnichord, Casio VL-1, DX7 and TR-808 as they really were, or our own Moog-style synth for the cosmic sounds of Vangelis and Jean-Michel Jarre.">
 <meta property="og:image" content="https://konisynth.es/img/og-image.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="The KoniSynth plugin window with the light Modern skin">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="KoniSynth: a century of synthesizers in one free plugin">
-<meta name="twitter:description" content="A free, open-source synth plugin (VST3, CLAP, AU and standalone) with 18 engines, from the 1920 theremin to the sound chips of 80s and 90s video games. Play the Stylophone, Omnichord, Casio VL-1, DX7 and TR-808 as they really were, or our own Moog-style synth for the cosmic sounds of Vangelis and Jean-Michel Jarre.">
+<meta name="twitter:description" content="A free, open-source synth plugin (VST3, CLAP, AU and standalone) with 19 engines, from the 1920 theremin to the sound chips of 80s and 90s video games. Play the Stylophone, Omnichord, Casio VL-1, DX7 and TR-808 as they really were, or our own Moog-style synth for the cosmic sounds of Vangelis and Jean-Michel Jarre.">
 <meta name="twitter:image" content="https://konisynth.es/img/og-image.jpg">
 <script type="application/ld+json">
 {
@@ -32,11 +32,11 @@
  "@type": "SoftwareApplication",
  "name": "KoniSynth",
  "url": "https://konisynth.es/",
- "description": "A free, open-source synth plugin (VST3, CLAP, AU and standalone) with 18 engines, from the 1920 theremin to the sound chips of 80s and 90s video games. Play the Stylophone, Omnichord, Casio VL-1, DX7 and TR-808 as they really were, or our own Moog-style synth for the cosmic sounds of Vangelis and Jean-Michel Jarre.",
+ "description": "A free, open-source synth plugin (VST3, CLAP, AU and standalone) with 19 engines, from the 1920 theremin to the sound chips of 80s and 90s video games. Play the Stylophone, Omnichord, Casio VL-1, DX7 and TR-808 as they really were, or our own Moog-style synth for the cosmic sounds of Vangelis and Jean-Michel Jarre.",
  "applicationCategory": "MultimediaApplication",
  "applicationSubCategory": "Audio plugin, software synthesizer",
  "operatingSystem": "Windows 10+, Linux x86-64, macOS 11+",
- "softwareVersion": "1.2.0",
+ "softwareVersion": "1.3.0",
  "license": "https://www.gnu.org/licenses/agpl-3.0.html",
  "isAccessibleForFree": true,
  "offers": {
@@ -49,9 +49,10 @@
  "screenshot": "https://konisynth.es/img/window.webp",
  "image": "https://konisynth.es/img/og-image.jpg",
  "featureList": [
-  "18 synthesizer engines",
+  "19 synthesizer engines",
+  "Neural voices and instruments (DDSP), computed locally",
   "8 drum machines with their original front panels",
-  "568 factory presets",
+  "614 factory presets",
   "VST3, CLAP, AU and standalone",
   "MIDI Learn and MPE",
   "Scala and MTS-ESP microtuning"
@@ -68,12 +69,13 @@
 <body>
 <!-- Portada de konisynth.es. tools/build_docs_site.py --pages la publica con el manual en /manual -->
 <header class="bar"><div class="wrap">
-  <a class="word" href="#">Koni<span>Synth</span><small>1.2.0</small></a>
+  <a class="word" href="#">Koni<span>Synth</span><small>1.3.0</small></a>
   <nav aria-label="Main">
     <a href="#listen">Listen</a>
     <a href="#principles">How it's made</a>
     <a href="#engines">Engines</a>
     <a href="#drums">Drums</a>
+    <a href="#neural">Neural</a>
     <a href="#next">Workbench</a>
     <a href="#effects">Effects</a>
     <a href="#production">Production</a>
@@ -103,9 +105,9 @@
   <div class="shot"><img src="img/window.webp" fetchpriority="high" decoding="async" alt="The KoniSynth window with the Modern skin: oscillator scope, Osc 1 panel, complex oscillator and keyboard" width="1493" height="840"></div>
 
   <div class="stats">
-    <div class="stat"><b>18</b><span>engines</span></div>
+    <div class="stat"><b>19</b><span>engines</span></div>
     <div class="stat"><b>8</b><span>drum machines</span></div>
-    <div class="stat"><b>568</b><span>factory presets</span></div>
+    <div class="stat"><b>614</b><span>factory presets</span></div>
     <div class="stat"><b>0&nbsp;ms</b><span>added latency by default</span></div>
     <div class="stat"><b>&minus;18</b><span>LUFS, one level for every preset</span></div>
   </div>
@@ -202,14 +204,14 @@
       &minus;20 and &minus;40&nbsp;dB within 25&nbsp;%, spectral centroid within 25&nbsp;%, octave bands within 6&nbsp;dB, pitch within
       25&nbsp;cents. Presets are levelled by loudness to &minus;18&nbsp;LUFS.</p></li>
     <li><b>04</b><h3>Optimise and test</h3><p>CPU, memory and latency are measured per engine, with no added latency by default. An automated
-      suite of 15 test groups checks every build, including bit-exact renders of 12 engines, and the plugin is checked with pluginval at
+      suite of 16 test groups checks every build, including bit-exact renders of 12 engines, and the plugin is checked with pluginval at
       its strictest level and with the CLAP validator.</p></li>
   </ol>
 </section>
 
 <section class="wrap" id="engines">
   <p class="label">Engines</p>
-  <h2>Eighteen machines, one window</h2>
+  <h2>Nineteen engines, one window</h2>
   <p class="sub">Choose an engine and its own panel opens, laid out like the original front panel. Every control is reachable,
     with a tooltip, MIDI Learn and reset.</p>
   <div class="grid">
@@ -236,7 +238,7 @@
     </a>
     <a class="card" href="manual/engines/minimoog.html">
       <div class="img"><img src="img/minimoog.webp" width="800" height="280" alt="Moog Minimoog Model D panel in KoniSynth" loading="lazy" decoding="async"></div>
-      <div class="body"><h3>Moog Minimoog Model D <small>1970</small></h3><p>Three oscillators into the ladder filter, from the service manual&rsquo;s schematics: the 1970 and 1978 boards, the Model C prototype and the 44 patch sheets.</p></div>
+      <div class="body"><h3>Moog Minimoog Model D <small>1970</small></h3><p>Three oscillators into the ladder filter, from the service manual&rsquo;s schematics: the 1970 and 1978 boards, the Model C prototype and 93 patch sheets by Moog.</p></div>
     </a>
     <a class="card" href="manual/engines/casio-vl1.html">
       <div class="img"><img src="img/casio-vl1.webp" width="800" height="280" alt="Casio VL-1 panel in KoniSynth" loading="lazy" decoding="async"></div>
@@ -282,6 +284,10 @@
       <div class="img"><img src="img/n64.webp" width="800" height="280" alt="Nintendo 64 panel in KoniSynth" loading="lazy" decoding="async"></div>
       <div class="body"><h3>Nintendo 64 <small>1996</small></h3><p>No sound chip: the RSP microcode mixer and libultra, as the games used them.</p></div>
     </a>
+    <a class="card" href="manual/engines/ddsp.html">
+      <div class="img"><img src="img/ddsp.webp" width="800" height="280" alt="DDSP Neural Network panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>DDSP Neural Network <small>2020</small></h3><p>A small neural network that sings and plays strings, brass, woodwinds and saxophones live. Bring our free model files.</p></div>
+    </a>
     <div class="card">
       <div class="img"></div>
       <div class="body"><h3>M-VAVE FM-1 <small>2026</small></h3><p>Runs the unit's own firmware on an emulated CPU, with a JIT on x86-64. Bring your .fwsc file.</p>
@@ -315,11 +321,39 @@
   </div>
 </section>
 
+<section class="wrap" id="neural">
+  <p class="label">Neural synthesis</p>
+  <h2>A neural choir that plays live, on your own CPU</h2>
+  <p class="sub">The DDSP Neural Network engine turns each note into the sound of a singer or an orchestral instrument while you play. No
+    server, no credits, no waiting for a render: it is one more instrument in the plugin.</p>
+  <div class="feature-row">
+    <figure class="figshot"><img src="img/neural-ensemble.webp" width="1057" height="817" alt="The four singers of Auto Harmony in the DDSP Neural Network engine, in G minor, with their levels and the stage" loading="lazy" decoding="async"></figure>
+    <ul class="ticks">
+      <li><b>Five families, 21 registers.</b> Voices from soprano to baritone-bass, strings, brass, woodwinds and saxophones.</li>
+      <li><b>A choir from one finger.</b> Play the melody and three more voices follow it in your key, together or a moment later.</li>
+      <li><b>It pronounces.</b> Vowels that morph, eight consonants, and a mode where every note sings its name: do, re, mi.</li>
+      <li><b>Played, not triggered.</b> Loudness, effort and breath change the colour of the sound, and the X/Y pad glides like a theremin.</li>
+      <li><b>No added latency.</b> The network needs no look-ahead: a note starts in the sample it arrives.</li>
+      <li><b>Open models of our own.</b> Trained for KoniSynth, with their data, results and decisions published on
+        <a href="https://huggingface.co/collections/k0n1m4k1/konisynth-ddsp-neural-network-6b2c10a3ea31c1066d8dc6d4">Hugging Face</a>. A free download, for non-commercial use.</li>
+    </ul>
+  </div>
+  <figure class="figshot" style="margin-top:28px"><img src="img/neural-network.webp" width="1123" height="327" alt="The panel while a mezzo sings: pitch, loudness and style go into the network, and out come 80 harmonics, 65 noise bands and the audio" loading="lazy" decoding="async"></figure>
+  <p class="sub" style="margin-top:20px">The panel shows the network at work, 50 times per second.</p>
+  <h3 style="margin-top:28px">Add the models in three steps</h3>
+  <ol class="sub">
+    <li>Download <a href="https://huggingface.co/k0n1m4k1/konisynth-ddsp-singing-voices/resolve/main/konisynth-ddsp-singing-voices-1.0-fp16.safetensors?download=true">the voices (4.7 MB)</a>, <a href="https://huggingface.co/k0n1m4k1/konisynth-ddsp-instruments/resolve/main/konisynth-ddsp-instruments-1.0-fp16.safetensors?download=true">the instruments (18.8 MB)</a> or both. No account needed.</li>
+    <li>In KoniSynth, choose the engine DDSP Neural Network and press <b>Locate... &gt; Open models folder</b>. Move the files there.</li>
+    <li>Press <b>Locate... &gt; Rescan</b>, load <i>Neural Quartet Jingle Bells</i> and tap C4.</li>
+  </ol>
+  <p style="margin-top:16px"><a class="btn" href="manual/engines/ddsp.html">How it works, and its limits</a></p>
+</section>
+
 <section class="wrap" id="next">
   <p class="label">Coming next</p>
   <h2>On the workbench</h2>
   <p class="sub">Machines being researched for future engines. Each one goes through the <a href="#principles">same four
-    steps</a> as the eighteen already in KoniSynth, and only ships when it passes all of them.</p>
+    steps</a> as the nineteen already in KoniSynth, and only ships when it passes all of them.</p>
   <div class="grid kits">
     <div class="card next"><div class="body"><h3>Moog Taurus <small>1975</small></h3><p>The bass pedal synthesizer, Taurus I first.</p><span class="tag gold">Researching</span></div></div>
     <div class="card next"><div class="body"><h3>Aelita <small>1980</small></h3><p>A Soviet synthesizer built at the Murom radio plant.</p><span class="tag gold">Researching</span></div></div>
@@ -430,7 +464,7 @@
   <div class="feature-row">
     <figure class="figshot"><img src="img/guide-play-blocks.webp" width="1400" height="348" alt="Arpeggiator, chord memory and 32-step sequencer in KoniSynth" loading="lazy" decoding="async"></figure>
     <ul class="ticks">
-      <li><b>Every parameter automatable.</b> All 700 parameters reach the host, each one with undo and redo, MIDI Learn and reset.</li>
+      <li><b>Every parameter automatable.</b> More than 1,300 parameters reach the host, each one with undo and redo, MIDI Learn and reset.</li>
       <li><b>MIDI Learn on three levels.</b> Map a control for this preset, this engine or all engines; the most specific wins. Save the maps as MIDI presets.</li>
       <li><b>Ready for your controller.</b> Profiles for Arturia KeyLab 88 mk3, M-Audio Oxygen Pro Mini, Casio CT-S400, Yamaha PSR-EW425 and reface YC, with a setup wizard that learns your knobs.</li>
       <li><b>Expressive playing.</b> MPE and polyphonic aftertouch on the Synth, plus an arpeggiator, a 32-step sequencer, one-finger chord memory and 8 macros.</li>

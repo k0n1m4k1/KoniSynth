@@ -26,7 +26,8 @@ Click the tile to open the **Sequencer** layer. It spans the whole width, just a
 | **Edit Steps...** | Opens the larger **Step Sequencer** dialog (below). | - |
 | **Root** | The note used to name the steps when no key is held. View only: the sequence always follows the key you play. The same setting as in Edit Steps... | C1-C6 / C3 |
 | **Rate** | Length of each step (T = triplets). Follows the host tempo when it plays; otherwise the internal tempo. | 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32 / 1/16 |
-| **Gate** | How long each step's note sounds, as a fraction of the step. | 5-100 % / 50 % |
+| **Gate** | How long each step's note sounds, as a fraction of the step. With Legato on, only for notes that repeat. | 5-100 % / 50 % |
+| **Legato** | Each note is held until the next one starts, so the steps slur (as if every step had TIE). A repeated note is cut by Gate and attacks again (use TIE to prolong it) and a rest cuts the note. KoniSynth and the DDSP engine play the sequence as one legato voice, whatever their voice mode; with Chord Memory on, each step is still a chord. | Off |
 | **Length** | Number of steps that play. Odd lengths give shifting, irregular cycles. | 1-32 / 16 |
 
 ### The step lane
@@ -56,7 +57,7 @@ layer resets the sequencer, including the notes of all steps.
 ## The Step Sequencer dialog (Edit Steps...)
 
 **Edit Steps...** opens a larger editor. Its top row repeats the main controls: **On**, **Rate**, **Latch**, **Steps**
-(the same as Length), **Gate** and **BPM** (the internal tempo, used when no host tempo is playing). Under it, two
+(the same as Length), **Gate**, **Legato** and **BPM** (the internal tempo, used when no host tempo is playing). Under it, two
 views: **Grid** (the default) and **Sliders**.
 
 **Grid** shows the 32 steps in two banks (1-16 on top, 17-32 below), grouped by beats, with a melodic contour above each

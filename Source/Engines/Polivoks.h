@@ -508,7 +508,7 @@ private:
 
         static constexpr double footage[5] = { 0.25, 0.5, 1.0, 2.0, 4.0 }; // 32' 16' 8' 4' 2' (8' = nota escrita)
         // НАСТРОЙКА (pvTune) se suma a la afinación fina global
-        const auto bend = std::exp2 (p.pitchBend.load() / 12.0) * std::exp2 ((p.fineTune->load() + p.pvTune->load()) / 1200.0);
+        const auto bend = std::exp2 (p.bendSemitones() / 12.0) * std::exp2 ((p.fineTune->load() + p.pvTune->load()) / 1200.0);
         const auto f1Target = 440.0 * std::exp2 ((note1 - 69) / 12.0) * KoniTuning::ratio (note1) * footage[juce::jlimit (0, 4, (int) p.pvRange1->load())] * bend;
         const auto detune = original ? juce::jlimit (PolivoksRange::detuneMin, PolivoksRange::detuneMax, p.pvDetune->load()) : p.pvDetune->load();
         const auto f2 = 440.0 * std::exp2 ((note2 - 69) / 12.0 + detune / 12.0) * KoniTuning::ratio (note2) * footage[juce::jlimit (0, 4, (int) p.pvRange2->load())] * bend

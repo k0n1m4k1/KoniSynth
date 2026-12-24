@@ -1,0 +1,116 @@
+// KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
+// Se incluye desde UI/PadControls.h, dentro de la misma unidad de compilación. No es una cabecera independiente.
+#pragma once
+
+//==============================================================================
+// Franja sobre un pad X/Y: la lectura y, a la derecha, las teclas de sus opciones con su LED y el tiempo de Transition. Fuera del
+// pad, para que no estorben a la mano
+class PadStrip : public juce::Component
+{
+public:
+    static constexpr int height = 24;
+
+    PadStrip()
+    {
+        timeSlider.setSliderStyle (juce::Slider::LinearBar);
+        timeSlider.setRange (PadOptions::shortestTime, PadOptions::longestTime, 0.01);
+        timeSlider.setSkewFactorFromMidPoint (1.0);
+        timeSlider.setTextValueSuffix (" s");
+        timeSlider.setDoubleClickReturnValue (true, PadOptions::defaultTime);
+        timeSlider.setTooltip ("Transition time: how long the note takes to reach the point you click. Drag to change it. Default: 0.8 s.");
+        timeSlider.onValueChange = [this] { onTimeChange (timeSlider.getValue()); };
+        addAndMakeVisible (timeSlider);
+    }
+
+    std::function<void (double seconds)> onTimeChange;
+    std::function<void (const juce::MouseEvent&)> onMenu;
+
+    juce::Button& addKey (const juce::String& name, int width, const juce::String& tooltip, std::function<void()> press) // de derecha a izquierda
+    {
+        auto& key = keys.emplace_back (std::make_unique<Key> (name, width));
+        key->setTooltip (tooltip);
+        key->onClick = std::move (press);
+        addAndMakeVisible (*key);
+        return *key;
+    }
+
+    void showTime (double seconds, bool isUsed)
+    {
+        timeSlider.setValue (seconds, juce::dontSendNotification);
+        timeSlider.setEnabled (isUsed);
+        timeSlider.setAlpha (isUsed ? 1.0f : 0.5f);
+    }
+
+    void showKeys (bool shouldShow) // sin ellas, la franja solo lleva la lectura
+    {
+        timeSlider.setVisible (shouldShow);
+        for (auto& key : keys)
+            key->setVisible (shouldShow);
+    }
+
+    void setReading (const juce::String& text)
+    {
+        if (text == reading)
+            return;
+        reading = text;
+        repaint();
+    }
+
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        if (e.mods.isPopupMenu())
+            onMenu (e);
+    }
+
+    void resized() override
+    {
+        constexpr int timeWidth = 64;
+        auto row = getLocalBounds().reduced (gap, 4);
+        for (auto& key : keys)
+        {
+            key->setBounds (row.removeFromRight (key->width));
+            row.removeFromRight (gap);
+        }
+        timeSlider.setBounds (row.removeFromRight (timeWidth));
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        g.fillAll (Skin::c (0xff1b1f24));
+        g.setColour (juce::Colours::white.withAlpha (0.18f));
+        g.fillRect (getLocalBounds().removeFromBottom (1));
+        auto textArea = getLocalBounds().reduced (gap, 0);
+        if (timeSlider.isVisible())
+            textArea.setRight (timeSlider.getX() - gap);
+        g.setColour (juce::Colours::white.withAlpha (0.85f));
+        g.setFont (juce::FontOptions (12.0f));
+        g.drawText (reading, textArea, juce::Justification::centredLeft, true);
+    }
+
+private:
+    static constexpr int gap = 6; // px
+
+    struct Key : juce::Button
+    {
+        Key (const juce::String& name, int widthToUse) : juce::Button (name), width (widthToUse) {}
+
+        void paintButton (juce::Graphics& g, bool isHighlighted, bool) override
+        {
+            constexpr float ledDiameter = 7.0f, ledRoom = 18.0f;
+            const auto isLit = getToggleState();
+            auto area = getLocalBounds().toFloat();
+            g.fillAll (juce::Colours::white.withAlpha (isHighlighted ? 0.18f : 0.10f));
+            g.setColour (juce::Colour (isLit ? 0xffff3b2f : 0xff4a1d1a)); // rojo: función encendida, en todos los skins
+            g.fillEllipse (area.removeFromLeft (ledRoom).withSizeKeepingCentre (ledDiameter, ledDiameter));
+            g.setColour (juce::Colours::white.withAlpha (isLit ? 0.95f : 0.6f));
+            g.setFont (juce::FontOptions (12.0f));
+            g.drawText (getName(), area, juce::Justification::centredLeft, false);
+        }
+
+        const int width; // px
+    };
+
+    std::vector<std::unique_ptr<Key>> keys;
+    juce::Slider timeSlider;
+    juce::String reading;
+};

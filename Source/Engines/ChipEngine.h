@@ -235,7 +235,7 @@ private:
         }
         speakerOutput = ! nes && p.chipOutput->load() > 0.5f;
         tuneCents = (double) p.fineTune->load();
-        bendSemis = (double) p.pitchBend.load();
+        bendSemis = (double) p.bendSemitones();
         vrc6Expansion = (int) p.chipExpansion->load() == 1;
         vrc6Duty = juce::jlimit (0, 7, (int) p.chipVrc6Duty->load());
         vrc6Overdrive = p.chipVrc6Overdrive->load() > 0.5f;

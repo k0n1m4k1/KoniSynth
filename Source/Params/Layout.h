@@ -38,9 +38,9 @@ static inline float gainDbFromLinear (float g) noexcept
 // KoniSynth 0 (referencia); Theremin -7 (la mediana era -10,5: suena algo más alto a propósito, su carácter); MT-32 +2
 // (mediana de sus 128 programas +2,2, con las ROM del autor); GUS 0 (mediana de sus programas +0,5, pero un acorde a
 // velocidad 127 ya llega a 0 dBFS) y FM-1 0 (depende del firmware del usuario: de -13,8 a +11 dB entre 30 firmwares)
-static constexpr float engineTrimDb[18] = { 5, -2, -5, 1, -2, -4, 4, 8, -4, 5, -6, -4, 1, -4, 7, 5, 5, 4 };
+static constexpr float engineTrimDb[19] = { 5, -2, -5, 1, -2, -4, 4, 8, -4, 5, -6, -4, 1, -4, 7, 5, 5, 4, 4 };
 // Minimoog (17), medido 2026-12-19: mediana de sus 45 presets de fábrica +3,5 dB para -18 LUFS (ya con los 5 dB comunes) -> 4
-static inline float engineTrimFor (int engine) noexcept { return engine >= 0 && engine < 18 ? engineTrimDb[engine] : 0.0f; }
+static inline float engineTrimFor (int engine) noexcept { return engine >= 0 && engine < 19 ? engineTrimDb[engine] : 0.0f; }
 
 // Pasos del secuenciador (stepNote/stepOn/stepTie 1..32). Hasta la 1.1.0 eran 16 (seqSteps 1-16); seqLength (1-32) los
 // sustituye. Lo usan el diseño de parámetros, Params, el motor (Midi/StepSequencer.h) y el diálogo (UI/SequencerPanel.h)
@@ -196,7 +196,7 @@ static APVTS::ParameterLayout createLayout()
 
     // Motor de sonido (excluyentes). Sustituye a thereminOn: estados (setStateInformation) y presets de usuario
     // (PresetManager::targetValues) antiguos se migran
-    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "engine", 1 }, "Engine", StringArray { "KoniSynth", "Theremin", "Casio VL-1", "Stylophone", "Omnichord", "Drum Machine", "Yamaha DX7 (FM 6-Op)", "8-Bit/DPCM", "Polivoks", "ANS", "Mega Drive", "SNES", "N64", "OPL (AdLib / Sound Blaster)", "Roland MT-32", "Gravis UltraSound", "M-VAVE FM-1", "Minimoog Model D" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "engine", 1 }, "Engine", StringArray { "KoniSynth", "Theremin", "Casio VL-1", "Stylophone", "Omnichord", "Drum Machine", "Yamaha DX7 (FM 6-Op)", "8-Bit/DPCM", "Polivoks", "ANS", "Mega Drive", "SNES", "N64", "OPL (AdLib / Sound Blaster)", "Roland MT-32", "Gravis UltraSound", "M-VAVE FM-1", "Minimoog Model D", "DDSP Neural Network" }, 0));
 
     // Oscilador + envolvente. Drift: deriva 1/f por voz, común y de Osc 2 (modelo y cifras: Synth.h, comentario de updateDrift)
     // Tri-Saw (triángulo/sierra del Minimoog) y después las mezclas Saw+Pulse, Saw+Tri, Tri+Pulse, Saw+Tri+Pulse (Prophet-5) y
@@ -410,6 +410,12 @@ static APVTS::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "thereminZero", 1 },  "Theremin Zero",  NormalisableRange<float> (20.0f, 90.0f), 60.0f, centimetres));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "thereminPitch", 1 },  "Theremin Pitch", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "thereminVolume", 1 }, "Theremin Volume", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
+    // Pad X/Y de los demás motores (UI/NotePad.h): altura continua y nivel (0 = callado, como la mano lejos de la antena en el Theremin). Interpretación: fuera de los presets
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "padX", 1 }, "Pad Pitch", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "padY", 1 }, "Pad Level", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
+    const StringArray padOctaves { "C-1", "C0", "C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9" }; // PadHand::Range
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "padLow", 1 }, "Pad Lowest Note", padOctaves, 2));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "padHigh", 1 }, "Pad Highest Note", padOctaves, 8));
 
     // Casio VL-1: sustituye a las voces (monofónico). Dígitos 0..9 como el código ADSR de 8 cifras del VL-1
     // (sonido, A, D, SL, ST, R, V, T). Tempo -9..9 del VL-1: tick = 192·(15 - T) ciclos de 200 kHz (Engines/VL1.h)
@@ -998,6 +1004,7 @@ static APVTS::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "seqRate", 1 },  "Seq Rate", StringArray { "1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32" }, 3));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "seqGate", 1 },  "Seq Gate", NormalisableRange<float> (0.05f, 1.0f), 0.5f, percent));
     l.add (std::make_unique<AudioParameterBool>   (ParameterID { "seqLatch", 1 }, "Seq Latch", false));
+    l.add (std::make_unique<AudioParameterBool>   (ParameterID { "seqLegato", 1 }, "Seq Legato", false));
     // Chip: APU del NES / Famicom y de la Game Boy. Rangos de los registros del hardware (volumen y envolvente de 4 bits...)
     // Paneo NR51 de la Game Boy por canal (Pulse 1, Pulse 2, Wave, Noise); el NES es mono
     {
@@ -1773,6 +1780,112 @@ static APVTS::ParameterLayout createLayout()
         // Model D es monofónico; 6 voces por defecto, las del Memorymoog (Moog, 1982: 6 voces de 3 osciladores)
         l.add (std::make_unique<AudioParameterBool>  (ParameterID { "mmPoly", 1 }, "Minimoog Poly", false, twoModes ("Mono", "Poly")));
         l.add (std::make_unique<AudioParameterInt>   (ParameterID { "mmVoices", 1 }, "Minimoog Voices", 2, 16, 6));
+    }
+    // DDSP Neural Network (motor 18; Engines/Ddsp.h). Los rótulos de registro, color y técnica los declara el modelo cargado:
+    // aquí son ranuras numeradas
+    {
+        auto unit = [] (const char* suffix, int decimals)
+        {
+            const String u (suffix);
+            return parsing (AudioParameterFloatAttributes().withStringFromValueFunction ([u, decimals] (float v, int)
+                { return (decimals == 0 ? String (roundToInt (v)) : String (v, decimals)) + u; }));
+        };
+        auto character = AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int)
+            { return v < 0.02f ? String ("Typical") : std::abs (v - 1.0f) < 0.02f ? String ("Average") : v > 1.98f ? String ("Generic") : String (v, 2); })
+            .withValueFromStringFunction ([] (const String& t)
+            { const auto s = t.trim(); return s.startsWithIgnoreCase ("T") ? 0.0f : s.startsWithIgnoreCase ("A") ? 1.0f : s.startsWithIgnoreCase ("G") ? 2.0f : s.getFloatValue(); });
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspFamily", 1 }, "DDSP Family", StringArray { "Voices", "Strings", "Brass", "Woodwinds", "Saxophones" }, 0));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspRegister", 1 }, "DDSP Register", StringArray { "1", "2", "3", "4", "5" }, 0));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspCharacter", 1 }, "DDSP Character", NormalisableRange<float> (0.0f, 2.0f), 1.0f, character));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspRegisterB", 1 }, "DDSP Register B", StringArray { "1", "2", "3", "4", "5" }, 1));
+        l.add (std::make_unique<AudioParameterBool> (ParameterID { "ddspAutoReg", 1 }, "DDSP Auto by pitch", false));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspRegBlend", 1 }, "DDSP Register Blend", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspRangeGuard", 1 }, "DDSP Out of Range", StringArray { "Off", "Warn", "Fold Octave" }, 1));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspColorFrom", 1 }, "DDSP Colour From", StringArray { "1", "2", "3", "4", "5", "6" }, 0));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspColorTo", 1 }, "DDSP Colour To", StringArray { "1", "2", "3", "4", "5", "6" }, 3));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspColorMorph", 1 }, "DDSP Colour Morph", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspColorModSrc", 1 }, "DDSP Colour Mod Source", StringArray { "Off", "LFO", "Mod Wheel", "Aftertouch", "Velocity", "Note Random" }, 0));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspColorModDepth", 1 }, "DDSP Colour Mod Depth", NormalisableRange<float> (-1.0f, 1.0f), 0.0f, percent));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspColorModRate", 1 }, "DDSP Colour Mod Rate", skewed (0.02f, 8.0f, 0.4f), 0.3f, hertz));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspColorLfoMode", 1 }, "DDSP Colour LFO Mode", StringArray { "Per Voice", "Global" }, 0));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspColorSlew", 1 }, "DDSP Colour Slew", NormalisableRange<float> (0.0f, 500.0f), 40.0f, millis));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspColorKeyTrack", 1 }, "DDSP Colour Key Track", NormalisableRange<float> (-1.0f, 1.0f), 0.0f, percent));
+        l.add (std::make_unique<AudioParameterBool> (ParameterID { "ddspRandomVowel", 1 }, "DDSP Random Vowel", false));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspConsonant", 1 }, "DDSP Consonant", StringArray { "Off", "Random", "M", "L", "R", "S", "F", "P", "B", "D" }, 0));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspSolfege", 1 }, "DDSP Solfege", StringArray { "Off", "Do Re Mi", "Tonal Do" }, 0));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspConsonantAmount", 1 }, "DDSP Consonant Amount", NormalisableRange<float> (0.0f, 1.0f), 1.0f, percent));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspTechA", 1 }, "DDSP Tech A", StringArray { "1", "2", "3", "4", "5", "6" }, 0));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspTechB", 1 }, "DDSP Tech B", StringArray { "1", "2", "3", "4", "5", "6" }, 2));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspTechBlend", 1 }, "DDSP Tech Blend", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspEffort", 1 }, "DDSP Effort", NormalisableRange<float> (-100.0f, 100.0f), 0.0f, unit ("", 0)));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspVelEffort", 1 }, "DDSP Vel to Effort", NormalisableRange<float> (-1.0f, 1.0f), 0.0f, percent));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspOnsetTech", 1 }, "DDSP Onset Tech", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspOnsetTime", 1 }, "DDSP Onset Time", skewed (10.0f, 1000.0f, 100.0f), 120.0f, millis));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspReleaseTech", 1 }, "DDSP Release Tech", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspAtEffort", 1 }, "DDSP AT to Effort", NormalisableRange<float> (-1.0f, 1.0f), 0.0f, percent));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspGlideMode", 1 }, "DDSP Glide Mode", StringArray { "Always", "Legato Only" }, 1));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspGlide", 1 }, "DDSP Glide", skewed (0.0f, 2000.0f, 250.0f), 50.0f, millis));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspScoop", 1 }, "DDSP Scoop", NormalisableRange<float> (0.0f, 200.0f), 0.0f, unit (" ct", 1)));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspScoopTime", 1 }, "DDSP Scoop Time", NormalisableRange<float> (10.0f, 500.0f), 80.0f, millis));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspDrift", 1 }, "DDSP Drift", NormalisableRange<float> (0.0f, 20.0f), 3.0f, unit (" ct", 1)));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspFall", 1 }, "DDSP Fall", NormalisableRange<float> (0.0f, 1200.0f), 0.0f, unit (" ct", 1)));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspFallTime", 1 }, "DDSP Fall Time", skewed (20.0f, 1000.0f, 141.421356f), 200.0f, millis));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspOvershoot", 1 }, "DDSP Overshoot", NormalisableRange<float> (0.0f, 100.0f), 0.0f, unit (" ct", 1)));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspJitter", 1 }, "DDSP Jitter", NormalisableRange<float> (0.0f, 20.0f), 0.0f, unit (" ct", 1)));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspVibRate", 1 }, "DDSP Vibrato Rate", NormalisableRange<float> (0.0f, 12.0f), 5.5f, hertz));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspVibDepth", 1 }, "DDSP Vibrato Depth", NormalisableRange<float> (0.0f, 150.0f), 30.0f, unit (" ct", 1)));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspVibDelay", 1 }, "DDSP Vibrato Delay", NormalisableRange<float> (0.0f, 3000.0f), 350.0f, millis));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspVibFade", 1 }, "DDSP Vibrato Fade In", NormalisableRange<float> (0.0f, 3000.0f), 400.0f, millis));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspVibRateVar", 1 }, "DDSP Vibrato Rate Var", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspVibLoud", 1 }, "DDSP Vib to Loud", NormalisableRange<float> (0.0f, 6.0f), 0.0f, decibels));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspWheelVib", 1 }, "DDSP Wheel to Vib", NormalisableRange<float> (0.0f, 150.0f), 0.0f, unit (" ct", 1)));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspAtVib", 1 }, "DDSP AT to Vib", NormalisableRange<float> (0.0f, 150.0f), 0.0f, unit (" ct", 1)));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspExprSource", 1 }, "DDSP Expression Source", StringArray { "Off", "CC11 Expression", "CC2 Breath", "CC7 Volume", "Aftertouch", "MPE Pressure" }, 1));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspAttack", 1 }, "DDSP Attack", skewed (1.0f, 5000.0f, 70.710678f), 60.0f, millis));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspDecay", 1 }, "DDSP Decay", skewed (1.0f, 5000.0f, 70.710678f), 300.0f, millis));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspSustain", 1 }, "DDSP Sustain", NormalisableRange<float> (-40.0f, 0.0f), -3.0f, decibels));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspRelease", 1 }, "DDSP Release", skewed (10.0f, 5000.0f, 223.606798f), 250.0f, millis));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspLevel", 1 }, "DDSP Model Level", NormalisableRange<float> (-40.0f, 0.0f), -15.0f, decibels));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspVelLoud", 1 }, "DDSP Vel to Loud", NormalisableRange<float> (0.0f, 40.0f), 18.0f, decibels));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspExprDepth", 1 }, "DDSP Expr Depth", NormalisableRange<float> (0.0f, 40.0f), 24.0f, decibels));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspTimbreFollow", 1 }, "DDSP Timbre Follow", NormalisableRange<float> (0.0f, 1.0f), 1.0f, percent));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspExprEffort", 1 }, "DDSP Expr to Effort", NormalisableRange<float> (-1.0f, 1.0f), 0.0f, percent));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspNoise", 1 }, "DDSP Noise Level", NormalisableRange<float> (-24.0f, 12.0f), 0.0f, decibels));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspBright", 1 }, "DDSP Bright", NormalisableRange<float> (-6.0f, 6.0f), 0.0f, unit (" dB/oct", 1)));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspFormant", 1 }, "DDSP Formant", NormalisableRange<float> (-12.0f, 12.0f), 0.0f, unit (" st", 1)));
+        l.add (std::make_unique<AudioParameterInt> (ParameterID { "ddspHarmonics", 1 }, "DDSP Harmonics", 8, 80, 80));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspOutLevel", 1 }, "DDSP Output Level", NormalisableRange<float> (-24.0f, 12.0f), 0.0f, decibels));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspPolyMode", 1 }, "DDSP Voice Mode", StringArray { "Poly", "Mono", "Legato" }, 0));
+        l.add (std::make_unique<AudioParameterInt> (ParameterID { "ddspVoices", 1 }, "DDSP Voices", 1, 16, 8));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspPriority", 1 }, "DDSP Priority", StringArray { "Last", "Low", "High" }, 0));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspSlur", 1 }, "DDSP Slur", StringArray { "Keep State", "Re-attack" }, 0));
+        l.add (std::make_unique<AudioParameterInt> (ParameterID { "ddspOctave", 1 }, "DDSP Octave", -2, 2, 0));
+        l.add (std::make_unique<AudioParameterBool> (ParameterID { "ddspEnsOn", 1 }, "DDSP Ensemble", false));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspEnsMode", 1 }, "DDSP Ensemble Mode", StringArray { "Unison", "SATB", "SATB + Unison" }, 0));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspEnsCast", 1 }, "DDSP Ensemble Cast", StringArray { "Character Only", "Round Robin", "Random in Register", "Blend in Register" }, 1));
+        l.add (std::make_unique<AudioParameterInt> (ParameterID { "ddspEnsSize", 1 }, "DDSP Ensemble Size", 1, 8, 4));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspEnsDetune", 1 }, "DDSP Ensemble Detune", NormalisableRange<float> (0.0f, 30.0f), 8.0f, unit (" ct", 1)));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspEnsTiming", 1 }, "DDSP Ensemble Timing", NormalisableRange<float> (0.0f, 100.0f), 20.0f, millis));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspEnsWidth", 1 }, "DDSP Ensemble Width", NormalisableRange<float> (0.0f, 1.0f), 0.7f, percent));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspEnsVibSpread", 1 }, "DDSP Ensemble Vib Spread", NormalisableRange<float> (0.0f, 1.0f), 0.3f, percent));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspSatbAssign", 1 }, "DDSP SATB Assign", StringArray { "Top Down", "By Range", "Auto Harmony" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspHarmKey", 1 }, "DDSP Harmony Key", StringArray { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspHarmScale", 1 }, "DDSP Harmony Scale", StringArray { "Major", "Minor" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspLead", 1 }, "DDSP Harmony Lead", StringArray { "Soprano", "Alto", "Tenor", "Bass" }, 0));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspFollow", 1 }, "DDSP Harmony Follow", NormalisableRange<float> (0.0f, 1000.0f), 0.0f, millis));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspFollowers", 1 }, "DDSP Harmony Followers", StringArray { "All", "Lower Voices" }, 0));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspPartFamS", 1 }, "DDSP S Family", StringArray { "Same", "Voices", "Strings", "Brass", "Woodwinds", "Saxophones" }, 0));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspPartFamA", 1 }, "DDSP A Family", StringArray { "Same", "Voices", "Strings", "Brass", "Woodwinds", "Saxophones" }, 0));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspPartFamT", 1 }, "DDSP T Family", StringArray { "Same", "Voices", "Strings", "Brass", "Woodwinds", "Saxophones" }, 0));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspPartFamB", 1 }, "DDSP B Family", StringArray { "Same", "Voices", "Strings", "Brass", "Woodwinds", "Saxophones" }, 0));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspEnsColorSpread", 1 }, "DDSP Ensemble Colour Spread", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspEnsEffortSpread", 1 }, "DDSP Ensemble Effort Spread", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspEnsLoudSpread", 1 }, "DDSP Ensemble Loud Spread", NormalisableRange<float> (0.0f, 6.0f), 0.0f, decibels));
+        l.add (std::make_unique<AudioParameterInt> (ParameterID { "ddspMaxInstances", 1 }, "DDSP Max Instances", 4, 64, 32));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspPartLevelS", 1 }, "DDSP S Level", NormalisableRange<float> (-12.0f, 10.0f), 0.0f, decibels));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspPartLevelA", 1 }, "DDSP A Level", NormalisableRange<float> (-12.0f, 10.0f), 0.0f, decibels));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspPartLevelT", 1 }, "DDSP T Level", NormalisableRange<float> (-12.0f, 10.0f), 0.0f, decibels));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspPartLevelB", 1 }, "DDSP B Level", NormalisableRange<float> (-12.0f, 10.0f), 0.0f, decibels));
     }
     return l;
 }

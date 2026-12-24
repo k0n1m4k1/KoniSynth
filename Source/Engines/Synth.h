@@ -90,7 +90,7 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
 
         // Legato (modo Legato y la tecla anterior aún pulsada al robar la voz): solo cambia el tono; envolventes,
         // fases y filtros siguen
-        const auto legato = std::exchange (pendingLegato, false) && (int) params.voiceMode->load() == 2;
+        const auto legato = std::exchange (pendingLegato, false) && params.activeVoiceMode() == 2;
 
         // Posición estéreo de la voz (Voice Pan); en legato se conserva la de la nota anterior
         if (! legato)
@@ -262,6 +262,7 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         startSample (note);
         startString (juce::MidiMessage::getMidiNoteInHertz (note) * KoniTuning::ratio (note));
         bendSmoothed = params.pitchBend.load();
+        padSmoothed = params.padBend.load();
         modSmoothed  = params.modWheel.load() * params.modWheelDepth->load();
         cutoffKnob = cutoffKnobTarget = params.cutoff->load(); // la nota nueva empieza en el Cutoff actual, sin rampa
         filter.reset();
@@ -403,10 +404,10 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
             filterEnv.noteOff();
             // Paraphonic: con otras teclas pulsadas, esta nota calla en 5 ms (la envolvente sigue para las demás); si era la
             // última, sigue con el release de la envolvente compartida
-            if ((int) params.voiceMode->load() == 4 && params.paraHeld > 0)
+            if (params.activeVoiceMode() == 4 && params.paraHeld > 0)
                 paraClosing = true;
         }
-        else if ((int) params.voiceMode->load() == 2 && isKeyDown())
+        else if (params.activeVoiceMode() == 2 && isKeyDown())
         {
             // Robo en modo Legato con la tecla aún pulsada: llegará startNote de la nota nueva sin renderizar entre
             // medias. Las envolventes no se reinician; si no llega (panic), renderNextBlock las reinicia.
@@ -461,6 +462,7 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         const auto glideMs = params.glide->load();
         const auto glideCoef = glideMs > 0.0f ? std::exp (-1.0f / (0.001f * glideMs * (float) sampleRate)) : 0.0f;
         bendTarget  = params.pitchBend.load();
+        padTarget   = params.padBend.load();
         modTarget   = params.modWheel.load() * params.modWheelDepth->load();
         wheelTarget = params.modWheel.load();
         const auto mpe = params.mpeOn->load() > 0.5f;
@@ -715,9 +717,9 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
                             || (numUnison2 > 1 && spread2 > 0.0f) || (numUnison3 > 1 && spread3 > 0.0f);
 
         // Paraphonic: las envolventes son las compartidas del bloque (params.paraAmp / paraFilter, índice = muestra del bloque)
-        const auto para = (int) params.voiceMode->load() == 4 && ! params.paraAmp.empty();
+        const auto para = params.activeVoiceMode() == 4 && ! params.paraAmp.empty();
         // Duophonic: Osc 2 a la tecla más aguda (params.duoHigh, por muestra), relativa a la nota de la voz (la más grave)
-        const auto duo = (int) params.voiceMode->load() == 5 && params.duoHigh.size() == params.paraAmp.size() && ! params.duoHigh.empty();
+        const auto duo = params.activeVoiceMode() == 5 && params.duoHigh.size() == params.paraAmp.size() && ! params.duoHigh.empty();
         const auto paraStep = (float) (1.0 / (0.005 * sampleRate)); // cierre de 5 ms de una tecla suelta
         const auto paraLast = (int) params.paraAmp.size() - 1;
         float paraRaw = 0.0f;
@@ -753,6 +755,7 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
 
             // Pitch bend y rueda: suavizados con un polo de 5 ms (el MIDI llega con resolución de bloque)
             bendSmoothed += controlCoef * (bendTarget - bendSmoothed);
+            padSmoothed  += controlCoef * (padTarget - padSmoothed); // aparte: la fuente Pitch Bend de la matriz es solo la rueda
             modSmoothed  += controlCoef * (modTarget - modSmoothed);
             wheelSmoothed += controlCoef * (wheelTarget - wheelSmoothed);
             timbreSmoothed += controlCoef * (mpeTimbre - timbreSmoothed);
@@ -765,7 +768,7 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
                 if (std::abs (cutoffKnob / cutoffKnobTarget - 1.0f) < 1.0e-4f)
                     cutoffKnob = cutoffKnobTarget;
             }
-            auto semis = bendSmoothed + memberBendSmoothed + glideSemis + pitchEnvAmount * pitchEnvValue + fineSemis;
+            auto semis = bendSmoothed + padSmoothed + memberBendSmoothed + glideSemis + pitchEnvAmount * pitchEnvValue + fineSemis;
             // Seguimiento de teclado del filtro con el glide: la tensión de teclado ya deslizada mueve también el corte, como
             // en el Minimoog (Minimoog.h:560). Antes el corte saltaba a la nota nueva al pulsar y el tono llegaba después
             const auto glideFilterOct = filterKeyPerSemi * glideSemis;
@@ -4118,6 +4121,7 @@ private:
     const WavetableSlot& osc2WavetableSlot;
     const WavetableSlot& osc3WavetableSlot;
     double wtPhase = 0.0;
+    float padTarget = 0.0f, padSmoothed = 0.0f; // pad de KEYS (semitonos)
     float bendTarget = 0.0f, modTarget = 0.0f, bendSmoothed = 0.0f, modSmoothed = 0.0f, controlCoef = 1.0f;
     float cutoffKnob = 1000.0f, cutoffKnobTarget = 1000.0f; // Cutoff (Hz) suavizado por muestra y su valor del bloque
     float glideSemis = 0.0f, pitchEnvValue = 0.0f;
@@ -4238,7 +4242,7 @@ public:
     int cardIndex = 0; // voz física (Tolerances: Per Voice Card)
     // Mono, Legato y Unison de una nota: una línea monofónica (redisparo desde el nivel actual al robar la voz). Poly,
     // Paraphonic y Unison polifónico, no (el robo corta como en Poly)
-    bool monoLike() const { const auto m = (int) params.voiceMode->load(); return m == 1 || m == 2 || m == 5 || (m == 3 && ! params.unisonPoly); }
+    bool monoLike() const { const auto m = params.activeVoiceMode(); return m == 1 || m == 2 || m == 5 || (m == 3 && ! params.unisonPoly); }
     // Unison (Voice Mode): desafinación de esta voz (cents) y ganancia 1/√8 (las 8 voces desafinadas suman en potencia: el
     // nivel de una); fuera de Unison, 0 y 1 (los fija el procesador, VoiceManager::onStackVoice)
     float stackCents = 0.0f, stackGain = 1.0f;

@@ -1161,7 +1161,8 @@ public:
                                              return ids;
                                          })
                        .withHeaderControl ("Root", rootBox, 72)
-                       .withKnob (st, "seqRate", "Rate").withKnob (st, "seqGate", "Gate").withKnob (st, PlayUi::seqLengthId, "Length")
+                       .withKnob (st, "seqRate", "Rate").withKnob (st, "seqGate", "Gate").withKnob (st, "seqLegato", "Legato")
+                       .withKnob (st, PlayUi::seqLengthId, "Length")
                        .withRightBody (roll, 400);
         // Macros de interpretación (Params/PerfMacros.h): 8 perillas con el nombre de cada macro (timerCallback lo sigue)
         macroCard.section.withHeaderButton ("Assign...", PlayTile::assignTip, [&m] { if (m.openMacros) m.openMacros(); });

@@ -899,7 +899,7 @@ private:
             case bStop:  transport.stop(); break;
             case bEject: chooseFile(); break;
             case bRecent: showRecent(); break;
-            case bStems: if (onRenderStems && loadedFile.existsAsFile()) onRenderStems (loadedFile); break;
+            case bStems: if (onRenderStems && song != nullptr && loadedFile.existsAsFile()) onRenderStems (loadedFile); break;
             case bGm:    transport.setGmToMt32 (! transport.getGmToMt32()); break;
             case bModePlay:   transport.setPracticeMode (SessionTransport::practicePlay); break;
             case bModeWait:   transport.setPracticeMode (SessionTransport::practiceWait); break;

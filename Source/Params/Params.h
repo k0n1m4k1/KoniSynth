@@ -44,7 +44,7 @@ struct Params
         glideMode = get ("glideMode");
         voiceMode = get ("voiceMode"); keyPriority = get ("keyPriority"); voiceDetune = get ("voiceDetune"); unisonStack = get ("unisonStack");
         voiceCount = get ("voiceCount"); glide = get ("glide"); pitchEnvAmount = get ("pitchEnvAmount"); pitchEnvDecay = get ("pitchEnvDecay");
-        seqOn = get ("seqOn"); seqLength = get ("seqLength"); seqRate = get ("seqRate"); seqGate = get ("seqGate"); seqLatch = get ("seqLatch");
+        seqOn = get ("seqOn"); seqLength = get ("seqLength"); seqRate = get ("seqRate"); seqGate = get ("seqGate"); seqLatch = get ("seqLatch"); seqLegato = get ("seqLegato");
         for (int i = 0; i < seqMaxSteps; ++i)
         {
             stepNote[(size_t) i] = get (("stepNote" + juce::String (i + 1)).toRawUTF8());
@@ -166,6 +166,28 @@ struct Params
         mmContour = get ("mmContour"); mmFAttack = get ("mmFAttack"); mmFDecay = get ("mmFDecay"); mmFSustain = get ("mmFSustain"); mmLAttack = get ("mmLAttack"); mmLDecay = get ("mmLDecay");
         mmLSustain = get ("mmLSustain"); mmVolume = get ("mmVolume"); mmMainOn = get ("mmMainOn"); mmA440 = get ("mmA440"); mmGlideOn = get ("mmGlideOn"); mmDecayOn = get ("mmDecayOn");
         mmFeedback = get ("mmFeedback"); mmDrift = get ("mmDrift"); mmPoly = get ("mmPoly"); mmVoices = get ("mmVoices");
+        // DDSP Neural Network (motor 18)
+        ddspFamily = get ("ddspFamily"); ddspRegister = get ("ddspRegister"); ddspCharacter = get ("ddspCharacter"); ddspRegisterB = get ("ddspRegisterB");
+        ddspAutoReg = get ("ddspAutoReg"); ddspRegBlend = get ("ddspRegBlend"); ddspRangeGuard = get ("ddspRangeGuard"); ddspColorFrom = get ("ddspColorFrom");
+        ddspColorTo = get ("ddspColorTo"); ddspColorMorph = get ("ddspColorMorph"); ddspColorModSrc = get ("ddspColorModSrc"); ddspColorModDepth = get ("ddspColorModDepth");
+        ddspColorModRate = get ("ddspColorModRate"); ddspColorLfoMode = get ("ddspColorLfoMode"); ddspColorSlew = get ("ddspColorSlew"); ddspColorKeyTrack = get ("ddspColorKeyTrack"); ddspRandomVowel = get ("ddspRandomVowel"); ddspConsonant = get ("ddspConsonant"); ddspConsonantAmount = get ("ddspConsonantAmount"); ddspSolfege = get ("ddspSolfege");
+        ddspTechA = get ("ddspTechA"); ddspTechB = get ("ddspTechB"); ddspTechBlend = get ("ddspTechBlend"); ddspEffort = get ("ddspEffort");
+        ddspVelEffort = get ("ddspVelEffort"); ddspOnsetTech = get ("ddspOnsetTech"); ddspOnsetTime = get ("ddspOnsetTime"); ddspReleaseTech = get ("ddspReleaseTech");
+        ddspAtEffort = get ("ddspAtEffort"); ddspGlideMode = get ("ddspGlideMode"); ddspGlide = get ("ddspGlide"); ddspScoop = get ("ddspScoop");
+        ddspScoopTime = get ("ddspScoopTime"); ddspDrift = get ("ddspDrift"); ddspFall = get ("ddspFall"); ddspFallTime = get ("ddspFallTime");
+        ddspOvershoot = get ("ddspOvershoot"); ddspJitter = get ("ddspJitter"); ddspVibRate = get ("ddspVibRate"); ddspVibDepth = get ("ddspVibDepth");
+        ddspVibDelay = get ("ddspVibDelay"); ddspVibFade = get ("ddspVibFade"); ddspVibRateVar = get ("ddspVibRateVar"); ddspVibLoud = get ("ddspVibLoud");
+        ddspWheelVib = get ("ddspWheelVib"); ddspAtVib = get ("ddspAtVib"); ddspExprSource = get ("ddspExprSource"); ddspAttack = get ("ddspAttack");
+        ddspDecay = get ("ddspDecay"); ddspSustain = get ("ddspSustain"); ddspRelease = get ("ddspRelease"); ddspLevel = get ("ddspLevel");
+        ddspVelLoud = get ("ddspVelLoud"); ddspExprDepth = get ("ddspExprDepth"); ddspTimbreFollow = get ("ddspTimbreFollow"); ddspExprEffort = get ("ddspExprEffort");
+        ddspNoise = get ("ddspNoise"); ddspBright = get ("ddspBright"); ddspFormant = get ("ddspFormant"); ddspHarmonics = get ("ddspHarmonics");
+        ddspOutLevel = get ("ddspOutLevel"); ddspPolyMode = get ("ddspPolyMode"); ddspVoices = get ("ddspVoices"); ddspPriority = get ("ddspPriority");
+        ddspSlur = get ("ddspSlur"); ddspOctave = get ("ddspOctave"); ddspEnsOn = get ("ddspEnsOn"); ddspEnsMode = get ("ddspEnsMode");
+        ddspEnsCast = get ("ddspEnsCast"); ddspEnsSize = get ("ddspEnsSize"); ddspEnsDetune = get ("ddspEnsDetune"); ddspEnsTiming = get ("ddspEnsTiming");
+        ddspEnsWidth = get ("ddspEnsWidth"); ddspEnsVibSpread = get ("ddspEnsVibSpread"); ddspSatbAssign = get ("ddspSatbAssign"); ddspHarmKey = get ("ddspHarmKey"); ddspHarmScale = get ("ddspHarmScale"); ddspFollow = get ("ddspFollow"); ddspFollowers = get ("ddspFollowers"); ddspLead = get ("ddspLead"); padX = get ("padX"); padY = get ("padY"); padLow = get ("padLow"); padHigh = get ("padHigh"); ddspPartFamS = get ("ddspPartFamS");
+        ddspPartFamA = get ("ddspPartFamA"); ddspPartFamT = get ("ddspPartFamT"); ddspPartFamB = get ("ddspPartFamB"); ddspEnsColorSpread = get ("ddspEnsColorSpread");
+        ddspEnsEffortSpread = get ("ddspEnsEffortSpread"); ddspEnsLoudSpread = get ("ddspEnsLoudSpread"); ddspMaxInstances = get ("ddspMaxInstances"); ddspPartLevelS = get ("ddspPartLevelS");
+        ddspPartLevelA = get ("ddspPartLevelA"); ddspPartLevelT = get ("ddspPartLevelT"); ddspPartLevelB = get ("ddspPartLevelB");
         ansScore = get ("ansScore"); ansSpeed = get ("ansSpeed"); ansHold = get ("ansHold"); ansEmulsion = get ("ansEmulsion");
         for (int b = 0; b < 20; ++b) ansReg[(size_t) b] = get ("ansReg" + juce::String (b + 1));
         flangerOn = get ("flangerOn"); flangerRate = get ("flangerRate"); flangerRange = get ("flangerRange"); flangerColor = get ("flangerColor");
@@ -287,6 +309,8 @@ struct Params
     // Interpretación (no son parámetros): los escribe processBlock desde el MIDI entrante (pitch bend en semitonos ya
     // escalado por Bend Range; rueda de modulación 0..1). Mismo hilo que las voces.
     std::atomic<float> pitchBend { 0.0f }, modWheel { 0.0f };
+    std::atomic<float> padBend { 0.0f }; // desvío continuo del pad de KEYS, en semitonos (Midi/PadHand.h)
+    float bendSemitones() const { return pitchBend.load() + padBend.load(); }
     // Calidad del ladder del Synth aplicada (0 Classic 1x, 1 Balanced 2x + ADAA, 2 High Quality 4x). No es un parámetro: la
     // escribe el hilo de audio solo cuando no suena ninguna voz del Synth (todas las voces usan siempre el mismo modo)
     std::atomic<int> ladderQuality { 0 };
@@ -329,6 +353,12 @@ struct Params
     mutable std::array<std::atomic<float>, ModMatrix::numSources> liveSrc {};
     std::array<std::atomic<float>, 16> channelTimbre {}; // último CC74 de cada canal (0..1): lo hereda una nota nueva (MPE)
     std::atomic<float> *glideMode {};
+    // Legato del secuenciador: sus notas se pisan, y el Synth y el DDSP las tocan en legato aunque su modo de voces sea otro.
+    // Con Chord Memory no: cada paso es un acorde y necesita sus voces
+    bool sequencerPlaysLegato() const { return seqOn->load() > 0.5f && seqLegato->load() > 0.5f && chordOn->load() < 0.5f; }
+    // Modo de voces del Synth que suena (índice de voiceMode)
+    int activeVoiceMode() const { return sequencerPlaysLegato() ? 2 : (int) voiceMode->load(); }
+
     std::atomic<float> *voiceMode {}, *keyPriority {}, *voiceDetune {}, *unisonStack {}, *voiceCount {}, *glide {}, *pitchEnvAmount {}, *pitchEnvDecay {};
     std::atomic<float> *lfoShape {}, *lfoSync {}, *lfo2On {}, *lfo2Target {}, *lfo2Shape {}, *lfo2Rate {}, *lfo2Sync {}, *lfo2Depth {}, *fineTune {};
     // Tempo para los LFO y el eco sincronizados: el del host si lo da, si no Arp BPM. Lo escribe processBlock
@@ -346,7 +376,7 @@ struct Params
 
     std::atomic<float> *bendRange {}, *modWheelDepth {}, *atFilter {}, *atVibrato {}, *atAmp {};
     std::atomic<float> *formantOn {}, *formantVoice {}, *formantVowel {}, *formantShift {}, *formantRate {}, *formantDepth {}, *formantMix {}, *formantTune {}, *formantModel {};
-    std::atomic<float> *seqOn {}, *seqLength {}, *seqRate {}, *seqGate {}, *seqLatch {}; // (seqSteps, legado: sin puntero, no suena)
+    std::atomic<float> *seqOn {}, *seqLength {}, *seqRate {}, *seqGate {}, *seqLatch {}, *seqLegato {}; // (seqSteps, legado: sin puntero, no suena)
     std::array<std::atomic<float>*, seqMaxSteps> stepNote {}, stepOn {}, stepTie {};
     struct FmOp
     {
@@ -355,6 +385,20 @@ struct Params
                            *breakPoint {}, *leftDepth {}, *rightDepth {}, *leftCurve {}, *rightCurve {};
     };
     std::array<FmOp, 6> fmOp {}; // índice 0 = OP1
+    std::atomic<float> *ddspFamily {}, *ddspRegister {}, *ddspCharacter {}, *ddspRegisterB {}, *ddspAutoReg {}, *ddspRegBlend {},
+                       *ddspRangeGuard {}, *ddspColorFrom {}, *ddspColorTo {}, *ddspColorMorph {}, *ddspColorModSrc {}, *ddspColorModDepth {},
+                       *ddspColorModRate {}, *ddspColorLfoMode {}, *ddspColorSlew {}, *ddspColorKeyTrack {}, *ddspRandomVowel {}, *ddspConsonant {}, *ddspConsonantAmount {}, *ddspSolfege {}, *ddspTechA {}, *ddspTechB {},
+                       *ddspTechBlend {}, *ddspEffort {}, *ddspVelEffort {}, *ddspOnsetTech {}, *ddspOnsetTime {}, *ddspReleaseTech {},
+                       *ddspAtEffort {}, *ddspGlideMode {}, *ddspGlide {}, *ddspScoop {}, *ddspScoopTime {}, *ddspDrift {},
+                       *ddspFall {}, *ddspFallTime {}, *ddspOvershoot {}, *ddspJitter {}, *ddspVibRate {}, *ddspVibDepth {},
+                       *ddspVibDelay {}, *ddspVibFade {}, *ddspVibRateVar {}, *ddspVibLoud {}, *ddspWheelVib {}, *ddspAtVib {},
+                       *ddspExprSource {}, *ddspAttack {}, *ddspDecay {}, *ddspSustain {}, *ddspRelease {}, *ddspLevel {},
+                       *ddspVelLoud {}, *ddspExprDepth {}, *ddspTimbreFollow {}, *ddspExprEffort {}, *ddspNoise {}, *ddspBright {},
+                       *ddspFormant {}, *ddspHarmonics {}, *ddspOutLevel {}, *ddspPolyMode {}, *ddspVoices {}, *ddspPriority {},
+                       *ddspSlur {}, *ddspOctave {}, *ddspEnsOn {}, *ddspEnsMode {}, *ddspEnsCast {}, *ddspEnsSize {},
+                       *ddspEnsDetune {}, *ddspEnsTiming {}, *ddspEnsWidth {}, *ddspEnsVibSpread {}, *ddspSatbAssign {}, *ddspHarmKey {}, *ddspHarmScale {}, *ddspFollow {}, *ddspFollowers {}, *ddspLead {}, *padX {}, *padY {}, *padLow {}, *padHigh {}, *ddspPartFamS {},
+                       *ddspPartFamA {}, *ddspPartFamT {}, *ddspPartFamB {}, *ddspEnsColorSpread {}, *ddspEnsEffortSpread {}, *ddspEnsLoudSpread {},
+                       *ddspMaxInstances {}, *ddspPartLevelS {}, *ddspPartLevelA {}, *ddspPartLevelT {}, *ddspPartLevelB {};
     std::atomic<float> *fmTranspose {}, *fmOscSync {}, *fmLfoSync {};
     std::array<std::atomic<float>*, 4> fmPitchRate {}, fmPitchLevel {}; // pitch EG del DX7
     // Modo Function del DX7: rueda, pedal (foot), soplido (breath) y aftertouch, cada uno con rango y destinos

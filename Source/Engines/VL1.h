@@ -410,7 +410,7 @@ struct VL1
                     continue;
                 if (! bent)
                 {
-                    bendSmoothed += bendCoef * (p.pitchBend.load() - bendSmoothed);
+                    bendSmoothed += bendCoef * (p.bendSemitones() - bendSmoothed);
                     bendRatio = std::exp2 (bendSmoothed / 12.0);
                     bent = true;
                 }

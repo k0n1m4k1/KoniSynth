@@ -104,6 +104,8 @@ struct Stylophone
 
             bendSmoothed += bendCoef * (p.pitchBend.load() - bendSmoothed);
             stripSmoothed += bendCoef * (p.genxStripPos->load() - stripSmoothed);
+            padSmoothed += bendCoef * (p.padBend.load() - padSmoothed); // aparte de la rueda: en el GEN X-1 esa mueve la tira
+            const auto noteTune = tune + 100.0 * padSmoothed;
             vibPhase += (s1 ? 5.93 : 7.0) / sampleRate; // 7 Hz medido (W4F); S-1: 5,90-5,97 Hz medido
             if (vibPhase >= 1.0) vibPhase -= 1.0;
 
@@ -113,12 +115,12 @@ struct Stylophone
             float y = 0.0f;
             if (genx)
             {
-                y = lastNote >= 0 ? genxSample (g, tune) : 0.0f;
+                y = lastNote >= 0 ? genxSample (g, noteTune) : 0.0f;
             }
             else if (s1 && amp > 1.0e-5f && lastNote >= 0)
             {
                 // S-1: pulso del 40 % (sin media), afinación igual. Depth escala el vibrato medido: 30 ct (su defecto) = 16,5 ct
-                auto cents = tune + 100.0 * bendSmoothed;
+                auto cents = noteTune + 100.0 * bendSmoothed;
                 if (vibOn)
                     cents += 16.5 * (vibCents / 30.0) * std::sin (juce::MathConstants<double>::twoPi * vibPhase);
                 const auto dt = 440.0 * std::exp2 ((lastNote - 69) / 12.0 + cents / 1200.0) * KoniTuning::ratio (lastNote) / sampleRate;
@@ -134,7 +136,7 @@ struct Stylophone
                 // Tecla de la cadena (0..19). Rango completo: la nota se toca en su octava, con la desafinación de la tecla
                 // equivalente del original (los tres modelos son la misma cadena desplazada por octavas)
                 const auto key = foldToKeys (lastNote) - lowNote;
-                auto cents = tune + (vintage ? keyCents (key) : 0.0) + 100.0 * bendSmoothed;
+                auto cents = noteTune + (vintage ? keyCents (key) : 0.0) + 100.0 * bendSmoothed;
                 if (vibOn)
                     cents += vibCents * std::sin (juce::MathConstants<double>::twoPi * vibPhase);
                 const auto dt = 440.0 * std::exp2 ((lastNote - 69) / 12.0 + cents / 1200.0) * KoniTuning::ratio (lastNote) / sampleRate;
@@ -326,7 +328,7 @@ private:
     }
 
     double sampleRate = 44100.0, phase = 0.0, vibPhase = 0.0;
-    float lp154Coef = 0.0f, hpSpkCoef = 0.0f, lpSpkCoef = 0.0f, releaseCoef = 0.0f, bendCoef = 1.0f, bendSmoothed = 0.0f;
+    float lp154Coef = 0.0f, hpSpkCoef = 0.0f, lpSpkCoef = 0.0f, releaseCoef = 0.0f, bendCoef = 1.0f, bendSmoothed = 0.0f, padSmoothed = 0.0f;
     float amp = 0.0f, click = 0.0f, lp154 = 0.0f, hp1 = 0.0f, hp1x = 0.0f, hp2 = 0.0f, hp2x = 0.0f, lpSpk = 0.0f;
     std::array<int, 16> held {};
     int numHeld = 0, note = -1, lastNote = -1, lowNote = 45;

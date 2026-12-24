@@ -71,8 +71,10 @@ struct OplEngine
         readParams (p);
         // pitch bend suavizado por tiempo (un polo de 48 ms, el que daba el 0,2 por bloque con 512 muestras a 48 kHz): igual con
         // cualquier tamaño de bloque, también en un bounce (antes, de 6 ms con 64 muestras a 96 ms con 1024)
-        bendSmoothed += (1.0f - std::exp ((float) -out.getNumSamples() / bendTauSamples)) * (p.pitchBend.load() - bendSmoothed);
+        bendSmoothed += (1.0f - std::exp ((float) -out.getNumSamples() / bendTauSamples)) * (p.bendSemitones() - bendSmoothed);
         tuneCents = (double) p.fineTune->load() + 100.0 * bendSmoothed;
+        if (gm)
+            gmFollowPad (p.padBend.load());
         if (! gm) // en GM la frecuencia la pone el driver (gmUpdateFrequency)
             for (auto& v : voices)
                 if (v.note >= 0) setPitch (v);
@@ -904,7 +906,7 @@ private:
         if ((v.gmInstr->flags & 0x01) == 0) note += d.noteOffset;
         while (note < 0) note += 12;
         while (note > 95) note -= 12;
-        auto index = 64 + 32 * note + gmChannels[(size_t) v.gmChannel].bend;
+        auto index = 64 + 32 * note + gmChannels[(size_t) v.gmChannel].bend + gmPadBend;
         if (v.gmInstrVoice != 0) index += v.gmInstr->fineTune / 2 - 64;
         index = std::max (0, index);
         int freq;
@@ -917,6 +919,16 @@ private:
         v.ksv = (v.block << 1) | ((v.fnum >> 9) & 1); // NTS = 0
         static const int kslrom[16] = { 0, 32, 40, 45, 48, 51, 53, 55, 56, 58, 59, 60, 61, 62, 63, 64 };
         v.kslBase = std::max (0, (kslrom[v.fnum >> 6] << 2) - ((8 - v.block) << 5));
+    }
+
+    void gmFollowPad (float semitones)
+    {
+        const auto bend = juce::roundToInt (32.0f * semitones);
+        if (bend == gmPadBend)
+            return;
+        gmPadBend = bend;
+        for (auto& v : voices)
+            gmUpdateFrequency (v);
     }
 
     // frequency_curve del driver (Chocolate Doom): 668 valores de F-number en 1/32 de semitono; desde el 284 se repite por
@@ -995,6 +1007,7 @@ private:
     int egState = 0, egAdd = 0, egTimerLo = 0, tremoloPos = 0, tremolo = 0, vibPos = 0;
     double tuneCents = 0.0;
     float bendSmoothed = 0.0f;
+    int gmPadBend = 0; // pad de KEYS en GM, en pasos del driver (1/32 de semitono)
     float bendTauSamples = 0.048f * 44100.0f; // constante de tiempo del bend en muestras (prepare)
     long long age = 0;
 };

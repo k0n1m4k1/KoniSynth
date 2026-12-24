@@ -210,6 +210,31 @@ public:
         return {};
     }
 
+    // Descarga la fuente, sea audio o .mid: para, suelta las notas y deja el transporte vacío. El fichero no se toca
+    void unload()
+    {
+        const juce::ScopedLock cl (controlLock);
+        stopPlaybackLocked();
+        std::unique_ptr<juce::AudioFormatReader> oldReader; // lo anterior se libera fuera del SpinLock
+        std::vector<PlayEvent> oldEvents;
+        std::shared_ptr<PlayAlongSong> oldSong;
+        {
+            const juce::ScopedLock rl (readerLock);
+            const juce::SpinLock::ScopedLockType sl (playLock);
+            source.store (Source::none);
+            oldReader = std::move (reader);
+            audioFifo.reset();
+            std::swap (oldEvents, midiEvents);
+            std::swap (oldSong, song);
+            midiCursor = 0;
+            lengthSeconds.store (0.0);
+            selectedTrack.store (-1);
+            seekTarget.store (-1.0);
+        }
+        clearLoop();
+        sourceName.clear();
+    }
+
     //==========================================================================
     // Práctica sobre el .mid (hilo de mensajes)
 
