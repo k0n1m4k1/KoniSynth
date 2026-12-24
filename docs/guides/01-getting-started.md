@@ -37,6 +37,7 @@ and loading the app state and the same main menu (see [Skins and Options](10-ski
 3. Step through presets with ◀ ▶ next to the preset menu.
 4. If the button that loads files blinks **red**, the engine is missing files that KoniSynth does not include and you must
    supply: ROMs (Roland MT-32, TR-909, TR-707, TR-727), Gravis patches, FM-1 firmware or DDSP models. Click it to choose them.
+   The DDSP models are a free download: [how to install them](../engines/ddsp.md#download-and-install-the-models).
 5. If something keeps sounding, press **PANIC** (top right): it stops every note and clears effect tails (what it stops is listed below, under PANIC).
 
 ## 3. The display row

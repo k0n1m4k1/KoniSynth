@@ -150,7 +150,9 @@ filter plays a sine that follows the keyboard by octaves; tune it with CUTOFF (w
 
 ## Factory presets
 
-**Minimoog Bass** (Bass) and the 44 patch sheets of the 2022 reissue's manual (pages 55-76), read from the drawings and
+94 presets: **Minimoog Bass** (Bass), 44 from the reissue's manual and 49 from the 1974 Sound Charts.
+
+**The 2022 reissue.** The 44 patch sheets of the 2022 reissue's manual (pages 55-76), read from the drawings and
 played on the Model D (1978). The reissue has an LFO and a filter-contour modulation source that the D lacks: on the
 sheets that use them, the LFO becomes oscillator 3 free at LO when oscillator 3 is not sounding (otherwise noise on that
 side of MODULATION MIX), and the filter-contour source is left out. Each preset says it in its comment. The same sheets on
@@ -181,6 +183,39 @@ the Synth engine are the "Synth as Model D ..." presets.
 | Model D Jurassic Love | FX | Model D Outlaw | Lead |
 | Model D Whirlwind | FX | Model D Octave Ouroboros | Lead |
 | Model D Light Cycle | FX | | |
+
+**Minimoog Sound Charts (Moog, 1974).** 49 patch sheets for the Model D: orchestral instruments, keyboards, effects and
+landscapes, played on the Model D (1970). The contour times give the time written on the sheet (above 2 s, estimated), and
+the position of the MOD wheel is in the comment of each preset. Page 12, which cannot be read, and the external input sheet are
+left out.
+
+| Preset | Category | Preset | Category |
+|---|---|---|---|
+| Model D Guitar Bass | Guitar | Model D Balalaika | World |
+| Model D Shamisen | World | Model D Harpsichord | Keys |
+| Model D Electric Piano | Keys | Model D Violin | Strings |
+| Model D Viola | Strings | Model D Cello | Strings |
+| Model D Bowed Bass | Strings | Model D Plucked Bass | Bass |
+| Model D Piccolo | Woodwind | Model D Flute | Woodwind |
+| Model D Recorder | Woodwind | Model D Clarinet | Woodwind |
+| Model D Oboe | Woodwind | Model D Bassoon | Woodwind |
+| Model D Trumpet | Brass | Model D Horn | Brass |
+| Model D Jazz Trombone | Brass | Model D Tuba | Brass |
+| Model D Xylophone | Mallets | Model D Temple Blocks | Drums |
+| Model D Tinkling Bells | Mallets | Model D Quartal Lead | Lead |
+| Model D Square Glide Lead | Lead | Model D Unison Fat Bass | Bass |
+| Model D Clang Drum | Drums | Model D Resonant Octaves | Lead |
+| Model D Good Sound | Lead | Model D Goom | Lead |
+| Model D The Moog Sound | Lead | Model D TLR Sound | Sequence |
+| Model D Moon Chord | Pad | Model D Fifths Waltz | Sequence |
+| Model D Augmented Triad | Pad | Model D Ring Modulator | FX |
+| Model D Vree Oo Bleep | FX | Model D Running Rhythm | Sequence |
+| Model D Night Creatures | Nature | Model D Jet Plane | FX |
+| Model D Surf | Nature | Model D Thunder | Nature |
+| Model D Wind | Nature | Model D Exploding Bomb | FX |
+| Model D Gasoline Engine | FX | Model D Heartbeat | FX |
+| Model D Siren | FX | Model D Whistlers | FX |
+| Model D Steel Drum | World | | |
 
 ## Limitations
 

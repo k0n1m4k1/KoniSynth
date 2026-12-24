@@ -6,14 +6,12 @@
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#installation)
 [![Formats](https://img.shields.io/badge/formats-VST3%20%7C%20CLAP%20%7C%20AU%20%7C%20standalone-lightgrey)](#installation)
+[![M8ven Score](https://m8ven.ai/badge/mcp/k0n1m4k1-konisynth-knlbk4?v=1c9d31871080c40a85dd776478b0d476)](https://m8ven.ai/mcp/k0n1m4k1-konisynth-knlbk4?s=readme)
 
 **Version 1.3.0** · by **@k0n1m4k1** 🇪🇸 · GNU AGPLv3
 
 **[Website](https://konisynth.es)** · **[Manual](https://konisynth.es/manual/)** ·
 **[Download](https://github.com/k0n1m4k1/KoniSynth/releases)** · [Specifications](docs/specifications.md)
-
-
-[![M8ven Score](https://m8ven.ai/badge/mcp/k0n1m4k1-konisynth-knlbk4?v=1c9d31871080c40a85dd776478b0d476)](https://m8ven.ai/mcp/k0n1m4k1-konisynth-knlbk4?s=readme)
 
 **Open-source synth lab with circuit- and firmware-accurate emulations of the Moog Minimoog Model D, Stylophone, Yamaha DX7, Casio VL-1,
 Polivoks, Nintendo NES and Game Boy chips, Suzuki Omnichord, Sega Mega Drive (YM2612 and YM3438 FM), Roland
@@ -38,7 +36,7 @@ and **Linux**, and on **macOS** with an **Audio Unit** for Logic Pro: see [macOS
   track, each with its own preset, faster than real time.
 - **Measured, not guessed.** Hardware figures come from datasheets, decaps and reference emulators, cited in the code;
   sounds are checked against recordings and by ear.
-- **613 factory presets**, an AI agent interface (MCP), and no added latency.
+- **614 factory presets**, an AI agent interface (MCP), and no added latency.
 - **Light on the stage.** MinimalDAW shrinks the window to one bar (engine, presets, PANIC) for playing from a MIDI
   controller: one Synth note goes from 24 % of a core with the full window to 4 % ([measured](docs/specifications.md#minimaldaw)).
 
@@ -72,7 +70,7 @@ Each engine opens its own panel, laid out like the original front panel:
 | Yamaha DX7 (FM 6-Op) | Six-operator FM with the OPS chip arithmetic: 32 algorithms, pitch envelope, firmware pitch bend, display; loads DX7 SysEx banks | [fm-6op.md](docs/engines/fm-6op.md) |
 | 8-Bit/DPCM | 2A03 (NTSC/PAL), Famicom with VRC6, Game Boy / Color, with frame macros | [chip-8bit.md](docs/engines/chip-8bit.md) |
 | Polivoks | The Soviet Polivoks synthesizer | [polivoks.md](docs/engines/polivoks.md) |
-| Moog Minimoog Model C/D | The Minimoog from the service manual's schematics: Model D (1970), Model D (1978) and the 1970 Model C prototype; three oscillators, mixer overdrive, transistor ladder, the 44 patch sheets of the reissue's manual | [minimoog.md](docs/engines/minimoog.md) |
+| Moog Minimoog Model C/D | The Minimoog from the service manual's schematics: Model D (1970), Model D (1978) and the 1970 Model C prototype; three oscillators, mixer overdrive, transistor ladder, the 44 patch sheets of the reissue's manual and 49 of the 1974 Sound Charts | [minimoog.md](docs/engines/minimoog.md) |
 | ANS | The photoelectronic ANS synthesizer: draw the score | [ans.md](docs/engines/ans.md) |
 | Mega Drive | YM2612 / YM3438 FM + SN76489 PSG + DAC | [mega-drive.md](docs/engines/mega-drive.md) |
 | SNES | S-DSP: BRR samples, Gaussian interpolation, echo with FIR | [snes.md](docs/engines/snes.md) |
@@ -115,7 +113,7 @@ Each engine opens its own panel, laid out like the original front panel:
 - Transport: record the session to WAV, play audio files, import and export MIDI (SysEx too).
 
 **Presets**
-- 613 factory presets, including recreations of well-known instruments from the 1920s to today.
+- 614 factory presets, including recreations of well-known instruments from the 1920s to today.
 - A searchable browser with filters by category and engine, favorites on keys 1-9, export and import of user presets.
 - Every preset says how to play it, and the keyboard greys out the keys outside its range.
 
@@ -146,7 +144,7 @@ Each engine opens its own panel, laid out like the original front panel:
    -40 dB within 25 %, spectral centroid within 25 %, octave bands within 6 dB, pitch within 25 cents), and recreated
    presets were chosen in A/B/C listening tests. Presets are levelled by loudness to -18 LUFS.
 4. **Optimise and test.** CPU, memory and latency are measured per engine ([specifications](docs/specifications.md)),
-   with no added latency by default. 15 test suites check every build, and the plugin is checked with pluginval and the
+   with no added latency by default. 16 test suites check every build, and the plugin is checked with pluginval and the
    CLAP validator.
 
 ## Installation
@@ -238,6 +236,17 @@ The full manual, with a guide to each part of the window and a page per engine, 
 The preset browser: search by the start of words (`bass sega`), filter by source, category, engine and tags, click to listen.
 Tags say how a sound is made (Analog, FM, Sample, Math...) and you can add your own. Each engine manual in
 [docs/engines](docs/engines) explains its controls.
+
+### DDSP Neural Network: download the models
+
+This engine is silent until you add its model files, a free download for non-commercial use. You do it once, with no account:
+
+1. Download [the voices (4.7 MB)](https://huggingface.co/k0n1m4k1/konisynth-ddsp-singing-voices/resolve/main/konisynth-ddsp-singing-voices-1.0-fp16.safetensors?download=true), [the instruments (18.8 MB)](https://huggingface.co/k0n1m4k1/konisynth-ddsp-instruments/resolve/main/konisynth-ddsp-instruments-1.0-fp16.safetensors?download=true) or both.
+2. Choose the engine **DDSP Neural Network** and press **Locate... > Open models folder**.
+3. Move the files there, without renaming them, and press **Locate... > Rescan**.
+4. Load *Neural Soprano* and play around C5, or *Neural Quartet Jingle Bells* and tap C4.
+
+More in its [manual page](docs/engines/ddsp.md#download-and-install-the-models).
 
 ### Arpeggiator, sequencer and chord memory
 

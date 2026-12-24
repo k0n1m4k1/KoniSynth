@@ -137,7 +137,7 @@
  },
  "engines/minimoog.html": {
   "title": "Minimoog Model D plugin, free and circuit-accurate – KoniSynth",
-  "desc": "A free emulation of the Moog Minimoog (1970 and 1978 boards, plus the Model C prototype): three oscillators, a mixer that overdrives the ladder filter, and the 44 patch sheets."
+  "desc": "A free emulation of the Moog Minimoog (1970 and 1978 boards, plus the Model C prototype): three oscillators, a mixer that overdrives the ladder filter, and 93 patch sheets."
  },
  "engines/ddsp.html": {
   "title": "Neural voices and instruments plugin (DDSP) – KoniSynth",

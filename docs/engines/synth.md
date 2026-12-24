@@ -700,7 +700,7 @@ These are the Synth's own design choices, not an emulation of a particular unit.
 
 ## Factory presets
 
-325 of the 613 factory presets use the Synth; none of them uses a sample. In the browser, the **Sample** tag marks a
+325 of the 614 factory presets use the Synth; none of them uses a sample. In the browser, the **Sample** tag marks a
 preset that plays a sample of its own, and the **Math** tag one that uses the Math Models source (any of its models,
 Modal included). The 77 added in 1.0.0 and the new categories are described in [Synth preset bank](../preset-bank-2026-10-28.md).
 
@@ -747,7 +747,7 @@ another white key. By category:
 | Sequence | Berlin Sequence, Hardbass Donk Bounce, Robot Arp, On the Run Sequence, Acid Step Line, Irregular 7-Step, Equinox Orbit Sequence, EBM Drive Sequence, Pocket Computer Sequence, Progressive Prism Pluck, Binary Resonator, Bode Conveyor, Comb Machine, Cross Sync Orbit, Odd Ring Laboratory, Phase Transmission, Sample Hold Workshop |
 | Drums | Synth as Model D Dark Toms, Synth as Model D Room Snare, Synth as Model D Hi-Hat, Synth as Model D Tri Kick, Synth as Model D Rez Hit, Gabber Kick, Children Boom Kick, Minimal Techno Click Perc, Hex Pad Tom, 808-Style Kick, 808-Style Long Boom, 909-Style Kick, 808-Style Snare, 808-Style Tom, 808-Style Conga, 808-Style Rimshot, 808-Style Claves, 808-Style Cowbell, 808-Style Closed Hat, 808-Style Open Hat, FM Ride Cymbal, Analog Hand Clap, Numbers Metal Perc, Bamboo Rain |
 | FX | Synth as Model D Vocal Bot, Synth as Model D Very Bad Place, Synth as Model D Abandoned Planet, Synth as Model D Freqy, Synth as Model D Jurassic Love, Synth as Model D Whirlwind, Synth as Model D Light Cycle, Synth as Model D 70s Sci-Fi Wobble, Synth as Model D 60s Space, Synth as Model D Singing Wind, Synth as Model D Square Meow, Synth as Model D Broken Radio, Orchestra Hit 8-Bit, Noise Riser, Sub Drop, Underwater Pad, Bode Bells, Sci-Fi Laser Zap, Resonant Whistle Swell, Bode Drift |
-| Cinematic | Monolith Cluster, Analog Orchestra Hit, Bowed Glass Horizon, Convergence Swell |
+| Cinematic | Monolith Cluster, Analog Orchestra Hit, Bowed Glass Horizon, Convergence Swell, Space Drone |
 | Hybrid | Bowed Reed, Bowed Resonator, Spectral Ring Atlas |
 | 8-Bit | 8-Bit Power-Up, 8-Bit Hit, 8-Bit Menu Blip, Chip Square Bass, SID-Style Sync Lead, SID-Style PWM Bass, SID-Style Ring Bell |
 | Nature | Field Cricket, Dolbear Cricket 25C, Cicada Buzz, Spring Peeper, Bullfrog Croak, Chickadee Fee-Bee, Syrinx Tweet, Tawny Owl Hoot, Wolf Howl, Cat Meow, Cat Purr, Humpback Moan, Gull Long Call, Rain Drops, Campfire Crackle, Wind Whistle, Thunder Strike, Ocean Surf, Gusting Wind, Distant Thunder |

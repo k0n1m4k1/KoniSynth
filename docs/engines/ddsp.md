@@ -24,11 +24,24 @@ program's: some of the recordings they were trained on do not allow commercial u
 Both are in the collection
 [KoniSynth DDSP Neural Network](https://huggingface.co/collections/k0n1m4k1/konisynth-ddsp-neural-network-6b2c10a3ea31c1066d8dc6d4).
 
-1. Press **Get models...** in the Model section (it opens the collection) and download the files from the *Files* tab of
-   each repository.
-2. Put them in `Documents/KoniSynth/ROMs/DDSP` (the default folder; subfolders are read too) and choose
-   **Locate... > Rescan**, or press **Load...** and choose a file: its folder becomes the models folder.
-3. Until the family you choose has a model, the engine is silent and **Load...** blinks with a red border.
+### Download and install the models
+
+You do it once. No account is needed, and nothing has to be unzipped or renamed.
+
+1. **Download** the file you want, or both:
+   - [Voices, 4.7 MB](https://huggingface.co/k0n1m4k1/konisynth-ddsp-singing-voices/resolve/main/konisynth-ddsp-singing-voices-1.0-fp16.safetensors?download=true): singers, choirs and the carols.
+   - [Instruments, 18.8 MB](https://huggingface.co/k0n1m4k1/konisynth-ddsp-instruments/resolve/main/konisynth-ddsp-instruments-1.0-fp16.safetensors?download=true): strings, brass, woodwinds and saxophones.
+2. In KoniSynth, choose the engine **DDSP Neural Network** and press **Locate... > Open models folder** in its Model section.
+   The folder opens (it is created if it does not exist): `Documents/KoniSynth/ROMs/DDSP`.
+3. **Move the downloaded files** to that folder.
+4. Press **Locate... > Rescan**. The red border of **Load...** stops blinking.
+5. **Try it:** load the preset *Neural Soprano* and play around C5, or *Neural Quartet Jingle Bells* and tap C4.
+
+Would you rather keep the files somewhere else? Press **Load...** and choose one of them: its folder becomes the models
+folder. **Get models...** opens the collection on Hugging Face.
+
+**No sound?** **Load...** blinks in red while the chosen family has no model: Voices needs the first file, and the other four
+families need the second one. Check that the file name still ends in `.safetensors` and that the download finished.
 
 **fp16 or fp32?** Both sound the same: the output level differs by 0.01 dB at most in the voices. fp16 is half the size. If the
 folder has both, a selector in the Model section chooses.
@@ -112,8 +125,34 @@ the one in the [SPACE](../guides/15-effects.md) block, the same for every engine
 
 ## Factory presets
 
-45 presets whose names begin with **Neural**: solo voices, strings, brass, woodwinds and saxophones, quartets and
-choirs. Each one says in its comment which model it needs.
+46 presets: solo voices, strings, brass, woodwinds and saxophones, quartets, choirs and three carols for the step
+sequencer (tap C4). Each one says in its comment which model it needs.
+
+| Preset | Category | Preset | Category |
+|---|---|---|---|
+| Neural Soprano | Vocal | Neural Tenor Legato | Vocal |
+| Neural Breathy Mezzo | Vocal | Neural SATB Choir | Vocal |
+| Neural Vowel Clouds | Pad | Neural Violin | Strings |
+| Neural Cello | Strings | Neural Strings by Pitch | Strings |
+| Neural Tremolo Section | Cinematic | Neural Trumpet | Brass |
+| Neural Horns | Brass | Neural Flute | Woodwind |
+| Neural Clarinet | Woodwind | Neural Alto Sax | Woodwind |
+| Neural Sax Quartet | Woodwind | Neural Gregorian Choir | Vocal |
+| Neural Angelic Choir | Vocal | Neural Pop Choir Women | Vocal |
+| Neural Pop Choir Men | Vocal | Neural Opera Quartet | Vocal |
+| Neural Quartet Jingle Bells | Sequence | Neural Quartet Silent Night | Sequence |
+| Neural Quartet Carol of the Bells | Sequence | Neural Minor Chorale | Vocal |
+| Neural Quartet Chords | Vocal | Neural New Age Choir | Pad |
+| Neural Celtic Layers | Vocal | Neural Ethereal Low Choir | Pad |
+| Neural Treble Choir | Vocal | Neural Gospel Choir | Vocal |
+| Neural Humming Choir | Vocal | Neural Mystic Monks | Vocal |
+| Neural Organum Fifths | Vocal | Neural Whispered Vocal | Vocal |
+| Neural Multitrack Hymn | Vocal | Neural Plucked Choir | Vocal |
+| Neural Symphonic Folk Choir | Cinematic | Neural Moonlit Vocalise | Vocal |
+| Neural Convent Gospel | Vocal | Neural Call and Response | Vocal |
+| Neural Reverent Sisters | Vocal | Neural Longship Chant | Vocal |
+| Neural Fjord Drone | Pad | Neural Mountain Call | Vocal |
+| Neural Bass Ritual | Vocal | Neural Shield Wall Shout | Vocal |
 
 ## How it works
 
