@@ -116,6 +116,7 @@ struct Pen
 {
     juce::Graphics& g;
     float stretchX = 1.0f, stretchY = 1.0f; // estiran la posición de los rótulos sueltos de un tablero
+    juce::Range<float> textArea {};         // si no está vacía, ningún rótulo se sale de ella (la pantalla de una vista)
 
     //==========================================================================
     // Letra
@@ -135,6 +136,8 @@ struct Pen
             left -= 0.5f * textWidth;
         else if (anchor == Anchor::right)
             left -= textWidth;
+        if (! textArea.isEmpty())
+            left = std::max (textArea.getStart(), std::min (left, textArea.getEnd() - textWidth));
         const auto baseline = y * stretchY;
 
         if (halo)

@@ -207,17 +207,18 @@ inline void paintPitchCurve (const PanelState& state, Pen& pen, const PitchPlot&
 
 inline void addVibratoHandles (PanelState& state, Pen& pen, View& view, const PitchPlot& plot, const PitchSettings& settings)
 {
-    const auto paintStart = [&] (float seconds, const char* id, const char* name)
+    const auto paintStart = [&] (float seconds, const char* id, const char* name, Anchor side)
     {
         if (seconds >= TestPhrase::length)
             return;
+        constexpr float gap = 4.0f;
         const auto x = plot.xOf (seconds);
         pen.dashedLine ({ x, plot.top() + 24 }, { x, plot.bottom() }, guideLine, 1, 2, 3);
-        view.tag (pen, x, plot.top() + 20, name, id, Anchor::centre);
+        view.tag (pen, side == Anchor::right ? x - gap : x + gap, plot.top() + 20, name, id, side);
     };
     const auto delay = settings.vibratoDelay, full = settings.fullVibratoTime();
-    paintStart (delay, "ddspVibDelay", "delay");
-    paintStart (full, "ddspVibFade", "full");
+    paintStart (delay, "ddspVibDelay", "delay", Anchor::right); // cada uno a su lado: con Fade In 0, las dos líneas coinciden
+    paintStart (full, "ddspVibFade", "full", Anchor::left);
     view.handle (pen, { plot.xInside (delay), plot.bottom() - 2 }, "ddspVibDelay", nullptr, [&state, plot] (Point point) { state.set ("ddspVibDelay", plot.millisecondsAt (point.x)); });
 
     const auto note = full < TestPhrase::secondNote ? 0.0f : PitchCurve::interval;

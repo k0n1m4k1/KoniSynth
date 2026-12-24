@@ -87,10 +87,16 @@ inline void paintLoudnessGrid (Pen& pen, const LoudnessPlot& plot)
     pen.text (plot.left(), plot.bottom() + 13, "line out, dashes model, hatch gain", Face::small);
 }
 
+inline float decayEndOf (const PanelState& state) // s, dentro de la nota
+{
+    const auto seconds = 0.001f * (state.value ("ddspAttack") + state.value ("ddspDecay"));
+    return std::min (seconds, TestPhrase::noteOff - 0.001f);
+}
+
 inline void paintLoudnessCurves (const PanelState& state, Pen& pen, View& view, const LoudnessPlot& plot, float velocity)
 {
     constexpr int numSteps = 240;
-    constexpr float loudestVelocity = 127.0f, tagTime = 0.5f;
+    constexpr float loudestVelocity = 127.0f;
     std::vector<Point> output, model, loudest;
     for (int step = 0; step <= numSteps; ++step)
     {
@@ -106,6 +112,8 @@ inline void paintLoudnessCurves (const PanelState& state, Pen& pen, View& view, 
     pen.hatch (Pen::pathOf (gain, true), isFollowHot ? 0.6f : 0.35f);
     if (state.value ("ddspVelLoud") > 0.0f)
     {
+        constexpr float clearance = 0.08f, tagLength = 0.45f; // s: pasada el asa de Sustain y antes del note-off
+        const auto tagTime = std::min (decayEndOf (state) + clearance, TestPhrase::noteOff - tagLength);
         const auto place = plot.at (tagTime, loudnessAt (state, tagTime, loudestVelocity).output);
         pen.dashedPolyline (loudest, ghostLine, 1, 2, 3);
         view.tag (pen, place.x, place.y - 4, "vel 127", "ddspVelLoud");
@@ -116,9 +124,9 @@ inline void paintLoudnessCurves (const PanelState& state, Pen& pen, View& view, 
 
 inline void addEnvelopeHandles (PanelState& state, Pen& pen, View& view, const LoudnessPlot& plot, float velocity)
 {
-    const auto attack = 0.001f * state.value ("ddspAttack"), decay = 0.001f * state.value ("ddspDecay"), release = 0.001f * state.value ("ddspRelease");
+    const auto attack = 0.001f * state.value ("ddspAttack"), release = 0.001f * state.value ("ddspRelease");
     const auto attackEnd = std::min (attack, TestPhrase::noteOff);
-    const auto decayEnd = std::min (attack + decay, TestPhrase::noteOff - 0.001f);
+    const auto decayEnd = decayEndOf (state);
     const auto releaseEnd = std::min (TestPhrase::noteOff + release, TestPhrase::length);
     const auto sustainBase = state.peakLevel() + loudnessAt (state, 0.0f, velocity).offset;
 

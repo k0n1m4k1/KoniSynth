@@ -68,7 +68,11 @@ struct View : juce::Component, juce::SettableTooltipClient
         Pen pen { g };
         const auto width = (float) getWidth() / scale, height = (float) getHeight() / scale;
         if (hasScreen)
+        {
+            constexpr float margin = 3.0f;
             pen.screen (width, height);
+            pen.textArea = { margin, width - margin };
+        }
         handles.clear();
         clickAreas.clear();
         dragAreas.clear();
