@@ -67,12 +67,14 @@ inline void addModelSection (Board& board, PanelState& state, const Actions& act
     board.view ({ 45, 55, 420, 182 }, onChange, onScreen, paintModelCard);
     board.view ({ 475, 70, 290, 163 }, onChange, onPlate, paintFamilies).setTooltip ("Family: the loaded models. Click one to play it. Default: Voices.");
 
-    board.button ("Load...", 45, 244, 76, "Load a model file (.safetensors): KoniSynth reads every model in its folder and remembers it.", actions.loadModel);
+    auto& load = board.button ("Load...", 45, 244, 76, "Load a model file (.safetensors): KoniSynth reads every model in its folder and remembers it. "
+                               "Blinks red while the chosen family has no model.", actions.loadModel);
+    load.missing = std::make_unique<MissingFrame> (load, [&state] { return ! state.family().isLoaded; });
     board.button ("Locate...", 127, 244, 82, "Models folder: choose it, open it or read it again. The folder is a global setting; presets keep Family and Register.", actions.locateModels);
     auto& getModels = board.button ("Get models...", 215, 244, 104,
                                     "Open the KoniSynth DDSP collection on Hugging Face in the browser. The float16 files are the recommended ones: half the size. "
-                                    "Blinks while no model is loaded.", actions.getModels);
-    getModels.asksToPress = [&state] { return ! state.isAnyLoaded(); };
+                                    "Blinks red while no model is loaded.", actions.getModels);
+    getModels.missing = std::make_unique<MissingFrame> (getModels, [&state] { return ! state.isAnyLoaded(); });
 
     auto& weights = board.twoWaySwitch (386, 244, 120, "fp16", "fp32",
                                         "Weights: fp16 (default) or fp32 files of the same models. fp16 is half the size on disk; the difference cannot be heard, and both run at "

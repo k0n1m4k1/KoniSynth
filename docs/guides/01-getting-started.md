@@ -35,7 +35,9 @@ and loading the app state and the same main menu (see [Skins and Options](10-ski
 2. Play notes with a MIDI keyboard, click the on-screen keyboard at the bottom, or use the computer keyboard: the A row
    plays the white keys from C4, the Q row the black keys; Z and X change the octave (see [KEYS](02-keys.md)).
 3. Step through presets with ◀ ▶ next to the preset menu.
-4. If something keeps sounding, press **PANIC** (top right): it stops every note and clears effect tails (what it stops is listed below, under PANIC).
+4. If the button that loads files blinks **red**, the engine is missing files that KoniSynth does not include and you must
+   supply: ROMs (Roland MT-32, TR-909, TR-707, TR-727), Gravis patches, FM-1 firmware or DDSP models. Click it to choose them.
+5. If something keeps sounding, press **PANIC** (top right): it stops every note and clears effect tails (what it stops is listed below, under PANIC).
 
 ## 3. The display row
 

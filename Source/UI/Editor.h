@@ -685,6 +685,8 @@ public:
                   .withHeaderControl ("Firmware", fm1FirmwareBox, 220) // los .fwsc de la carpeta de firmwares (no es un parámetro)
                   // la pantalla (240 px, a escala 2 si cabe) con los mandos del panel a los lados
                   .withBody (fm1Device, 0, Fm1Device::kLeftMin + Fm1Device::kRightMin + 240 + 40);
+        fm1Missing = std::make_unique<MissingFrame> (*fm1Section.headerButton (0),
+                                                     [this] { return fm1BoxFiles.isEmpty() && koni.fm1Loaded() == juce::File(); });
         fm1Section.stretchToFill = true; // todo el ancho de la fila: la pantalla llega a todo el alto y sobra para los mandos
         // Minimoog Model D: un solo módulo con el panel del aparato (UI/MinimoogPanel.h, maqueta aprobada: User/Minimoog/Panel):
         // cada mando en su sitio de la foto ortogonal; debajo, el controlador de la mano izquierda y el listón con la insignia.
@@ -4848,6 +4850,7 @@ private:
     juce::ComboBox fm1FirmwareBox; // ídem, antes que fm1Section
     static constexpr int fm1NoneId = 100000; // "None" en fm1FirmwareBox (los firmwares van de 1 a n)
     juce::Array<juce::File> fm1BoxFiles;
+    std::unique_ptr<MissingFrame> fm1Missing; // sin ningún .fwsc que elegir
     int fm1BoxTicks = 0;
     int shownDx7Bank = -1;
     LazyPanel<Dx7Panel> dx7Panel; // ídem con fmSection (cuerpo de la sección)

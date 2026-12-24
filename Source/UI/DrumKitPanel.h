@@ -7686,6 +7686,7 @@ private:
     juce::Label keys;
     bool shownRunning = false;
     int shownRoms = -1; // ROM del 909 o del 727 encontradas (-1: aún sin leer)
+    MissingFrame romsMissing { romLocate, [this] { return shownRoms >= 0 && shownRoms < (is7x7() ? 4 : 3); } };
     int fitKit = -1; // kit con el que se habilitaron los ritmos de la Rhythm Library
     juce::String shownReadout;
     int kit = 2, numExtras = 3;

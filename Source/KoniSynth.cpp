@@ -4529,6 +4529,7 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/Overlay.h" // antes de Widgets: el menú de parámetro abre "Set value..." en un Overlay
 #include "UI/MatrixUi.h" // antes de Widgets: la perilla es destino de las fuentes de la matriz
 #include "UI/Widgets.h"
+#include "UI/MissingFrame.h" // borde rojo de los botones de cargar cuando faltan ficheros del usuario
 #include "UI/SourceTabs.h"
 #include "UI/PatchBay.h"
 #include "UI/ModSources.h"

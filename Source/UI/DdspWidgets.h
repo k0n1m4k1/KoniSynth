@@ -376,46 +376,24 @@ struct ActionButton : juce::TextButton // no es un parámetro
 
     std::function<int()> badgeCount;   // ajustes finos fuera de su defecto: insignia ámbar
     std::function<bool()> isLit;       // p. ej., su ventana está abierta
-    std::function<bool()> asksToPress; // parpadea el borde con el reloj de Knob::blinkOn
+    std::unique_ptr<MissingFrame> missing; // borde rojo mientras falta lo que carga
 
     void refresh() // 30 Hz: solo repinta si cambia algo
     {
         setToggleState (isLit && isLit(), juce::dontSendNotification);
-        const auto blinks = asksToPress && asksToPress();
-        const Shown latest { badgeCount ? badgeCount() : 0, blinks, blinks && Knob::blinkOn() };
-        if (std::exchange (shown, latest) != latest)
+        const auto latest = badgeCount ? badgeCount() : 0;
+        if (std::exchange (shownBadge, latest) != latest)
             repaint();
     }
 
     void paintButton (juce::Graphics& g, bool isHighlighted, bool isDown) override
     {
         juce::TextButton::paintButton (g, isHighlighted, isDown);
-        if (shown.blinks)
-            paintBlink (g);
-        if (shown.badge > 0)
+        if (shownBadge > 0)
             paintBadge (g);
     }
 
 private:
-    struct Shown
-    {
-        int badge = 0;
-        bool blinks = false, isBright = false;
-        bool operator== (const Shown&) const = default;
-    };
-
-    void paintBlink (juce::Graphics& g) const
-    {
-        const auto area = getLocalBounds().toFloat();
-        if (shown.isBright)
-        {
-            g.setColour (Skin::accent().withAlpha (0.25f));
-            g.fillRect (area.reduced (1.0f));
-        }
-        g.setColour (Skin::accent().withAlpha (shown.isBright ? 1.0f : 0.3f));
-        g.drawRect (area.reduced (0.5f), shown.isBright ? 2.0f : 1.0f);
-    }
-
     void paintBadge (juce::Graphics& g) const
     {
         const auto area = getLocalBounds().toFloat();
@@ -425,10 +403,10 @@ private:
         g.setColour (amber);
         g.drawEllipse (badge, 1.0f);
         g.setFont (Pen::font (Face::small));
-        g.drawText (juce::String (shown.badge), badge, juce::Justification::centred, false);
+        g.drawText (juce::String (shownBadge), badge, juce::Justification::centred, false);
     }
 
-    Shown shown;
+    int shownBadge = 0;
 };
 
 //==============================================================================

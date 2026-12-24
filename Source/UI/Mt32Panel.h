@@ -699,6 +699,7 @@ private:
     juce::StringArray names, groups;
     juce::String modelName;
     bool hasMachine = false;
+    MissingFrame romsMissing { romsButton, [this] { return ! hasMachine; } };
     juce::uint32 namesVersion = ~0u;
     int function = sound, shownState = -1;
     int shownPartVolume = -1;            // para mostrar en el LCD un cambio del volumen de la parte (lcd.transform)
