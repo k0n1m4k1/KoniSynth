@@ -2,8 +2,8 @@
 # PANIC (aquí con CC 120, el mismo panic() que el botón y la acción de MIDI learn): silencio total desde la muestra en que llega
 # (el bloque se parte en su posición: lo de antes es idéntico a un render sin el CC 120).
 # Por motor, una nota sostenida con reverb, muelles, flanger, eco y Leslie: tras el panic, el pico no pasa del de ese motor en
-# reposo (sin notas; algunos chips dan continua en reposo). Los ritmos que suenan solos (Drum Machine, Omnichord) y ANS con
-# Hold quedan parados hasta la siguiente nota y vuelven con ella. Drum Machine y Omnichord vuelven también al elegir otro
+# reposo (sin notas; algunos chips dan continua en reposo). Los ritmos que suenan solos (Drum Machine, Omnichord, VL-1) y ANS con
+# Hold quedan parados hasta la siguiente nota y vuelven con ella. Drum Machine, Omnichord y VL-1 vuelven también al elegir otro
 # ritmo (aquí con un CC aprendido; antes, con un CC 120 del controlador, elegir ritmos con el ratón no hacía nada), no al
 # elegir el mismo, y un panic con otro motor no los deja parados.
 import os, subprocess, sys
@@ -44,6 +44,7 @@ for k, name in enumerate(ENGINES):
 
 for name, args in (('Drum Machine, patrón 5', ['--param=engine=5', '--param=drumPattern=5']),
                    ('Omnichord, ritmo 1', ['--param=engine=4', '--param=omniRhythm=1']),
+                   ('Casio VL-1, ritmo 1', ['--param=engine=2', '--param=vl1Rhythm=1']),
                    ('ANS con Hold', ['--param=engine=9', '--param=ansHold=1', '--param=ansScore=1'])):
     x = peak(args, 3.2, ['cc:1.0:120:0:1', '60:2.5:0.5:100'])
     note_block = (int(2.5 * FS) // BS) * BS  # vuelve en el bloque de la nota (desde su principio: hasta 5,3 ms antes)
