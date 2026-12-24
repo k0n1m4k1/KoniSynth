@@ -44,7 +44,7 @@ struct Params
         glideMode = get ("glideMode");
         voiceMode = get ("voiceMode"); keyPriority = get ("keyPriority"); voiceDetune = get ("voiceDetune"); unisonStack = get ("unisonStack");
         voiceCount = get ("voiceCount"); glide = get ("glide"); pitchEnvAmount = get ("pitchEnvAmount"); pitchEnvDecay = get ("pitchEnvDecay");
-        seqOn = get ("seqOn"); seqLength = get ("seqLength"); seqRate = get ("seqRate"); seqGate = get ("seqGate"); seqLatch = get ("seqLatch");
+        seqOn = get ("seqOn"); seqLength = get ("seqLength"); seqRate = get ("seqRate"); seqGate = get ("seqGate"); seqLatch = get ("seqLatch"); seqLegato = get ("seqLegato");
         for (int i = 0; i < seqMaxSteps; ++i)
         {
             stepNote[(size_t) i] = get (("stepNote" + juce::String (i + 1)).toRawUTF8());
@@ -353,6 +353,12 @@ struct Params
     mutable std::array<std::atomic<float>, ModMatrix::numSources> liveSrc {};
     std::array<std::atomic<float>, 16> channelTimbre {}; // último CC74 de cada canal (0..1): lo hereda una nota nueva (MPE)
     std::atomic<float> *glideMode {};
+    // Legato del secuenciador: sus notas se pisan, y el Synth y el DDSP las tocan en legato aunque su modo de voces sea otro.
+    // Con Chord Memory no: cada paso es un acorde y necesita sus voces
+    bool sequencerPlaysLegato() const { return seqOn->load() > 0.5f && seqLegato->load() > 0.5f && chordOn->load() < 0.5f; }
+    // Modo de voces del Synth que suena (índice de voiceMode)
+    int activeVoiceMode() const { return sequencerPlaysLegato() ? 2 : (int) voiceMode->load(); }
+
     std::atomic<float> *voiceMode {}, *keyPriority {}, *voiceDetune {}, *unisonStack {}, *voiceCount {}, *glide {}, *pitchEnvAmount {}, *pitchEnvDecay {};
     std::atomic<float> *lfoShape {}, *lfoSync {}, *lfo2On {}, *lfo2Target {}, *lfo2Shape {}, *lfo2Rate {}, *lfo2Sync {}, *lfo2Depth {}, *fineTune {};
     // Tempo para los LFO y el eco sincronizados: el del host si lo da, si no Arp BPM. Lo escribe processBlock
@@ -370,7 +376,7 @@ struct Params
 
     std::atomic<float> *bendRange {}, *modWheelDepth {}, *atFilter {}, *atVibrato {}, *atAmp {};
     std::atomic<float> *formantOn {}, *formantVoice {}, *formantVowel {}, *formantShift {}, *formantRate {}, *formantDepth {}, *formantMix {}, *formantTune {}, *formantModel {};
-    std::atomic<float> *seqOn {}, *seqLength {}, *seqRate {}, *seqGate {}, *seqLatch {}; // (seqSteps, legado: sin puntero, no suena)
+    std::atomic<float> *seqOn {}, *seqLength {}, *seqRate {}, *seqGate {}, *seqLatch {}, *seqLegato {}; // (seqSteps, legado: sin puntero, no suena)
     std::array<std::atomic<float>*, seqMaxSteps> stepNote {}, stepOn {}, stepTie {};
     struct FmOp
     {

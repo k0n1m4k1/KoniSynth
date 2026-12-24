@@ -6,7 +6,9 @@
 // Secuenciador por pasos: procesador MIDI antes del motor (como el arpegiador, al que sustituye si ambos están activos).
 // Transposición: la tecla pulsada más reciente es la raíz; paso k suena en raíz + stepNote[k]. Reloj: rejilla del host (ppq) si
 // reproduce, si no reloj interno a Arp BPM (o al tempo del host) que arranca con la primera tecla. Paso con Tie: no se suelta;
-// la nota del paso siguiente llega antes del note-off (legato). Sin asignaciones en process.
+// la nota del paso siguiente llega antes del note-off (legato). Con Legato (seqLegato), todos los pasos se pisan así, salvo
+// ante una nota repetida: en un teclado no se puede pisar la misma tecla, así que Gate la corta y vuelve a atacar (con Tie se
+// prolonga). Sin asignaciones en process.
 struct StepSequencer
 {
     void prepare (double sr) { sampleRate = sr; out.ensureSize (2048); reset(); }
@@ -77,6 +79,7 @@ struct StepSequencer
         const auto gateSamples = juce::jmax (1, (int) (p.seqGate->load() * samplesPerStep));
         const auto sync = host.playing && host.ppq.has_value() && host.bpm.has_value();
         const auto latch = p.seqLatch->load() > 0.5f;
+        const auto legato = p.seqLegato->load() > 0.5f;
         // Longitud del patrón: seqLength (1-32). Los pasos k >= steps no se leen nunca (k = step % steps): con 16 o menos,
         // los pasos 17-32 no suenan y un patrón de la 1.1.0 suena igual
         const auto steps = juce::jlimit (1, seqMaxSteps, (int) p.seqLength->load());
@@ -163,7 +166,8 @@ struct StepSequencer
                     }
                     sounding = note;
                     tieHeld = p.stepTie[(size_t) k]->load() > 0.5f;
-                    offCountdown = tieHeld ? -1 : gateSamples; // ligado: suena hasta el paso siguiente
+                    const auto slurs = legato && ! repeatsNote (p, k, step);
+                    offCountdown = tieHeld || slurs ? -1 : gateSamples; // ligado: suena hasta el paso siguiente
                 }
                 else
                 {
@@ -175,6 +179,11 @@ struct StepSequencer
     }
 
 private:
+    static bool repeatsNote (const Params& p, int step, int next)
+    {
+        return p.stepOn[(size_t) next]->load() > 0.5f && (int) p.stepNote[(size_t) next]->load() == (int) p.stepNote[(size_t) step]->load();
+    }
+
     void stopSounding (int sample)
     {
         if (sounding >= 0)

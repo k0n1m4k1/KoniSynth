@@ -105,7 +105,7 @@ private:
         character = number (p.ddspCharacter);
         registerBlend = number (p.ddspRegBlend);
         rangeGuard = index (p.ddspRangeGuard);
-        polyMode = index (p.ddspPolyMode);
+        polyMode = p.sequencerPlaysLegato() ? (int) legato : index (p.ddspPolyMode);
         voices = index (p.ddspVoices);
         priority = index (p.ddspPriority);
         slurRestarts = isOn (p.ddspSlur);

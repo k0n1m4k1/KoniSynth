@@ -329,6 +329,7 @@ any of the three.
 | `test_tr707.py` | TR-707 with synthetic ROMs: sound regions, choke pairs, key maps, sliders, pattern memory; silent without ROMs |
 | `test_tr727.py` | TR-727 silent without ROMs; with `KONI_TR727_ROMS_REAL` each pad plays its region |
 | `test_panic.py` | PANIC silences every engine and effect tail, and stops the rhythms that play on their own |
+| `test_sequencer.py` | Sequencer Legato: overlapping steps, repeated notes, TIE, rests and chords |
 | `test_extremes.py` | Synth phases at extreme pitch and modulation, and no stuck notes after All Notes Off |
 
 With `--live`, two more suites drive the real standalone: preset versioning (`test_preset_live.py`) and Render Stems

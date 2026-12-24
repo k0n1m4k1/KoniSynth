@@ -1004,6 +1004,7 @@ static APVTS::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "seqRate", 1 },  "Seq Rate", StringArray { "1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32" }, 3));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "seqGate", 1 },  "Seq Gate", NormalisableRange<float> (0.05f, 1.0f), 0.5f, percent));
     l.add (std::make_unique<AudioParameterBool>   (ParameterID { "seqLatch", 1 }, "Seq Latch", false));
+    l.add (std::make_unique<AudioParameterBool>   (ParameterID { "seqLegato", 1 }, "Seq Legato", false));
     // Chip: APU del NES / Famicom y de la Game Boy. Rangos de los registros del hardware (volumen y envolvente de 4 bits...)
     // Paneo NR51 de la Game Boy por canal (Pulse 1, Pulse 2, Wave, Noise); el NES es mono
     {

@@ -1600,7 +1600,7 @@ public:
         {
             // Poly: 8 voces. Mono/Legato: filtro monofónico + 1 voz. Unison: filtro monofónico + las 8 voces en cada nota
             // (VoiceManager::stackAll). Al cambiar de modo se corta lo que sonaba
-            const auto mode = (int) params.voiceMode->load();
+            const auto mode = params.activeVoiceMode();
             // Unison: voces por nota (Unison Stack 1/2/4/8); con todas las voces en una nota, la línea monofónica de siempre
             const auto voiceCount = 8 + 4 * juce::jlimit (0, 2, (int) params.voiceCount->load());
             const auto stackVoices = 1 << juce::jlimit (0, 3, (int) params.unisonStack->load());

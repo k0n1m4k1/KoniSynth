@@ -1632,6 +1632,9 @@ static juce::String paramHelp (const juce::String& id)
                      "Synced to the host tempo when it is playing. Otherwise Arp BPM sets the tempo." },
         { "seqGate", "How long each step sounds, as a fraction of the step." },
         { "seqLatch", "Keeps the sequence running after you release the key. Press a new key to transpose it." },
+        { "seqLegato", "Each note is held until the next one starts, so the steps slur instead of attacking again. A repeated "
+                       "note attacks again, and a rest still cuts the note. KoniSynth and the DDSP engine play it as one legato voice, "
+                       "whatever their voice mode. Gate only shortens the notes that repeat.\nDefault: Off." },
         { "keyTranspose", "Transposes every note you play by this many semitones.\n"
                           "Applied before the scale, the sequencer and the arpeggiator. Not the Drum Machine nor the "
                           "MT-32 rhythm part." },

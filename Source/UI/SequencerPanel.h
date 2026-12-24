@@ -373,7 +373,8 @@ public:
     {
         auto& s = p.apvts;
         header.withToggle (s, "seqOn").withCombo (s, "seqRate").withExtraToggle (s, "seqLatch", "Latch")
-              .withKnob (s, "seqLength", "Steps").withKnob (s, "seqGate", "Gate").withKnob (s, "arpBpm", "BPM");
+              .withKnob (s, "seqLength", "Steps").withKnob (s, "seqGate", "Gate").withKnob (s, "seqLegato", "Legato")
+              .withKnob (s, "arpBpm", "BPM");
         addAndMakeVisible (header);
         for (int i = 0; i < seqMaxSteps; ++i)
         {

@@ -90,7 +90,7 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
 
         // Legato (modo Legato y la tecla anterior aún pulsada al robar la voz): solo cambia el tono; envolventes,
         // fases y filtros siguen
-        const auto legato = std::exchange (pendingLegato, false) && (int) params.voiceMode->load() == 2;
+        const auto legato = std::exchange (pendingLegato, false) && params.activeVoiceMode() == 2;
 
         // Posición estéreo de la voz (Voice Pan); en legato se conserva la de la nota anterior
         if (! legato)
@@ -404,10 +404,10 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
             filterEnv.noteOff();
             // Paraphonic: con otras teclas pulsadas, esta nota calla en 5 ms (la envolvente sigue para las demás); si era la
             // última, sigue con el release de la envolvente compartida
-            if ((int) params.voiceMode->load() == 4 && params.paraHeld > 0)
+            if (params.activeVoiceMode() == 4 && params.paraHeld > 0)
                 paraClosing = true;
         }
-        else if ((int) params.voiceMode->load() == 2 && isKeyDown())
+        else if (params.activeVoiceMode() == 2 && isKeyDown())
         {
             // Robo en modo Legato con la tecla aún pulsada: llegará startNote de la nota nueva sin renderizar entre
             // medias. Las envolventes no se reinician; si no llega (panic), renderNextBlock las reinicia.
@@ -717,9 +717,9 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
                             || (numUnison2 > 1 && spread2 > 0.0f) || (numUnison3 > 1 && spread3 > 0.0f);
 
         // Paraphonic: las envolventes son las compartidas del bloque (params.paraAmp / paraFilter, índice = muestra del bloque)
-        const auto para = (int) params.voiceMode->load() == 4 && ! params.paraAmp.empty();
+        const auto para = params.activeVoiceMode() == 4 && ! params.paraAmp.empty();
         // Duophonic: Osc 2 a la tecla más aguda (params.duoHigh, por muestra), relativa a la nota de la voz (la más grave)
-        const auto duo = (int) params.voiceMode->load() == 5 && params.duoHigh.size() == params.paraAmp.size() && ! params.duoHigh.empty();
+        const auto duo = params.activeVoiceMode() == 5 && params.duoHigh.size() == params.paraAmp.size() && ! params.duoHigh.empty();
         const auto paraStep = (float) (1.0 / (0.005 * sampleRate)); // cierre de 5 ms de una tecla suelta
         const auto paraLast = (int) params.paraAmp.size() - 1;
         float paraRaw = 0.0f;
@@ -4242,7 +4242,7 @@ public:
     int cardIndex = 0; // voz física (Tolerances: Per Voice Card)
     // Mono, Legato y Unison de una nota: una línea monofónica (redisparo desde el nivel actual al robar la voz). Poly,
     // Paraphonic y Unison polifónico, no (el robo corta como en Poly)
-    bool monoLike() const { const auto m = (int) params.voiceMode->load(); return m == 1 || m == 2 || m == 5 || (m == 3 && ! params.unisonPoly); }
+    bool monoLike() const { const auto m = params.activeVoiceMode(); return m == 1 || m == 2 || m == 5 || (m == 3 && ! params.unisonPoly); }
     // Unison (Voice Mode): desafinación de esta voz (cents) y ganancia 1/√8 (las 8 voces desafinadas suman en potencia: el
     // nivel de una); fuera de Unison, 0 y 1 (los fija el procesador, VoiceManager::onStackVoice)
     float stackCents = 0.0f, stackGain = 1.0f;
