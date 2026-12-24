@@ -6867,7 +6867,7 @@ struct MiniPopsFace : DkFace
         };
         mpSlider (slider ("outputGain", 604, 144, 140, "Volume"), yellow);
         mpSlider (slider ("drumQuijada", 282, 144, 140, "Quijada"), blue);
-        mpSlider (slider ("drumGuiro", 382, 144, 140, "Guiro"), chrome);
+        mpSlider (slider ("drumGuiro", 382, 144, 140, "Guiro"), blue);
         mpSlider (slider ("drumTambourine", 482, 144, 140, "Tambourine"), blue);
         mpSlider (slider ("drumBalance", 706, 144, 140, "Balance"), yellow);
 
