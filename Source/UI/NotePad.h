@@ -4,20 +4,26 @@
 #pragma once
 
 //==============================================================================
-// UI: pad X/Y de KEYS para los motores sin pad propio (el Theremin y el DDSP usan el suyo). Ocupa el sitio del piano cuando el
-// interruptor KEYS / PAD del pie está en PAD.
-// X: notas, una franja por semitono, en el rango recomendado del preset (al menos dos octavas). Pasan por el mismo camino que
-// las del piano: Transpose, escala, arpegiador y secuenciador actúan igual. Al cambiar de franja, la nota nueva entra antes de
-// soltar la anterior, para que los sonidos Mono o Legato liguen.
-// Y: la rueda de modulación o una de las ocho macros (clic derecho); se queda donde se suelta, como la rueda.
+// UI: pad X/Y, el mismo para todos los motores (el Theremin conserva el suyo, con sus antenas). Ocupa el sitio del piano cuando
+// el interruptor KEYS / PAD del pie está en PAD, acoplado o en su ventana; el DDSP lo abre además desde su panel.
+// X (padX): altura continua, de C1 a C7 o el rango elegido (padLow y padHigh, en el menú), como en un theremin: suena la altura
+// exacta bajo la mano y al arrastrar se desliza sin volver a atacar. La rejilla solo orienta. Y (padY): nivel. Las opciones (Snap,
+// Transition, Path, Hold, Y moves) y el menú, en PadControls.
+// Aquí solo se escriben los parámetros: los hace sonar el hilo de audio (Midi/PadHand.h, o el propio motor en el DDSP), así que
+// un mando MIDI o el DAW tocan igual que el ratón.
+// Donde cada tecla es un sonido distinto (baterías) no hay altura que deslizar: X recorre los sonidos, una franja por tecla, e
+// Y es la fuerza del golpe
 class NotePad : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
 {
 public:
-    explicit NotePad (KoniSynthProcessor& processor) : koni (processor), state (processor.apvts)
+    explicit NotePad (KoniSynthProcessor& processor)
+        : koni (processor), state (processor.apvts), ddspZones (processor),
+          controls (*this, processor, "padX", "padY", [this] { return range(); }, [this] { refresh(); repaint(); })
     {
-        scene = readScene();
-        setTooltip ("X: notes, one strip per semitone. Y: mod wheel or a macro. Right-click: choose what Y moves, MIDI Learn.");
+        controls.addOwnItems = [this] (juce::PopupMenu& menu) { addRangeItems (menu); };
+        setTooltip ("X: continuous pitch, like a theremin. Y: level. Right-click: Snap, Transition, Path, Hold, range, what Y moves and MIDI Learn. Drum kits: one strip per sound.");
         setMouseCursor (juce::MouseCursor::CrosshairCursor);
+        refresh();
         startTimerHz (sceneRefreshHz);
     }
 
@@ -31,74 +37,187 @@ public:
     void paint (juce::Graphics& g) override
     {
         const Skin::ScreenScope screenScope; // el pad es una pantalla: sus colores, también en el skin claro
+        g.setOrigin (0, PadControls::stripHeight);
+        g.reduceClipRegion (0, 0, getWidth(), padHeight());
         g.fillAll (Skin::c (background));
-        for (int note = scene.lowNote; note <= scene.highNote; ++note)
-            paintStrip (g, note);
-        paintLevel (g);
-        paintReading (g);
+        if (scene.keysPickSounds)
+        {
+            paintStrips (g);
+        }
+        else
+        {
+            paintPitchGrid (g);
+            controls.paintMarks (g, padArea());
+        }
+        paintCursor (g);
+        paintHint (g);
     }
+
+    void resized() override { controls.resized(); }
 
     void mouseDown (const juce::MouseEvent& e) override
     {
+        if (scene.keysPickSounds)
+        {
+            if (! e.mods.isPopupMenu())
+                strikeAt (e.position);
+            return;
+        }
         if (e.mods.isPopupMenu())
         {
-            showMenu (e.getScreenPosition());
+            controls.showMenu (e);
             return;
         }
         held = true;
-        gestureMacro = macroParameter();
-        if (gestureMacro != nullptr)
-            gestureMacro->beginChangeGesture();
-        update (e.position);
+        controls.begin();
+        moveTo (e.position);
     }
 
     void mouseDrag (const juce::MouseEvent& e) override
     {
         if (held)
-            update (e.position);
+            moveTo (e.position);
+        else if (struckNote != PadHand::noNote)
+            strikeAt (e.position);
     }
 
     void mouseUp (const juce::MouseEvent&) override { release(); }
 
 private:
     static constexpr int sceneRefreshHz = 20;
-    static constexpr int noNote = -1;
-    static constexpr int midiChannel = 1;
-    static constexpr float velocity = 0.8f;                 // como las placas del Stylophone: el pad no mide la fuerza
-    static constexpr int defaultLow = 48, defaultHigh = 84; // C3-C6, si el preset no recomienda un rango
-    static constexpr int minimumSpan = 24;                  // semitonos
-    static constexpr int modWheelTarget = 0;                // destino de Y: 0, la rueda; 1-8, esa macro
-    static constexpr int macroCount = 8;
-    static inline const juce::Identifier verticalTargetProp { "notePadVertical" };
+    static constexpr juce::uint32 background = 0xff060b0f, cursorColour = 0xff42a2c8, warningText = 0xffe0a84a;
+    static constexpr juce::uint32 zoneTints[] = { 0xffe0a040, 0xff5cc07a, 0xff5aa0e0, 0xffc070d0 }; // una por zona, en ciclo
+    static constexpr float rowHeight = 16.0f, cursorDiameter = 14.0f;
+    static constexpr float zoneRuleY = 4.0f, zoneNameHeight = 20.0f, zoneMargin = 6.0f;
 
-    static constexpr juce::uint32 background = 0xff060b0f, cursorColour = 0xff42a2c8;
-    static constexpr float naturalAlpha = 0.11f, sharpAlpha = 0.035f, outOfScaleAlpha = 0.02f, dividerAlpha = 0.10f;
-    static constexpr float labelHeight = 16.0f, readingMargin = 8.0f, cursorDiameter = 14.0f;
-
-    // Lo que se dibuja además de la nota tocada; se lee a 20 Hz y solo se repinta si cambia
+    // Lo que se dibuja; se lee a 20 Hz y solo se repinta si cambia
     struct Scene
     {
-        int lowNote = defaultLow, highNote = defaultHigh;
+        bool keysPickSounds = false;
+        int lowNote = 24, highNote = 96;
         int scaleMask = 0, scaleRoot = 0; // ScaleBar::info: máscara 0, sin escala
-        int verticalTarget = modWheelTarget;
-        float level = 0.0f; // 0..1
-        bool operator== (const Scene& other) const
-        {
-            return lowNote == other.lowNote && highNote == other.highNote && scaleMask == other.scaleMask && scaleRoot == other.scaleRoot
-                && verticalTarget == other.verticalTarget && juce::approximatelyEqual (level, other.level);
-        }
+        bool sounding = false;
+        float pitch = 60.0f, vertical = 0.0f;
+        juce::String verticalText;
+        DdspPadZones::Scene ddsp;
+        bool isSilent = false;            // DDSP sin modelo
+        bool operator== (const Scene&) const = default;
     };
 
     static juce::String noteName (int note) { return juce::MidiMessage::getMidiNoteName (note, true, true, 4); }
+    static juce::Font textFont() { return juce::Font (juce::FontOptions (12.0f)); }
+    static juce::Font zoneFont() { return juce::Font (juce::FontOptions (15.0f, juce::Font::bold)); }
 
-    static juce::String targetName (int target)
+    Scene readScene() const
     {
-        return target == modWheelTarget ? juce::String ("Mod wheel") : "Macro " + juce::String (target);
+        Scene latest;
+        latest.keysPickSounds = CommonControls::keysPickSounds (state);
+        if (latest.keysPickSounds)
+        {
+            std::tie (latest.lowNote, latest.highNote) = soundRange();
+            return latest;
+        }
+        latest.sounding = controls.isSounding();
+        latest.lowNote = (int) range().low;
+        latest.highNote = (int) range().high;
+        latest.pitch = range().pitchOf (controls.pitchPosition());
+        latest.vertical = controls.getVertical().position();
+        latest.verticalText = verticalText (latest.vertical);
+        std::tie (latest.scaleMask, latest.scaleRoot) = ScaleBar::info (state);
+        if ((int) state.getRawParameterValue ("engine")->load() != ddspEngineIndex)
+            return latest;
+        latest.ddsp = ddspZones.read();
+        latest.isSilent = ! latest.ddsp.loaded;
+        if (latest.ddsp.scaleMask != 0) // con Auto Harmony manda su escala
+        {
+            latest.scaleMask = latest.ddsp.scaleMask;
+            latest.scaleRoot = latest.ddsp.scaleRoot;
+        }
+        return latest;
     }
 
-    // Rango del preset, ensanchado por igual a los dos lados si es muy corto (los presets de secuencia recomiendan una tecla)
-    std::pair<int, int> readRange() const
+    juce::String verticalText (float vertical) const
     {
+        if (! controls.getVertical().movesLevel())
+            return controls.getVertical().text();
+        return vertical > 0.0f ? "level " + juce::String (PadHand::levelDb (vertical), 1) + " dB" : juce::String();
+    }
+
+    // El pad va bajo la franja de las teclas: todo lo suyo se cuenta desde ahí
+    int padHeight() const { return juce::jmax (1, getHeight() - PadControls::stripHeight); }
+    juce::Rectangle<float> padArea() const { return { 0.0f, 0.0f, (float) getWidth(), (float) padHeight() }; }
+    float heightOf (juce::Point<float> position) const // 0, abajo
+    {
+        return 1.0f - (position.y - (float) PadControls::stripHeight) / (float) padHeight();
+    }
+
+    //==========================================================================
+    // Altura
+    int octaveOf (const char* parameterId) const { return juce::roundToInt (state.getRawParameterValue (parameterId)->load()); }
+    PadHand::Range range() const { return PadHand::Range::fromOctaves (octaveOf ("padLow"), octaveOf ("padHigh")); }
+
+    void setOctave (const char* parameterId, int octave) // lo que suena y las marcas conservan su altura
+    {
+        auto& parameter = *state.getParameter (parameterId);
+        controls.keepPitchWhile ([&parameter, octave]
+        {
+            parameter.beginChangeGesture();
+            parameter.setValueNotifyingHost (parameter.convertTo0to1 ((float) octave));
+            parameter.endChangeGesture();
+        });
+    }
+
+    void addRangeItems (juce::PopupMenu& menu)
+    {
+        const auto addNotes = [this, &menu] (const char* parameterId, const juce::String& name, auto isAllowed)
+        {
+            const auto& parameter = *state.getParameter (parameterId);
+            const auto notes = parameter.getAllValueStrings();
+            juce::PopupMenu list;
+            for (int octave = 0; octave < notes.size(); ++octave)
+                list.addItem (notes[octave], isAllowed (octave), octave == octaveOf (parameterId),
+                              [safe = juce::Component::SafePointer<NotePad> (this), parameterId, octave]
+                              {
+                                  if (safe != nullptr)
+                                      safe->setOctave (parameterId, octave);
+                              });
+            menu.addSubMenu (name + ": " + parameter.getCurrentValueAsText(), list);
+        };
+        addNotes ("padLow", "Lowest note", [highest = octaveOf ("padHigh")] (int octave) { return octave < highest; });
+        addNotes ("padHigh", "Highest note", [lowest = octaveOf ("padLow")] (int octave) { return octave > lowest; });
+    }
+
+    float xOfPitch (float pitch) const
+    {
+        return (float) getWidth() * (pitch - (float) scene.lowNote) / (float) (scene.highNote - scene.lowNote);
+    }
+
+    float snapped (float pitch) const
+    {
+        return (float) juce::jlimit (scene.lowNote, scene.highNote, PadHand::nearestInScale (pitch, scene.scaleMask));
+    }
+
+    void moveTo (juce::Point<float> position)
+    {
+        const auto across = juce::jlimit (0.0f, 1.0f, position.x / (float) juce::jmax (1, getWidth()));
+        const auto up = juce::jlimit (0.0f, 1.0f, heightOf (position));
+        controls.move (controls.isSnapOn() ? range().positionOf (snapped (range().pitchOf (across))) : across, up);
+        refresh();
+    }
+
+    void release()
+    {
+        if (held)
+            controls.end();
+        held = false;
+        strike (PadHand::noNote, 0.0f);
+    }
+
+    //==========================================================================
+    // Baterías: las teclas que recomienda el preset, al menos dos octavas (los de secuencia recomiendan una tecla)
+    std::pair<int, int> soundRange() const
+    {
+        constexpr int minimumSpan = 24, defaultLow = 36, defaultHigh = 84;
         const int low = state.state.getProperty (PresetManager::playLowProp, -1);
         const int high = state.state.getProperty (PresetManager::playHighProp, -1);
         if (low < 0 || high < low)
@@ -108,167 +227,180 @@ private:
         return { start, start + span };
     }
 
-    Scene readScene() const
-    {
-        Scene result;
-        std::tie (result.lowNote, result.highNote) = readRange();
-        std::tie (result.scaleMask, result.scaleRoot) = ScaleBar::info (state);
-        result.verticalTarget = juce::jlimit (modWheelTarget, macroCount, (int) state.state.getProperty (verticalTargetProp, modWheelTarget));
-        if (const auto* macro = macroParameter (result.verticalTarget))
-            result.level = macro->getValue();
-        else
-            result.level = (float) koni.wheelShown[(size_t) MidiLearn::wheelMod].load (std::memory_order_relaxed) / 127.0f;
-        return result;
-    }
-
-    // Nulo si Y mueve la rueda de modulación
-    juce::RangedAudioParameter* macroParameter (int target) const
-    {
-        return target == modWheelTarget ? nullptr : state.getParameter ("macro" + juce::String (target));
-    }
-    juce::RangedAudioParameter* macroParameter() const { return macroParameter (scene.verticalTarget); }
-
     float stripWidth() const { return (float) getWidth() / (float) (scene.highNote - scene.lowNote + 1); }
 
-    int noteAt (float x) const
+    void strikeAt (juce::Point<float> position)
     {
-        const auto strip = (int) std::floor (x / juce::jmax (1.0f, stripWidth()));
-        return juce::jlimit (scene.lowNote, scene.highNote, scene.lowNote + strip);
+        constexpr float softest = 0.05f;
+        const auto strip = (int) std::floor (position.x / juce::jmax (1.0f, stripWidth()));
+        strike (juce::jlimit (scene.lowNote, scene.highNote, scene.lowNote + strip), juce::jlimit (softest, 1.0f, heightOf (position)));
     }
 
-    juce::Rectangle<float> stripBounds (int note) const
+    void strike (int note, float velocity) // noNote: solo suelta
     {
-        return { stripWidth() * (float) (note - scene.lowNote), 0.0f, stripWidth(), (float) getHeight() };
+        constexpr int midiChannel = 1;
+        if (note == struckNote)
+            return;
+        if (struckNote != PadHand::noNote)
+            koni.keyboardState.noteOff (midiChannel, struckNote, 0.0f);
+        if (note != PadHand::noNote)
+            koni.keyboardState.noteOn (midiChannel, note, velocity);
+        struckNote = note;
+        controls.setReading (readingText());
+        repaint();
     }
 
-    float stripAlpha (int note) const
+    //==========================================================================
+    // Dibujo
+    void paintPitchGrid (juce::Graphics& g) const // orientación: la altura exacta de cada nota, y las zonas del DDSP debajo
     {
-        const auto inScale = scene.scaleMask == 0 || ((scene.scaleMask >> (note % 12)) & 1) != 0;
-        if (! inScale)
-            return outOfScaleAlpha;
-        return juce::MidiMessage::isMidiNoteBlack (note) ? sharpAlpha : naturalAlpha;
-    }
-
-    // Franja de una nota: más clara en las naturales, casi apagada fuera de la escala y con el acento en la tónica
-    void paintStrip (juce::Graphics& g, int note) const
-    {
-        const auto strip = stripBounds (note);
-        const auto isRoot = scene.scaleMask != 0 && note % 12 == scene.scaleRoot;
-        g.setColour (isRoot ? Skin::accent().withAlpha (0.22f) : Skin::white().withAlpha (stripAlpha (note)));
-        g.fillRect (strip);
-        if (note == soundingNote)
+        for (size_t index = 0; index < scene.ddsp.zones.size(); ++index)
+            paintZone (g, scene.ddsp.zones[index], zoneTints[index % std::size (zoneTints)]);
+        for (int note = scene.lowNote; note <= scene.highNote; ++note)
         {
-            g.setColour (Skin::c (cursorColour).withAlpha (0.35f));
-            g.fillRect (strip);
+            const auto isRoot = scene.scaleMask != 0 && note % 12 == scene.scaleRoot;
+            const auto x = xOfPitch ((float) note);
+            g.setColour (isRoot ? Skin::accent().withAlpha (0.85f) : Skin::white().withAlpha (lineAlpha (note)));
+            g.drawVerticalLine (juce::roundToInt (x), 0.0f, (float) padHeight());
+            paintOctaveName (g, note, x);
         }
-        g.setColour (Skin::white().withAlpha (dividerAlpha));
-        g.drawVerticalLine (juce::roundToInt (strip.getX()), 0.0f, strip.getBottom());
+    }
+
+    float lineAlpha (int note) const
+    {
+        if (scene.scaleMask != 0)
+            return PadHand::isInScale (note, scene.scaleMask) ? 0.26f : 0.05f;
+        if (note % 12 == 0)
+            return 0.45f;
+        return juce::MidiMessage::isMidiNoteBlack (note) ? 0.06f : 0.16f;
+    }
+
+    void paintZone (juce::Graphics& g, const DdspPadZones::Zone& zone, juce::uint32 colour) const
+    {
+        const auto left = juce::jmax (0.0f, xOfPitch (zone.fromNote)), right = juce::jmin ((float) getWidth(), xOfPitch (zone.toNote));
+        if (right <= left)
+            return; // fuera del rango del pad
+        const auto tint = Skin::c (colour);
+        g.setColour (tint.withAlpha (zone.sounding ? 0.30f : 0.13f));
+        g.fillRect (left, 0.0f, right - left, (float) padHeight());
+        g.setColour (tint.withAlpha (zone.sounding ? 1.0f : 0.55f));
+        g.fillRect (left, zoneRuleY, right - left, zone.sounding ? 3.0f : 1.5f);
+
+        const juce::Rectangle<float> nameArea (left + zoneMargin, zoneRuleY + zoneMargin, right - left - zoneMargin, zoneNameHeight);
+        g.setFont (zoneFont());
+        g.setColour (Skin::white().withAlpha (zone.sounding ? 1.0f : 0.75f));
+        g.drawText (fittingName (zone, nameArea.getWidth() - zoneMargin), nameArea, juce::Justification::centredLeft, false);
+    }
+
+    static juce::String fittingName (const DdspPadZones::Zone& zone, float room)
+    {
+        const auto fits = [room] (const juce::String& text) { return juce::GlyphArrangement::getStringWidth (zoneFont(), text) <= room; };
+        const auto full = zone.name + "  " + zone.detail;
+        if (fits (full))
+            return full;
+        return fits (zone.name) ? zone.name : zone.brief;
+    }
+
+    void paintStrips (juce::Graphics& g) const // una por sonido, más clara en las teclas blancas
+    {
+        for (int note = scene.lowNote; note <= scene.highNote; ++note)
+        {
+            const juce::Rectangle<float> strip (stripWidth() * (float) (note - scene.lowNote), 0.0f, stripWidth(), (float) padHeight());
+            g.setColour (Skin::white().withAlpha (juce::MidiMessage::isMidiNoteBlack (note) ? 0.035f : 0.11f));
+            g.fillRect (strip);
+            if (note == struckNote)
+            {
+                g.setColour (Skin::c (cursorColour).withAlpha (0.45f));
+                g.fillRect (strip);
+            }
+            g.setColour (Skin::white().withAlpha (0.10f));
+            g.drawVerticalLine (juce::roundToInt (strip.getX()), 0.0f, strip.getBottom());
+            paintOctaveName (g, note, strip.getX());
+        }
+    }
+
+    void paintOctaveName (juce::Graphics& g, int note, float x) const
+    {
         if (note % 12 != 0)
             return;
+        constexpr float width = 40.0f, gap = 3.0f;
+        const auto isLast = x + width > (float) getWidth(); // el del borde derecho va a la izquierda de su línea
+        const juce::Rectangle<float> area (isLast ? x - width - gap : x + gap, (float) padHeight() - rowHeight, width, rowHeight);
         g.setColour (Skin::white().withAlpha (0.6f));
-        g.setFont (juce::FontOptions (12.0f));
-        g.drawText (noteName (note), strip.withTop (strip.getBottom() - labelHeight).withWidth (40.0f).translated (3.0f, 0.0f), juce::Justification::centredLeft, false);
+        g.setFont (textFont());
+        g.drawText (noteName (note), area, isLast ? juce::Justification::centredRight : juce::Justification::centredLeft, false);
     }
 
-    // Línea a la altura del valor de Y y, tocando, el cursor en la nota
-    void paintLevel (juce::Graphics& g) const
+    void paintCursor (juce::Graphics& g) const
     {
-        const auto y = (1.0f - scene.level) * (float) getHeight();
-        g.setColour (Skin::c (cursorColour).withAlpha (held ? 0.8f : 0.35f));
-        g.drawHorizontalLine (juce::jlimit (0, getHeight() - 1, juce::roundToInt (y)), 0.0f, (float) getWidth());
-        if (soundingNote != noNote)
-            g.fillEllipse (juce::Rectangle<float> (cursorDiameter, cursorDiameter).withCentre ({ stripBounds (soundingNote).getCentreX(), y }));
-    }
-
-    void paintReading (juce::Graphics& g) const
-    {
-        juce::String reading;
-        if (soundingNote != noNote)
-            reading << noteName (soundingNote) << "   ";
-        reading << targetName (scene.verticalTarget) << " " << juce::roundToInt (100.0f * scene.level) << " %";
-        const auto area = getLocalBounds().toFloat().reduced (readingMargin, 4.0f).removeFromTop (labelHeight);
-        g.setFont (juce::FontOptions (12.0f));
-        g.setColour (Skin::white().withAlpha (0.85f));
-        g.drawText (reading, area, juce::Justification::centredLeft, false);
-        if (held)
+        if (! scene.sounding)
             return;
-        g.setColour (Skin::white().withAlpha (0.4f));
-        g.drawText ("Click & drag: X = notes, Y = " + targetName (scene.verticalTarget) + ". Right-click: change Y", area, juce::Justification::centred, true);
+        const juce::Point<float> hand (xOfPitch (scene.pitch), (1.0f - scene.vertical) * (float) padHeight());
+        g.setColour (Skin::c (cursorColour));
+        g.drawVerticalLine (juce::roundToInt (hand.x), 0.0f, (float) padHeight());
+        g.fillEllipse (juce::Rectangle<float> (cursorDiameter, cursorDiameter).withCentre (hand));
     }
 
-    // Y antes que la nota: la nota nueva ya empieza con su modulación
-    void update (juce::Point<float> position)
+    juce::String pitchText() const
     {
-        setLevel (juce::jlimit (0.0f, 1.0f, 1.0f - position.y / (float) juce::jmax (1, getHeight())));
-        play (noteAt (position.x));
+        const auto nearest = juce::roundToInt (scene.pitch);
+        const auto cents = juce::roundToInt (100.0f * (scene.pitch - (float) nearest));
+        const auto hertz = 440.0 * std::exp2 (((double) scene.pitch - 69.0) / 12.0);
+        return noteName (nearest) + (cents >= 0 ? " +" : " ") + juce::String (cents) + " ct   " + juce::String (hertz, 1) + " Hz";
+    }
+
+    juce::String readingText() const
+    {
+        juce::StringArray parts;
+        if (struckNote != PadHand::noNote)
+            parts.add (noteName (struckNote));
+        if (scene.sounding)
+            parts.add (pitchText());
+        parts.add (scene.verticalText);
+        parts.add (scene.ddsp.remark);
+        parts.removeEmptyStrings();
+        return parts.joinIntoString ("   ");
+    }
+
+    void paintHint (juce::Graphics& g) const
+    {
+        if (scene.sounding || struckNote != PadHand::noNote)
+            return;
+        auto hint = "Click & drag: X = pitch, Y = " + controls.getVertical().name().toLowerCase() + ". Right-click: options";
+        if (scene.keysPickSounds)
+            hint = "Click & drag: X = sounds, Y = force";
+        if (scene.isSilent)
+            hint = "No model loaded for this family: the pad is silent";
+        g.setFont (textFont());
+        g.setColour (scene.isSilent ? Skin::c (warningText) : Skin::white().withAlpha (0.4f));
+        g.drawText (hint, padArea(), juce::Justification::centred, true);
+    }
+
+    //==========================================================================
+    void refresh()
+    {
+        auto latest = readScene();
+        if (latest == scene)
+            return;
+        scene = std::move (latest);
+        controls.showKeys (! scene.keysPickSounds);
+        controls.setReading (readingText());
         repaint();
-    }
-
-    void setLevel (float level)
-    {
-        scene.level = level;
-        if (gestureMacro != nullptr)
-            gestureMacro->setValueNotifyingHost (level);
-        else
-            koni.screenWheel[(size_t) MidiLearn::wheelMod].store (juce::roundToInt (127.0f * level));
-    }
-
-    void play (int note)
-    {
-        if (note == soundingNote)
-            return;
-        const auto previous = soundingNote;
-        soundingNote = note;
-        if (note != noNote)
-            koni.keyboardState.noteOn (midiChannel, note, velocity);
-        if (previous != noNote)
-            koni.keyboardState.noteOff (midiChannel, previous, 0.0f);
-    }
-
-    void release()
-    {
-        if (! held)
-            return;
-        held = false;
-        play (noNote);
-        if (gestureMacro != nullptr)
-            gestureMacro->endChangeGesture();
-        gestureMacro = nullptr;
-        repaint();
-    }
-
-    void showMenu (juce::Point<int> screenPosition)
-    {
-        juce::PopupMenu menu;
-        menu.addSectionHeader ("Y moves");
-        for (int target = modWheelTarget; target <= macroCount; ++target)
-            menu.addItem (targetName (target), true, target == scene.verticalTarget, [safe = juce::Component::SafePointer<NotePad> (this), target]
-            {
-                if (safe != nullptr)
-                    safe->state.state.setProperty (verticalTargetProp, target, nullptr);
-            });
-        menu.addSeparator();
-        const auto* macro = macroParameter();
-        const auto learnTarget = macro != nullptr ? macro->getParameterIndex() : MidiLearn::wheelBase + MidiLearn::wheelMod;
-        addMidiLearnItems (menu, koni.midiLearn, learnTarget, targetName (scene.verticalTarget));
-        menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (juce::Rectangle<int> (1, 1).withPosition (screenPosition)));
     }
 
     void timerCallback() override
     {
-        if (held)
-            return; // tocando manda el ratón: ni el rango ni el valor cambian bajo la mano
-        const auto latest = readScene();
-        if (latest == scene)
-            return;
-        scene = latest;
-        repaint();
+        if (struckNote == PadHand::noNote) // con un sonido pulsado, sus franjas no cambian bajo la mano
+            refresh();
     }
+
+    static constexpr int ddspEngineIndex = 18;
 
     KoniSynthProcessor& koni;
     APVTS& state;
+    DdspPadZones ddspZones;
     Scene scene;
-    juce::RangedAudioParameter* gestureMacro = nullptr; // la macro que mueve el gesto en curso
-    int soundingNote = noNote;
+    PadControls controls;
     bool held = false;
+    int struckNote = PadHand::noNote; // el sonido pulsado en una batería
 };

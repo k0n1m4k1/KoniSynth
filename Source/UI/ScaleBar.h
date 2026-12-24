@@ -17,7 +17,8 @@ class ScaleBar : public juce::Component, private juce::Timer
 public:
     // Columna bajo las tres baldosas de PLAY: Transpose empieza donde la rueda PITCH (comprobado en UI/PlayDock.h)
     static constexpr int playColumn = 330;
-    static constexpr int minWidth = playColumn + 834; // con los cinco controles de la escala enteros
+    static constexpr int surfaceSwitchWidth = 124;
+    static constexpr int minWidth = playColumn + 834 + surfaceSwitchWidth + 8; // con los cinco controles de la escala enteros
 
     explicit ScaleBar (APVTS& st) : s (st)
     {
@@ -52,13 +53,12 @@ public:
             l->setJustificationType (juce::Justification::centredRight);
             addAndMakeVisible (*l);
         }
-        surfaceSwitch.setTooltip ("KEYS: the piano. PAD: an X/Y pad in its place, for any engine. The Theremin and the DDSP Neural Network show "
-                                  "their own pad; in the other engines X plays notes and Y moves the mod wheel or a macro (right-click the pad).");
+        surfaceSwitch.setTooltip ("KEYS: the piano. PAD: an X/Y pad in its place, for any engine: continuous pitch from C1 to C7 (right-click it to change the range). "
+                                  "The Theremin shows its own pad.");
         addChildComponent (surfaceSwitch);
         startTimerHz (8);
     }
 
-    // Solo en el pie del teclado acoplado: el flotante es siempre un piano
     void enableSurfaceSwitch (std::function<void (bool padWanted)> onChange)
     {
         surfaceSwitch.onClick = [this, onChange = std::move (onChange)] { onChange (surfaceSwitch.getToggleState()); };
@@ -119,8 +119,6 @@ public:
     }
 
 private:
-    static constexpr int surfaceSwitchWidth = 124;
-
     void addCombo (juce::ComboBox& c, const char* id, std::unique_ptr<APVTS::ComboBoxAttachment>& att)
     {
         if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (s.getParameter (id)))
@@ -160,9 +158,7 @@ public:
     {
         if ((int) s.getRawParameterValue ("scaleMode")->load() == ScaleQuantizer::off || CommonControls::keysPickSounds (s)) return { 0, 0 };
         const auto rootPc = (int) s.getRawParameterValue ("scaleRoot")->load();
-        const auto m = (int) ScaleQuantizer::mask ((int) s.getRawParameterValue ("scaleType")->load());
-        const auto abs = ((m << rootPc) | (m >> (12 - rootPc))) & 0xfff; // rotación de los grados a la raíz
-        return { abs, rootPc };
+        return { ScaleQuantizer::absoluteMask ((int) s.getRawParameterValue ("scaleType")->load(), rootPc), rootPc };
     }
 
 private:

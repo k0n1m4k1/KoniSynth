@@ -6,6 +6,7 @@
 #include "DdspModel.h"
 #include "DdspHarmony.h"
 #include "DdspControls.h"
+#include "../Midi/PadHand.h"
 
 //==============================================================================
 // Motor 18: DDSP Neural Network («Neural Differentiable DSP»). Cada nota es una instancia del modelo por capa del ensemble.
@@ -91,36 +92,6 @@ struct DdspEngine
         static constexpr int voiceRegisters[numParts] = { 0, 1, 3, 4 };
         const auto wanted = isVoices (family) ? voiceRegisters[part] : part;
         return juce::jmin (wanted, lastRegister (family));
-    }
-
-    // Pad X/Y: rango en semitonos (MIDI), redondeado a Do; al menos 3 octavas. Con Auto, el de toda la familia
-    static std::pair<int, int> padRange (const Ddsp::Family& family, bool wholeFamily, int registerIndex)
-    {
-        const auto chosen = juce::jlimit (0, lastRegister (family), registerIndex);
-        auto lowest = 1000.0f, highest = -1000.0f;
-        for (int k = 0; k <= lastRegister (family); ++k)
-        {
-            if (! wholeFamily && k != chosen)
-                continue;
-            lowest = std::min (lowest, family.regs[(size_t) k].lo);
-            highest = std::max (highest, family.regs[(size_t) k].hi);
-        }
-        auto low = 12 * (int) std::floor (lowest / 12.0f);
-        auto high = 12 * (int) std::ceil (highest / 12.0f);
-        if (high - low < 24)
-        {
-            low -= 12;
-            high = low + 36;
-        }
-        return { low, high };
-    }
-
-    // Nivel del pad con la curva de volumen MIDI (40 log10 y: -12 dB a la mitad); suelo de -60 dB
-    static double padDb (float y)
-    {
-        if (y <= 0.0f)
-            return -80.0;
-        return std::max (-60.0, 40.0 * std::log10 ((double) std::min (y, 1.0f)));
     }
 
     void reseed (juce::int64 newSeed)
@@ -210,6 +181,7 @@ private:
         double age = 0.0, offAge = 0.0;  // s desde el inicio y desde la suelta
         double start = 0.0;              // espera de la capa (Timing), s
         double velocity = 1.0, attackFrom = 0.0, levelAtRelease = 0.0;
+        double padLevelAtRelease = 0.0;  // dB: la caída no sigue a lo que haga después el pad
 
         // Altura
         double noteFrom = 60.0, noteTo = 60.0, glideAge = 0.0;
@@ -529,8 +501,8 @@ private:
     void moveTo (Instance& i, const Cue& cue)
     {
         i.key = cue.key;
-        i.channel = cue.channel;
         glideTo (i, targetNote (i));
+        i.channel = cue.channel; // después: el glide sale de donde esté, también si la llevaba el pad
         if (cue.attack)
             restartEnvelope (i, cue.velocity);
     }
@@ -615,21 +587,26 @@ private:
 
     int padKey() const { return juce::roundToInt (padNote) - 12 * controls.octave; }
 
-    void singPad (bool attack) { sing (lead, snapToHarmony (juce::jlimit (0, 127, padKey())), padChannel, fullVelocity, attack); }
+    // La parte de Lead va a la altura exacta de la mano; las demás, a las notas del acorde del grado más próximo
+    void singPad (bool attack)
+    {
+        for (const auto& i : instances)
+            if (i.isHeldPart (lead) && ! followsPad (i))
+                padPitch = glideNote (i, 0.0); // ya sonaba: va hasta la mano desde su nota
+        sing (lead, snapToHarmony (juce::jlimit (0, 127, padKey())), padChannel, fullVelocity, attack);
+    }
 
     void readPad()
     {
-        const auto y = params->ddspPadY->load();
+        const auto y = params->padY->load();
         const auto* family = bank != nullptr ? familyOfPart (padPart()) : nullptr; // sin modelos cargados, callado
         if (y <= 0.0f || family == nullptr)
         {
             releasePad();
             return;
         }
-        const auto range = padRange (*family, controls.autoRegister || controls.satb(), controls.registerA);
-        auto note = range.first + (double) params->ddspPadX->load() * (range.second - range.first);
-        if (params->ddspPadSnap->load() > 0.5f)
-            note = std::round (note);
+        const auto range = PadHand::Range::fromOctaves ((int) params->padLow->load(), (int) params->padHigh->load());
+        const auto note = (double) range.pitchOf (params->padX->load());
         const auto keyBefore = padKey();
         padNote = note;
         const auto starts = ! padOn;
@@ -637,7 +614,7 @@ private:
         {
             padOn = true;
             padPitch = note;
-            padLevel = padDb (y);
+            padLevel = PadHand::levelDb (y);
         }
         playPad (starts, keyBefore);
     }
@@ -675,10 +652,24 @@ private:
     void smoothPad (int n) // la mano: 30 ms en altura y 20 ms en nivel
     {
         padPitch += (padNote - padPitch) * (1.0 - Ddsp::Math::expP (-n / (0.030 * rate)));
-        padLevel += (padDb (params->ddspPadY->load()) - padLevel) * (1.0 - Ddsp::Math::expP (-n / (0.020 * rate)));
+        padLevel += (PadHand::levelDb (params->padY->load()) - padLevel) * (1.0 - Ddsp::Math::expP (-n / (0.020 * rate)));
     }
 
-    bool followsPad (const Instance& i) const { return i.channel == padChannel && ! controls.harmony(); }
+    bool followsPad (const Instance& i) const { return i.held && i.channel == padChannel && (! controls.harmony() || i.part == leader); }
+
+    void leavePad (Instance& i) const // al soltarla o apagarla: se queda en la altura y el nivel que tenía
+    {
+        if (followsPad (i))
+            settleOn (i, padPitch);
+        i.padLevelAtRelease = padLevel;
+    }
+
+    double padGain (const Instance& i) const // dB
+    {
+        if (i.channel != padChannel)
+            return 0.0;
+        return i.held ? padLevel : i.padLevelAtRelease;
+    }
 
     //==========================================================================
     // Teclas
@@ -1182,6 +1173,8 @@ private:
 
     void release (Instance& i)
     {
+        if (i.held)
+            leavePad (i);
         i.held = false;
         if (i.released)
             return;
@@ -1202,6 +1195,8 @@ private:
             i.on = false;
             return;
         }
+        if (i.held)
+            leavePad (i);
         i.fast = true;
         i.held = false;
         i.ramp = 0.0;
@@ -1547,8 +1542,7 @@ private:
         const auto velocityLoss = controls.velocityLoudness * (1.0 - (i.velocity - 1.0) / 126.0);
         const auto expressionLoss = hasExpression() ? controls.expressionDepth * (1.0 - expression (i)) : 0.0;
         const auto vibrato = controls.vibratoLoudness * vibratoAmount (i.age + ahead) * vibratoSine (i, ahead);
-        const auto pad = i.channel == padChannel ? padLevel : 0.0;
-        return reference + level - velocityLoss - expressionLoss + vibrato + i.loudness + pad;
+        return reference + level - velocityLoss - expressionLoss + vibrato + i.loudness + padGain (i);
     }
 
     // Calcula la trama del instante age + ahead en amplitudeB y filterB

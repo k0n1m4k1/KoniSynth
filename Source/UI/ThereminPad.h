@@ -6,20 +6,23 @@
 // UI: pad del theremin. X = distancia de la mano a la antena de tono (Physical) o tono lineal (Ideal); Y = volumen.
 // La rejilla marca dónde suena cada semitono según el modelo activo, incluido el descenso de tono por el
 // acoplamiento (frecuencia audible = √(Δf² - Lock²)); la zona sombreada es la de enganche (silencio).
-// Pulsar y arrastrar toca; soltar lleva el volumen a 0 (la mano se aleja de la antena).
+// Pulsar y arrastrar toca; soltar lleva el volumen a 0 (la mano se aleja de la antena). Snap, Transition, Path, Hold, lo que
+// mueve Y y el menú son los de todos los pads (UI/PadControls.h).
 // Escribe los parámetros como gestos, así el DAW puede grabarlos como automatización.
 class ThereminPad : public juce::Component
 {
 public:
     explicit ThereminPad (APVTS& s)
         : state (s),
-          pitch  (*s.getParameter ("thereminPitch"),  [this] (float v) { pitchValue = v;  repaint(); }),
-          volume (*s.getParameter ("thereminVolume"), [this] (float v) { volumeValue = v; repaint(); }),
-          range  (*s.getParameter ("thereminRange"),  [this] (float v) { rangeValue = v;  repaint(); }),
-          model  (*s.getParameter ("thereminModel"),  [this] (float v) { physical = v < 0.5f; repaint(); }),
-          fieldP (*s.getParameter ("thereminField"),  [this] (float v) { fieldValue = v;  repaint(); }),
-          lock   (*s.getParameter ("thereminLock"),   [this] (float v) { lockValue = v;   repaint(); }),
-          zero   (*s.getParameter ("thereminZero"),   [this] (float v) { zeroValue = v;   repaint(); })
+          pitch  (*s.getParameter ("thereminPitch"),  [this] (float v) { pitchValue = v;  refresh(); }),
+          volume (*s.getParameter ("thereminVolume"), [this] (float v) { volumeValue = v; refresh(); }),
+          range  (*s.getParameter ("thereminRange"),  [this] (float v) { rangeValue = v;  refresh(); }),
+          model  (*s.getParameter ("thereminModel"),  [this] (float v) { physical = v < 0.5f; refresh(); }),
+          fieldP (*s.getParameter ("thereminField"),  [this] (float v) { fieldValue = v;  refresh(); }),
+          lock   (*s.getParameter ("thereminLock"),   [this] (float v) { lockValue = v;   refresh(); }),
+          zero   (*s.getParameter ("thereminZero"),   [this] (float v) { zeroValue = v;   refresh(); }),
+          controls (*this, dynamic_cast<KoniSynthProcessor&> (s.processor), "thereminPitch", "thereminVolume",
+                    [] { return PadHand::Range { 0.0f, 1.0f }; }, [this] { refresh(); })
     {
         for (auto* a : { &pitch, &volume, &range, &model, &fieldP, &lock, &zero })
             a->sendInitialUpdate();
@@ -29,7 +32,8 @@ public:
     void paint (juce::Graphics& g) override
     {
         const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
-        const auto r = getLocalBounds().toFloat();
+        g.setOrigin (0, PadControls::stripHeight); // el pad va bajo la franja de las teclas
+        const auto r = getLocalBounds().withTrimmedBottom (PadControls::stripHeight).toFloat();
         g.setColour (juce::Colours::black.withAlpha (0.6f));
         g.fillRoundedRectangle (r, 0.0f);
         // Antenas dibujadas (decorado): la de tono, vertical y cromada, en el borde derecho (la distancia X se mide hacia
@@ -46,8 +50,7 @@ public:
         }
         g.setFont (juce::FontOptions (12.0f));
 
-        const auto topHz = (double) Theremin::lowHz * std::exp2 ((double) rangeValue);
-        field.configure (topHz, fieldValue, zeroValue);
+        configureField();
 
         auto xToPixel = [&r] (double x) { return r.getX() + r.getWidth() * (float) x; };
 
@@ -69,15 +72,7 @@ public:
         // Rejilla: una línea por semitono hasta el tono máximo; naturales más visibles que alteraciones; C con etiqueta
         for (int note = 24; note <= 120; ++note)
         {
-            const auto hz = 440.0 * std::exp2 ((note - 69) / 12.0);
-            if (hz > topHz * 1.0001)
-                break;
-
-            double x;
-            if (physical)
-                x = field.xForBeat (std::sqrt (hz * hz + (double) lockValue * lockValue)); // batido necesario para oír hz
-            else
-                x = note < Theremin::lowNote ? -1.0 : (note - Theremin::lowNote) / (12.0 * rangeValue);
+            const auto x = xOfNote (note);
             if (x < 0.0)
                 continue;
 
@@ -93,6 +88,68 @@ public:
                             juce::Rectangle<float> (px + 3.0f, r.getBottom() - 16.0f, 40.0f, 14.0f), juce::Justification::left);
         }
 
+        controls.paintMarks (g, r);
+
+        if (! held && volumeValue <= 0.0f)
+        {
+            g.setColour (juce::Colours::white.withAlpha (0.35f));
+            g.drawText (physical ? "Click & drag: X = hand distance (antenna on the right), Y = volume. Right-click: options"
+                                 : "Click & drag: X = pitch, Y = volume. Right-click: options",
+                        r, juce::Justification::centred);
+            return;
+        }
+
+        const juce::Point<float> c (xToPixel (pitchValue), r.getBottom() - controls.getVertical().position() * r.getHeight());
+        g.setColour (juce::Colour (0xff42a2c8));
+        g.drawVerticalLine (juce::roundToInt (c.x), r.getY(), r.getBottom());
+        g.fillEllipse (juce::Rectangle<float> (14.0f, 14.0f).withCentre (c));
+    }
+
+    // Destruido con el ratón pulsado (la copia flotante se cierra si cambia el motor por el host, el agente o MIDI): suelta
+    // como mouseUp, para no dejar un gesto abierto ni el theremin sonando sin mano
+    ~ThereminPad() override { release(); }
+
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        if (e.mods.isPopupMenu())
+            return controls.showMenu (e);
+        held = true;
+        controls.begin();
+        update (e);
+    }
+
+    void mouseDrag (const juce::MouseEvent& e) override { if (held) update (e); }
+
+    void mouseUp (const juce::MouseEvent&) override { release(); }
+
+    void resized() override { controls.resized(); }
+
+private:
+    void refresh()
+    {
+        controls.setReading (readingText());
+        repaint();
+    }
+
+    void release()
+    {
+        if (! held)
+            return; // clic derecho (menú): no hubo gesto
+        held = false;
+        controls.end();
+    }
+
+    void update (const juce::MouseEvent& e)
+    {
+        const auto hand = juce::jlimit (0.0f, 1.0f, e.position.x / (float) getWidth());
+        const auto padHeight = (float) juce::jmax (1, getHeight() - PadControls::stripHeight);
+        const auto y = juce::jlimit (0.0f, 1.0f, 1.0f - (e.position.y - (float) PadControls::stripHeight) / padHeight);
+        controls.move (controls.isSnapOn() ? snapped (hand) : hand, y);
+    }
+
+    juce::String readingText()
+    {
+        configureField();
         // Lectura del tono estático en la posición del pad (sin glide, LFO ni deriva)
         juce::String reading;
         double hz;
@@ -120,71 +177,36 @@ public:
             reading << (hz > 0.0 ? "sub-audio" : "locked");
         }
         reading << "   vol " << juce::roundToInt (volumeValue * 100.0f) << " %";
+        if (! controls.getVertical().movesLevel())
+            reading << "   " << controls.getVertical().text();
+        return reading;
+    }
 
-        g.setColour (juce::Colours::white.withAlpha (0.8f));
-        g.drawText (reading, r.reduced (8.0f, 4.0f).removeFromTop (16.0f), juce::Justification::left);
+    double topHz() const { return (double) Theremin::lowHz * std::exp2 ((double) rangeValue); }
+    void configureField() { field.configure (topHz(), fieldValue, zeroValue); }
 
-        if (! held && volumeValue <= 0.0f)
+    double xOfNote (int note) const // 0..1, con el campo configurado; negativo si el modelo no llega a ella
+    {
+        const auto hz = 440.0 * std::exp2 ((note - 69) / 12.0);
+        if (hz > topHz() * 1.0001)
+            return -1.0;
+        if (physical)
+            return field.xForBeat (std::sqrt (hz * hz + (double) lockValue * lockValue)); // batido necesario para oír hz
+        return note < Theremin::lowNote ? -1.0 : (note - Theremin::lowNote) / (12.0 * rangeValue);
+    }
+
+    float snapped (float hand) // la nota más cercana a la mano, de la escala del pie si está encendida
+    {
+        configureField();
+        const auto scaleMask = ScaleBar::info (state).first;
+        auto best = -1.0;
+        for (int note = 24; note <= 120; ++note)
         {
-            g.setColour (juce::Colours::white.withAlpha (0.35f));
-            g.drawText (physical ? "Click & drag: X = hand distance (antenna on the right), Y = volume. Right-click: MIDI Learn"
-                                 : "Click & drag: X = pitch, Y = volume. Right-click: MIDI Learn",
-                        r, juce::Justification::centred);
-            return;
+            const auto x = xOfNote (note);
+            if (x >= 0.0 && PadHand::isInScale (note, scaleMask) && (best < 0.0 || std::abs (x - hand) < std::abs (best - hand)))
+                best = x;
         }
-
-        const juce::Point<float> c (xToPixel (pitchValue), r.getBottom() - volumeValue * r.getHeight());
-        g.setColour (juce::Colour (0xff42a2c8));
-        g.drawVerticalLine (juce::roundToInt (c.x), r.getY(), r.getBottom());
-        g.fillEllipse (juce::Rectangle<float> (14.0f, 14.0f).withCentre (c));
-    }
-
-    // Destruido con el ratón pulsado (la copia flotante se cierra si cambia el motor por el host, el agente o MIDI): suelta
-    // como mouseUp, para no dejar un gesto abierto ni el theremin sonando sin mano
-    ~ThereminPad() override { release(); }
-
-    void mouseDown (const juce::MouseEvent& e) override
-    {
-        if (e.mods.isPopupMenu())
-            return showLearnMenu (e.getScreenPosition());
-        held = true;
-        pitch.beginGesture();
-        volume.beginGesture();
-        update (e);
-    }
-
-    void mouseDrag (const juce::MouseEvent& e) override { if (held) update (e); }
-
-    void mouseUp (const juce::MouseEvent&) override { release(); }
-
-private:
-    void release()
-    {
-        if (! held)
-            return; // clic derecho (menú): no hubo gesto
-        held = false;
-        volume.setValueAsPartOfGesture (0.0f);
-        pitch.endGesture();
-        volume.endGesture();
-    }
-
-    // Clic derecho: MIDI Learn y Clear MIDI de cada eje por separado (X = Theremin Pitch, Y = Theremin Volume), para tocar
-    // con dos mandos del controlador (p. ej. un fader para el tono y el pedal de expresión para el volumen)
-    void showLearnMenu (juce::Point<int> screenPos) // el menú sale donde se hizo clic
-    {
-        auto& learn = dynamic_cast<KoniSynthProcessor&> (state.processor).midiLearn;
-        juce::PopupMenu m;
-        for (auto [id, name] : { std::pair<const char*, const char*> { "thereminPitch", "Pitch (X)" }, { "thereminVolume", "Volume (Y)" } })
-            addMidiLearnItems (m, learn, state.getParameter (id)->getParameterIndex(), name);
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (juce::Rectangle<int> (1, 1).withPosition (screenPos)));
-    }
-
-    void update (const juce::MouseEvent& e)
-    {
-        const auto x = juce::jlimit (0.0f, 1.0f, e.position.x / (float) getWidth());
-        const auto y = juce::jlimit (0.0f, 1.0f, 1.0f - e.position.y / (float) getHeight());
-        pitch.setValueAsPartOfGesture (x);
-        volume.setValueAsPartOfGesture (y);
+        return best < 0.0 ? hand : (float) best;
     }
 
     float pitchValue = 0.5f, volumeValue = 0.0f, rangeValue = 3.0f, fieldValue = 10.0f, lockValue = 12.0f, zeroValue = 60.0f;
@@ -192,4 +214,5 @@ private:
     ThereminField field;
     APVTS& state; // antes de los attachments: orden de inicialización
     juce::ParameterAttachment pitch, volume, range, model, fieldP, lock, zero;
+    PadControls controls;
 };

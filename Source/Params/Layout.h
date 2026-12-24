@@ -410,6 +410,12 @@ static APVTS::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "thereminZero", 1 },  "Theremin Zero",  NormalisableRange<float> (20.0f, 90.0f), 60.0f, centimetres));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "thereminPitch", 1 },  "Theremin Pitch", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "thereminVolume", 1 }, "Theremin Volume", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
+    // Pad X/Y de los demás motores (UI/NotePad.h): altura continua y nivel (0 = callado, como la mano lejos de la antena en el Theremin). Interpretación: fuera de los presets
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "padX", 1 }, "Pad Pitch", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "padY", 1 }, "Pad Level", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
+    const StringArray padOctaves { "C-1", "C0", "C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9" }; // PadHand::Range
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "padLow", 1 }, "Pad Lowest Note", padOctaves, 2));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "padHigh", 1 }, "Pad Highest Note", padOctaves, 8));
 
     // Casio VL-1: sustituye a las voces (monofónico). Dígitos 0..9 como el código ADSR de 8 cifras del VL-1
     // (sonido, A, D, SL, ST, R, V, T). Tempo -9..9 del VL-1: tick = 192·(15 - T) ciclos de 200 kHz (Engines/VL1.h)
@@ -1863,10 +1869,6 @@ static APVTS::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspLead", 1 }, "DDSP Harmony Lead", StringArray { "Soprano", "Alto", "Tenor", "Bass" }, 0));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspFollow", 1 }, "DDSP Harmony Follow", NormalisableRange<float> (0.0f, 1000.0f), 0.0f, millis));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspFollowers", 1 }, "DDSP Harmony Followers", StringArray { "All", "Lower Voices" }, 0));
-    // Pad X/Y: altura continua y nivel (0 = callado, como la mano lejos de la antena en el Theremin). Interpretación: fuera de los presets
-    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspPadX", 1 }, "DDSP Pad Pitch", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
-    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspPadY", 1 }, "DDSP Pad Level", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
-    l.add (std::make_unique<AudioParameterBool> (ParameterID { "ddspPadSnap", 1 }, "DDSP Pad Snap", false));
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspPartFamS", 1 }, "DDSP S Family", StringArray { "Same", "Voices", "Strings", "Brass", "Woodwinds", "Saxophones" }, 0));
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspPartFamA", 1 }, "DDSP A Family", StringArray { "Same", "Voices", "Strings", "Brass", "Woodwinds", "Saxophones" }, 0));
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspPartFamT", 1 }, "DDSP T Family", StringArray { "Same", "Voices", "Strings", "Brass", "Woodwinds", "Saxophones" }, 0));

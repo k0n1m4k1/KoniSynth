@@ -262,6 +262,7 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         startSample (note);
         startString (juce::MidiMessage::getMidiNoteInHertz (note) * KoniTuning::ratio (note));
         bendSmoothed = params.pitchBend.load();
+        padSmoothed = params.padBend.load();
         modSmoothed  = params.modWheel.load() * params.modWheelDepth->load();
         cutoffKnob = cutoffKnobTarget = params.cutoff->load(); // la nota nueva empieza en el Cutoff actual, sin rampa
         filter.reset();
@@ -461,6 +462,7 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         const auto glideMs = params.glide->load();
         const auto glideCoef = glideMs > 0.0f ? std::exp (-1.0f / (0.001f * glideMs * (float) sampleRate)) : 0.0f;
         bendTarget  = params.pitchBend.load();
+        padTarget   = params.padBend.load();
         modTarget   = params.modWheel.load() * params.modWheelDepth->load();
         wheelTarget = params.modWheel.load();
         const auto mpe = params.mpeOn->load() > 0.5f;
@@ -753,6 +755,7 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
 
             // Pitch bend y rueda: suavizados con un polo de 5 ms (el MIDI llega con resolución de bloque)
             bendSmoothed += controlCoef * (bendTarget - bendSmoothed);
+            padSmoothed  += controlCoef * (padTarget - padSmoothed); // aparte: la fuente Pitch Bend de la matriz es solo la rueda
             modSmoothed  += controlCoef * (modTarget - modSmoothed);
             wheelSmoothed += controlCoef * (wheelTarget - wheelSmoothed);
             timbreSmoothed += controlCoef * (mpeTimbre - timbreSmoothed);
@@ -765,7 +768,7 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
                 if (std::abs (cutoffKnob / cutoffKnobTarget - 1.0f) < 1.0e-4f)
                     cutoffKnob = cutoffKnobTarget;
             }
-            auto semis = bendSmoothed + memberBendSmoothed + glideSemis + pitchEnvAmount * pitchEnvValue + fineSemis;
+            auto semis = bendSmoothed + padSmoothed + memberBendSmoothed + glideSemis + pitchEnvAmount * pitchEnvValue + fineSemis;
             // Seguimiento de teclado del filtro con el glide: la tensión de teclado ya deslizada mueve también el corte, como
             // en el Minimoog (Minimoog.h:560). Antes el corte saltaba a la nota nueva al pulsar y el tono llegaba después
             const auto glideFilterOct = filterKeyPerSemi * glideSemis;
@@ -4118,6 +4121,7 @@ private:
     const WavetableSlot& osc2WavetableSlot;
     const WavetableSlot& osc3WavetableSlot;
     double wtPhase = 0.0;
+    float padTarget = 0.0f, padSmoothed = 0.0f; // pad de KEYS (semitonos)
     float bendTarget = 0.0f, modTarget = 0.0f, bendSmoothed = 0.0f, modSmoothed = 0.0f, controlCoef = 1.0f;
     float cutoffKnob = 1000.0f, cutoffKnobTarget = 1000.0f; // Cutoff (Hz) suavizado por muestra y su valor del bloque
     float glideSemis = 0.0f, pitchEnvValue = 0.0f;

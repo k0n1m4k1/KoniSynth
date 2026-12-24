@@ -169,9 +169,10 @@ struct FmEngine
         auto control = [&] (int n, double& pitchMul, double& ampDepth)
         {
             ampDepth = ampA / 256.0;
-            bendSmoothed += (1.0f - std::pow (1.0f - bendCoef, (float) n)) * (p.pitchBend.load() - bendSmoothed);
+            bendSmoothed += (1.0f - std::pow (1.0f - bendCoef, (float) n)) * (p.bendSemitones() - bendSmoothed);
             // DX7: el pitch bend del firmware entra en el mismo registro de tono (dx7Bend); Clean: el de KoniSynth, suave
-            pitchMul = hwMode ? std::exp2 ((pitchReg + bendReg) / 16384.0 + tune / 1200.0)
+            // (el pad de KEYS no existe en el DX7: su altura se suma fuera del registro)
+            pitchMul = hwMode ? std::exp2 ((pitchReg + bendReg) / 16384.0 + (tune + 100.0 * p.padBend.load()) / 1200.0)
                               : std::exp2 (pitchReg / 16384.0 + (tune + 100.0 * bendSmoothed) / 1200.0);
         };
         auto midiIt = midi.cbegin();

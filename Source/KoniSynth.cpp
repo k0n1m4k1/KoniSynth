@@ -131,6 +131,7 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "Midi/Controllers/YamahaPsrEw425.h"
 #include "Midi/Controllers/ArturiaKeyLab88Mk3.h"
 
+#include "Midi/PadHand.h"
 #include "Midi/Arpeggiator.h"
 
 #include "Midi/StepSequencer.h"
@@ -991,6 +992,89 @@ public:
         return (float) (m.getPitchWheelValue() - 8192) / 8192.0f * params.bendRange->load();
     }
 
+    // Teclas que eligen un sonido: la Drum Machine y las partes de ritmo del MT-32 y del GUS
+    bool keysPickSounds() const
+    {
+        const auto engine = (int) params.engine->load();
+        return engine == 5 || (engine == 14 && params.mt32Mode->load() > 0.5f) || (engine == 15 && params.gusMode->load() > 0.5f);
+    }
+
+    // Pad X/Y en los motores que se tocan por notas: las suyas se añaden a las del bloque. El Theremin y el DDSP leen su pad ellos
+    // mismos, y donde cada tecla es un sonido no hay altura que deslizar. Al cambiar de motor, la nota mantenida (Hold) se apaga
+    void playPadHand (juce::MidiBuffer& midi, int numSamples, bool hasOtherNotes)
+    {
+        constexpr int thereminIndex = 1, ddspIndex = 18, channel = 1;
+        constexpr float velocity = 0.8f; // como las placas del Stylophone: el pad no mide la fuerza
+        const auto engine = (int) params.engine->load();
+        if (engine != padEngine && soundingPad != nullptr)
+            silencePad (soundingPad);
+        padEngine = engine;
+        const auto* levelId = engine == thereminIndex ? "thereminVolume" : "padY";
+        soundingPad = apvts.getParameter (levelId)->getValue() > 0.0f ? levelId : nullptr;
+
+        PadHand::Input hand;
+        const auto range = PadHand::Range::fromOctaves ((int) params.padLow->load(), (int) params.padHigh->load());
+        hand.pitch = range.pitchOf (params.padX->load());
+        if (engine != thereminIndex && engine != ddspIndex && ! keysPickSounds())
+            hand.y = params.padY->load();
+        if ((int) params.scaleMode->load() != ScaleQuantizer::off)
+            hand.scaleMask = ScaleQuantizer::absoluteMask ((int) params.scaleType->load(), (int) params.scaleRoot->load());
+        hand.widestOffset = takesPitchByMidi() ? PadHand::midiRange : range.width();
+        hand.hasOtherNotes = hasOtherNotes;
+        const auto notes = padHand.advance (numSamples / getSampleRate(), hand);
+        const auto play = [&] (const juce::MidiMessage& message)
+        {
+            midi.addEvent (message, 0);
+            keyboardState.processNextMidiEvent (message); // el piano en pantalla la muestra
+        };
+        if (notes.on != PadHand::noNote)
+            play (juce::MidiMessage::noteOn (channel, notes.on, velocity));
+        if (notes.off != PadHand::noNote)
+            play (juce::MidiMessage::noteOff (channel, notes.off));
+        params.padBend = padHand.offset();
+    }
+
+    void silencePad (const char* levelId) // suelta la nota que mantiene ese pad
+    {
+        if (auto* level = apvts.getParameter (levelId); level->getValue() > 0.0f)
+            level->setValueNotifyingHost (0.0f);
+    }
+
+    // Motores que solo reciben la altura por MIDI: MT-32, GUS y FM-1
+    bool takesPitchByMidi() const
+    {
+        const auto engine = (int) params.engine->load();
+        return engine >= 14 && engine <= 16;
+    }
+
+    // Pad de KEYS en esos motores: pitch bend con el rango abierto a 24 semitonos (RPN 0) mientras dura el desvío; después
+    // vuelve el suyo, 12 en el MT-32 y 2 en los demás. Va delante de las notas del bloque
+    void sendPadBend (juce::MidiBuffer& midi)
+    {
+        constexpr int centre = 8192, channel = 1;
+        const auto bend = params.padBend.load();
+        const auto isBent = bend != 0.0f;
+        if (! takesPitchByMidi() || (! isBent && ! padRangeOpen))
+            return;
+        bendScratch.clear();
+        const auto sendRange = [this] (int semitones)
+        {
+            for (const auto [controller, value] : { std::pair (101, 0), std::pair (100, 0), std::pair (6, semitones), std::pair (101, 127), std::pair (100, 127) })
+                bendScratch.addEvent (juce::MidiMessage::controllerEvent (channel, controller, value), 0);
+        };
+        if (isBent && ! padRangeOpen)
+            sendRange ((int) PadHand::midiRange);
+        const auto wheel = juce::jlimit (0, 16383, centre + juce::roundToInt ((float) centre * bend / PadHand::midiRange));
+        if (wheel != padWheel || isBent != padRangeOpen)
+            bendScratch.addEvent (juce::MidiMessage::pitchWheel (channel, wheel), 0);
+        if (! isBent)
+            sendRange ((int) params.engine->load() == 14 ? 12 : 2);
+        padWheel = wheel;
+        padRangeOpen = isBent;
+        bendScratch.addEvents (midi, 0, -1, 0);
+        midi.swapWith (bendScratch);
+    }
+
     void processSegment (juce::AudioBuffer<float>& ioBuffer, juce::MidiBuffer& midi)
     {
         juce::ScopedNoDenormals noDenormals;
@@ -1225,6 +1309,7 @@ public:
         }
         else
             keyboardState.processNextMidiBuffer (midi, 0, numSamples, true); // mezcla las notas del teclado en pantalla
+        playPadHand (midi, numSamples, noteOns() > 0);
         if (agentInControl)
         {
             userNoteOns += noteOns() - beforeKeyboard; // teclado en pantalla
@@ -1242,10 +1327,8 @@ public:
         {
             // Transpose y escala (Midi/ScaleQuantizer.h). En la Drum Machine y la parte de ritmo del MT-32 la nota elige el
             // sonido: ahí no se transpone ni se ajusta
-            const auto eng = (int) params.engine->load();
-            const auto noteIsSound = eng == 5 || (eng == 14 && params.mt32Mode->load() > 0.5f) || (eng == 15 && params.gusMode->load() > 0.5f);
             noteScale.process (midi, (int) params.keyTranspose->load(), (int) params.scaleMode->load(), (int) params.scaleRoot->load(),
-                           (int) params.scaleType->load(), (int) params.scaleRound->load(), noteIsSound);
+                           (int) params.scaleType->load(), (int) params.scaleRound->load(), keysPickSounds());
         }
         tuning.filterNotes (midi); // teclas sin mapear del .kbm ('x') o filtradas por el maestro MTS-ESP
 
@@ -1326,6 +1409,8 @@ public:
                 orderFlush.clear();
             }
         }
+
+        sendPadBend (midi);
 
         // Motor: Synth (voces), Theremin, Casio VL-1 o Stylophone; al cambiar de motor se cortan las notas para que no queden congeladas
         const auto engine = (int) params.engine->load();
@@ -1584,6 +1669,7 @@ public:
             else if (paraSynth.getVoice (0)->isVoiceActive())
                 paraSynth.allNotesOff (0, false);
         }
+        padHand.applyLevel (buffer, numSamples);
         // Nivel fijo del motor (engineTrimDb, Layout.h), con rampa por bloque al cambiar de motor
         {
             const auto trim = gainLinearFromDb (engineTrimFor (engine));
@@ -2445,6 +2531,13 @@ public:
                         xml->removeChildElement (xml->getChildByName ("PAIA"), true);
                 }
 
+                // La nota que mantenía un pad con Hold no vuelve a sonar al abrir el proyecto. Sin Hold, un nivel distinto de 0 es
+                // del DAW: se respeta
+                if (xml->getBoolAttribute ("padHold"))
+                    for (const auto* id : { "padY", "thereminVolume" })
+                        if (auto* level = xml->getChildByAttribute ("id", id))
+                            level->setAttribute ("value", 0.0);
+
                 // Estados anteriores al KSL del OPL en dB/oct (sin la marca kslDb="1"): con OPL2/OPL3 se intercambian 1 y 2 para que suene
                 // igual. La marca no se queda en el estado: la pone getStateInformation al guardar
                 if (xml->getIntAttribute (kslDbAttribute, 0) != 1)
@@ -3219,6 +3312,11 @@ public:
     // 0-127; -1 nada; el audio lo recoge al principio del bloque); wheelShown, el último bend global y CC 1 que llegaron a
     // los motores (controlador, asignaciones, pantalla y .mid), para dibujarlas
     std::array<std::atomic<int>, MidiLearn::wheelCount> screenWheel { -1, -1 };
+    PadHand padHand;         // altura y nivel del pad X/Y (UI/NotePad.h)
+    int padEngine = -1;        // el motor del último bloque; -1, ninguno aún
+    const char* soundingPad = nullptr; // el nivel del pad que sonaba en él; nulo, ninguno
+    int padWheel = 8192;       // último pitch bend mandado por sendPadBend
+    bool padRangeOpen = false; // con el rango abierto a 24 semitonos
     std::array<std::atomic<int>, MidiLearn::wheelCount> wheelShown { 8192, 0 };
     bool lastChordFirst = true;
     juce::MidiBuffer splitHead = [] { juce::MidiBuffer b; b.ensureSize (4096); return b; }(),  // processBlock partido en un CC 120
@@ -3367,6 +3465,9 @@ private:
     // con un control mantenido (Theremin, monitor de entrada) vuelve a sonar en cuanto llega su señal
     void panic()
     {
+        silencePad ("padY");
+        silencePad ("thereminVolume");
+        padHand.reset();
         allVoicesOff();
         keyboardState.allNotesOff (0); // suelta también las teclas pulsadas en pantalla
         agentSession.revokeRequested.store (true); // PANIC también cierra la sesión del agente (AgentSession::tick)
@@ -4453,7 +4554,6 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/PresetBar.h"
 #include "UI/PresetBrowser.h"
 
-#include "UI/ThereminPad.h"
 #include "UI/StylophonePad.h"
 #include "UI/DdspPad.h"
 
@@ -4477,6 +4577,10 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/Dx7Panel.h" // panel del motor FM 6-Op con la disposición del DX7
 #include "UI/PolivoksPanel.h" // panel del motor Polivoks con la disposición del aparato
 #include "UI/PanelSwitch.h"    // interruptor deslizante de los paneles de Theremin y Stylophone
+#include "UI/CommonControls.h" // qué controles comunes no actúan en cada motor (ScaleBar, PlayDock)
+#include "UI/ScaleBar.h"
+#include "UI/PadControls.h" // opciones y menú comunes a los pads X/Y
+#include "UI/ThereminPad.h"
 #include "UI/ThereminPanel.h"  // panel del motor Theremin con la estética del aparato (tras ModViews: LfoView)
 #include "UI/StylophonePanel.h" // paneles 1968 / S-1 / Gen X-2 del motor Stylophone (tras ModViews: StageEnvView)
 #include "UI/OmnichordPanel.h"  // paneles OM-27 / OM-84 del motor Omnichord: botones de acorde, placa y ritmos
@@ -4507,8 +4611,6 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/SettingsPanel.h"
 #include "UI/ControllerSetupPanel.h"
 #include "UI/MidiMappingsPanel.h"
-#include "UI/CommonControls.h" // qué controles comunes no actúan en cada motor (ScaleBar, PlayDock)
-#include "UI/ScaleBar.h"
 #include "UI/NotePad.h" // pad X/Y de KEYS (tras ScaleBar: la escala que marca)
 
 #include "UI/AgentCard.h"

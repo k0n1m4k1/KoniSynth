@@ -253,7 +253,7 @@ struct Omnichord
                 }
             }
 
-            bendSmoothed += bendCoef * (p.pitchBend.load() - bendSmoothed);
+            bendSmoothed += bendCoef * (p.bendSemitones() - bendSmoothed);
             const auto pitchMul = std::exp2 ((tune + 100.0 * bendSmoothed) / 1200.0);
 
             // Cadenas divisoras: fase de cada función a f / 4 (dos octavas bajo la ventana); toma de octava m = fase × 2^(m+2)

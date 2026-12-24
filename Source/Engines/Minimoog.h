@@ -459,7 +459,7 @@ private:
         const auto white = 2.0 * rng.nextDouble() - 1.0;
         const auto pink = pinkStep (white), red = redStep (white);
         const auto noiseMod = c.pink ? red * redModGain : pink * pinkModGain;
-        const auto bendSt = (double) p.pitchBend.load();
+        const auto bendSt = (double) p.bendSemitones();
         // Entrada externa (común): la del proyecto o, con Output Feedback, la propia salida (el cable de la salida a EXT. INPUT)
         double ext = 0.0;
         {

@@ -16,7 +16,7 @@ inline juce::String tx (const juce::String& s) { return s.replace ("~", u8 ("\xc
 inline juce::String percent (float v) { return juce::String (juce::roundToInt (100.0f * v)) + " %"; }
 inline juce::String num (float v, int d = 1) { return d == 0 ? juce::String (juce::roundToInt (v)) : juce::String (v, d); } // juce::String (v, 0) no redondea: escribe todos los decimales
 // Nombre corto de un registro, inequívoco (Vln y Vla, no "Vio"): la misma tabla que el pad X/Y
-inline juce::String shortReg (const juce::String& n) { return DdspPad::shortName (n); }
+inline juce::String shortReg (const juce::String& n) { return DdspPadZones::shortName (n); }
 inline const char* const famShort[] = { "Voices", "Strings", "Brass", "Winds", "Sax" };
 inline const char* const famLong[] = { "Voices", "Strings", "Brass", "Woodwinds", "Saxophones" };
 inline const char* const partNames = "SATB";

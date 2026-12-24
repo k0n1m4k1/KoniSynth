@@ -29,6 +29,12 @@ struct ScaleQuantizer
         return masks[juce::jlimit (0, (int) std::size (masks) - 1, scale)];
     }
 
+    static int absoluteMask (int scale, int root) // la escala desde su raíz, en clases de nota (bit 0 = C)
+    {
+        const auto degrees = (int) mask (scale);
+        return ((degrees << root) | (degrees >> (12 - root))) & 0xfff;
+    }
+
     static bool inScale (int note, int root, juce::uint16 m) { return ((m >> (((note - root) % 12 + 12) % 12)) & 1u) != 0; }
 
     // Nota de la escala para 'note' (0..127; la escala tiene grados en cada octava, así que hay una a menos de 12 semitonos)

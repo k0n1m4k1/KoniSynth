@@ -1240,7 +1240,7 @@ private:
     {
         if (ddspPadWindow != nullptr)
             return closeDdspPad();
-        auto body = std::make_unique<DdspPad> (koni);
+        auto body = std::make_unique<NotePad> (koni);
         body->setLookAndFeel (&lookAndFeel); // una ventana propia no hereda el tema del editor
         ddspPadWindow = std::make_unique<SurfaceWindow> ("KoniSynth DDSP X/Y Pad", std::move (body), 900, 340,
                                                          [safe = juce::Component::SafePointer<KoniSynthEditor> (this)]
@@ -1815,6 +1815,8 @@ private:
                 if (safe != nullptr) juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->setKeyboardMode (0); }); // al cerrar: vuelve abajo
             });
             floatingKeyboard->keys.scaleInfo = [this] { return ScaleBar::info (koni.apvts); };
+            keysWindowGrowth = 0;
+            floatingKeyboard->bar.enableSurfaceSwitch ([this] (bool padWanted) { setPadInKeys (padWanted); });
             floatingKeyboard->bar.onChanged = [this]
             {
                 keyboard.repaint();
@@ -1862,6 +1864,8 @@ private:
         r.removeFromRight (6);
         w.keys.setBounds (r);
         w.keys.setKeyWidth ((float) r.getWidth() / 52.0f); // ~4 octavas y media visibles
+        if (keysPad != nullptr && keysPadFloats)
+            keysPad->setBounds (r);
     }
 
     // Al abrir o cerrar una capa con el teclado flotante: la ventana crece o encoge en lo que cambia la capa (el teclado
@@ -1903,24 +1907,45 @@ private:
     {
         if (forEngine == 1)
             return std::make_unique<ThereminPad> (koni.apvts);
-        if (forEngine == 18)
-            return std::make_unique<DdspPad> (koni);
         return std::make_unique<NotePad> (koni);
     }
 
-    // El pad de KEYS es el del motor elegido: se rehace al cambiar de motor y se quita al volver al piano, plegar o flotar
+    // El pad de KEYS es el del motor elegido: se rehace al cambiar de motor o al pasar a la ventana de KEYS, y se quita al volver
+    // al piano o plegar
     void syncKeysPad()
     {
+        const auto isFloating = floatingKeyboard != nullptr;
         scaleBar.showPadSelected (padInKeys());
-        const auto wanted = padInKeys() && keyboardMode() == 0 ? engine : -1;
-        if (wanted == keysPadEngine)
+        if (isFloating)
+            floatingKeyboard->bar.showPadSelected (padInKeys());
+        const auto wanted = padInKeys() && keyboardMode() != 1 ? engine : -1;
+        if (wanted == keysPadEngine && isFloating == keysPadFloats)
             return;
         keysPad.reset();
         keysPadEngine = wanted;
-        if (wanted < 0)
-            return;
-        keysPad = std::make_unique<KeysPad> (makeKeysPad (wanted));
-        content.addAndMakeVisible (*keysPad, content.getIndexOfChildComponent (&rowsView) + 1); // sobre el rack y bajo las capas de PLAY
+        keysPadFloats = isFloating;
+        if (wanted >= 0)
+            keysPad = std::make_unique<KeysPad> (makeKeysPad (wanted));
+        if (isFloating)
+            showPadInKeysWindow();
+        else if (keysPad != nullptr)
+            content.addAndMakeVisible (*keysPad, content.getIndexOfChildComponent (&rowsView) + 1); // sobre el rack y bajo las capas de PLAY
+    }
+
+    // En su ventana, el pad tapa el teclado; si es bajo, la ventana crece y al volver al piano recupera su alto
+    void showPadInKeysWindow()
+    {
+        auto& body = floatingKeyboard->body;
+        auto growth = -keysWindowGrowth;
+        if (keysPad != nullptr)
+        {
+            body.addAndMakeVisible (*keysPad);
+            keysPad->setBounds (floatingKeyboard->keys.getBounds());
+            growth = juce::jmax (0, KeysPad::preferredHeight - floatingKeyboard->keys.getHeight());
+        }
+        keysWindowGrowth += growth;
+        if (growth != 0)
+            floatingKeyboard->setContentComponentSize (body.getWidth(), body.getHeight() + growth);
     }
 
     // Ventana flotante del pad: se crea con la superficie del motor actual y se cierra si el motor no tiene, o al cambiar
@@ -4733,7 +4758,7 @@ private:
     // debajo, tapado, y así el teclado del PC conserva a quién tocar
     struct KeysPad : juce::Component
     {
-        static constexpr int preferredHeight = 200;
+        static constexpr int preferredHeight = 200 + PadControls::stripHeight;
 
         explicit KeysPad (std::unique_ptr<juce::Component> surface) : pad (std::move (surface))
         {
@@ -4748,6 +4773,8 @@ private:
     };
     std::unique_ptr<KeysPad> keysPad; // nulo: se ve el piano
     int keysPadEngine = -1;
+    bool keysPadFloats = false;
+    int keysWindowGrowth = 0; // px que creció la ventana de KEYS para el pad
     std::unique_ptr<SurfaceWindow> floatingPad;
     int floatingPadEngine = -1;
     std::unique_ptr<SurfaceWindow> ddspPadWindow; // pad X/Y del DDSP (toggleDdspPad)

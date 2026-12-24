@@ -124,7 +124,7 @@ struct AnsEngine
         const auto emulsion = p.ansEmulsion->load();
         std::array<float, 20> reg {};
         for (int b = 0; b < 20; ++b) reg[(size_t) b] = p.ansReg[(size_t) b]->load();
-        const auto bend = std::exp2 ((p.pitchBend.load() * 100.0 + p.fineTune->load()) / 1200.0);
+        const auto bend = std::exp2 ((p.bendSemitones() * 100.0 + p.fineTune->load()) / 1200.0);
         // Rotaciones por tono (frecuencia fija por tono; el pitch bend las desplaza todas)
         for (int k = 0; k < AnsScore::kRows; ++k)
         {

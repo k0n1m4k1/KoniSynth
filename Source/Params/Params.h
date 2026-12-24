@@ -184,7 +184,7 @@ struct Params
         ddspOutLevel = get ("ddspOutLevel"); ddspPolyMode = get ("ddspPolyMode"); ddspVoices = get ("ddspVoices"); ddspPriority = get ("ddspPriority");
         ddspSlur = get ("ddspSlur"); ddspOctave = get ("ddspOctave"); ddspEnsOn = get ("ddspEnsOn"); ddspEnsMode = get ("ddspEnsMode");
         ddspEnsCast = get ("ddspEnsCast"); ddspEnsSize = get ("ddspEnsSize"); ddspEnsDetune = get ("ddspEnsDetune"); ddspEnsTiming = get ("ddspEnsTiming");
-        ddspEnsWidth = get ("ddspEnsWidth"); ddspEnsVibSpread = get ("ddspEnsVibSpread"); ddspSatbAssign = get ("ddspSatbAssign"); ddspHarmKey = get ("ddspHarmKey"); ddspHarmScale = get ("ddspHarmScale"); ddspFollow = get ("ddspFollow"); ddspFollowers = get ("ddspFollowers"); ddspLead = get ("ddspLead"); ddspPadX = get ("ddspPadX"); ddspPadY = get ("ddspPadY"); ddspPadSnap = get ("ddspPadSnap"); ddspPartFamS = get ("ddspPartFamS");
+        ddspEnsWidth = get ("ddspEnsWidth"); ddspEnsVibSpread = get ("ddspEnsVibSpread"); ddspSatbAssign = get ("ddspSatbAssign"); ddspHarmKey = get ("ddspHarmKey"); ddspHarmScale = get ("ddspHarmScale"); ddspFollow = get ("ddspFollow"); ddspFollowers = get ("ddspFollowers"); ddspLead = get ("ddspLead"); padX = get ("padX"); padY = get ("padY"); padLow = get ("padLow"); padHigh = get ("padHigh"); ddspPartFamS = get ("ddspPartFamS");
         ddspPartFamA = get ("ddspPartFamA"); ddspPartFamT = get ("ddspPartFamT"); ddspPartFamB = get ("ddspPartFamB"); ddspEnsColorSpread = get ("ddspEnsColorSpread");
         ddspEnsEffortSpread = get ("ddspEnsEffortSpread"); ddspEnsLoudSpread = get ("ddspEnsLoudSpread"); ddspMaxInstances = get ("ddspMaxInstances"); ddspPartLevelS = get ("ddspPartLevelS");
         ddspPartLevelA = get ("ddspPartLevelA"); ddspPartLevelT = get ("ddspPartLevelT"); ddspPartLevelB = get ("ddspPartLevelB");
@@ -309,6 +309,8 @@ struct Params
     // Interpretación (no son parámetros): los escribe processBlock desde el MIDI entrante (pitch bend en semitonos ya
     // escalado por Bend Range; rueda de modulación 0..1). Mismo hilo que las voces.
     std::atomic<float> pitchBend { 0.0f }, modWheel { 0.0f };
+    std::atomic<float> padBend { 0.0f }; // desvío continuo del pad de KEYS, en semitonos (Midi/PadHand.h)
+    float bendSemitones() const { return pitchBend.load() + padBend.load(); }
     // Calidad del ladder del Synth aplicada (0 Classic 1x, 1 Balanced 2x + ADAA, 2 High Quality 4x). No es un parámetro: la
     // escribe el hilo de audio solo cuando no suena ninguna voz del Synth (todas las voces usan siempre el mismo modo)
     std::atomic<int> ladderQuality { 0 };
@@ -388,7 +390,7 @@ struct Params
                        *ddspVelLoud {}, *ddspExprDepth {}, *ddspTimbreFollow {}, *ddspExprEffort {}, *ddspNoise {}, *ddspBright {},
                        *ddspFormant {}, *ddspHarmonics {}, *ddspOutLevel {}, *ddspPolyMode {}, *ddspVoices {}, *ddspPriority {},
                        *ddspSlur {}, *ddspOctave {}, *ddspEnsOn {}, *ddspEnsMode {}, *ddspEnsCast {}, *ddspEnsSize {},
-                       *ddspEnsDetune {}, *ddspEnsTiming {}, *ddspEnsWidth {}, *ddspEnsVibSpread {}, *ddspSatbAssign {}, *ddspHarmKey {}, *ddspHarmScale {}, *ddspFollow {}, *ddspFollowers {}, *ddspLead {}, *ddspPadX {}, *ddspPadY {}, *ddspPadSnap {}, *ddspPartFamS {},
+                       *ddspEnsDetune {}, *ddspEnsTiming {}, *ddspEnsWidth {}, *ddspEnsVibSpread {}, *ddspSatbAssign {}, *ddspHarmKey {}, *ddspHarmScale {}, *ddspFollow {}, *ddspFollowers {}, *ddspLead {}, *padX {}, *padY {}, *padLow {}, *padHigh {}, *ddspPartFamS {},
                        *ddspPartFamA {}, *ddspPartFamT {}, *ddspPartFamB {}, *ddspEnsColorSpread {}, *ddspEnsEffortSpread {}, *ddspEnsLoudSpread {},
                        *ddspMaxInstances {}, *ddspPartLevelS {}, *ddspPartLevelA {}, *ddspPartLevelT {}, *ddspPartLevelB {};
     std::atomic<float> *fmTranspose {}, *fmOscSync {}, *fmLfoSync {};
