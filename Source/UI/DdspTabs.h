@@ -9,8 +9,8 @@
 class DdspBoards : public juce::Component
 {
 public:
-    DdspBoards (std::shared_ptr<DdspUi::Model> model, const DdspUi::Actions& actions)
-        : boards { DdspUi::makeModelBoard (model, actions), DdspUi::makeArtBoard (model, actions), DdspUi::makePitchBoard (model, actions) }
+    DdspBoards (std::shared_ptr<DdspUi::PanelState> panelState, const DdspUi::Actions& actions)
+        : boards { DdspUi::makeModelBoard (panelState, actions), DdspUi::makeArtBoard (panelState, actions), DdspUi::makePitchBoard (panelState, actions) }
     {
         for (auto& board : boards)
             addChildComponent (*board);

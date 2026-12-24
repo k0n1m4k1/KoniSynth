@@ -1208,10 +1208,10 @@ private:
             });
     }
     // Estado común de los tres módulos y sus diálogos: vive mientras lo use alguno
-    std::shared_ptr<DdspUi::Model> ddspUi()
+    std::shared_ptr<DdspUi::PanelState> ddspUi()
     {
         auto m = ddspShared.lock();
-        if (m == nullptr) ddspShared = m = std::make_shared<DdspUi::Model> (koni);
+        if (m == nullptr) ddspShared = m = std::make_shared<DdspUi::PanelState> (koni);
         return m;
     }
     DdspUi::Actions ddspActions()
@@ -4860,7 +4860,7 @@ private:
     LazyPanel<N64Panel> n64Panel;             // ídem con n64Section
     LazyPanel<MinimoogPanel> minimoogPanel;   // ídem con mmSection
     LazyPanel<DdspBoards> ddspPanel; // ídem con el del DDSP
-    std::weak_ptr<DdspUi::Model> ddspShared;
+    std::weak_ptr<DdspUi::PanelState> ddspShared;
     LazyPanel<OplBoardPanel> oplBoardPanel;   // ídem con oplSection
     LazyPanel<Mt32Panel> mt32Panel;           // ídem con mt32Section
     DrumStepLeds drumLeds { koni }; // ídem con drumPatternSection
