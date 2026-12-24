@@ -28,6 +28,8 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "../Source/Engines/VL1Calculator.h" // calctest: calculadora del VL-1 (sin el plugin)
 #include <thread>
 #include "../Source/Agent/AudioTap.h" // taptest: reloj de la captura del agente con lectores concurrentes (sin el plugin)
+#include "../Source/Dsp/StepClock.h"
+#include "../Source/Engines/PaiaSequencer.h" // paiatest: secuenciador de la PAiA 3750 (sin el plugin)
 static std::unique_ptr<juce::PropertiesFile> openConfig() { return nullptr; } // la pide Skin.h; skintest no lee ajustes
 #include "../Source/UI/Skin.h" // skintest: las texturas se sueltan antes de descargar el plugin
 #if JUCE_WINDOWS // sin windows.h: sus macros (near, far...) chocan con nombres de este fichero
@@ -1828,6 +1830,126 @@ int formulaTest (const juce::File& dir, const juce::File& outDir)
     return count > 0 && failures == 0 ? 0 : 1;
 }
 
+// paiatest: secuenciador de la PAiA 3750 (Source/Engines/PaiaSequencer.h) contra el procedimiento de su manual (p. 17-21)
+struct PaiaRig
+{
+    static constexpr double bpm = 120.0; // un evento cada 0,125 s = 6000 muestras
+    static constexpr int samplesPerEvent = 6000;
+    PaiaSequencer sequencer;
+    StepClock::Transport transport;
+    juce::String heard; // sonidos como cifras; una coma por evento de playEvents
+
+    void run (int numSamples)
+    {
+        for (int done = 0; done < numSamples; done += kBlockSize)
+            sequencer.process (juce::jmin (kBlockSize, numSamples - done), kSampleRate, bpm, transport,
+                               [this] (int, int sound) { heard << sound; });
+    }
+    void tap (int pad)
+    {
+        sequencer.touch (pad, true);
+        run (kBlockSize);
+        sequencer.touch (pad, false);
+        run (kBlockSize);
+    }
+    void tapAll (std::initializer_list<int> pads) { for (const auto pad : pads) tap (pad); }
+    void resetIntoBridge()
+    {
+        sequencer.touch (PaiaSequencer::bridge, true);
+        tap (PaiaSequencer::reset);
+        sequencer.touch (PaiaSequencer::bridge, false);
+    }
+    // Lo que suena durante count eventos, separados por comas
+    juce::String playEvents (int count)
+    {
+        heard.clear();
+        for (int i = 0; i < count; ++i)
+        {
+            run (samplesPerEvent);
+            heard << ",";
+        }
+        return heard;
+    }
+};
+
+int paiaTest()
+{
+    using P = PaiaSequencer;
+    int fails = 0;
+    const auto check = [&fails] (const char* what, const juce::String& got, const juce::String& expected)
+    {
+        const auto ok = got == expected;
+        std::printf ("%s %-46s -> %s (esperado %s)\n", ok ? "OK   " : "FALLO", what, got.toRawUTF8(), expected.toRawUTF8());
+        if (! ok) ++fails;
+    };
+    // Principal: 4 (BASS), REST, 5 (SNARE), REPEAT. Puente: 1 (CLAVE), 2 (TOM), REPEAT
+    const auto programBoth = [] (PaiaRig& rig)
+    {
+        rig.tapAll ({ P::reset, P::program, 4, P::rest, 5, P::repeat });
+        rig.resetIntoBridge();
+        rig.tapAll ({ P::program, 1, 2, P::repeat, P::reset });
+    };
+    {
+        PaiaRig rig;
+        programBoth (rig);
+        rig.sequencer.touch (P::play, true);
+        rig.sequencer.touch (P::play, false);
+        check ("RESET, PLAY: el patrón y su vuelta", rig.playEvents (7), "4,,5,4,,5,4,");
+        rig.tap (P::reset);
+        check ("RESET para", rig.playEvents (3), ",,,");
+    }
+    {
+        PaiaRig rig;
+        programBoth (rig);
+        rig.tap (P::play);
+        rig.sequencer.touch (P::bridge, true);
+        rig.playEvents (3); // llega al REPEAT con BRIDGE tocado (el toque de PLAY ya ha tocado el primer evento)
+        rig.sequencer.touch (P::bridge, false);
+        check ("BRIDGE en la repetición: puente y vuelta", rig.playEvents (4), "2,4,,5,");
+    }
+    {
+        PaiaRig rig;
+        programBoth (rig);
+        rig.heard.clear();
+        rig.tapAll ({ P::rest, P::rest, P::rest, P::rest });
+        check ("REST avanza a mano", rig.heard, "454");
+    }
+    {
+        PaiaRig rig;
+        rig.tapAll ({ P::reset, P::program });
+        rig.sequencer.touch (4, true);
+        check ("Pad mantenido en PROGRAM: se repite", rig.playEvents (3), "4,4,4,");
+        check ("  y escribe un evento cada vez", juce::String (rig.sequencer.currentEvent()), "3");
+    }
+    {
+        PaiaRig rig;
+        programBoth (rig);
+        rig.tap (P::play);
+        rig.sequencer.touch (P::bridge, true);
+        rig.sequencer.stop();
+        check ("PANIC para PLAY", rig.playEvents (3), ",,,");
+        check ("  y suelta los pads", rig.sequencer.isHeld (P::bridge) ? "tocado" : "suelto", "suelto");
+        rig.tap (P::play);
+        check ("  PLAY vuelve desde el principio", rig.playEvents (2), ",5,");
+    }
+    {
+        PaiaRig rig;
+        programBoth (rig);
+        rig.transport = { 60.0, 0.0, false };
+        rig.tap (P::play);
+        check ("Sync, host parado: espera", rig.playEvents (2), ",,");
+        rig.heard.clear();
+        for (int block = 0; (block + 1) * kBlockSize <= 24000; ++block) // 0,5 s a 60 BPM: 2 eventos (a 120, serían 4)
+        {
+            rig.transport = { 60.0, (double) (block * kBlockSize) / kSampleRate, true };
+            rig.run (kBlockSize);
+        }
+        check ("Sync: sigue el tempo del host", rig.heard + "@" + juce::String (rig.sequencer.currentEvent()), "4@2");
+    }
+    std::printf ("%d fallos\n", fails);
+    return fails == 0 ? 0 : 1;
+}
+
 // skintest: las texturas de Skin.h retienen los dispositivos Direct3D de JUCE, y tienen que soltarse al cerrar JUCE y no al
 // descargar el DLL (issue #2). Testigo: d3d10warp.dll, el adaptador por software que JUCE abre en cualquier equipo Windows
 int skinTest()
@@ -1875,6 +1997,8 @@ int main (int argc, char** argv)
         return schedTest();
     if (argc >= 2 && juce::String (argv[1]) == "calctest")
         return calcTest();
+    if (argc >= 2 && juce::String (argv[1]) == "paiatest")
+        return paiaTest();
     if (argc >= 2 && juce::String (argv[1]) == "skintest")
         return skinTest();
     if (argc >= 2 && juce::String (argv[1]) == "monotest")

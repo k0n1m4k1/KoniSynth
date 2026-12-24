@@ -1732,6 +1732,7 @@ struct DkModel
     // El CR-78 ya lo dice su motor (is78Running)
     bool running() const
     {
+        if (paiaPlays()) return true; // su PLAY no depende del ritmo parado por PANIC (que ya la detiene)
         if (koni.getDrumKit() != kitCR78 && koni.isDrumRhythmStopped()) return false;
         return selectionPlays();
     }
@@ -1756,12 +1757,55 @@ struct DkModel
         startStop606();
     }
 
+    // PAiA 3750: PLAY y RESET de sus pads. Como en el 606, al arrancar su memoria se para la lista del lateral: si no, RESET
+    // la dejaría sonar otra vez
+    bool lastPaia = true; // lo último que sonó fue su memoria (si no, la lista del lateral)
+    bool paiaPlays() const { return koni.getDrumKit() == kitPaia && (koni.getPaiaLeds() & 4) != 0; }
+    void tapPaia (int pad)
+    {
+        koni.paiaTouch (pad, true);
+        koni.paiaTouch (pad, false);
+    }
+    void parkListForPaia()
+    {
+        if (listRunning())
+            parkList();
+        lastPaia = true;
+    }
+    // Play/Stop del lateral: para lo que suene (memoria o lista); parada, arranca lo último que sonó (al principio, la memoria)
+    void startStopPaia()
+    {
+        if (paiaPlays())
+            tapPaia (PaiaSequencer::reset);
+        else if (listRunning())
+        {
+            lastPaia = false;
+            parkList();
+        }
+        else if (! lastPaia && (parked[0] > 0 || parked[1] > 0))
+        {
+            DkLook::setChoice (koni.apvts, "drumPattern", parked[0]);
+            DkLook::setChoice (koni.apvts, "drumPattern2", parked[1]);
+        }
+        else // el procedimiento del manual: RESET y PLAY
+        {
+            lastPaia = true;
+            tapPaia (PaiaSequencer::reset);
+            tapPaia (PaiaSequencer::play);
+        }
+    }
+
     // START / STOP: parar = Pattern y + Pattern a Off (se guardan); arrancar = los guardados
     void startStop()
     {
-        if (koni.getDrumKit() != kitCR78 && koni.isDrumRhythmStopped() && selectionPlays())
+        if (koni.getDrumKit() != kitCR78 && koni.isDrumRhythmStopped() && selectionPlays() && ! paiaPlays())
         {
             koni.resumeDrumRhythm(); // lo elegido, otra vez desde el principio
+            return;
+        }
+        if (koni.getDrumKit() == kitPaia)
+        {
+            startStopPaia();
             return;
         }
         if (kit606Shown()) // 606: para lo que suene (memoria o lista); parado, arranca lo último que sonó (al principio, la memoria)
@@ -7045,7 +7089,7 @@ private:
 // MANUAL-NOTES.md §2.1): tapa negra con el rótulo PROGRAMMABLE DRUM SET, laterales de madera y, delante, la tira crema con los
 // 12 pads táctiles en 2 filas (DRUMS: 4 columnas; CONTROL: 2), PROGRAM (pulsador rojo y su LED), SCORE 1/2, SAVE y TEMPO.
 // Los 6 trimmers internos de ajuste (R7 ... R48) van en la tapa, rotulados como añadido de KoniSynth (en el aparato están
-// dentro de la caja). Los pads mandan su toque al secuenciador del motor (DrumMachine::runPaia)
+// dentro de la caja). Los pads mandan su toque al secuenciador del motor (PaiaSequencer)
 namespace PaiaLook
 {
     inline const juce::Colour lid { 0xff17181a }, ink { 0xffe8e6df }, strip { 0xffd9cfb0 }, pad { 0xfff1ead4 },
@@ -7057,29 +7101,30 @@ struct PaiaFace : DkFace
     explicit PaiaFace (DkModel& m) : DkFace (m, 1000.0f)
     {
         using namespace PaiaLook;
-        // Pads: { columna, fila, rótulo (1 o 2 líneas), índice DrumMachine::PaiaPad }
+        // Pads: { columna, fila, rótulo (1 o 2 líneas), índice PaiaSequencer::Pad }
         struct Pad { int col, row; const char* a; const char* b; int index; const char* tip; };
         static const Pad pads[] {
             { 0, 0, "ACCENT", "BASS", 6, "ACCENT BASS: the BASS with a pulse 3.4 times larger (+10.6 dB, and the drum saturates a little)." },
             { 1, 0, "TOM", nullptr, 2, "TOM." },
             { 2, 0, "CONGA", nullptr, 3, "CONGA." },
             { 3, 0, "CLAVE", nullptr, 1, "CLAVE." },
-            { 4, 0, "REPEAT", nullptr, DrumMachine::paiaRepeat, "REPEAT. In PROGRAM: marks the end of the pattern (its length, 1-64 "
+            { 4, 0, "REPEAT", nullptr, PaiaSequencer::repeat, "REPEAT. In PROGRAM: marks the end of the pattern (its length, 1-64 "
               "events) and goes back to the first event. Playing: back to the beginning at once; with BRIDGE held, to the beginning of "
               "the bridge." },
-            { 5, 0, "PLAY", nullptr, DrumMachine::paiaPlay, "PLAY: plays the pattern chosen with SCORE, one event per sixteenth of the "
+            { 5, 0, "PLAY", nullptr, PaiaSequencer::play, "PLAY: plays the pattern chosen with SCORE, one event per sixteenth of the "
               "BPM (the TEMPO knob). It latches: RESET stops it." },
             { 0, 1, "BASS", nullptr, 4, "BASS." },
             { 1, 1, "SNARE", nullptr, 5, "SNARE: noise through its gate and band-pass, over the TOM (a diode fires the TOM too, as on "
               "the original)." },
             { 2, 1, "WOOD", "BLOCK", 0, "WOOD BLOCK." },
-            { 3, 1, "REST", nullptr, DrumMachine::paiaRest, "REST. In PROGRAM: writes an empty event. Otherwise: steps one event by "
+            { 3, 1, "REST", nullptr, PaiaSequencer::rest, "REST. In PROGRAM: writes an empty event. Otherwise: steps one event by "
               "hand and plays it; held, it plays at the TEMPO rate (a PLAY that does not latch)." },
-            { 4, 1, "RESET", nullptr, DrumMachine::paiaReset, "RESET: event counter to 0, leaves PROGRAM, BRIDGE and PLAY. Always "
+            { 4, 1, "RESET", nullptr, PaiaSequencer::reset, "RESET: event counter to 0, leaves PROGRAM, BRIDGE and PLAY. Always "
               "RESET first. Hold BRIDGE and touch RESET to enter the bridge (its LED lights)." },
-            { 5, 1, "BRIDGE", nullptr, DrumMachine::paiaBridge, "BRIDGE (hold it): held when the pattern repeats, the bridge "
+            { 5, 1, "BRIDGE", nullptr, PaiaSequencer::bridge, "BRIDGE (hold it): held when the pattern repeats, the bridge "
               "plays; it goes back to the main pattern at the end of the bridge unless BRIDGE is still held. Held while touching "
-              "RESET: bridge mode, to program it (or play it first, as an intro)." },
+              "RESET: bridge mode, to program it (or play it first, as an intro). With the mouse: Shift + click keeps it held "
+              "until you click it again." },
         };
         for (const auto& pd : pads)
         {
@@ -7099,8 +7144,17 @@ struct PaiaFace : DkFace
             const auto index = pd.index;
             k.onPress = [this, index] (const juce::MouseEvent&) { model.koni.paiaTouch (index, true); };
             k.onRelease = [this, index] { model.koni.paiaTouch (index, false); };
-            if (index == DrumMachine::paiaPlay)
+            if (index == PaiaSequencer::bridge)
+                holdWithShift (k);
+            if (index == PaiaSequencer::play)
+            {
+                k.onPress = [this] (const juce::MouseEvent&)
+                {
+                    model.parkListForPaia();
+                    model.koni.paiaTouch (PaiaSequencer::play, true);
+                };
                 k.lit = [this] { return (model.koni.getPaiaLeds() & 4) != 0; };
+            }
         }
         // PROGRAM: pulsador mecánico S2 (rojo)
         auto& program = key (programX, rowTop + 2, 26, 26, red, "PROGRAM: programming mode (its LED lights). Touch RESET first, then "
@@ -7108,8 +7162,8 @@ struct PaiaFace : DkFace
                              "Without RESET, it edits from the event reached with REST.");
         program.round = true;
         program.frame = juce::Colour (0xff5a0d08);
-        program.onPress = [this] (const juce::MouseEvent&) { model.koni.paiaTouch (DrumMachine::paiaProgram, true); };
-        program.onRelease = [this] { model.koni.paiaTouch (DrumMachine::paiaProgram, false); };
+        program.onPress = [this] (const juce::MouseEvent&) { model.koni.paiaTouch (PaiaSequencer::program, true); };
+        program.onRelease = [this] { model.koni.paiaTouch (PaiaSequencer::program, false); };
 
         // SCORE 1/2 y SAVE (interruptores deslizantes)
         auto& score = lever (scoreX, 400, 22, 50, false, 2, "SCORE 1 / 2: which of the two patterns (each with its own bridge) plays "
@@ -7209,7 +7263,30 @@ private:
     static constexpr float padX = 96.0f, padPitch = 98.0f, padW = 82.0f, padH = 44.0f, groupGap = 14.0f, rowTop = 368.0f,
                            rowBottom = 432.0f, programX = 712.0f, scoreX = 790.0f, saveX = 846.0f, tempoX = 912.0f, trimX = 770.0f;
 
-    juce::int64 decor() const override { return model.koni.getPaiaLeds() + 8 * model.koni.getPaiaCounter(); }
+    // BRIDGE se toca a la vez que RESET o REPEAT, y con el ratón no se pueden mantener dos pads: Mayúsculas + clic lo deja
+    // pulsado hasta el clic siguiente
+    void holdWithShift (DkControl& bridge)
+    {
+        bridge.onPress = [this] (const juce::MouseEvent& e)
+        {
+            bridgeStaysHeld = e.mods.isShiftDown() && ! model.koni.isPaiaHeld (PaiaSequencer::bridge);
+            model.koni.paiaTouch (PaiaSequencer::bridge, true);
+        };
+        bridge.onRelease = [this]
+        {
+            if (! bridgeStaysHeld)
+                model.koni.paiaTouch (PaiaSequencer::bridge, false);
+        };
+        bridge.lit = [this] { return model.koni.isPaiaHeld (PaiaSequencer::bridge); };
+    }
+
+    bool bridgeStaysHeld = false;
+
+    juce::int64 decor() const override
+    {
+        const auto held = model.koni.isPaiaHeld (PaiaSequencer::bridge) ? 1 : 0;
+        return model.koni.getPaiaLeds() + 8 * held + 16 * model.koni.getPaiaCounter();
+    }
 };
 
 //==============================================================================

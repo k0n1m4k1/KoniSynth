@@ -1,12 +1,12 @@
 # KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # Pruebas unitarias compiladas en KoniBench (sin el plugin): historial de deshacer, transporte, afinación Scala y media
-# banda de la saturación, ritmos de usuario, planificador de notas del agente, filtro Mono, y
+# banda de la saturación, ritmos de usuario, planificador de notas del agente, filtro Mono, secuenciador de la PAiA 3750 y
 # texturas de los skins (que no queden vivas al descargar el plugin). Cada una imprime "N fallos" al final.
 import glob, os, re, subprocess, sys
 from common import EXE, ROOT, Checker
 
 c = Checker('unitarias')
-for name in ('undotest', 'transporttest', 'practicetest', 'tuningtest', 'sattest', 'rhythmtest', 'schedtest', 'monotest', 'taptest', 'eqtest', 'comptest', 'skintest'):
+for name in ('undotest', 'transporttest', 'practicetest', 'tuningtest', 'sattest', 'rhythmtest', 'schedtest', 'monotest', 'taptest', 'eqtest', 'comptest', 'paiatest', 'skintest'):
     r = subprocess.run([EXE, name], capture_output=True, text=True, timeout=300)
     m = re.search(r'(\d+) fallos', r.stdout)
     lines = [l for l in r.stdout.splitlines() if l.strip()]
