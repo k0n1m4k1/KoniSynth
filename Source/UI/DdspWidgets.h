@@ -321,13 +321,14 @@ private:
 };
 
 //==============================================================================
-struct LevelBar : Control // barra horizontal del tema para un nivel en dB, con el valor dentro; doble clic, al defecto
+struct LevelBar : Control // barra del tema para un nivel en dB, con el valor dentro; se arrastra en vertical, como las perillas; doble clic, al defecto
 {
     LevelBar (std::shared_ptr<PanelState> panelState, const char* parameterId) : Control (std::move (panelState), parameterId)
     {
         auto& parameters = state->koni.apvts;
         setInterceptsMouseClicks (false, true);
-        slider.setSliderStyle (juce::Slider::LinearBar);
+        slider.setSliderStyle (juce::Slider::LinearBarVertical);
+        slider.setSliderSnapsToMousePosition (false); // arrastre relativo: la barra es baja para apuntar a un valor
         attachment = std::make_unique<APVTS::SliderAttachment> (parameters, parameterId, slider);
         menu = std::make_unique<ParamMenu> (parameters, parameterId, slider);
         slider.setDoubleClickReturnValue (true, parameters.getParameterRange (parameterId).convertFrom0to1 (state->parameter (id).getDefaultValue()));

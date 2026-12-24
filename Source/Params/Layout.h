@@ -1877,10 +1877,10 @@ static APVTS::ParameterLayout createLayout()
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspEnsEffortSpread", 1 }, "DDSP Ensemble Effort Spread", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspEnsLoudSpread", 1 }, "DDSP Ensemble Loud Spread", NormalisableRange<float> (0.0f, 6.0f), 0.0f, decibels));
         l.add (std::make_unique<AudioParameterInt> (ParameterID { "ddspMaxInstances", 1 }, "DDSP Max Instances", 4, 64, 32));
-        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspPartLevelS", 1 }, "DDSP S Level", NormalisableRange<float> (-24.0f, 6.0f), 0.0f, decibels));
-        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspPartLevelA", 1 }, "DDSP A Level", NormalisableRange<float> (-24.0f, 6.0f), 0.0f, decibels));
-        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspPartLevelT", 1 }, "DDSP T Level", NormalisableRange<float> (-24.0f, 6.0f), 0.0f, decibels));
-        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspPartLevelB", 1 }, "DDSP B Level", NormalisableRange<float> (-24.0f, 6.0f), 0.0f, decibels));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspPartLevelS", 1 }, "DDSP S Level", NormalisableRange<float> (-12.0f, 10.0f), 0.0f, decibels));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspPartLevelA", 1 }, "DDSP A Level", NormalisableRange<float> (-12.0f, 10.0f), 0.0f, decibels));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspPartLevelT", 1 }, "DDSP T Level", NormalisableRange<float> (-12.0f, 10.0f), 0.0f, decibels));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspPartLevelB", 1 }, "DDSP B Level", NormalisableRange<float> (-12.0f, 10.0f), 0.0f, decibels));
     }
     return l;
 }
