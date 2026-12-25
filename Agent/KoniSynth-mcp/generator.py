@@ -18,19 +18,23 @@ import analysis
 ENGINE_PREFIXES: dict[int, tuple[str, ...]] = {
     0: ("osc", "wave", "pulseWidth", "pwm", "drift", "sub", "noise", "wt", "string", "unison", "filter", "cutoff",
         "resonance", "attack", "decay", "sustain", "release", "velToFilter", "complex", "modWave", "modRatio", "modSync",
-        "amDepth", "timbre", "symmetry", "pitchEnv"),
-    1: ("theremin",), 2: ("vl1",), 3: ("stylo", "genx"), 4: ("omni",), 5: ("drum",), 6: ("fm",), 7: ("chip",),
+        "amDepth", "timbre", "symmetry", "pitchEnv"),  # sin los LFO: van libres y la misma semilla sonaría distinta
+    1: ("theremin",), 2: ("vl1",), 3: ("stylo", "genx"), 4: ("omni",), 5: ("drum", "d808", "d909", "d606", "cr78"), 6: ("fm",), 7: ("chip",),
     8: ("pv",), 9: ("ans",), 10: ("md",), 11: ("snes",), 12: ("n64",), 13: ("opl",),
-}
+    14: ("mt32Program", "mt32Reverb"), 15: ("gusProgram",), 17: ("mm",),
+    18: ("ddspAt", "ddspBright", "ddspDecay", "ddspSustain", "ddspRelease", "ddspDrift", "ddspEffort", "ddspFormant", "ddspHarmonics", "ddspJitter",
+         "ddspNoise", "ddspScoop", "ddspVib"),
+}  # 16 (FM-1): el sonido está en el firmware del usuario, no en parámetros; solo mutan los efectos
 FX_PREFIXES = ("crush", "formant", "tube", "eq", "ampOn", "ampModel", "ampGain", "ampBass", "ampMid", "ampTreble",
                "ampPresence", "ampMaster", "ampSag", "cabMix", "trans", "compOn", "compMode", "compThreshold", "compRatio",
                "compAttack", "compRelease", "compKnee", "compMakeup", "compMix", "compScHpf", "phaser", "flanger", "fshift", "chorus", "leslie", "echo", "ambient",
                "reverb", "spring", "media")
 # Nunca al azar: salida, MIDI y expresión, macros, interpretación, entrada, fuentes de fichero, paneo de voces, mutes
 EXCLUDE_EXACT = {"engine", "gain", "outputGain", "monoOut", "midiInChannel", "bendRange", "fineTune", "modWheelDepth", "voiceMode",
-                 "glide", "osc1Mute", "wtMute", "sampleMute", "stringMute", "wtTable", "chipModel", "mdModel", "oplModel",
+                 "glide", "osc1Mute", "wtMute", "sampleMute", "stringMute", "wtTable", "chipModel", "mdModel", "oplModel", "drumModel", "mmModel", "mmA440", "mmPoly", "mmVoices",
                  "styloModel", "styloRange", "reverbFreeze", "voicePan", "voicePanMode", "unisonVoices",
                  "atFilter", "atVibrato", "atAmp"}  # aftertouch: ids exactos (un prefijo "at" se comería "attack")
+EXCLUDE_SUFFIXES = ("Pattern", "PatternVar", "BasicVar", "Basic", "IfVar", "Track", "Chain", "Measures", "Measure", "FillMode")  # ritmos de la Drum Machine
 EXCLUDE_PREFIXES = ("macro", "arp", "seq", "step", "input", "vocoder", "sample", "ansScore", "ansUser", "drumPattern",
                     "omniRhythm", "vl1Rhythm", "n64Source")
 
@@ -48,6 +52,12 @@ STYLES: dict[str, dict[str, Any]] = {
     "videogames": {"category": "Video Games", "notes": "C4", "duration": 0.8, "tonal": False},
     "sequence": {"category": "Sequence", "notes": "C3", "duration": 2.0, "tonal": False},
     "vocal":   {"category": "Vocal", "notes": "C3", "duration": 1.5, "tonal": True},
+    "guitar":  {"category": "Guitar", "notes": "C3", "duration": 1.2, "tonal": True},
+    "organ":   {"category": "Organ", "notes": "C4", "duration": 1.2, "tonal": True},
+    "mallets": {"category": "Mallets", "notes": "C4", "duration": 0.5, "tail": 1.0, "tonal": True},
+    "woodwind": {"category": "Woodwind", "notes": "C4", "duration": 1.2, "tonal": True},
+    "world":   {"category": "World", "notes": "C4", "duration": 1.2, "tonal": False},
+    "cinematic": {"category": "Cinematic", "notes": "C3", "duration": 2.0, "tail": 1.2, "tonal": False},
     "nature":  {"category": "Nature", "notes": "C4", "duration": 2.0, "tonal": False},
 }  # Vocoder no: necesita audio de entrada
 # Reglas de estilo para el motor Synth (0): valores en el formato de cada parámetro, elegidos al azar en el rango
@@ -61,7 +71,7 @@ SYNTH_RULES: dict[str, dict[str, tuple[float, float, str]]] = {
 
 def eligible(param_id: str, engine: int) -> str | None:
     """'engine' / 'fx' si el parámetro puede mutar con ese motor; None si no."""
-    if param_id in EXCLUDE_EXACT or any(param_id.startswith(p) for p in EXCLUDE_PREFIXES):
+    if param_id in EXCLUDE_EXACT or param_id.startswith(EXCLUDE_PREFIXES) or param_id.endswith(EXCLUDE_SUFFIXES):
         return None
     if any(param_id.startswith(p) for p in ENGINE_PREFIXES.get(engine, ())):
         return "engine"

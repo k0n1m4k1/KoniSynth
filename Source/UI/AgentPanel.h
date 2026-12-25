@@ -168,7 +168,7 @@ private:
         const juce::String code =
             "import os,sys,venv,subprocess as s,urllib.request as u;d,t=sys.argv[1:3];os.makedirs(d,exist_ok=True);"
             "b='https://raw.githubusercontent.com/k0n1m4k1/KoniSynth/'+t+'/Agent/KoniSynth-mcp/';"
-            "[u.urlretrieve(b+f,os.path.join(d,f)) for f in ('konisynth_mcp.py','analysis.py','generator.py','requirements.txt','README.md') if t!='-'];"
+            "[u.urlretrieve(b+f,os.path.join(d,f)) for f in ('konisynth_mcp.py','analysis.py','generator.py','mastering_tools.py','requirements.txt','README.md') if t!='-'];"
             "venv.create(os.path.join(d,'.venv'),with_pip=True);"
             "s.check_call([os.path.join(d,'.venv','Scripts' if os.name=='nt' else 'bin','python'),'-m','pip','install','-r',os.path.join(d,'requirements.txt')]);"
             "t!='-' and open(os.path.join(d,'version.txt'),'w').write(t);print('KoniSynth bridge ready in',d)";

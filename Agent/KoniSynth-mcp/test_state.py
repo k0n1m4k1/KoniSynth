@@ -6,13 +6,13 @@ Sin host (standalone) no debe inventar datos del host; tempo efectivo = Arp BPM;
 status, play_notes y audition. Copia y restaura los ficheros de configuración (como test_e2e.py).
 Uso: .venv\\Scripts\\python test_state.py
 """
-import asyncio, filecmp, glob, os, shutil, subprocess, sys, tempfile, time
+import sys, time
 from pathlib import Path
 
 from mcp.client.session import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
-from test_e2e import APP, CFG, SET, AGENT, payload  # mismas rutas y lectura de resultados
+from test_e2e import live, payload
 
 HERE = Path(__file__).resolve().parent
 results = []
@@ -61,7 +61,7 @@ async def run():
             await s.call_tool("set_parameters", {"values": {"engine": "Casio VL-1", "vl1Tempo": 0}})
             c = await clock()
             want = 60.0 / (32.0 * (0.0055 + 9 * 0.00098))  # Source/KoniSynth.cpp: negra = 32 ticks de (5,5 + (9 - tempo)·0,98) ms
-            check(abs(c["rhythmClock"]["bpm"] - want) < 0.01 and "never follows" in c["rhythmClock"]["source"],
+            check(abs(c["rhythmClock"]["bpm"] - want) < 0.01 and c["rhythmClock"]["source"] == "internal (vl1Tempo)",
                   "VL-1 tempo 0: %.3f BPM (calculado %.3f)" % (c["rhythmClock"]["bpm"], want))
 
             await s.call_tool("load_preset", {"name": "Init"})
@@ -82,28 +82,5 @@ async def run():
             await s.call_tool("load_preset", {"name": "Init"})
 
 
-def main():
-    bak = {f: Path(tempfile.gettempdir()) / (f.name + ".stbak") for f in (CFG, SET)}
-    for f, b in bak.items():
-        shutil.copy2(f, b)
-    p = None
-    try:
-        for a in glob.glob(str(AGENT / "*.json")):
-            os.remove(a)
-        CFG.write_text(CFG.read_text(encoding="utf-8").replace("</PROPERTIES>", '  <VALUE name="agentControl" val="1"/>\n</PROPERTIES>'), encoding="utf-8")
-        p = subprocess.Popen([str(APP)])
-        time.sleep(5)
-        asyncio.run(run())
-    finally:
-        if p is not None:
-            p.kill(); p.wait()
-        for f, b in bak.items():
-            shutil.copy2(b, f)
-        for a in glob.glob(str(AGENT / "*.json")):
-            os.remove(a)
-        print("config y settings restaurados, idénticos:", all(filecmp.cmp(b, f, shallow=False) for f, b in bak.items()))
-        print("%d/%d comprobaciones" % (sum(results), len(results)))
-
-
 if __name__ == "__main__":
-    main()
+    live(run, results)

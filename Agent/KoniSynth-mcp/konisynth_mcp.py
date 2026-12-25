@@ -23,9 +23,11 @@ from mcp.types import ToolAnnotations
 
 import analysis
 import generator
+import mastering_tools
 
 # Anotaciones MCP de las tools (pistas para el cliente: qué puede ejecutar sin pedir confirmación). Todas son de mundo
-# cerrado: el puente solo habla con KoniSynth en 127.0.0.1 y lee ficheros locales.
+# cerrado: el puente solo habla con KoniSynth en 127.0.0.1 y con ficheros locales (excepción: transcribe_lyrics con permiso para
+# descargar; las tools de mastering y sus anotaciones están en mastering_tools.py).
 #   READ: no cambia el sonido ni los presets (listen escribe solo su WAV de captura temporal).
 #   REPLACE: sustituye valores o el sonido actual (deshacible); repetirla igual no cambia más. WRITE: idem, pero cada
 #   llamada cambia de nuevo (aleatoria o relativa al valor actual). ADD: solo añade (save_preset falla si el nombre
@@ -51,19 +53,21 @@ ANNOUNCE_DIR = _app_data() / "KoniSynth" / "agent"
 TIMEOUT_S = 10.0
 
 INSTRUCTIONS = """\
-KoniSynth is an experimental 70s/80s synthesizer (VST3/CLAP/standalone) with several engines selected by the
-parameter `engine` (KoniSynth, Theremin, Casio VL-1, Stylophone, Omnichord, Drum Machine, Yamaha DX7 (FM 6-Op), 8-Bit/DPCM (NES/Game Boy),
-Polivoks, ANS, Mega Drive, SNES, N64, OPL, Roland MT-32 with the user's ROMs). It values fidelity to the original hardware, quirks included.
+KoniSynth is a synthesizer laboratory covering a century of instruments (VST3/CLAP/AU/standalone). The parameter `engine` selects
+one of its engines: KoniSynth (its own), Theremin, Casio VL-1, Stylophone, Omnichord, Drum Machine, Yamaha DX7 (FM 6-Op), 8-Bit/DPCM
+(NES/Game Boy), Polivoks, ANS, Mega Drive, SNES, N64, OPL (AdLib / Sound Blaster), Roland MT-32 (needs the user's ROMs), Gravis
+UltraSound, M-VAVE FM-1 (needs the user's firmware), Minimoog Model D and DDSP Neural Network (needs its models installed). It values
+fidelity to the original hardware, quirks included.
 
 How to work with it:
 - Call `status` first. If it fails, ask the user to enable Agent control in KoniSynth (right-click the title).
-- Parameters are many (about 830). Use `describe_parameters` with a `match` (id or name fragment: "cutoff", "lfo",
+- Parameters are many (over a thousand). Use `describe_parameters` with a `match` (id or name fragment: "cutoff", "lfo",
   "fm", "chip", "reverb"...) to see ids, current values, ranges, options and a help text for each. Calling it without
   `match` returns only the id groups and counts.
 - `set_parameters` takes {id: value}. A string value uses the parameter's own format ("2 kHz", "350 ms", "40 %",
   "Saw Up", "C4"); a number is the real value in the parameter's unit (Hz, s, dB, 0..1 for percentages). Each call is
   one undo step for the user (Ctrl+Z), so group related changes in one call.
-- Factory presets (about 430, by category) are good starting points and examples of each engine: `list_presets`,
+- Factory presets (hundreds, by category) are good starting points and examples of each engine: `list_presets`,
   then `load_preset`. Save results with `save_preset` (user presets, with an optional play hint and range).
 - Engine-specific parameters only sound when that engine is selected; change `engine` first.
 - You cannot hear, but you can measure: `audition` plays notes and returns the measured sound (pitch, level,
@@ -78,12 +82,20 @@ How to work with it:
 - To record (for example the parts of a composition): `request_control` with the task (the user allows a session
   once), then per part `record`, `play_notes`, wait until it ends, `stop_record`; finally `release_control`. If the
   user plays meanwhile, KoniSynth asks them whether to take control back: check `control_status` before each part.
+- To turn a MIDI file into audio, one WAV per track, use `render_stems` (faster than real time, no control session needed) and
+  `render_status`. Each track can use its own preset.
+- Mixing and mastering tools work on audio files, also with KoniSynth closed: call `mastering_status` first; it says which can be used
+  on this computer and what is missing (programs, Python packages, AI models). Tell the user, and never install or download anything
+  without their permission. Usual order: `write_midi`, `render_stems`, `mix_tracks`, `analyze_mix`, `master_mix`, `analyze_mix` again,
+  `build_album`. The folder it reports has `skills/` with one guide per task: read the one you need. They never
+  overwrite a file. A long one answers `state: running`: call `mastering_job` until it ends.
 - For requests like "the synth from <film/song>": recall or look up what is documented about that sound, say what is
   known and what is guessed, pick the closest engine and preset, set parameters, audition and iterate with the
   measurements; ask the user for a reference recording they own if available (`compare`).
 """
 
-mcp = MCPServer("KoniSynth-mcp", instructions=INSTRUCTIONS, version="0.1.0")
+mcp = MCPServer("KoniSynth-mcp", instructions=INSTRUCTIONS, version="0.2.0")
+mastering_tools.register(mcp)
 
 
 class KoniLink:
@@ -139,10 +151,10 @@ class KoniLink:
                 errors.append(f"{a['port']}: {e}")
         raise ToolError("KoniSynth announces found but none answered: " + "; ".join(errors))
 
-    # Órdenes que no deben repetirse si se pierde la respuesta: KoniSynth pudo ejecutarlas (play sonaría dos veces; save_preset
+    # Órdenes que no deben repetirse si se pierde la respuesta: KoniSynth pudo ejecutarlas (play sonaría dos veces; render_stems, igual; save_preset
     # fallaría la segunda vez con "el nombre existe"). Antes de enviarlas se comprueba la conexión con ping, que sí se reintenta:
     # una conexión caducada (KoniSynth reiniciado) se renueva sin riesgo de duplicar la orden
-    NOT_IDEMPOTENT = frozenset({"play", "save_preset"})
+    NOT_IDEMPOTENT = frozenset({"play", "save_preset", "render_stems"})
 
     def call(self, cmd: str, port: int | None = None, **args: Any) -> Any:
         with self._lock:
@@ -230,7 +242,7 @@ def status(port: int | None = None) -> dict[str, Any]:
 def describe_parameters(match: str = "", port: int | None = None) -> list[dict[str, Any]] | dict[str, Any]:
     """Describe parameters whose id or name contains `match` (case-insensitive): id, name, current value, min, max,
     default, type (continuous / stepped / choice / bool), options and help text. Without `match`, returns only the id
-    groups with their counts (about 830 parameters in total) so you can narrow down."""
+    groups with their counts (over a thousand parameters in total) so you can narrow down."""
     if match.strip():
         return link.call("describe", port=port, match=match.strip())
     params = link.call("describe", port=port)
@@ -449,6 +461,55 @@ def stop_record(port: int | None = None) -> dict[str, Any]:
     return link.call("stop_record", port=port)
 
 
+@mcp.tool(annotations=ADD)
+def render_stems(mid: str, output_folder: str, tracks: list[dict[str, Any]] | None = None, multitimbral: bool = False,
+                 preset: str = "", mix: bool = False, sample_rate: int = 48000, port: int | None = None) -> dict[str, Any]:
+    """Render a MIDI file to WAV (32-bit float, all the same length), faster than real time and without touching what is
+    sounding. `tracks`: list of {track (0 = first track with notes), preset (exact name; omitted = the current sound)}; without it, every
+    track with the current sound. `multitimbral`: a single WAV with all the tracks on one instance (for multitimbral engines such as
+    the MT-32), with `preset`. `mix` adds a WAV with the sum of the tracks. Existing files are never overwritten: use a new
+    or empty `output_folder` (absolute path). Returns the files at once; the render goes on in the background: call render_status until `running` is false."""
+    src, out = Path(mid), Path(output_folder)
+    if not src.is_absolute() or not src.is_file():
+        raise ToolError(f"mid must be the absolute path of an existing MIDI file: {mid}")
+    if not out.is_absolute():
+        raise ToolError("output_folder must be an absolute path")
+    # KoniSynth borra el WAV que ya exista con ese nombre: aquí se comprueba antes. Sus nombres empiezan por el del .mid
+    old = [f.name for f in out.glob("*.wav") if f.name.startswith(src.stem + " - ")] if out.is_dir() else []
+    if old:
+        raise ToolError(f"{out} already has renders of {src.name} ({', '.join(old[:4])}): choose another folder")
+    if link.call("render_status", port=port).get("running"):
+        raise ToolError("a render is already running: wait for it (render_status) or stop it (render_cancel)")
+    args: dict[str, Any] = {"mid": str(src), "outDir": str(out), "sampleRate": sample_rate, "mix": mix}
+    if multitimbral:
+        args["multitimbral"] = True
+        if preset:
+            args["preset"] = preset
+    elif tracks:
+        args["tracks"] = tracks
+    elif preset:
+        raise ToolError("preset is only for multitimbral: give each track its preset in tracks")
+    return link.call("render_stems", port=port, **args)
+
+
+@mcp.tool(annotations=READ)
+def render_status(wait: float = 20.0, port: int | None = None) -> dict[str, Any]:
+    """State of render_stems: running, progress (0-1) and, when finished, result (ok, message, files, seconds). Waits up to
+    `wait` seconds (0-45) for it to finish."""
+    deadline = time.monotonic() + max(0.0, min(wait, 45.0))
+    while True:
+        status = link.call("render_status", port=port)
+        if not status.get("running") or time.monotonic() >= deadline:
+            return status
+        time.sleep(0.25)
+
+
+@mcp.tool(annotations=STOP)
+def render_cancel(port: int | None = None) -> bool:
+    """Stop the render started with render_stems."""
+    return link.call("render_cancel", port=port)
+
+
 @mcp.tool(annotations=PLAY)
 def audition(notes: str | list[dict[str, Any]] = "C4", duration: float = 1.0, velocity: int = 100, tail: float = 0.6,
              bpm: float | None = None, point: str = "output", port: int | None = None) -> dict[str, Any]:
@@ -523,8 +584,8 @@ def _audition_for_generator(notes: str, duration: float, velocity: int, tail: fl
 def generate(style: str, engine: str = "", count: int = 3, amount: float = 0.35, seed: int | None = None,
              reference_wav: str = "", max_tries: int = 8, port: int | None = None) -> dict[str, Any]:
     """Generate new sounds with knowledge. `style`: bass, lead, pad, pluck, keys, strings, brass, fx, drums,
-    videogames, sequence, vocal, nature. Starts from
-    a random factory preset of that style (optionally only of `engine`, e.g. "FM", "Mega Drive", "8-Bit/DPCM"), mutates the
+    videogames, sequence, vocal, nature, guitar, organ, mallets, woodwind, world, cinematic. Starts from a random factory preset of that style
+    (optionally only of `engine`, e.g. "FM", "Mega Drive", "Minimoog"), mutates the
     relevant parameters (`amount` 0..1: 0.15 subtle, 0.35 varied, 0.7 wild), auditions each candidate and keeps those
     that pass (not silent, no clipping, pitched if the style needs it, envelope fits the style). With `reference_wav`
     (audio the user owns), accepted candidates are ranked by similarity. Same seed = same results. The last candidate

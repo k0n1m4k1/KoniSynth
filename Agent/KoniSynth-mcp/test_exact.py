@@ -6,7 +6,7 @@ captura desde el origen del play (silencio inicial conservado), metadatos de la 
 Copia y restaura los ficheros de configuración (como test_e2e.py).
 Uso: .venv\\Scripts\\python test_exact.py
 """
-import asyncio, filecmp, glob, os, shutil, subprocess, sys, tempfile, time
+import sys, time
 from pathlib import Path
 
 import numpy as np
@@ -14,7 +14,7 @@ from mcp.client.session import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
 from analysis import read_wav
-from test_e2e import APP, CFG, SET, AGENT, payload  # mismas rutas y lectura de resultados
+from test_e2e import live, payload
 
 HERE = Path(__file__).resolve().parent
 results = []
@@ -53,7 +53,7 @@ async def run():
             check(abs(n["cutoff"]["value"] - 1234.5) < 0.01 and "clamped" not in n["cutoff"], "número = valor real: 1234,5 Hz -> %.3f (%s)" % (n["cutoff"]["value"], n["cutoff"]["text"]))
             n = await tool("set_parameters", {"values": {"cutoff": 50000, "wave": 3, "formantOn": True, "formantVowel": "E"}})
             check(n["cutoff"].get("clamped") is True and n["cutoff"]["value"] == 20000, "fuera de rango: 50000 -> %s, clamped" % n["cutoff"]["text"])
-            check(n["wave"]["text"] == "Square" and n["formantOn"]["text"] == "On" and n["formantVowel"]["value"] == 1,
+            check(n["wave"]["text"] == "Saw Down" and n["formantOn"]["text"] == "On" and n["formantVowel"]["value"] == 1,
                   "índice 3 -> %s; true -> %s; \"E\" (texto sin cifras) -> %s" % (n["wave"]["text"], n["formantOn"]["text"], n["formantVowel"]["value"]))
             # Texto fuera de rango: se limita como un número y avisa; dentro del rango, sin aviso
             n = await tool("set_parameters", {"values": {"attack": "900 s", "cutoff": "25 kHz", "resonance": "40 %"}})
@@ -229,28 +229,5 @@ async def run():
             await s.call_tool("load_preset", {"name": "Init"})
 
 
-def main():
-    bak = {f: Path(tempfile.gettempdir()) / (f.name + ".exbak") for f in (CFG, SET)}
-    for f, b in bak.items():
-        shutil.copy2(f, b)
-    p = None
-    try:
-        for a in glob.glob(str(AGENT / "*.json")):
-            os.remove(a)
-        CFG.write_text(CFG.read_text(encoding="utf-8").replace("</PROPERTIES>", '  <VALUE name="agentControl" val="1"/>\n</PROPERTIES>'), encoding="utf-8")
-        p = subprocess.Popen([str(APP)])
-        time.sleep(5)
-        asyncio.run(run())
-    finally:
-        if p is not None:
-            p.kill(); p.wait()
-        for f, b in bak.items():
-            shutil.copy2(b, f)
-        for a in glob.glob(str(AGENT / "*.json")):
-            os.remove(a)
-        print("config y settings restaurados, idénticos:", all(filecmp.cmp(b, f, shallow=False) for f, b in bak.items()))
-        print("%d/%d comprobaciones" % (sum(results), len(results)))
-
-
 if __name__ == "__main__":
-    main()
+    live(run, results)

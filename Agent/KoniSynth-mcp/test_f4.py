@@ -5,13 +5,13 @@ Comprueba: candidatos válidos que cumplen el estilo, reproducibilidad con la se
 referencia, use_candidate y mutate. Copia y restaura los ficheros de configuración.
 Uso: .venv\\Scripts\\python test_f4.py
 """
-import asyncio, filecmp, glob, os, shutil, subprocess, sys, tempfile, time
+import sys, tempfile, time
 from pathlib import Path
 
 from mcp.client.session import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
-from test_e2e import APP, CFG, SET, AGENT, payload
+from test_e2e import payload, live
 from test_f3 import write_sine
 import generator
 
@@ -68,28 +68,5 @@ async def run():
             check(bad.is_error and "unknown style" in bad.content[0].text, "estilo desconocido -> error: %s" % bad.content[0].text[:90])
 
 
-def main():
-    bak = {f: Path(tempfile.gettempdir()) / (f.name + ".f4bak") for f in (CFG, SET)}
-    for f, b in bak.items():
-        shutil.copy2(f, b)
-    p = None
-    try:
-        for a in glob.glob(str(AGENT / "*.json")):
-            os.remove(a)
-        CFG.write_text(CFG.read_text(encoding="utf-8").replace("</PROPERTIES>", '  <VALUE name="agentControl" val="1"/>\n</PROPERTIES>'), encoding="utf-8")
-        p = subprocess.Popen([str(APP)])
-        time.sleep(5)
-        asyncio.run(run())
-    finally:
-        if p is not None:
-            p.kill(); p.wait()
-        for f, b in bak.items():
-            shutil.copy2(b, f)
-        for a in glob.glob(str(AGENT / "*.json")):
-            os.remove(a)
-        print("config y settings restaurados, idénticos:", all(filecmp.cmp(b, f, shallow=False) for f, b in bak.items()))
-        print("%d/%d comprobaciones" % (sum(results), len(results)))
-
-
 if __name__ == "__main__":
-    main()
+    live(run, results)

@@ -5,7 +5,7 @@ Arranca el standalone con Agent control activado (copia y restaura config.settin
 comparación byte a byte), llama a cada herramienta y comprueba los resultados.
 Uso: .venv\\Scripts\\python test_e2e.py
 """
-import asyncio, filecmp, glob, json, os, shutil, subprocess, sys, tempfile, time
+import asyncio, filecmp, glob, json, os, re, shutil, struct, subprocess, sys, tempfile, time
 from pathlib import Path
 
 from mcp.client.session import ClientSession
@@ -16,6 +16,9 @@ APP = HERE.parents[1] / "build" / "KoniSynth_artefacts" / "Release" / "Standalon
 K = Path(os.environ["APPDATA"]) / "KoniSynth"
 CFG, SET, AGENT = K / "config.settings", K / "KoniSynth.settings", K / "agent"
 results = []
+MASTERING = ["mastering_status", "mastering_job", "analyze_mix", "build_reference_curve", "master_mix", "separate_stems", "extend_highs", "denoise_voice",
+             "transcribe_lyrics", "sketch_music", "index_samples", "find_samples", "melody_stats", "slice_samples", "mix_tracks",
+             "write_midi", "build_album"]  # se prueban en test_mastering.py
 
 
 def check(ok, what):
@@ -25,10 +28,32 @@ def check(ok, what):
 
 def payload(r):
     """Contenido de un CallToolResult: structured si lo hay, si no el JSON del primer texto."""
+    assert not r.is_error, r.content[0].text
     if getattr(r, "structured_content", None) is not None:
         sc = r.structured_content
         return sc.get("result", sc) if isinstance(sc, dict) and set(sc) == {"result"} else sc
     return json.loads(r.content[0].text)
+
+
+def write_midi(path):
+    """MIDI de una pista: C4 y E4 de una negra cada una a 120 BPM."""
+    ev = b"".join(bytes(e) for e in ([0, 0x90, 60, 100], [0x83, 0x60, 0x80, 60, 0], [0, 0x90, 64, 100], [0x83, 0x60, 0x80, 64, 0], [0, 0xFF, 0x2F, 0]))
+    Path(path).write_bytes(b"MThd" + struct.pack(">IHHH", 6, 0, 1, 480) + b"MTrk" + struct.pack(">I", len(ev)) + ev)
+
+
+async def render(s, folder):
+    """render_stems / render_status: un WAV por pista y la mezcla, y negativa a escribir encima."""
+    mid, out = Path(folder) / "song.mid", Path(folder) / "out"
+    write_midi(mid)
+    ask = {"mid": str(mid), "output_folder": str(out), "tracks": [{"track": 0, "preset": "Init"}], "mix": True}
+    r = payload(await s.call_tool("render_stems", ask))
+    st = payload(await s.call_tool("render_status", {"wait": 40}))
+    ok = not st["running"] and st["result"]["ok"] and all(Path(f).stat().st_size > 100000 for f in r["files"])
+    check(ok and len(r["files"]) == 2, "render_stems: %s" % st)
+    again = await s.call_tool("render_stems", ask)
+    check(again.is_error and "already has renders" in again.content[0].text, "render_stems no sobrescribe: %s" % again.content[0].text[:80])
+    bad = await s.call_tool("render_stems", {**ask, "output_folder": str(out) + "2", "tracks": [{"track": 7}]})
+    check(bad.is_error and "track 7" in bad.content[0].text, "render_stems con pista inexistente: %s" % bad.content[0].text[:80])
 
 
 async def run():
@@ -39,7 +64,9 @@ async def run():
             check(init.server_info.name == "KoniSynth-mcp", "initialize: %s %s" % (init.server_info.name, init.server_info.version))
             tools = sorted(t.name for t in (await s.list_tools()).tools)
             check(tools == sorted(["list_instances", "status", "describe_parameters", "get_parameters", "set_parameters",
-                                   "list_presets", "load_preset", "save_preset", "play_notes", "stop_notes", "panic", "audition", "listen", "compare", "generate", "use_candidate", "mutate"]), "herramientas: %s" % tools)
+                                   "list_presets", "load_preset", "save_preset", "play_notes", "stop_notes", "panic", "audition", "listen", "compare", "generate", "use_candidate", "mutate",
+                                   "request_control", "control_status", "release_control", "record", "stop_record",
+                                   "render_stems", "render_status", "render_cancel", *MASTERING]), "herramientas: %s" % tools)
             t0 = time.perf_counter()
             st = payload(await s.call_tool("status", {}))
             check(st.get("product") == "KoniSynth", "status: %s (%.1f ms ida y vuelta MCP+TCP)" % (st, (time.perf_counter() - t0) * 1000))
@@ -82,24 +109,36 @@ async def run():
             for f in files:
                 f.unlink()  # la prueba no deja presets
             check(payload(await s.call_tool("panic", {})) is True, "panic")
-            # Los presets de fábrica no llevan sample: con la fuente Sample al 100 % y Osc 1 a 0 no suena nada
+            with tempfile.TemporaryDirectory(prefix="koni_e2e_") as folder:
+                await render(s, folder)
+            for eng, pid in (("Minimoog Model D", "mm"), ("Drum Machine", ("d", "cr78")), ("DDSP Neural Network", "ddsp")):
+                await s.call_tool("set_parameters", {"values": {"engine": eng}})
+                ch = payload(await s.call_tool("mutate", {"amount": 0.6, "seed": 7, "include_fx": False}))["changed"]
+                check(ch and all(k.startswith(pid) for k in ch), "mutate con %s: %d parámetros del motor (%s...)" % (eng, len(ch), list(ch)[:4]))
+            # Los presets de fábrica no llevan sample: con la fuente Sample al 100 % y los osciladores y la wavetable a 0 no suena nada
             for preset, expect in (("Init", False), ("Monolith Cluster", False)):
                 payload(await s.call_tool("load_preset", {"name": preset}))
-                payload(await s.call_tool("set_parameters", {"values": {"sampleLevel": 1.0, "osc1Level": 0.0}}))
+                payload(await s.call_tool("set_parameters", {"values": {"sampleLevel": 1.0, "osc1Level": 0.0, "osc2Level": 0.0, "subLevel": 0.0, "wtLevel": 0.0}}))
                 au = payload(await s.call_tool("audition", {"notes": "C3", "duration": 1.0, "tail": 0.2}))
                 pk = au.get("peak_dbfs", -999)
-                check((pk > -40.0) == expect, "%s + Sample 100 %%, Osc 1 0 %%: pico %.1f dBFS (%s)" % (preset, pk, "suena" if expect else "silencio"))
+                check((pk > -40.0) == expect, "%s + Sample 100 %%, osciladores 0 %%: pico %.1f dBFS (%s)" % (preset, pk, "suena" if expect else "silencio"))
 
 
-def main():
-    bak = {f: Path(tempfile.gettempdir()) / (f.name + ".e2ebak") for f in (CFG, SET)}
+def live(run, results):
+    """Ejecuta run() con el standalone abierto y Agent control encendido. Los ajustes del usuario se copian y se restauran."""
+    if os.name == "nt" and b"KoniSynth.exe" in subprocess.run(["tasklist", "/FI", "IMAGENAME eq KoniSynth.exe"], capture_output=True).stdout:
+        sys.exit("KoniSynth está abierto: ciérralo antes (la prueba cambia sus ajustes y los restaura)")
+    folder = tempfile.mkdtemp(prefix="koni_live_")
+    bak = {f: Path(folder) / f.name for f in (CFG, SET)}
     for f, b in bak.items():
         shutil.copy2(f, b)
     p = None
     try:
         for a in glob.glob(str(AGENT / "*.json")):
             os.remove(a)
-        CFG.write_text(CFG.read_text(encoding="utf-8").replace("</PROPERTIES>", '  <VALUE name="agentControl" val="1"/>\n</PROPERTIES>'), encoding="utf-8")
+        on = '<VALUE name="agentControl" val="1"/>'
+        text, n = re.subn(r'<VALUE name="agentControl" val="[^"]*"/>', on, CFG.read_text(encoding="utf-8"))
+        CFG.write_text(text if n else text.replace("</PROPERTIES>", f"  {on}\n</PROPERTIES>"), encoding="utf-8")
         p = subprocess.Popen([str(APP)])
         time.sleep(5)
         asyncio.run(run())
@@ -110,9 +149,13 @@ def main():
             shutil.copy2(b, f)
         for a in glob.glob(str(AGENT / "*.json")):
             os.remove(a)
-        print("config y settings restaurados, idénticos:", all(filecmp.cmp(b, f, shallow=False) for f, b in bak.items()))
+        same = all(filecmp.cmp(b, f, shallow=False) for f, b in bak.items())
+        print("config y settings restaurados, idénticos:", same)
+        if same:
+            shutil.rmtree(folder)
         print("%d/%d comprobaciones" % (sum(results), len(results)))
+    sys.exit(0 if results and all(results) else 1)
 
 
 if __name__ == "__main__":
-    main()
+    live(run, results)

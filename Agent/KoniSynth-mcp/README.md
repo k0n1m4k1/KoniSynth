@@ -1,7 +1,8 @@
 # KoniSynth-mcp
 
 MCP server (stdio) that lets an agent such as Claude control KoniSynth: read and set parameters, browse, load and
-save presets. It talks to KoniSynth's local control server (`Source/Agent/AgentServer.h`).
+save presets, render MIDI files, and mix and master the result. It talks to KoniSynth's local control server
+(`Source/Agent/AgentServer.h`).
 
 ## Requirements
 
@@ -91,7 +92,34 @@ registration in your agent stays valid: the paths do not change.
 | `listen(seconds, point)` | Measure the last 0.05-10 s of output, whatever is sounding (also the user playing). Each capture is its own WAV; the result says how much was captured. `point`: `output` (what you hear) or `engine` (the engine with its own built-in effects, before the vocoder, added effects, Gain and limiter; also in `audition`) |
 | `compare(reference_wav)` | Differences to a reference WAV supplied by the user (only audio you own or with a free license) |
 | `generate(style, engine, count, amount, seed, reference_wav)` | New sounds with knowledge: factory preset of the style + mutation of the parameters that matter for its engine and the effects + style rules + listening check; ranked by similarity with a reference. Reproducible with `seed` |
+| `render_stems(mid, output_folder, tracks, mix)` / `render_status` / `render_cancel` | Render a MIDI file to one WAV per track, each with its own preset, faster than real time and without touching what is sounding |
 | `use_candidate(n)` / `mutate(amount)` | Load a generated candidate / vary the current sound |
+
+### Mixing and mastering
+
+These work on audio files, also with KoniSynth closed. They run the tools of [mastering/](../../mastering/README.md), a folder of the source
+repository that is not part of the release zip or the downloaded bridge. If the bridge is not running from a clone of the
+repository, set `KONI_MASTERING` to that folder in the environment of the MCP server. The Python used is the repository's `.venv` if there is one,
+otherwise the bridge's; `KONI_MASTERING_PYTHON` chooses another.
+
+| Tool | What it does |
+|---|---|
+| `mastering_status` | Which of these tools can be used on this computer, what is missing for the others (Python packages, programs, AI models) and how to get it |
+| `analyze_mix(files, reference_curve, sections)` | Loudness, true peak, tonal balance, harshness, mono low end, width and energy map |
+| `build_reference_curve(folder_path, output_json)` | Average tonal balance of reference recordings the user owns |
+| `master_mix(source, output_wav, target_lufs, eq, stages)` | Tone and dynamics through KoniSynth's effects, in the order of `stages`, then gain and a true-peak limiter |
+| `slice_samples(source, output_folder, mode, at, from_bpm, bpm)` / `mix_tracks(tracks, output_wav, bpm)` | Cut a recording into samples, by phrases, hits or times / place samples and stems on a timeline |
+| `write_midi(bpm, tracks, output_mid, chords)` | Write an arrangement as a MIDI file, checked bar by bar, ready for `render_stems` |
+| `build_album(title, artist, tracks, output_folder)` | Gapless album tracks, CD image with cue sheet and singles from finished masters |
+| `separate_stems(source, output_folder, compare_with)` | Drums, bass, other and vocals of a recording, measured and optionally written |
+| `denoise_voice(source, output_wav, model)` / `extend_highs(source, output_wav)` | Remove noise from a voice / rebuild the missing highs of a recording |
+| `transcribe_lyrics(audio, lyrics_file, model, engine)` | Transcription with times, how much of the lyrics is understood, and speaker changes with `small.en-tdrz` |
+| `sketch_music(prompt, output_wav)` | Short sketch from a text (MusicGen: non-commercial use only) |
+| `index_samples` / `find_samples` / `melody_stats` | Search a sample library by name / check a melody against its chords |
+| `mastering_job(job, cancel)` | Wait for, or stop, a tool that takes more than 45 s |
+
+A tool that lacks something does not start: its error lists each missing component and how to get it. Nothing is installed, no file is
+overwritten, and a Whisper model is only downloaded with `allow_download`. The folder also has a [guide per task](../../mastering/skills/README.md).
 
 ## How it connects
 
@@ -105,12 +133,17 @@ server keeps one connection open and reconnects if KoniSynth restarts.
 every tool through a real MCP client and checks the results; `test_f3.py` checks the listening tools against known
 values (A4 = 440 Hz, cutoff vs brightness, a 440 Hz sine reference, no stuck notes); `test_exact.py` checks exact
 values and units, batch validation, invalid notes and the capture timing; `test_state.py` checks the clock and tempo
-state:
+state. `test_link.py` (lost connections) and `test_mastering.py` (the mixing and mastering tools, also on simulated computers that lack
+components) do not need KoniSynth:
 
 ```
 .venv\Scripts\python test_e2e.py
 .venv\Scripts\python test_f3.py
 .venv\Scripts\python test_f4.py
+.venv\Scripts\python test_exact.py
+.venv\Scripts\python test_state.py
+.venv\Scripts\python test_link.py
+.venv\Scripts\python test_mastering.py
 ```
 
 The analysis (`analysis.py`) needs the audio device running in the standalone (or the host playing).

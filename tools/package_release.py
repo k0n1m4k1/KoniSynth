@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
 COMMON = ["README.md", "LICENSE", "ADDITIONAL-TERMS.txt", "THIRD-PARTY-NOTICES.txt"]
 BRIDGE = ROOT / "Agent" / "KoniSynth-mcp"
-BRIDGE_FILES = ["konisynth_mcp.py", "analysis.py", "generator.py", "requirements.txt", "README.md"]
+BRIDGE_FILES = ["konisynth_mcp.py", "analysis.py", "generator.py", "mastering_tools.py", "requirements.txt", "README.md"]
 
 
 def version() -> str:

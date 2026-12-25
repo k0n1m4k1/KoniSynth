@@ -5,14 +5,14 @@ Comprueba con medidas conocidas: silencio, tono de A4/A2 (cents), brillo según 
 referencia generado aquí y que no quedan notas colgadas. Copia y restaura los ficheros de configuración.
 Uso: .venv\\Scripts\\python test_f3.py
 """
-import asyncio, filecmp, glob, os, shutil, struct, subprocess, sys, tempfile, time
+import struct, sys, tempfile, time
 from pathlib import Path
 
 import numpy as np
 from mcp.client.session import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
-from test_e2e import APP, CFG, SET, AGENT, payload  # mismas rutas y lectura de resultados
+from test_e2e import live, payload
 
 HERE = Path(__file__).resolve().parent
 results = []
@@ -46,7 +46,7 @@ async def run():
             a4 = payload(await s.call_tool("audition", {"notes": "A4", "duration": 0.8}))
             dt = time.perf_counter() - t0
             p = a4.get("pitch", {})
-            check(p.get("note") == "A4" and abs(p.get("cents") or 99) < 15,
+            check(p.get("note") == "A4" and p.get("cents") is not None and abs(p["cents"]) < 15,
                   "audition A4 (Init): %s Hz, %s %+.1f cents; pico %.1f dBFS; %.2f s de herramienta" % (p.get("f0_hz"), p.get("note"), p.get("cents") or 0, a4["peak_dbfs"], dt))
             a2 = payload(await s.call_tool("audition", {"notes": "A2", "duration": 0.8}))
             check(a2["pitch"].get("note") == "A2", "audition A2: %s Hz (%s)" % (a2["pitch"].get("f0_hz"), a2["pitch"].get("note")))
@@ -78,28 +78,5 @@ async def run():
             ref.unlink()
 
 
-def main():
-    bak = {f: Path(tempfile.gettempdir()) / (f.name + ".f3bak") for f in (CFG, SET)}
-    for f, b in bak.items():
-        shutil.copy2(f, b)
-    p = None
-    try:
-        for a in glob.glob(str(AGENT / "*.json")):
-            os.remove(a)
-        CFG.write_text(CFG.read_text(encoding="utf-8").replace("</PROPERTIES>", '  <VALUE name="agentControl" val="1"/>\n</PROPERTIES>'), encoding="utf-8")
-        p = subprocess.Popen([str(APP)])
-        time.sleep(5)
-        asyncio.run(run())
-    finally:
-        if p is not None:
-            p.kill(); p.wait()
-        for f, b in bak.items():
-            shutil.copy2(b, f)
-        for a in glob.glob(str(AGENT / "*.json")):
-            os.remove(a)
-        print("config y settings restaurados, idénticos:", all(filecmp.cmp(b, f, shallow=False) for f, b in bak.items()))
-        print("%d/%d comprobaciones" % (sum(results), len(results)))
-
-
 if __name__ == "__main__":
-    main()
+    live(run, results)

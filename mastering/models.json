@@ -1,0 +1,283 @@
+{
+ "_notice": "KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)",
+ "_about": "Download list of the AI models: same files and checksums as the installer of the OpenVINO effects for Audacity. Paths are relative to the models folder. Used by core/check.py and core/setup.py.",
+ "models": {
+  "htdemucs_v4": {
+   "license": "MIT",
+   "download": [
+    {
+     "url": "https://huggingface.co/Intel/demucs-openvino/resolve/97fc578fb57650045d40b00bc84c7d156be77547/htdemucs_v4.bin",
+     "sha256": "7aa84fa1f2b534bd6865a5609b8b5b028802fe761d6a09b1d30a1564f8fac6f8",
+     "bytes": 101167138
+    },
+    {
+     "url": "https://huggingface.co/Intel/demucs-openvino/resolve/97fc578fb57650045d40b00bc84c7d156be77547/htdemucs_v4.xml",
+     "sha256": "304e24325756089d6bb6583171dd1bea2327505e87c6cb6e010afea7463d9f0a",
+     "bytes": 1875040
+    }
+   ],
+   "files": [
+    "htdemucs_v4.xml",
+    "htdemucs_v4.bin"
+   ]
+  },
+  "audiosr": {
+   "license": "MIT",
+   "download": [
+    {
+     "url": "https://huggingface.co/Intel/versatile_audio_super_resolution_openvino/resolve/9a97d7f128b22aea72e92862a3eccc310f88ac26/versatile_audio_sr_base_openvino_models.zip",
+     "sha256": "e4058862616e8eaa157a6a69d75daff49b63f997c69e59887c77a04ce6840d86",
+     "bytes": 930565310,
+     "extract_to": "audiosr"
+    }
+   ],
+   "files": [
+    "audiosr/vae_feature_extract.xml",
+    "audiosr/vae_feature_extract.bin",
+    "audiosr/post_quant_conv.xml",
+    "audiosr/post_quant_conv.bin",
+    "audiosr/audiosr_decoder.xml",
+    "audiosr/audiosr_decoder.bin",
+    "audiosr/vocoder.xml",
+    "audiosr/vocoder.bin",
+    "audiosr/mel_24000_cpu.raw"
+   ]
+  },
+  "audiosr-basic": {
+   "license": "MIT",
+   "download": [
+    {
+     "url": "https://huggingface.co/Intel/versatile_audio_super_resolution_openvino/resolve/9a97d7f128b22aea72e92862a3eccc310f88ac26/versatile_audio_sr_ddpm_basic_openvino_models.zip",
+     "sha256": "382e0693e35e4bbeae1a0f3223954250e13427108ae16c0fe8f786489bbe2767",
+     "bytes": 473639145,
+     "extract_to": "audiosr"
+    }
+   ],
+   "files": [
+    "audiosr/basic/ddpm.xml",
+    "audiosr/basic/ddpm.bin"
+   ]
+  },
+  "audiosr-speech": {
+   "license": "MIT",
+   "download": [
+    {
+     "url": "https://huggingface.co/Intel/versatile_audio_super_resolution_openvino/resolve/9a97d7f128b22aea72e92862a3eccc310f88ac26/versatile_audio_sr_ddpm_speech_openvino_models.zip",
+     "sha256": "f44ee433da9e1aa6dd948142d81523c7a58213acfa0699a4014e1f6d30e8a349",
+     "bytes": 473616589,
+     "extract_to": "audiosr"
+    }
+   ],
+   "files": [
+    "audiosr/speech/ddpm.xml",
+    "audiosr/speech/ddpm.bin"
+   ]
+  },
+  "deepfilternet3": {
+   "license": "MIT",
+   "download": [
+    {
+     "url": "https://huggingface.co/Intel/deepfilternet-openvino/resolve/995706bda3da69da0825074ba7dbc8a78067e980/deepfilternet3.zip",
+     "sha256": "fdc74e11439ca09a106f5bd77ed24002ef4d0e02114238a271c069d06172f341",
+     "bytes": 8004431,
+     "extract_to": ""
+    }
+   ],
+   "files": [
+    "deepfilternet3/enc.xml",
+    "deepfilternet3/enc.bin",
+    "deepfilternet3/erb_dec.xml",
+    "deepfilternet3/erb_dec.bin",
+    "deepfilternet3/df_dec.xml",
+    "deepfilternet3/df_dec.bin"
+   ]
+  },
+  "deepfilternet2": {
+   "license": "MIT",
+   "download": [
+    {
+     "url": "https://huggingface.co/Intel/deepfilternet-openvino/resolve/995706bda3da69da0825074ba7dbc8a78067e980/deepfilternet2.zip",
+     "sha256": "9d10c9c77a64121587e7d94a3d4d5cfeb67e9bfd2e416d48d1f74ac725c4f66e",
+     "bytes": 8648697,
+     "extract_to": ""
+    }
+   ],
+   "files": [
+    "deepfilternet2/enc.xml",
+    "deepfilternet2/enc.bin",
+    "deepfilternet2/erb_dec.xml",
+    "deepfilternet2/erb_dec.bin",
+    "deepfilternet2/df_dec.xml",
+    "deepfilternet2/df_dec.bin"
+   ]
+  },
+  "denseunet": {
+   "license": "Apache-2.0",
+   "download": [
+    {
+     "url": "https://storage.openvinotoolkit.org/repositories/open_model_zoo/2023.0/models_bin/1/noise-suppression-denseunet-ll-0001/FP16/noise-suppression-denseunet-ll-0001.bin",
+     "sha256": "da59b41a656b2948a4b45580b4870614d2dfa071a7566555aea4547423888e08",
+     "bytes": 8625568
+    },
+    {
+     "url": "https://storage.openvinotoolkit.org/repositories/open_model_zoo/2023.0/models_bin/1/noise-suppression-denseunet-ll-0001/FP16/noise-suppression-denseunet-ll-0001.xml",
+     "sha256": "89116a01cc59f7ac3f1f1365c851e47c9089fd33ca86712c30dc1f0ee7d14803",
+     "bytes": 689820
+    }
+   ],
+   "files": [
+    "noise-suppression-denseunet-ll-0001.xml",
+    "noise-suppression-denseunet-ll-0001.bin"
+   ]
+  },
+  "musicgen": {
+   "license": "CC BY-NC 4.0: non-commercial use only",
+   "download": [
+    {
+     "url": "https://huggingface.co/Intel/musicgen-static-openvino/resolve/b2ad8083f3924ed704814b68c5df9cbbf2ad2aae/musicgen_small_enc_dec_tok_openvino_models.zip",
+     "sha256": "f5cdd695a52cf4c0619dd419c8bff4e71700ee805b547e86b7483423883d6f32",
+     "bytes": 279450559,
+     "extract_to": "musicgen"
+    }
+   ],
+   "files": [
+    "musicgen/t5.xml",
+    "musicgen/t5.bin",
+    "musicgen/musicgen-small-tokenizer.xml",
+    "musicgen/musicgen-small-tokenizer.bin",
+    "musicgen/encodec_20s.xml",
+    "musicgen/encodec_combined_weights.bin",
+    "musicgen/encodec_encoder_5s.xml",
+    "musicgen/encodec_encoder_combined_weights.bin"
+   ]
+  },
+  "musicgen-stereo": {
+   "license": "CC BY-NC 4.0: non-commercial use only",
+   "download": [
+    {
+     "url": "https://huggingface.co/Intel/musicgen-static-openvino/resolve/b2ad8083f3924ed704814b68c5df9cbbf2ad2aae/musicgen_small_stereo_openvino_models.zip",
+     "sha256": "1c6496267b22175ecdd2518b9ed8c9870454674fc08fac1c864ca62e3d87e8e7",
+     "bytes": 1154648066,
+     "extract_to": "musicgen"
+    }
+   ],
+   "files": [
+    "musicgen/stereo/embed_tokens.xml",
+    "musicgen/stereo/embed_tokens.bin",
+    "musicgen/stereo/enc_to_dec_proj.xml",
+    "musicgen/stereo/enc_to_dec_proj.bin",
+    "musicgen/stereo/initial_cross_attn_kv_producer.xml",
+    "musicgen/stereo/initial_cross_attn_kv_producer.bin",
+    "musicgen/stereo/lm_heads.xml",
+    "musicgen/stereo/lm_heads.bin",
+    "musicgen/stereo/musicgen_decoder_static_int8.xml",
+    "musicgen/stereo/musicgen_decoder_combined_weights_int8.bin",
+    "musicgen/stereo/sinusoidal_positional_embedding_weights_2048_1024.raw"
+   ]
+  },
+  "musicgen-mono": {
+   "license": "CC BY-NC 4.0: non-commercial use only",
+   "download": [
+    {
+     "url": "https://huggingface.co/Intel/musicgen-static-openvino/resolve/b2ad8083f3924ed704814b68c5df9cbbf2ad2aae/musicgen_small_mono_openvino_models.zip",
+     "sha256": "b1e47df3ec60d0c5f70ba664fea636df9bc94710269ee72357a3353fd579afd9",
+     "bytes": 1098243900,
+     "extract_to": "musicgen"
+    }
+   ],
+   "files": [
+    "musicgen/mono/embed_tokens.xml",
+    "musicgen/mono/embed_tokens.bin",
+    "musicgen/mono/enc_to_dec_proj.xml",
+    "musicgen/mono/enc_to_dec_proj.bin",
+    "musicgen/mono/initial_cross_attn_kv_producer.xml",
+    "musicgen/mono/initial_cross_attn_kv_producer.bin",
+    "musicgen/mono/lm_heads.xml",
+    "musicgen/mono/lm_heads.bin",
+    "musicgen/mono/musicgen_decoder_static_int8.xml",
+    "musicgen/mono/musicgen_decoder_combined_weights_int8.bin",
+    "musicgen/mono/sinusoidal_positional_embedding_weights_2048_1024.raw"
+   ]
+  },
+  "whisper-base": {
+   "license": "MIT",
+   "download": [
+    {
+     "url": "https://huggingface.co/Intel/whisper.cpp-openvino-models/resolve/194efafbee09390bbf33f33d02d9856dacfdd162/ggml-base-models.zip",
+     "sha256": "18f6e87146bfe9986fa764657cca26695bcb7fa3ba5d77d6d6af1d38de720e4c",
+     "bytes": 171306938,
+     "extract_to": ""
+    }
+   ],
+   "files": [
+    "ggml-base.bin",
+    "ggml-base-encoder-openvino.xml",
+    "ggml-base-encoder-openvino.bin"
+   ]
+  },
+  "whisper-small": {
+   "license": "MIT",
+   "download": [
+    {
+     "url": "https://huggingface.co/Intel/whisper.cpp-openvino-models/resolve/194efafbee09390bbf33f33d02d9856dacfdd162/ggml-small-models.zip",
+     "sha256": "7efabdcb08ec09ee24b615db9fe86425114a46d87a25d1e3d14ecd7195dd4e9f",
+     "bytes": 610456149,
+     "extract_to": ""
+    }
+   ],
+   "files": [
+    "ggml-small.bin",
+    "ggml-small-encoder-openvino.xml",
+    "ggml-small-encoder-openvino.bin"
+   ]
+  },
+  "whisper-medium": {
+   "license": "MIT",
+   "download": [
+    {
+     "url": "https://huggingface.co/Intel/whisper.cpp-openvino-models/resolve/5c2f20da06aa17198dbd778d4190383557c23b1b/ggml-medium-models.zip",
+     "sha256": "afd961c0bac5830dbcbd15826f49553a5d5fb8a09c7a24eb634304fa068fe59f",
+     "bytes": 2110515739,
+     "extract_to": ""
+    }
+   ],
+   "files": [
+    "ggml-medium.bin",
+    "ggml-medium-encoder-openvino.xml",
+    "ggml-medium-encoder-openvino.bin"
+   ]
+  },
+  "whisper-large-v3": {
+   "license": "MIT",
+   "download": [
+    {
+     "url": "https://huggingface.co/Intel/whisper.cpp-openvino-models/resolve/d0c3075c40e4938fb2a4cccfc91704106d3e7d12/ggml-large-v3-models.zip",
+     "sha256": "d61160dc5b1c1abc1dbdd6ae571fe4da87079fa3170156408f8775b493c15cdd",
+     "bytes": 4277163902,
+     "extract_to": ""
+    }
+   ],
+   "files": [
+    "ggml-large-v3.bin",
+    "ggml-large-v3-encoder-openvino.xml",
+    "ggml-large-v3-encoder-openvino.bin"
+   ]
+  },
+  "whisper-small.en-tdrz": {
+   "license": "MIT",
+   "download": [
+    {
+     "url": "https://huggingface.co/Intel/whisper.cpp-openvino-models/resolve/194efafbee09390bbf33f33d02d9856dacfdd162/ggml-small.en-tdrz-models.zip",
+     "sha256": "ea825cb105e48aa0796e332c93827339dd60aa1a61633df14bb6611bcef26b95",
+     "bytes": 609030010,
+     "extract_to": ""
+    }
+   ],
+   "files": [
+    "ggml-small.en-tdrz.bin",
+    "ggml-small.en-tdrz-encoder-openvino.xml",
+    "ggml-small.en-tdrz-encoder-openvino.bin"
+   ]
+  }
+ }
+}

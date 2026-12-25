@@ -64,5 +64,5 @@ affected. Randomness is seeded, so the same render gives the same bytes.
 
 Tempo-synced effects (echo, LFO, arpeggiator) follow the tempo set in the preset, not the tempo of the MIDI file.
 
-The agent protocol has the same render as the `render_stems`, `render_status` and `render_cancel` commands (see
-`Source/Agent/AgentServer.h`); the MCP bridge does not offer it as a tool yet.
+The agent has the same render: the `render_stems`, `render_status` and `render_cancel` tools of the MCP bridge
+([KoniSynth-mcp](../Agent/KoniSynth-mcp/README.md)).
