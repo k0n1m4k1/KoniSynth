@@ -328,6 +328,12 @@ tr:last-child td { border-bottom: 0; }
 /* About */
 .about { display: grid; grid-template-columns: 1.6fr 1fr; gap: 34px; align-items: start; }
 .about p { color: var(--ink-soft); max-width: 64ch; }
+.about > div:first-child { position: relative; min-height: 96px; padding-left: 120px; } /* el avatar, en su propia columna */
+.about .avatar { position: absolute; left: 0; top: 4px; width: 96px; height: 96px; border-radius: 50%; box-shadow: var(--shadow); }
+@media (max-width: 600px) {
+  .about > div:first-child { padding-left: 84px; }
+  .about .avatar { width: 64px; height: 64px; }
+}
 .about .thanks { font-size: 15px; }
 .about .thanks b { color: var(--ink); }
 .about .thanks span { display: block; margin-top: 6px; font-style: italic; color: var(--ink-faint); }

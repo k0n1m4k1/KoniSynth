@@ -114,8 +114,8 @@
 <section class="wrap" id="listen">
   <p class="label">Listen</p>
   <h2>Hear what you can do with KoniSynth and AI</h2>
-  <p class="sub">Two demo pieces and a whole album where every sound comes from KoniSynth: no samples, no ROMs. In the demos, click a
-    moment to jump to it, then open the preset named in gold and play it yourself.</p>
+  <p class="sub">Two demo pieces and two whole albums made with KoniSynth. The demos and Future Songs use no samples and no ROMs. In the
+    demos, click a moment to jump to it, then open the preset named in gold and play it yourself.</p>
   <p class="credit">Composed and performed by <b>Claude Code</b> (almost) via MCP
     <small>This time it used the command line. KoniSynth does speak MCP: <a href="https://github.com/k0n1m4k1/KoniSynth/tree/main/Agent/KoniSynth-mcp">connect your own AI agent</a> to play it, design sounds and record.</small></p>
   <div class="demos" role="group" aria-roledescription="carousel" aria-label="Audio demos">
@@ -169,8 +169,24 @@
         <li>Instruments That Never Were</li><li>High Voltage Garden</li><li>Northern Reel</li><li>The Quiet Between Stars</li>
         <li>Future Songs</li>
       </ol>
-      <p class="sc"><a class="btn gold sc-load" href="https://soundcloud.com/k0n1m4k1/sets/future-songs"
+      <p class="sc"><a class="btn gold sc-load" href="https://soundcloud.com/k0n1m4k1/sets/future-songs" data-title="Future Songs on SoundCloud"
         data-src="https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Fplaylists%2F2347159176&amp;color=%23c28a12&amp;auto_play=true&amp;visual=false&amp;show_comments=false&amp;show_reposts=false">&#9654;&ensp;Play on SoundCloud</a>
+        <small>The player loads from SoundCloud only when you click it; SoundCloud may then set its own cookies.</small></p>
+    </div>
+  </article>
+  <article class="album" id="sectorum">
+    <img src="img/sectorum.webp" width="240" height="240" loading="lazy" alt="Sectörum album cover: people standing inside a round concrete wall, and someone walking in through its only gate">
+    <div>
+      <h3>Sectörum <small>Album &middot; 13 songs</small></h3>
+      <p>The dark one. A life inside a closed group, from the threshold to exile, with forms taken from European classical music and
+        the language of dark electronic music. The last words of Exsilium lead back to Limen, so the album is a circle.
+        Some songs also play voice and drum samples through KoniSynth.</p>
+      <ol class="tracks">
+        <li>Limen</li><li>Vinculum</li><li>Fides</li><li>Communio</li><li>Ecstasis</li><li>Caligo</li><li>Timor</li>
+        <li>Coercitio</li><li>Ira</li><li>Proditio</li><li>Persecutio</li><li>Exsilium</li><li>Redemptio (Epilogus)</li>
+      </ol>
+      <p class="sc"><a class="btn gold sc-load" href="https://soundcloud.com/k0n1m4k1/sets/sectorum" data-title="Sectörum on SoundCloud"
+        data-src="https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Fplaylists%2F2349112437&amp;color=%23c28a12&amp;auto_play=true&amp;visual=false&amp;show_comments=false&amp;show_reposts=false">&#9654;&ensp;Play on SoundCloud</a>
         <small>The player loads from SoundCloud only when you click it; SoundCloud may then set its own cookies.</small></p>
     </div>
   </article>
@@ -548,6 +564,7 @@
   <p class="label">About</p>
   <div class="about">
     <div>
+      <img class="avatar" src="img/avatar.webp" width="96" height="96" loading="lazy" alt="Portrait of @k0n1m4k1">
       <h2>An independent project</h2>
       <p>KoniSynth is designed, researched and developed in Spain by
         <a href="https://www.linkedin.com/in/luisandresgonzalezpicazo/" rel="author">@k0n1m4k1</a>, and released as free software
@@ -611,8 +628,7 @@ document.querySelectorAll('.demo').forEach(function (d) {
   });
   a.addEventListener('play', function () {
     document.querySelectorAll('.demo audio').forEach(function (o) { if (o !== a) o.pause(); });
-    var sc = document.querySelector('.album iframe'); // el reproductor del disco, si ya se cargó, también se pausa
-    if (sc) sc.contentWindow.postMessage(JSON.stringify({ method: 'pause' }), 'https://w.soundcloud.com');
+    pauseAlbums();
   });
   a.addEventListener('timeupdate', function () {
     var now = null;
@@ -633,19 +649,28 @@ document.querySelectorAll('.demo').forEach(function (d) {
   c.querySelector('.next').addEventListener('click', function () { show(now + 1, 1); });
   c.classList.add('live'); show(0, 0);
 })();
-// Disco: el reproductor de SoundCloud (y sus cookies) solo se carga al pulsar. Sin JavaScript, el botón abre SoundCloud
+// Pausa los reproductores de los discos que ya se hayan cargado
+function pauseAlbums() {
+  document.querySelectorAll('.album iframe').forEach(function (player) {
+    player.contentWindow.postMessage(JSON.stringify({ method: 'pause' }), 'https://w.soundcloud.com');
+  });
+}
+// Discos: el reproductor de SoundCloud (y sus cookies) solo se carga al pulsar. Sin JavaScript, el botón abre SoundCloud
 (function () {
-  var b = document.querySelector('.sc-load');
-  if (!b) return;
-  b.addEventListener('click', function (e) {
-    e.preventDefault();
-    var f = document.createElement('iframe');
-    f.src = b.dataset.src; f.title = 'Future Songs on SoundCloud'; f.height = 450; f.allow = 'autoplay; encrypted-media';
-    f.setAttribute('loading', 'eager');
-    document.querySelectorAll('.demo audio').forEach(function (o) { o.pause(); });
-    var album = b.closest('.album');
-    album.classList.add('playing');
-    b.parentNode.replaceWith(f);
+  document.querySelectorAll('.sc-load').forEach(function (button) {
+    button.addEventListener('click', function (e) {
+      e.preventDefault();
+      var player = document.createElement('iframe');
+      player.src = button.dataset.src;
+      player.title = button.dataset.title;
+      player.height = 450;
+      player.allow = 'autoplay; encrypted-media';
+      player.setAttribute('loading', 'eager');
+      document.querySelectorAll('.demo audio').forEach(function (o) { o.pause(); });
+      pauseAlbums(); // el otro disco, si estaba sonando
+      button.closest('.album').classList.add('playing');
+      button.parentNode.replaceWith(player);
+    });
   });
 })();
 </script>
