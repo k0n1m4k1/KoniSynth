@@ -317,6 +317,21 @@ An AI agent can read and set parameters, browse and save presets, play and liste
 KoniSynth listens only on `127.0.0.1` while Agent control is on, and never connects to the internet. Details and tools:
 [Agent/KoniSynth-mcp/README.md](Agent/KoniSynth-mcp/README.md).
 
+### Mixing and mastering tools
+
+The repository also has [mastering/](mastering/README.md), a set of command-line tools for finishing music made with
+KoniSynth. An agent can use them through the same bridge. They are not part of the plugin or the release zip.
+
+| Stage | Tools | Use them to |
+|---|---|---|
+| Analyze | `analyze`, `reference`, `lyrics` | Measure loudness and balance, compare with references, check that the words are understood |
+| Take apart | `separate`, `restore` | Get drums, bass, other and vocals from a recording, clean a voice, rebuild missing highs |
+| Create | `score`, `samples`, `slice`, `mix`, `musicgen` | Write arrangements as MIDI, find and cut samples, place them on a timeline, sketch ideas |
+| Finish | `chain`, `album` | Master through KoniSynth's own effects, then make the album, the CD with its cue sheet and the singles |
+
+`python mastering check` says what is missing on your computer. See the
+[workflows for agents](Agent/KoniSynth-mcp/README.md#workflows) and the [guides per task](mastering/skills/README.md).
+
 ## Building from source
 
 CMake 3.22+ and a C++20 compiler (MSVC 2022+, GCC 13+ or Xcode's Apple clang); CMake fetches JUCE 9.0.4 and

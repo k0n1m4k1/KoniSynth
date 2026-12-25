@@ -121,6 +121,25 @@ otherwise the bridge's; `KONI_MASTERING_PYTHON` chooses another.
 A tool that lacks something does not start: its error lists each missing component and how to get it. Nothing is installed, no file is
 overwritten, and a Whisper model is only downloaded with `allow_download`. The folder also has a [guide per task](../../mastering/skills/README.md).
 
+#### Workflows
+
+What to ask the agent for, and the tools it chains. Each guide explains the steps and what to listen for.
+
+| Goal | Tools, in order | Guide |
+|---|---|---|
+| Know what a song needs | `build_reference_curve` → `analyze_mix` | [analyze-song](../../mastering/skills/analyze-song/SKILL.md) |
+| Study a recording by parts | `separate_stems`, with `compare_with` for your own mix | [separate-stems](../../mastering/skills/separate-stems/SKILL.md) |
+| Make vocal chops or sliced loops | `separate_stems` → `transcribe_lyrics` → `slice_samples` | [make-samples](../../mastering/skills/make-samples/SKILL.md) |
+| Build a beat or a remix | `find_samples` / `slice_samples` → `mix_tracks` | [combine-samples](../../mastering/skills/combine-samples/SKILL.md) |
+| Write an arrangement | `melody_stats` → `write_midi` → `render_stems` → `mix_tracks` | [write-arrangement](../../mastering/skills/write-arrangement/SKILL.md) |
+| Join two sections or two songs | `write_midi` → `render_stems` | [write-bridge](../../mastering/skills/write-bridge/SKILL.md) |
+| Master a song | `analyze_mix` → `master_mix` → `analyze_mix` | [process-chain](../../mastering/skills/process-chain/SKILL.md) |
+| Clean up an old or noisy recording | `denoise_voice` (voice) or `extend_highs` | [separate-stems](../../mastering/skills/separate-stems/SKILL.md) |
+| Release an album, a CD or singles | `master_mix` each song → `build_album` | [build-album](../../mastering/skills/build-album/SKILL.md), [make-cd](../../mastering/skills/make-cd/SKILL.md), [release-singles](../../mastering/skills/release-singles/SKILL.md) |
+
+`render_stems` is the only one here that needs KoniSynth open with Agent control on. Without an agent, the same tools run from the command
+line: `python mastering`.
+
 ## How it connects
 
 Each KoniSynth instance with Agent control writes `%APPDATA%\KoniSynth\agent\<port>.json` with its port and a random
