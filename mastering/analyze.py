@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # Informe de una mezcla o un máster: sonoridad, pico real, rango, balance tonal frente a una curva de referencia, aspereza
 # (2,5-8 kHz), graves en mono (< 120 Hz), ancho estéreo por banda y mapa de energía por secciones.
 # Uso: python mastering/analyze.py fichero.wav [--ref curva.json] [--sections "intro:0,estrofa:24.5,..."]

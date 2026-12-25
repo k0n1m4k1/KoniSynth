@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # Entrada/salida de audio y medidas de sonoridad comunes a las herramientas de mastering/.
 # Sonoridad según ITU-R BS.1770-4 (ponderación K, puerta absoluta -70 LUFS y relativa -10 LU); rango de sonoridad según
 # EBU Tech 3342 (ventanas de 3 s cada 1 s, puertas -70 LUFS y -20 LU, percentiles 10 y 95); pico real con sobremuestreo 4x.

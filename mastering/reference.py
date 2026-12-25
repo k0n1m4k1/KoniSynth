@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # Curva de referencia del balance tonal: media de las octavas (densidad por octava, alineada en 250 Hz-2 kHz) de una
 # carpeta de grabaciones de referencia. Solo se guardan los niveles por octava (un JSON), nunca el audio: las grabaciones
 # se quedan donde las ponga el usuario (análisis privado).

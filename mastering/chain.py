@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # Cadena de máster: EQ y saturación de KoniSynth (KoniBench con la mezcla como entrada de audio, Input Monitor al 100 %)
 # y después ganancia + limitador de picos enlazado en estéreo.
 # La mezcla entra en estéreo (Input Stereo: L a L, R a R) en un solo render: los procesos de dinámica del sinte (de-esser,

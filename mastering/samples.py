@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # Índice y búsqueda de una colección de samples del usuario (p. ej. las expansiones de MPC: "Género-Tipo-Nombre.WAV" y los
 # instrumentos multimuestra "Inst-Familia-Nombre-NNN Nota[ vel].WAV", con NNN = nota MIDI). Los samples no se copian: el índice
 # (TSV) guarda la ruta, y el audio se queda donde está. Se usan para componer, nunca se distribuyen.

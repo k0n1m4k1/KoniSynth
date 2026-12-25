@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # Medidas de melodía y choques con la armonía, para revisar una composición antes de escucharla.
 # notes: lista de (inicio s, nota MIDI, duración s[, velocidad]). Los choques se miden en milisegundos, no en pulsos: la
 # misma nota de paso dura lo mismo a 80 BPM en negras que a 160 BPM a medio tiempo.
