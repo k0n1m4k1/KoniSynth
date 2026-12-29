@@ -1,3 +1,4 @@
+# KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 # Recursos optimizados de la portada (SEO y velocidad): WebP de la captura grande y de las tarjetas, imagen para redes
 # sociales de 1200 x 630 (Open Graph) y favicons a partir del icono de la aplicación. Requiere Pillow; las imágenes
 # generadas (web/img) se versionan, así la web se publica sin dependencias. Uso: python web/make_assets.py
