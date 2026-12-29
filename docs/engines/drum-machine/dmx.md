@@ -106,7 +106,8 @@ The DMX of 1981 has no MIDI, so both maps are KoniSynth's own.
   one (0.05 ms at most), because the clock runs free.
 - Not modelled: the clipping of the DAC and the mixer on the loudest hits. The data sheets suggest it, but no measurement
   was found.
-- Not emulated: separate outputs, trigger inputs, the NEXT pedal, the external clock and the sound of the cassette.
+- Not emulated: trigger inputs, the NEXT pedal, the external clock and the sound of the cassette. The separate outputs
+  are those of the plugin: see [Separate outputs](../drum-machine.md#separate-outputs).
 
 ## Specifications
 
@@ -121,7 +122,7 @@ The DMX of 1981 has no MIDI, so both maps are KoniSynth's own.
 | Memory | +0.3 MiB |
 | Voices | 24 sounds in 8 channels |
 | Fidelity | Clocks within 0.5 %, key levels within 0.2 dB of the calculated values; sequencer after the owner's manual |
-| Key limits | Silent without your ROM dumps; separate outputs not emulated |
+| Key limits | Silent without your ROM dumps |
 
 What the figures mean: **CPU** is the share of one processor core the engine uses while it plays (100 % would be a whole
 core; lower is lighter), with the time it takes to compute one block of 256 samples (a block lasts 5,333 µs at 48 kHz).

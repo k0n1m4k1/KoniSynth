@@ -238,6 +238,21 @@ int showEditor (juce::AudioPluginInstance& plugin, double seconds)
     return 0;
 }
 
+// Entrada y salida principales. withSeparateOutputs: también las de la Drum Machine, como un DAW que abre todas
+void enableBuses (juce::AudioPluginInstance& plugin, bool withSeparateOutputs)
+{
+    auto layout = plugin.getBusesLayout();
+    for (auto& bus : layout.inputBuses)
+        bus = juce::AudioChannelSet::stereo();
+    for (int i = 0; i < layout.outputBuses.size(); ++i)
+    {
+        const auto isOpen = i == 0 || withSeparateOutputs;
+        layout.outputBuses.set (i, isOpen ? juce::AudioChannelSet::stereo() : juce::AudioChannelSet::disabled());
+    }
+    if (! plugin.setBusesLayout (layout))
+        std::printf ("aviso: el plugin no admite esas salidas\n");
+}
+
 // Modo render: KoniBench <vst3> render <salida.wav> <segundos> [Nombre=texto ...] [nota:inicio:duración:velocidad[:canal] ...]
 // Los valores se dan como texto del parámetro ("Engine=Drum Machine", "Drum Tempo=120"). Mono a 48 kHz, 24 bits.
 int render (juce::AudioPluginInstance& plugin, int argc, char** argv)
@@ -251,6 +266,7 @@ int render (juce::AudioPluginInstance& plugin, int argc, char** argv)
     struct Event { double time; juce::MidiMessage message; };
     std::vector<Event> events;
     auto stereo = false; // --stereo: WAV de 2 canales (por defecto, solo el izquierdo, como siempre)
+    auto allOutputs = false; // --outs: WAV con todas las salidas, la principal y las 12 separadas (26 canales)
     // --realtime: render en tiempo real (sin setNonRealtime): lo que el plugin prepara fuera del hilo de audio no se hace en
     // el render (sin bucle de mensajes, solo lo de prepareToPlay; p. ej. las fuentes de SNES / N64)
     auto realtime = false;
@@ -270,6 +286,8 @@ int render (juce::AudioPluginInstance& plugin, int argc, char** argv)
         const juce::String arg = juce::String::fromUTF8 (argv[a]);
         if (arg == "--stereo")
             stereo = true;
+        else if (arg == "--outs")
+            allOutputs = true;
         else if (arg == "--realtime")
             realtime = true;
         else if (arg.startsWith ("--editor="))
@@ -432,9 +450,10 @@ int render (juce::AudioPluginInstance& plugin, int argc, char** argv)
     }
     plugin.prepareToPlay (rate, kBlockSize);
     const auto total = (int) (seconds * rate);
-    const auto outChannels = stereo ? 2 : 1;
+    const auto outChannels = allOutputs ? plugin.getTotalNumOutputChannels() : stereo ? 2 : 1;
+    const auto bufferChannels = juce::jmax (2, outChannels);
     juce::AudioBuffer<float> result (outChannels, total);
-    juce::AudioBuffer<float> buffer (2, kBlockSize);
+    juce::AudioBuffer<float> buffer (bufferChannels, kBlockSize);
     juce::MidiBuffer midi;
     for (int pos = 0; pos < total; pos += kBlockSize)
     {
@@ -449,7 +468,7 @@ int render (juce::AudioPluginInstance& plugin, int argc, char** argv)
         for (const auto& e : events)
             if (const auto at = (int) (e.time * rate); at >= pos && at < pos + n)
                 midi.addEvent (e.message, at - pos);
-        buffer.setSize (2, n, false, false, true);
+        buffer.setSize (bufferChannels, n, false, false, true);
         buffer.clear();
         if (const auto m = std::min (n, input.getNumSamples() - pos); m > 0)
             for (int c = 0; c < 2; ++c)
@@ -2399,7 +2418,7 @@ int main (int argc, char** argv)
         std::printf ("error al cargar: %s\n", error.toRawUTF8());
         return 1;
     }
-    plugin->enableAllBuses();
+    enableBuses (*plugin, juce::StringArray (argv + 1, argc - 1).contains ("--outs"));
     if (argc >= 5 && juce::String (argv[2]) == "render")
         return render (*plugin, argc, argv);
     // params: nombre, pasos y texto de cada paso (hasta 64) por parámetro, separado por tabuladores (UTF-8)

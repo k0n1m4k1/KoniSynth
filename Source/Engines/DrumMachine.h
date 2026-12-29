@@ -40,6 +40,8 @@ enum class DrumVoice
     count
 };
 
+#include "DrumOutputs.h" // salidas separadas: qué voz va a cada una
+
 //==============================================================================
 // Roland TR-606 (1981). Fuentes: Roland, "TR-606 Service Notes", 1.ª ed., 6-1-1982 (esquema p. 5, leído en el escaneo de
 // 600 ppp; especificaciones), y medidas propias de grabaciones de una unidad real (pack "606 Drums" de Wave Alchemy, acento
@@ -682,6 +684,8 @@ struct DrumKit
         hatBand = hatSource = cyBand = cySource = 0.0;
         // TR-909, ROM: el buffer de escalones avanza de muestra en muestra (prepare (1): 1 + 32 coeficientes)
         romBlep.prepare (1);
+        for (auto& blep : romBlepOf)
+            blep.prepare (1);
         for (auto& c : romCh)
             c = {};
         romTail = 0;
@@ -698,13 +702,14 @@ struct DrumKit
             romLp[(size_t) k] = {};
             romLp[(size_t) k].set (1, Tr909::lpF[k], Tr909::lpQ[k], sr);
         }
+        romLpOf.fill (romLp);
         // TR-727 / TR-707: escalones de cada canal (BlepBuffer, como las ROM del 909) y filtros de salida
         blep727.prepare (1);
         for (auto& b : blepCh727)
             b.prepare (1);
-        lp727a.set (Tr727::chLp, sr);
-        lp727b.set (Tr727::outLp, sr);
-        hp727.set (Tr727::dcHp, sr);
+        output727.set (sr);
+        for (auto& stage : outputOf727)
+            stage.set (sr);
         setMixer727();
         reset727();
         preparePaia();
@@ -718,12 +723,10 @@ struct DrumKit
             v.active = false;
         for (auto& c : romCh)
             c.active = false;
-        romBlep.reset();
+        resetRomStage();
         romTail = 0;
         for (auto& c : romCh)
             c.last = 0.0;
-        for (auto& f : romLp)
-            f.clear();
         reset727();
         resetPaia();
     }
@@ -814,24 +817,38 @@ struct DrumKit
             joinMetal808 (id, v);
     }
 
+    // Salidas separadas (renderSeparate en vez de render). Al cambiar, lo que suena se corta: los filtros y las colas
+    // de las ROM son otros
+    void setSeparate (bool shouldBeSeparate)
+    {
+        if (shouldBeSeparate == isSeparate)
+            return;
+        isSeparate = shouldBeSeparate;
+        reset();
+    }
+
+    // Una muestra de cada salida (DrumOutputs.h). Su suma es la de render, salvo el redondeo: las etapas comunes de
+    // cada aparato son lineales, y aquí hay una por salida
+    void renderSeparate (DrumOutputs::Samples& outputs)
+    {
+        const auto add = [&outputs] (int output, float y)
+        {
+            outputs[(size_t) output].left += y;
+            outputs[(size_t) output].right += y;
+        };
+        renderVoices ([&add] (size_t voice, float y) { add (DrumOutputs::analogOutputs[voice], y); });
+        if (romTail > 0)
+            romRenderSeparate (add);
+        if (tail727 > 0)
+            render727Separate (add);
+        if (paiaTail > 0)
+            renderPaiaSeparate (add);
+    }
+
     float render()
     {
-        ++samplesRendered;
-        if (voices[(size_t) DrumVoice::CH606].active || voices[(size_t) DrumVoice::OH606].active
-            || voices[(size_t) DrumVoice::CY606].active)
-            metal606();
         float sum = 0.0f;
-        for (size_t k = 0; k < voices.size(); ++k)
-            if (voices[k].active)
-                sum += voices[k].velocity * renderVoice ((DrumVoice) k, voices[k]);
-        for (size_t k = 0; k < ghosts.size(); ++k)
-            if (auto& g = ghosts[k]; g.active)
-            {
-                sum += g.velocity * g.fade * renderVoice ((DrumVoice) k, g);
-                g.fade -= g.fadeStep;
-                if (g.fade <= 0.0f)
-                    g.active = false;
-            }
+        renderVoices ([&sum] (size_t, float y) { sum += y; });
         if (romTail > 0)
             sum += romRender();
         if (tail727 > 0)
@@ -842,6 +859,27 @@ struct DrumKit
     }
 
 private:
+    // Las voces analógicas y sus fantasmas. add (voz, muestra)
+    template <typename Add>
+    void renderVoices (Add&& add)
+    {
+        ++samplesRendered;
+        if (voices[(size_t) DrumVoice::CH606].active || voices[(size_t) DrumVoice::OH606].active
+            || voices[(size_t) DrumVoice::CY606].active)
+            metal606();
+        for (size_t k = 0; k < voices.size(); ++k)
+            if (voices[k].active)
+                add (k, voices[k].velocity * renderVoice ((DrumVoice) k, voices[k]));
+        for (size_t k = 0; k < ghosts.size(); ++k)
+            if (auto& g = ghosts[k]; g.active)
+            {
+                add (k, g.velocity * g.fade * renderVoice ((DrumVoice) k, g));
+                g.fade -= g.fadeStep;
+                if (g.fade <= 0.0f)
+                    g.active = false;
+            }
+    }
+
     // TR-909, voces de ROM. Tres canales como en la placa: charles (un contador y un VCA para CH y OH), crash y ride. Cada
     // muestra de la ROM es un escalón en su instante exacto (fracción de muestra) en un buffer de escalones de banda
     // limitada (BlepBuffer): la retención del DAC con su caída sinc y sus imágenes hasta la Nyquist del host, sin remuestreo
@@ -876,17 +914,20 @@ private:
         romTail = BlepBuffer::kTaps + 2;
     }
 
-    float romRender()
+    // Lee las ROM una muestra: deja los escalones en su buffer. Devuelve si suena algún canal
+    bool advanceRom()
     {
         auto any = false;
-        for (auto& c : romCh)
+        for (size_t channel = 0; channel < romCh.size(); ++channel)
         {
+            auto& c = romCh[channel];
+            auto& blep = isSeparate ? romBlepOf[channel] : romBlep;
             if (! c.active)
                 continue;
             if (roms909 == nullptr || ! roms909->present[(size_t) c.rom])
             {
                 // ROM retiradas o cambiadas mientras sonaba (Rescan, otra carpeta): la voz calla en ese instante
-                romBlep.addDelta (0.0, -c.last);
+                blep.addDelta (0.0, -c.last);
                 c.last = 0.0;
                 c.active = false;
                 continue;
@@ -914,7 +955,7 @@ private:
                 }
                 if (value != c.last)
                 {
-                    romBlep.addDelta (c.next, value - c.last);
+                    blep.addDelta (c.next, value - c.last);
                     c.last = value;
                 }
                 if (! c.active)
@@ -924,20 +965,58 @@ private:
             }
             c.next -= 1.0;
         }
-        float out = 0.0f;
-        romBlep.read (1, &out);
-        if (any)
+        return any;
+    }
+
+    // Sin canales sonando, cuenta la cola del núcleo de los escalones
+    void countRomTail (bool isAnyPlaying)
+    {
+        if (isAnyPlaying)
             romTail = BlepBuffer::kTaps + 2;
         else if (--romTail == 0)
-        {
-            romBlep.reset(); // cola del núcleo terminada: sin residuo de coma flotante en el integrador
-            for (auto& f : romLp)
-                f.clear();
-        }
-        auto y = (double) out;
+            resetRomStage(); // terminada: sin residuo de coma flotante en el integrador
+    }
+
+    void resetRomStage()
+    {
+        romBlep.reset();
+        for (auto& blep : romBlepOf)
+            blep.reset();
+        for (auto& filter : romLp)
+            filter.clear();
+        for (auto& filters : romLpOf)
+            for (auto& filter : filters)
+                filter.clear();
+    }
+
+    // Paso bajo de salida de las ROM y nivel, como renderVoice
+    float romOutput (std::array<Biquad, 2>& filters, float held) const
+    {
+        auto y = (double) held;
         if (romLpOn)
-            y = romLp[1].process (romLp[0].process (y));
-        return 0.5f * (float) y; // como renderVoice
+            y = filters[1].process (filters[0].process (y));
+        return 0.5f * (float) y;
+    }
+
+    float romRender()
+    {
+        const auto any = advanceRom();
+        float out = 0.0f;
+        romBlep.read (1, &out);
+        countRomTail (any);
+        return romOutput (romLp, out);
+    }
+
+    template <typename Add>
+    void romRenderSeparate (Add&& add)
+    {
+        const auto any = advanceRom();
+        std::array<float, 3> held {};
+        for (size_t channel = 0; channel < held.size(); ++channel)
+            romBlepOf[channel].read (1, &held[channel]);
+        countRomTail (any);
+        for (size_t channel = 0; channel < held.size(); ++channel)
+            add (DrumOutputs::romOutputs909[channel], romOutput (romLpOf[channel], held[channel]));
     }
 
     // TR-727 / TR-707: sonido k (orden de los pads, Tr727::sounds / sounds707) con nivel level. Sin su ROM, calla
@@ -984,7 +1063,8 @@ private:
         return juce::Decibels::decibelsToGain (db[i] + (x - ms[i]) / (ms[i + 1] - ms[i]) * (db[i + 1] - db[i]));
     }
 
-    float render727()
+    // Lee las ROM una muestra: deja los escalones (o las rectas, con Smooth) de cada canal. Devuelve si suena alguno
+    bool advance727()
     {
         auto any = false;
         for (size_t chIndex = 0; chIndex < ch727.size(); ++chIndex)
@@ -992,8 +1072,8 @@ private:
             auto& c = ch727[chIndex];
             if (! c.active)
                 continue;
-            // Con el mezclador por canal, cada canal tiene sus escalones y su filtro; sin él, una sola suma
-            auto& blep = mixer727 ? blepCh727[chIndex] : blep727;
+            // Con el mezclador por canal o las salidas separadas, cada canal tiene sus escalones. Si no, una sola suma
+            auto& blep = mixer727 || isSeparate ? blepCh727[chIndex] : blep727;
             const auto& snd = Tr727::sound (model707, c.sound);
             if (roms727 == nullptr || ! roms727->present[(size_t) snd.rom])
             {
@@ -1041,21 +1121,92 @@ private:
                 smoothCh727[chIndex] += c.prev + (c.cur - c.prev) * juce::jlimit (0.0, 1.0, (1.0 - (c.next - c.period)) / c.period);
             c.next -= 1.0;
         }
-        double out = 0.0;
-        if (mixer727) // ROM reales: paso banda y ganancia de cada canal (Tr727::mix727 / mix707)
+        return any;
+    }
+
+    // Un canal suelto en esta muestra. Con ROM reales, por su paso banda y su ganancia (Tr727::mix727 / mix707)
+    double channelSample727 (size_t channel)
+    {
+        float held = 0.0f;
+        blepCh727[channel].read (1, &held);
+        auto x = smooth727 ? smoothCh727[channel] : (double) held;
+        smoothCh727[channel] = 0.0;
+        if (! mixer727)
+            return x;
+        const auto& mix = model707 ? Tr727::mix707 : Tr727::mix727;
+        x = hpCh727[channel].process (x);
+        if (lpOnCh727[channel])
+            x = lpCh727[channel].process (x);
+        return mix[channel].gain * x;
+    }
+
+    // Cuenta la cola. Devuelve false al acabar, con todo ya en reposo
+    bool isTailAlive727 (bool isAnyPlaying)
+    {
+        if (isAnyPlaying)
+            tail727 = tailSamples727();
+        else if (--tail727 <= 0)
         {
-            const auto& mix = model707 ? Tr727::mix707 : Tr727::mix727;
-            for (size_t k = 0; k < ch727.size(); ++k)
-            {
-                float held = 0.0f;
-                blepCh727[k].read (1, &held);
-                auto x = smooth727 ? smoothCh727[k] : (double) held;
-                smoothCh727[k] = 0.0;
-                x = hpCh727[k].process (x);
-                if (lpOnCh727[k])
-                    x = lpCh727[k].process (x);
-                out += mix[k].gain * x;
-            }
+            reset727();
+            return false;
+        }
+        return true;
+    }
+
+    // Etapa de salida: dos pasos bajos y, sin mezclador, el paso alto
+    struct Output727
+    {
+        OnePoleLp first;
+        OnePoleLp second;
+        OnePoleHp dc;
+
+        void set (double sampleRateToUse)
+        {
+            first.set (Tr727::chLp, sampleRateToUse);
+            second.set (Tr727::outLp, sampleRateToUse);
+            dc.set (Tr727::dcHp, sampleRateToUse);
+        }
+
+        void reset()
+        {
+            first.x1 = 0.0;
+            first.y1 = 0.0;
+            second.x1 = 0.0;
+            second.y1 = 0.0;
+            dc.x1 = 0.0;
+            dc.y1 = 0.0;
+        }
+    };
+
+    float outputSample727 (Output727& stage, double x) const
+    {
+        auto y = stage.second.process (stage.first.process (x));
+        if (! mixer727)
+            y = stage.dc.process (y);
+        return 0.5f * (mixer727 ? Tr727::kitTrimMixer : Tr727::kitTrim) * (float) y; // como renderVoice
+    }
+
+    template <typename Add>
+    void render727Separate (Add&& add)
+    {
+        const auto any = advance727();
+        std::array<double, 10> samples {};
+        for (size_t channel = 0; channel < samples.size(); ++channel)
+            samples[channel] = channelSample727 (channel);
+        if (! isTailAlive727 (any))
+            return;
+        for (size_t channel = 0; channel < samples.size(); ++channel)
+            add (DrumOutputs::outputs727[channel], outputSample727 (outputOf727[channel], samples[channel]));
+    }
+
+    float render727()
+    {
+        const auto any = advance727();
+        double out = 0.0;
+        if (mixer727)
+        {
+            for (size_t channel = 0; channel < ch727.size(); ++channel)
+                out += channelSample727 (channel);
         }
         else
         {
@@ -1072,17 +1223,9 @@ private:
                 }
             }
         }
-        if (any)
-            tail727 = tailSamples727();
-        else if (--tail727 <= 0)
-        {
-            reset727();
+        if (! isTailAlive727 (any))
             return 0.0f;
-        }
-        auto y = lp727b.process (lp727a.process (out));
-        if (! mixer727)
-            y = hp727.process (y);
-        return 0.5f * (mixer727 ? Tr727::kitTrimMixer : Tr727::kitTrim) * (float) y; // como renderVoice
+        return outputSample727 (output727, out);
     }
 
     // Cola tras el último escalón: el núcleo del BlepBuffer y el tiempo para que el paso alto llegue a 0 (sin mezclador, el
@@ -1196,10 +1339,13 @@ private:
         paiaTail = (int) (0.5 * sampleRate);
     }
 
-    float renderPaia()
+    using PaiaParts = std::array<double, DrumOutputs::numPaiaParts>;
+
+    // Avanza los osciladores y el ruido una muestra. parts: los cinco osciladores y el ruido de la caja, ya con su
+    // nivel en el bus. Devuelve si suena algo
+    bool advancePaia (PaiaParts& parts)
     {
         const auto h = 1.0 / sampleRate;
-        double bus = 0.0;
         auto any = false;
         for (int i = 0; i < Paia3750::numOsc; ++i)
         {
@@ -1226,7 +1372,7 @@ private:
             nx[2] = juce::jlimit (-Paia3750::swing, Paia3750::swing, nx[2]);
             s.x = nx;
             s.uPrev = u;
-            bus += o.mix * s.x[2];
+            parts[(size_t) i] = o.mix * s.x[2];
             // Silencio: sin pulso, la salida y la red de disparo por debajo de 1 µV durante 50 ms. Un trimmer pasado del
             // umbral oscila sin fin, como el aparato (p. 16)
             if (s.pulseLeft == 0 && std::abs (s.x[2]) + std::abs (s.vcol - s.vc) * 1.0e-3 < 1.0e-6)
@@ -1243,20 +1389,47 @@ private:
             const auto vq = rest - Paia3750::gateDrop * std::exp (-paiaGateT / Paia3750::gateTau (paiaR48));
             const auto n = paiaNoiseHp.process (paiaGauss()) * paiaNoiseNorm;
             const auto y = juce::jlimit (Paia3750::gateLow, Paia3750::gateHigh, vq - Paia3750::noiseSigma * n) - Paia3750::gateHigh;
-            bus += Paia3750::noiseMix * paiaNoiseLevel * paiaBand.process (y);
+            parts.back() = Paia3750::noiseMix * paiaNoiseLevel * paiaBand.process (y);
             paiaGateT += h;
             // Cerrada: 8 τ después (el reposo a 3e-4 V del final). Con R48 alto el reposo no llega a saturar: siseo continuo
             if (paiaGateT > 8.0 * Paia3750::gateTau (paiaR48) && rest > Paia3750::gateHigh)
                 paiaGateOn = false;
         }
-        if (any)
+        return any;
+    }
+
+    // Cuenta la cola. Devuelve false al acabar, con todo ya en reposo
+    bool isPaiaTailAlive (bool isAnyPlaying)
+    {
+        if (isAnyPlaying)
             paiaTail = (int) (0.5 * sampleRate);
         else if (--paiaTail <= 0)
         {
             resetPaia();
-            return 0.0f;
+            return false;
         }
+        return true;
+    }
+
+    float renderPaia()
+    {
+        PaiaParts parts {};
+        if (! isPaiaTailAlive (advancePaia (parts)))
+            return 0.0f;
+        double bus = 0.0;
+        for (const auto part : parts)
+            bus += part;
         return Paia3750::kitTrim * (float) paiaOutHp.process (bus); // IC2d (x -1, sin efecto en mono) y C31
+    }
+
+    template <typename Add>
+    void renderPaiaSeparate (Add&& add)
+    {
+        PaiaParts parts {};
+        if (! isPaiaTailAlive (advancePaia (parts)))
+            return;
+        for (size_t part = 0; part < parts.size(); ++part)
+            add (DrumOutputs::paiaOutputs[part], Paia3750::kitTrim * (float) paiaOutHpOf[part].process (parts[part]));
     }
 
     // Ruido blanco gaussiano (Box-Muller) del generador sembrado del kit (reseed)
@@ -1275,6 +1448,11 @@ private:
         paiaNoiseHp.x1 = paiaNoiseHp.y1 = 0.0;
         paiaBand.clear();
         paiaOutHp.x1 = paiaOutHp.y1 = 0.0;
+        for (auto& filter : paiaOutHpOf)
+        {
+            filter.x1 = 0.0;
+            filter.y1 = 0.0;
+        }
     }
 
     void preparePaia()
@@ -1287,6 +1465,8 @@ private:
         paiaNoiseNorm = 1.0 / std::sqrt (paiaNoiseHp.b0 * paiaNoiseHp.b0 * 2.0 / (1.0 - paiaNoiseHp.a1));
         paiaBand.set (0, Paia3750::bandF, Paia3750::bandQ, sampleRate);
         paiaOutHp.set (Paia3750::outHp, sampleRate);
+        for (auto& filter : paiaOutHpOf)
+            filter.set (Paia3750::outHp, sampleRate);
         resetPaia();
     }
 
@@ -1314,7 +1494,9 @@ private:
         for (size_t k = 0; k < hpCh727.size(); ++k)
             hpCh727[k].x1 = hpCh727[k].y1 = lpCh727[k].x1 = lpCh727[k].y1 = 0.0;
         tail727 = 0;
-        lp727a.x1 = lp727a.y1 = lp727b.x1 = lp727b.y1 = hp727.x1 = hp727.y1 = 0.0;
+        output727.reset();
+        for (auto& stage : outputOf727)
+            stage.reset();
     }
 
     struct Voice
@@ -1972,6 +2154,8 @@ private:
     std::array<double, 64> crEnv {}, rdEnv {};
     std::array<Biquad, 2> romLp;
     bool romLpOn = false;
+    std::array<BlepBuffer, 3> romBlepOf;             // salidas separadas: escalones y filtros de cada canal
+    std::array<std::array<Biquad, 2>, 3> romLpOf;
     // TR-727 / TR-707 (trigger727, render727): diez canales, como la placa (ocho multiplexados y los dos de platos)
     struct Channel727
     {
@@ -1994,8 +2178,8 @@ private:
     std::array<OnePoleLp, 10> lpCh727;
     std::array<bool, 10> lpOnCh727 {};
     int tail727 = 0;
-    OnePoleLp lp727a, lp727b;
-    OnePoleHp hp727;
+    Output727 output727;                       // etapa de salida de la suma
+    std::array<Output727, 10> outputOf727;     // salidas separadas: una por canal
     // PAiA 3750 (triggerPaia, renderPaia)
     std::array<PaiaOsc, Paia3750::numOsc> paiaOsc {};
     std::array<float, Paia3750::numOsc> paiaTrim { 0.0f, 0.2176f, 0.886f, 0.6988f, 0.7662f }; // Paia3750::Osc::sustain
@@ -2004,7 +2188,9 @@ private:
     bool paiaGateOn = false;
     int paiaTail = 0;
     OnePoleHp paiaNoiseHp, paiaOutHp;
+    std::array<OnePoleHp, DrumOutputs::numPaiaParts> paiaOutHpOf; // salidas separadas: el de salida, uno por parte
     Biquad paiaBand;
+    bool isSeparate = false; // setSeparate
 };
 
 //==============================================================================
@@ -2575,6 +2761,10 @@ struct DrumMachine
     // Teclas de instrumento del panel de la DMX (hilo de mensajes): suenan al empezar el bloque siguiente.
     // voice: tarjeta * 3 + variación
     void touchDmxKey (int voice) { dmxTouched.fetch_or (1u << voice); }
+    // Salidas separadas: adónde va cada una en este bloque. nullptr = todo a la mezcla. Lo pone el procesador antes de
+    // render
+    const DrumOutputs::Destinations* separateOutputs = nullptr;
+
     void beepDmx() { dmxBeep.store (true); }
     DmxSeq::Player dmxPlayer;            // su secuenciador
     DataSlot<DmxSeq::Memory> dmxMemory;  // y lo que toca: la publica KoniSynth::publishDmxMemory
@@ -3825,6 +4015,7 @@ struct DrumMachine
                 });
         }
 
+        kit.setSeparate (separateOutputs != nullptr);
         auto midiIt = midi.cbegin();
         int hit = 0;
         for (int i = 0; i < out.getNumSamples(); ++i)
@@ -3860,7 +4051,7 @@ struct DrumMachine
             for (; hit < numHits && hits[(size_t) hit].sample <= i; ++hit)
                 fire (hits[(size_t) hit].voice, hits[(size_t) hit].velocity);
 
-            auto y = kit.render();
+            auto y = separateOutputs == nullptr ? kit.render() : 0.0f; // separadas: writeSeparate, tras el FADE
             // CR-78 FADE: constante RC sobre el VCA de toda la mezcla (SN PDF p. 13) [V]; al acabar el FADE OUT para el ritmo
             if (fade78 > 0)
             {
@@ -3881,6 +4072,11 @@ struct DrumMachine
                     stopped78 = true;
                     kit.reset();
                 }
+            }
+            if (separateOutputs != nullptr)
+            {
+                writeSeparate (out, i, is78 ? fadeGain78 : 1.0f, dmxRoms);
+                continue;
             }
             if (is78 && fadeGain78 < 1.0f)
                 y *= fadeGain78;
@@ -3960,6 +4156,51 @@ struct DrumMachine
         for (int voice = 0; voice < Dmx::numCards * Dmx::numVariations; ++voice)
             if ((touched >> voice & 1u) != 0)
                 dmx.strike (roms, voice, 1.0);
+    }
+
+    // Una muestra a sus pistas. Las que tienen la pista cerrada en el DAW van a la mezcla. fade: el FADE del CR-78
+    void writeSeparate (juce::AudioBuffer<float>& out, int index, float fade, const Dmx::Roms* roms)
+    {
+        DrumOutputs::Samples outputs;
+        kit.renderSeparate (outputs);
+        for (auto& output : outputs)
+        {
+            output.left *= fade;
+            output.right *= fade;
+        }
+        if (dmx.isActive())
+            dmx.renderParts (roms, [&outputs] (size_t part, Dmx::StereoSample sample)
+            {
+                auto& output = outputs[(size_t) DrumOutputs::dmxOutputs[part]];
+                output.left += sample.left;
+                output.right += sample.right;
+            });
+
+        DrumOutputs::Sample mix;
+        for (size_t k = 0; k < outputs.size(); ++k)
+        {
+            const auto& destination = (*separateOutputs)[k];
+            if (destination.left == nullptr)
+            {
+                mix.left += outputs[k].left;
+                mix.right += outputs[k].right;
+            }
+            else
+                addStereo (destination.left, destination.right, index, outputs[k]);
+        }
+        addStereo (out.getWritePointer (0), out.getNumChannels() > 1 ? out.getWritePointer (1) : nullptr, index, mix);
+    }
+
+    // Sin canal derecho, la media de los dos
+    static void addStereo (float* left, float* right, int index, DrumOutputs::Sample sample)
+    {
+        if (right == nullptr)
+        {
+            left[index] += (float) (0.5 * (sample.left + sample.right));
+            return;
+        }
+        left[index] += (float) sample.left;
+        right[index] += (float) sample.right;
     }
 
     // La DMX es el único kit con panorama. En una salida mono, la suma del aparato

@@ -157,8 +157,7 @@ public:
     // Entrada de audio (micro/línea) para el vocoder y el monitor; puede venir desactivada (layouts sin entrada).
     // offlineRender: instancia de Transport/StemRenderer.h (render de pistas); no arranca el agente MCP aunque esté activado
     explicit KoniSynthProcessor (bool offlineRender = false)
-        : AudioProcessor (BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo(), true)
-                                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+        : AudioProcessor (busesOfPlugin()),
           apvts (*this, nullptr, "PARAMS", createLayout()),
           presetManager (apvts),
           params (apvts)
@@ -250,6 +249,16 @@ public:
         midiLearn.addFactory (8, apvts.getParameter ("pvPedal")->getParameterIndex());
         actionPoll.tick = [this] { pollActions(); };
         actionPoll.startTimerHz (50);
+    }
+
+    // La entrada, la salida y las salidas separadas de la Drum Machine, cerradas mientras el DAW no las abra
+    static BusesProperties busesOfPlugin()
+    {
+        auto buses = BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo(), true)
+                                      .withOutput ("Output", juce::AudioChannelSet::stereo(), true);
+        for (int i = 0; i < DrumOutputs::maxOutputs; ++i)
+            buses = buses.withOutput ("Drum " + juce::String (i + 1), juce::AudioChannelSet::stereo(), false);
+        return buses;
     }
 
     ~KoniSynthProcessor() override
@@ -595,6 +604,48 @@ public:
         return count;
     }
     bool wantsDmxRoms() const { return (int) params.engine->load() == 5 && getDrumKit() == kitDmx; }
+    // Salidas separadas de la Drum Machine (Engines/DrumOutputs.h). Es de la instancia, como la calidad del ladder: va
+    // en el proyecto y los presets no la cambian. Hace falta aunque el DAW ya abra y cierre cada salida: algunos las abren
+    // todas, y con ellas abiertas la batería desaparecería de la mezcla. Hilo de mensajes
+    void setDrumSeparate (bool shouldBeSeparate)
+    {
+        apvts.state.setProperty (drumSeparateProp, shouldBeSeparate ? 1 : 0, nullptr);
+        isDrumSeparate = shouldBeSeparate;
+    }
+    bool getDrumSeparate() const { return isDrumSeparate.load(); }
+
+    // Canales de las salidas que el DAW tiene abiertas, dentro del bloque
+    DrumOutputs::Destinations separateDestinations (juce::AudioBuffer<float>& ioBuffer) const
+    {
+        DrumOutputs::Destinations destinations;
+        for (int i = 0; i < DrumOutputs::maxOutputs; ++i)
+        {
+            const auto* bus = getBus (false, i + 1);
+            if (bus == nullptr || ! bus->isEnabled())
+                continue;
+            const auto first = getChannelIndexInProcessBlockBuffer (false, i + 1, 0);
+            const auto numBusChannels = bus->getNumberOfChannels();
+            if (first + numBusChannels > ioBuffer.getNumChannels())
+                continue;
+            auto& destination = destinations[(size_t) i];
+            destination.left = ioBuffer.getWritePointer (first);
+            destination.right = numBusChannels > 1 ? ioBuffer.getWritePointer (first + 1) : nullptr;
+        }
+        return destinations;
+    }
+
+    // Las separadas no pasan por los efectos, pero sí por el nivel del motor y Output Gain: así suman lo mismo que la
+    // mezcla
+    void applySeparateGain (juce::AudioBuffer<float>& ioBuffer, float gain)
+    {
+        for (const auto& destination : separateDestinations (ioBuffer))
+            for (auto* channel : { destination.left, destination.right })
+                if (channel != nullptr)
+                    juce::AudioBuffer<float> (&channel, 1, ioBuffer.getNumSamples())
+                        .applyGainRamp (0, ioBuffer.getNumSamples(), lastSeparateGain, gain);
+        lastSeparateGain = gain;
+    }
+
     // Voces que suenan (tarjeta * 3 + variación), un bit cada una
     juce::uint32 dmxPlayingVoices() const { return drumMachine.dmxPlayingVoices(); }
 
@@ -957,26 +1008,28 @@ public:
         inputRight.assign ((size_t) juce::jmax (samplesPerBlock, 1), 0.0f);
         lastInputGain = juce::Decibels::decibelsToGain (params.inputGain->load());
 
-        echo.prepare ({ sampleRate, (juce::uint32) samplesPerBlock, (juce::uint32) getTotalNumOutputChannels() });
+        echo.prepare ({ sampleRate, (juce::uint32) samplesPerBlock, (juce::uint32) getMainBusNumOutputChannels() });
         echo.setMaximumDelayInSamples ((int) std::ceil (sampleRate * 1.1)); // 1000 ms máx + 10 % de margen
         echoDelay.reset (sampleRate, 0.05); // 50 ms de rampa al girar Time: sin clicks
         for (auto& b : bbd) b.prepare (sampleRate);
 
         // Válvula: 2x (1 etapa) con half-band IIR polifásico: su latencia se comunica al host con la válvula encendida (currentLatency)
         tubeOversampling = std::make_unique<juce::dsp::Oversampling<float>> (
-            (size_t) getTotalNumOutputChannels(), 1, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, false);
+            (size_t) getMainBusNumOutputChannels(), 1, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR,
+            true, false);
         tubeOversampling->initProcessing ((size_t) samplesPerBlock);
         maxBlockSize = samplesPerBlock;
         dcCoef = 1.0f - juce::MathConstants<float>::twoPi * 10.0f / (float) sampleRate; // DC blocker a 10 Hz
 
         chorus.prepare (sampleRate, samplesPerBlock);
-        media.prepare (sampleRate, samplesPerBlock, getTotalNumOutputChannels());
+        media.prepare (sampleRate, samplesPerBlock, getMainBusNumOutputChannels());
         underwater.prepare (sampleRate);
 
         reverb.prepare (sampleRate);
 
         lastGain = gainLinearFromDb (params.gain->load());
         lastEngineTrim = gainLinearFromDb (engineTrimFor ((int) params.engine->load()));
+        lastSeparateGain = lastEngineTrim * lastGain;
     }
 
     void releaseResources() override {}
@@ -996,6 +1049,13 @@ public:
     {
         const auto& out = layouts.getMainOutputChannelSet();
         const auto& in  = layouts.getMainInputChannelSet();
+        for (int bus = 1; bus < layouts.outputBuses.size(); ++bus) // salidas separadas de la Drum Machine
+        {
+            const auto& separate = layouts.getChannelSet (false, bus);
+            if (! separate.isDisabled() && separate != juce::AudioChannelSet::mono()
+                && separate != juce::AudioChannelSet::stereo())
+                return false;
+        }
         return (out == juce::AudioChannelSet::mono() || out == juce::AudioChannelSet::stereo())
             && (in.isDisabled() || in == juce::AudioChannelSet::mono() || in == juce::AudioChannelSet::stereo());
     }
@@ -1153,7 +1213,7 @@ public:
         juce::ScopedNoDenormals noDenormals;
         const KoniTuning::Scope tuningScope (tuning); // los motores leen la afinación de esta instancia (Dsp/Tuning.h)
         const auto numSamples  = ioBuffer.getNumSamples();
-        const auto numChannels = juce::jmin (getTotalNumOutputChannels(), ioBuffer.getNumChannels());
+        const auto numChannels = juce::jmin (getMainBusNumOutputChannels(), ioBuffer.getNumChannels());
 
         // Entrada: media de los canales de entrada × Input Gain (rampa por bloque), leída antes de limpiar el buffer
         // (entrada y salida comparten buffer). Bloque mayor que el anunciado: se amplía (asignación excepcional).
@@ -1548,9 +1608,12 @@ public:
                 allVoicesOff();
                 drumMachine.reset();
             }
+            const auto separateOutputs = separateDestinations (ioBuffer);
+            drumMachine.separateOutputs = isDrumSeparate.load() ? &separateOutputs : nullptr;
             drumMachine.render (buffer, midi, params, transport, rhythmBank (UserRhythms::Target::drums), rhythmBank (UserRhythms::Target::tr808),
                                 rhythmBank (UserRhythms::Target::tr606), rhythmBank (UserRhythms::Target::tr909),
                                 rhythmBank (getDrumKit() == kit707 ? UserRhythms::Target::tr707 : UserRhythms::Target::tr727));
+            drumMachine.separateOutputs = nullptr; // apunta a los canales de este bloque
         }
         else if (fmOn)
         {
@@ -2145,6 +2208,7 @@ public:
         const auto g = gainLinearFromDb (params.gain->load()); // (en dB: Layout.h)
         buffer.applyGainRamp (0, numSamples, lastGain, g); // rampa por bloque: evita zipper noise
         lastGain = g;
+        applySeparateGain (ioBuffer, lastEngineTrim * g);
         // Mono Bass: paso alto Linkwitz-Riley de 4.º orden (dos Butterworth de 2.º orden, Q 0,7071) en el lado S = (L - R) / 2;
         // el centro M = (L + R) / 2 intacto. Bajo la frecuencia, L = R. Coeficientes al cambiar la frecuencia (por bloque)
         const auto monoBassOn = params.monoBass->load() > 0.5f && buffer.getNumChannels() >= 2;
@@ -2906,6 +2970,7 @@ public:
                 perfMacros.update();
                 syncRandomState();
                 filterQualityRequested = juce::jlimit (0, 2, (int) apvts.state.getProperty (filterQualityProp, 0)); // sin ella: Classic
+                isDrumSeparate = (int) apvts.state.getProperty (drumSeparateProp, 0) == 1; // sin ella: todo a la mezcla
                 ddspEngine.nativeMath = (int) apvts.state.getProperty (ddspMathProp, 0) == 1; // sin ella: Portable
                 satQualityRequested = juce::jlimit (0, 2, (int) apvts.state.getProperty (satQualityProp, 0));
                 fxOrderText = "?"; // fuerza la relectura
@@ -4627,6 +4692,9 @@ private:
     std::atomic<bool> notesOffRequested { false }; // All Notes Off pendiente tras un bypass o un reset del host
     static inline const juce::Identifier filterQualityProp { "filterQuality" }, ddspMathProp { "ddspMath" };
     std::atomic<int> filterQualityRequested { 0 };
+    static inline const juce::Identifier drumSeparateProp { "drumSeparate" };
+    std::atomic<bool> isDrumSeparate { false };
+    float lastSeparateGain = 1.0f; // ganancia de las salidas separadas en el bloque anterior
     static inline const juce::Identifier satQualityProp { "satQuality" };
     std::atomic<int> satQualityRequested { 0 };
 

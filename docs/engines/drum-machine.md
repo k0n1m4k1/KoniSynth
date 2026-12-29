@@ -53,6 +53,7 @@ the panel of the selected machine (described on its page) and a side panel with 
 | Snappy | Amount of snare wires (noise) in the snare. | 0-100 % / 50 % |
 | Accent | Level of accented steps and of notes played at full velocity. | 0-100 % / 50 % |
 | Ch 10 (header switch) | Off: notes on any MIDI channel play the drums. On: only channel 10, the General MIDI drum channel, so a multitrack GM song plays just its drum part. Notes follow the General MIDI drum map (35-81). | Off / On / **Off** |
+| Separate outs (side panel) | Sends each instrument to an output of its own, for a track of its own in the DAW: see [Separate outputs](#separate-outputs). | Off / On / **Off** |
 
 Controls a machine does not have are dimmed (35 %) and have no effect with that kit: see each machine's page.
 
@@ -129,6 +130,53 @@ of user rhythms are saved to the file at once; clearing cannot be undone with Un
 
 A pattern only plays the instruments the selected kit has; each machine page lists its keyboard map. Swing applies only
 to patterns with 4 steps per beat; triplet patterns ignore it.
+
+## Separate outputs
+
+In a DAW, each instrument of the kit can have a track of its own, to mix it or add effects to it there. It works with
+the nine machines. It is off by default, and the standalone app has no other tracks to send to.
+
+1. Load KoniSynth as a multi-output instrument, or open its extra outputs. They are called **Drum 1** to **Drum 12**,
+   and they are stereo. How to do it depends on the DAW.
+2. Turn on **Separate outs**, in the side panel of the kit. The setting is saved with the project, not with presets.
+
+- An instrument sent to its track leaves the main mix, so it does not sound twice.
+- If the output of an instrument is closed in the DAW, that instrument stays in the main mix.
+- The separate outputs do not go through the KoniSynth effects. The levels of the panel and Output Gain do apply:
+  together, the tracks add up to the same sound as the mix without effects.
+- If a KoniSynth effect adds latency, such as the limiter with look-ahead, the tracks sound earlier than the main output
+  by that time.
+
+The instruments are shared out like the output jacks of the machines that have them (TR-808, DMX, TR-909, TR-707 and
+TR-727). The other four machines have a single output, and there it is a KoniSynth extra.
+
+| Drum | Mini Pops 7 | PAiA 3750 | CR-78 | TR-808 | DMX |
+|---|---|---|---|---|---|
+| 1 | Bass drum | Bass | Bass drum | Bass drum | Bass |
+| 2 | Snares | Snare noise | Snare drum | Snare drum | Snare |
+| 3 | Hi-hat | Tom (also sounds with the snare) | Rim shot | Low tom / conga | Hi-hat |
+| 4 | Cymbals | Conga | Hi-hat | Mid tom / conga | Toms 1-3 |
+| 5 | Tambourine | Clave | Cymbal, metallic beat | Hi tom / conga | Toms 4-6 |
+| 6 | Cowbell | Wood block | Maracas | Rim shot / claves | Cymbal |
+| 7 | Conga | - | Claves | Hand clap / maracas | Perc 1 |
+| 8 | Bongos | - | High bongo | Cow bell | Perc 2 |
+| 9 | Claves | - | Low bongo | Cymbal | Metronome |
+| 10 | Rim shot | - | Low conga | Open hi-hat | - |
+| 11 | Guiro | - | Cow bell | Closed hi-hat | - |
+| 12 | Quijada | - | Tambourine, guiro | - | - |
+
+| Drum | TR-606 | TR-909 | TR-707 | TR-727 |
+|---|---|---|---|---|
+| 1 | Bass drum | Bass drum | Bass drums | Bongos |
+| 2 | Snare drum | Snare drum | Snare drums | Hi congas |
+| 3 | Low tom | Low tom | Low tom | Low conga |
+| 4 | Hi tom | Mid tom | Mid tom | Hi timbale |
+| 5 | Cymbal | Hi tom | Hi tom | Low timbale |
+| 6 | Open hi-hat | Rim shot | Rim shot / cowbell | Agogos |
+| 7 | Closed hi-hat | Hand clap | Hand clap / tambourine | Cabasa / maracas |
+| 8 | - | Hi-hats | Hi-hats | Whistle |
+| 9 | - | Crash | Crash | Quijada |
+| 10 | - | Ride | Ride | Star chime |
 
 ## Factory presets
 

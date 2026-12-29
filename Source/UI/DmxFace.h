@@ -417,10 +417,10 @@ private:
         const juce::String title (isSaving ? "Save the DMX memory" : "DMX memory file");
         const auto firstChoice = isSaving ? folder.getChildFile ("DMX cassette.txt") : folder;
         tapeChooser = std::make_unique<juce::FileChooser> (title, firstChoice, "*.txt");
-        const auto flags = mode | juce::FileBrowserComponent::canSelectFiles
-                           | (isSaving ? juce::FileBrowserComponent::warnAboutOverwriting : 0);
+        const auto browserFlags = mode | juce::FileBrowserComponent::canSelectFiles
+                                  | (isSaving ? juce::FileBrowserComponent::warnAboutOverwriting : 0);
         const juce::Component::SafePointer<DmxFace> safe (this);
-        tapeChooser->launchAsync (flags, [safe, useFile] (const juce::FileChooser& chooser)
+        tapeChooser->launchAsync (browserFlags, [safe, useFile] (const juce::FileChooser& chooser)
         {
             if (safe != nullptr && chooser.getResult() != juce::File())
                 (safe.getComponent()->*useFile) (chooser.getResult());
@@ -481,10 +481,10 @@ private:
         using namespace DmxLook;
         // Modelo en contorno, como la serigrafía, con una letra corriente
         const juce::Font font (juce::FontOptions ("Georgia", 62.0f * s, juce::Font::bold | juce::Font::italic));
-        juce::GlyphArrangement glyphs;
-        glyphs.addLineOfText (font, "DMX", 0.0f, 0.0f);
+        juce::GlyphArrangement modelName;
+        modelName.addLineOfText (font, "DMX", 0.0f, 0.0f);
         juce::Path outlines;
-        glyphs.createPath (outlines);
+        modelName.createPath (outlines);
         const auto area = rect (50, 39, 176, 44);
         outlines.applyTransform (outlines.getTransformToScaleToFit (area, false));
         g.setColour (print);

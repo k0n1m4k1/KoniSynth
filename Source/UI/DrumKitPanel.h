@@ -7428,6 +7428,11 @@ struct DkSoftware : juce::Component
             styleToggle (*toggle);
             addChildComponent (*toggle);
         }
+        separateOuts.onClick = [this] { model.koni.setDrumSeparate (separateOuts.getToggleState()); };
+        styleToggle (separateOuts);
+        if (model.koni.wrapperType == juce::AudioProcessor::wrapperType_Standalone)
+            separateOuts.setAlpha (0.35f); // sin DAW no hay más pistas
+        addAndMakeVisible (separateOuts);
         // TR-808: la memoria vuelve a los ritmos de fábrica (UserRhythms::Tr808Factory), tras confirmar
         reload808.setTooltip ("Reload the factory rhythms of the TR-808 into its 16 memories (A and B): Rock, Bossa Nova, "
                               "Mambo and Samba on BASIC RHYTHM 3-6, the rhythms of the factory tracks on 7-11, the sound check "
@@ -7552,6 +7557,7 @@ struct DkSoftware : juce::Component
         noteMap727.setVisible (kit == kit727);
         interp707.setVisible (kit == kit707);
         noteMap707.setVisible (kit == kit707);
+        separateOuts.setTooltip (separateOutsTip (kit));
         for (auto* control : std::initializer_list<juce::Component*> { &interpDmx, &noteMapDmx, &mixDmx, &tuneVoices,
                                                                        &protectDmx, &cassetteDmx })
             control->setVisible (kit == kitDmx);
@@ -7571,7 +7577,8 @@ struct DkSoftware : juce::Component
         s = juce::jmin (sx, sy);
         kitBox.setBounds (rect (44, 9, 184, 22).toNearestInt());
         velocity.setBounds (rect (12, 36, 216, 20).toNearestInt());
-        ch10.setBounds (rect (12, 57, 216, 20).toNearestInt());
+        ch10.setBounds (rect (12, 57, 110, 20).toNearestInt());
+        separateOuts.setBounds (rect (124, 57, 104, 20).toNearestInt());
         pattern.setBounds (rect (12, 101, 216, 22).toNearestInt());
         pattern2.setBounds (rect (30, 128, 198, 20).toNearestInt());
         playStop.setBounds (rect (12, 155, 104, 24).toNearestInt());
@@ -7687,6 +7694,7 @@ struct DkSoftware : juce::Component
             playStop.setButtonText (on ? "Stop" : "Play");
         }
         swing->refresh();
+        separateOuts.setToggleState (model.koni.getDrumSeparate(), juce::dontSendNotification);
         if (kit == kitDmx) // los puede cambiar un proyecto al cargarse
         {
             protectDmx.setToggleState (model.koni.getDmxConsole().isProtected, juce::dontSendNotification);
@@ -7784,6 +7792,53 @@ private:
         return kits[juce::jlimit (0, numDrumKits - 1, kit)];
     }
 
+    // Qué instrumento sale por cada pista, en el orden de DrumOutputs.h
+    static juce::StringArray separateNames (int kit)
+    {
+        switch (kit)
+        {
+            case kit808:
+                return { "Bass Drum", "Snare Drum", "Low Tom / Conga", "Mid Tom / Conga", "Hi Tom / Conga",
+                         "Rim Shot / Claves", "Hand Clap / Maracas", "Cow Bell", "Cymbal", "Open Hi-Hat",
+                         "Closed Hi-Hat" };
+            case kitCR78:
+                return { "Bass Drum", "Snare Drum", "Rim Shot", "Hi-Hat", "Cymbal and Metallic Beat", "Maracas",
+                         "Claves", "High Bongo", "Low Bongo", "Low Conga", "Cow Bell", "Tambourine and Guiro" };
+            case kitMiniPops7:
+                return { "Bass Drum", "Snares", "Hi-Hat", "Cymbals", "Tambourine", "Cowbell", "Conga", "Bongos",
+                         "Claves", "Rim Shot", "Guiro", "Quijada" };
+            case kit606:
+                return { "Bass Drum", "Snare Drum", "Low Tom", "Hi Tom", "Cymbal", "Open Hi-Hat", "Closed Hi-Hat" };
+            case kit909:
+                return { "Bass Drum", "Snare Drum", "Low Tom", "Mid Tom", "Hi Tom", "Rim Shot", "Hand Clap", "Hi-Hats",
+                         "Crash", "Ride" };
+            case kit727:
+                return { "Bongos", "Hi Congas", "Low Conga", "Hi Timbale", "Low Timbale", "Agogos", "Cabasa / Maracas",
+                         "Whistle", "Quijada", "Star Chime" };
+            case kit707:
+                return { "Bass Drums", "Snare Drums", "Low Tom", "Mid Tom", "Hi Tom", "Rim Shot / Cowbell",
+                         "Hand Clap / Tambourine", "Hi-Hats", "Crash", "Ride" };
+            case kitPaia:
+                return { "Bass", "Snare noise", "Tom (also sounds with the snare)", "Conga", "Clave", "Wood Block" };
+            case kitDmx:
+                return { "Bass", "Snare", "Hi-Hat", "Toms 1-3", "Toms 4-6", "Cymbal", "Perc 1", "Perc 2", "Metronome" };
+            default:
+                return {};
+        }
+    }
+
+    static juce::String separateOutsTip (int kit)
+    {
+        juce::String tip ("Separate outputs: each instrument also has an output of its own, Drum 1 to Drum 12, for a "
+                          "track of its own in the DAW. Open those outputs in the DAW first. An instrument sent to its "
+                          "track leaves the main mix, and does not go through the effects. If its output is closed, it "
+                          "stays in the mix.\nOnly in a DAW. Saved with the project. Default: off.\n");
+        const auto names = separateNames (kit);
+        for (int i = 0; i < names.size(); ++i)
+            tip << "\nDrum " << (i + 1) << ": " << names[i];
+        return tip;
+    }
+
     // Casilla sobre el fondo oscuro del lateral
     static void styleToggle (juce::ToggleButton& toggle)
     {
@@ -7834,6 +7889,7 @@ private:
     std::unique_ptr<APVTS::ComboBoxAttachment> interpDmxAttachment, noteMapDmxAttachment, mixDmxAttachment;
     juce::TextButton tuneVoices { "Tune voices" };
     juce::ToggleButton protectDmx { "Protect" }, cassetteDmx { "Cassette" };
+    juce::ToggleButton separateOuts { "Separate outs" };
     juce::ComboBox interp727, noteMap727; // TR-727: d727Interp (PLAYBACK) y d727NoteMap (KEYS & NOTES)
     juce::ComboBox interp707, noteMap707; // TR-707: d707Interp y d707NoteMap
     std::unique_ptr<APVTS::ComboBoxAttachment> interp727Attachment, noteMap727Attachment, interp707Attachment, noteMap707Attachment;

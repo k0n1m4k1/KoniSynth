@@ -697,29 +697,24 @@ public:
         return metronome.isActive();
     }
 
-    // Una muestra de la mezcla. En mono, el conector del aparato suma los dos canales por resistencias iguales
+    // Una muestra de la mezcla
     StereoSample render (const Roms* roms)
     {
         StereoSample mix;
-        for (size_t i = 0; i < cards.size(); ++i)
+        renderCards (roms, [&mix] (size_t, StereoSample sample)
         {
-            if (! cards[i].isActive())
-                continue;
-            const auto sample = cards[i].render (roms, controls.isSmooth);
-            gains[i].left += glide * (targets[i].left - gains[i].left);
-            gains[i].right += glide * (targets[i].right - gains[i].right);
-            mix.left += gains[i].left * sample;
-            mix.right += gains[i].right * sample;
-        }
-        const auto clicks = metronomeGain * metronome.render();
-        mix.left += clicks;
-        mix.right += clicks;
-        if (controls.isMono)
-        {
-            const auto mono = 0.5 * (mix.left + mix.right);
-            return { mono, mono };
-        }
-        return mix;
+            mix.left += sample.left;
+            mix.right += sample.right;
+        });
+        return atOutput (mix);
+    }
+
+    // Una muestra de cada parte por separado: add (tarjeta, muestra), y detrás de las tarjetas el metrónomo. Llevan su
+    // deslizador, el volumen y su sitio en el estéreo: juntas suenan como la mezcla
+    template <typename Add>
+    void renderParts (const Roms* roms, Add&& add)
+    {
+        renderCards (roms, [this, &add] (size_t part, StereoSample sample) { add (part, atOutput (sample)); });
     }
 
     // Lo que suena, para las luces del panel: un bit por voz
@@ -736,6 +731,31 @@ public:
     }
 
 private:
+    template <typename Add>
+    void renderCards (const Roms* roms, Add&& add)
+    {
+        for (size_t i = 0; i < cards.size(); ++i)
+        {
+            if (! cards[i].isActive())
+                continue;
+            const auto sample = cards[i].render (roms, controls.isSmooth);
+            gains[i].left += glide * (targets[i].left - gains[i].left);
+            gains[i].right += glide * (targets[i].right - gains[i].right);
+            add (i, StereoSample { gains[i].left * sample, gains[i].right * sample });
+        }
+        const auto clicks = metronomeGain * metronome.render();
+        add (cards.size(), StereoSample { clicks, clicks });
+    }
+
+    // En mono, el conector del aparato suma los dos canales por resistencias iguales
+    StereoSample atOutput (StereoSample sample) const
+    {
+        if (! controls.isMono)
+            return sample;
+        const auto mono = 0.5 * (sample.left + sample.right);
+        return { mono, mono };
+    }
+
     // Nivel del kit como el de la TR-808: con sus teclas y tres ritmos, medidos en LUFS, la mediana de la diferencia es 0
     static constexpr double kitTrim = 0.215;
     // Los deslizadores llegan una vez por bloque: sin este deslizamiento se oirían los escalones
