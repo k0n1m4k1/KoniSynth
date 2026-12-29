@@ -30,6 +30,8 @@ for m in re.finditer(r'for \(const auto\* pre : \{ ([^}]*) \}\s*\{', lay):
         for suf in re.findall(r'ParameterID \{ id \+ "(\w+)"', lay[m.end():i]):
             ids.add(p + suf)
 dynamic_ok = {'macro%d' % k for k in range(1, 9)}  # la UI los crea con PerfMacros::paramId (m)
+# Los ponen PLAY/STOP y las cifras del panel de la DMX, a través de su consola (DmxHost::select, KoniSynth.cpp)
+dynamic_ok |= {'dmxSequence', 'dmxSong'}
 # Parámetros de compatibilidad sin control propio: su función la cubre otro que sí lo tiene. drumKit (3 kits, 1.1.0) sigue
 # registrado pero sin efecto; solo se lee al cargar proyectos y presets sin drumModel, que lo sustituye (Layout.h). Igual
 # seqSteps (1-16, 1.1.0) con seqLength (1-32)

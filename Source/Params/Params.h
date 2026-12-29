@@ -139,6 +139,9 @@ struct Params
                                    "dmxPerc1Tune", "dmxPerc2Tune", "dmxCymbalTune" })
                 dmxTune[card++] = get (id);
         }
+        dmxMetronome = get ("dmxMetronome");
+        dmxSequence = get ("dmxSequence");
+        dmxSong = get ("dmxSong");
         dmxVolume = get ("dmxVolume");
         dmxMix = get ("dmxMix");
         dmxInterp = get ("dmxInterp");
@@ -443,6 +446,9 @@ struct Params
     std::atomic<float>* d727Track = nullptr;           // TR-727: pista (0 Off, 1-4 = I-IV)
     std::array<std::atomic<float>*, 8> dmxLevel {}; // DMX: deslizadores, en el orden de Dmx::Card
     std::array<std::atomic<float>*, 8> dmxTune {};  // DMX: trimmer de afinación de cada tarjeta
+    std::atomic<float>* dmxMetronome = nullptr;     // DMX: volumen del metrónomo
+    std::atomic<float>* dmxSequence = nullptr;      // DMX: 0 parada, 1-100 secuencias 00-99 de su memoria
+    std::atomic<float>* dmxSong = nullptr;          // DMX: 0 ninguna, 1-50 canciones 00-49
     std::atomic<float>* dmxVolume = nullptr;        // DMX: volumen de la mezcla
     std::atomic<float>* dmxMix = nullptr;           // DMX: 0 estéreo, 1 mono
     std::atomic<float>* dmxInterp = nullptr;        // DMX: 0 Hold, 1 Smooth

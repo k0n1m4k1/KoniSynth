@@ -77,6 +77,8 @@ using APVTS = juce::AudioProcessorValueTreeState;
 
 #include "Engines/PaiaSequencer.h"
 #include "Engines/Dmx.h"
+#include "Engines/DmxConsole.h" // su secuenciador: memoria, reproductor y teclas
+#include "Engines/DmxStorage.h"
 #include "Engines/DrumMachine.h"
 
 #include "Engines/Omnichord.h"
@@ -250,7 +252,12 @@ public:
         actionPoll.startTimerHz (50);
     }
 
-    ~KoniSynthProcessor() override { stopTimer(); }
+    ~KoniSynthProcessor() override
+    {
+        stopTimer();
+        if (isDmxMemoryUnsaved)
+            syncDmxMemory();
+    }
 
     // Samples (which), mismo código para todos; cada uno con su DataSlot, su ruta en el estado y su aviso: 0 = la fuente Sample
     // del Synth, 1 = Osc 2 en modo Sample, y el propio de cada motor de consola (su "User Sample"): 2 = 8-Bit/DPCM, 3 = Mega
@@ -588,9 +595,38 @@ public:
         return count;
     }
     bool wantsDmxRoms() const { return (int) params.engine->load() == 5 && getDrumKit() == kitDmx; }
-    // Teclas de instrumento de su panel y voces que suenan (tarjeta * 3 + variación)
-    void touchDmxKey (int voice) { drumMachine.touchDmxKey (voice); }
+    // Voces que suenan (tarjeta * 3 + variación), un bit cada una
     juce::uint32 dmxPlayingVoices() const { return drumMachine.dmxPlayingVoices(); }
+
+    // DMX: las teclas y el display de su secuenciador (hilo de mensajes)
+    DmxSeq::Console& getDmxConsole() { return dmxConsole; }
+    const DmxSeq::Console& getDmxConsole() const { return dmxConsole; }
+
+    // Pasa al reproductor lo que ha cambiado y lo deja pendiente de guardar
+    void publishDmxMemory()
+    {
+        drumMachine.dmxMemory.replace (std::make_unique<DmxSeq::Memory> (dmxConsole.getMemory()));
+        isDmxMemoryUnsaved = true;
+    }
+
+    // Guarda los cambios. Sin ellos, relee el fichero si lo ha escrito otra instancia. Una vez por segundo
+    void syncDmxMemory()
+    {
+        const auto file = DmxSeq::memoryFile();
+        if (isDmxMemoryUnsaved && isDmxMemoryLoaded)
+        {
+            isDmxMemoryUnsaved = ! DmxSeq::writeMemory (file, dmxConsole.getMemory());
+            dmxMemoryTime = file.getLastModificationTime();
+            return;
+        }
+        if (isDmxMemoryLoaded && file.getLastModificationTime() == dmxMemoryTime)
+            return;
+        dmxConsole.setMemory (DmxSeq::loadMachineMemory());
+        publishDmxMemory();
+        isDmxMemoryUnsaved = false;
+        isDmxMemoryLoaded = true;
+        dmxMemoryTime = file.getLastModificationTime();
+    }
 
     // Banco DX7 (.syx) del motor FM: la ruta va en la propiedad de estado "dx7Bank" (preset y proyecto). Sus voces, en
     // dx7BankVoices (hilo de mensajes: lista del bloque FM) y, ya convertidas a parámetros, en dx7ProgramSlot para el Program
@@ -860,6 +896,9 @@ public:
         omnichord.prepare (sampleRate);
         drumMachine.prepare (sampleRate);
         updateUserRhythms(); // un render sin bucle de mensajes (bounce, KoniBench) también tiene el banco desde el primer bloque
+        // Y la memoria de la DMX, solo la primera vez: después la lleva el hilo de mensajes, y este puede ser otro
+        if (wantsDmxRoms() && ! isDmxMemoryLoaded)
+            syncDmxMemory();
         fmEngine.prepare (sampleRate);
         chipEngine.prepare (sampleRate, samplesPerBlock);
         polivoks.prepare (sampleRate);
@@ -2196,6 +2235,7 @@ public:
         drumMachine.rom727.blocksDone.fetch_add (1, std::memory_order_release);
         drumMachine.rom707.blocksDone.fetch_add (1, std::memory_order_release);
         drumMachine.romDmx.blocksDone.fetch_add (1, std::memory_order_release);
+        drumMachine.dmxMemory.blocksDone.fetch_add (1, std::memory_order_release);
         dx7ProgramSlot.blocksDone.fetch_add (1, std::memory_order_release);
     }
 
@@ -2342,6 +2382,7 @@ public:
         xml->setAttribute (glottalAttribute, 1);   // tablas con Glottal (LF) en el 6; sin la marca, User File era el 6
             // Melodía grabada del VL-1: con el proyecto, como la que mantienen las pilas del aparato; no en los presets
             xml->setAttribute (vl1MelodyAttribute, vl1.melody.toText());
+            xml->setAttribute (dmxProtectAttribute, dmxConsole.isProtected ? 1 : 0); // MEMORY PROTECT de la DMX
             // PAiA 3750: SAVE y SCORE; con SAVE en ON, su memoria (256 bytes en hexadecimal) va con el proyecto, como la pila que
             // la mantiene en el aparato. Con SAVE en off se pierde al cerrar, como al apagarlo (MANUAL-NOTES.md §3.1)
             {
@@ -2378,6 +2419,7 @@ public:
     static constexpr const char* paiaAttribute = "drumModelPaia";
     static constexpr const char* dmxAttribute = "drumModelDmx";
     static constexpr const char* vl1MelodyAttribute = "vl1Melody";
+    static constexpr const char* dmxProtectAttribute = "dmxProtect";
     static constexpr const char* format27Attribute = "osc2PwFeedback";
     static constexpr const char* glottalAttribute = "wtGlottal";
     //==============================================================================
@@ -2559,6 +2601,8 @@ public:
                     readLearnMaps (*learnXml);
                     xml->removeChildElement (learnXml, true); // no debe entrar en el ValueTree de parámetros
                 }
+                dmxConsole.isProtected = xml->getIntAttribute (dmxProtectAttribute, 0) != 0;
+                xml->removeAttribute (dmxProtectAttribute);
                 // PAiA 3750: SAVE, SCORE y la memoria (sin ella, vacía: el aparato recién encendido sin SAVE)
                 {
                     const auto* e = xml->getChildByName ("PAIA");
@@ -3815,6 +3859,54 @@ private:
     bool omniWasOn = false;
     DrumMachine drumMachine;
     std::atomic<bool> paiaSave { true }; // PAiA 3750: interruptor SAVE (getStateInformation guarda su memoria con él en ON)
+
+    // Lo que las teclas de la DMX necesitan del plugin. Parar y arrancar son sus dos parámetros, como en los demás kits
+    struct DmxHost : DmxSeq::ConsoleHost
+    {
+        explicit DmxHost (KoniSynthProcessor& processor) : koni (processor) {}
+
+        DmxSeq::Player::Selection selection() const override
+        {
+            return { juce::roundToInt (koni.params.dmxSequence->load()) - 1,
+                     juce::roundToInt (koni.params.dmxSong->load()) - 1 };
+        }
+        void select (DmxSeq::Player::Selection wanted) override
+        {
+            setParameter ("dmxSong", (float) (wanted.song + 1));
+            setParameter ("dmxSequence", (float) (wanted.sequence + 1));
+        }
+        bool isHalted() const override { return koni.isDrumRhythmStopped(); }
+        void resume() override
+        {
+            koni.resumeDrumRhythm();
+            // El audio lo confirma en el bloque siguiente. Hasta entonces, la consola ya lo cuenta en marcha
+            koni.drumMachine.rhythmStoppedShown.store (false, std::memory_order_relaxed);
+        }
+        int tempo() const override { return juce::roundToInt (koni.params.drumTempo->load()); }
+        void setTempo (int beatsPerMinute) override { setParameter ("drumTempo", (float) beatsPerMinute); }
+        void strike (int drum) override { koni.drumMachine.touchDmxKey (drum); }
+        void beep() override { koni.drumMachine.beepDmx(); }
+        void memoryChanged() override { koni.publishDmxMemory(); }
+
+    private:
+        void setParameter (const char* id, float value)
+        {
+            auto* parameter = koni.apvts.getParameter (id);
+            const auto normalised = parameter->convertTo0to1 (value);
+            if (parameter->getValue() == normalised)
+                return;
+            parameter->beginChangeGesture();
+            parameter->setValueNotifyingHost (normalised);
+            parameter->endChangeGesture();
+        }
+
+        KoniSynthProcessor& koni;
+    };
+    DmxHost dmxHost { *this };
+    DmxSeq::Console dmxConsole { drumMachine.dmxPlayer, dmxHost };
+    bool isDmxMemoryLoaded = false;
+    bool isDmxMemoryUnsaved = false;
+    juce::Time dmxMemoryTime; // fecha del fichero que se leyó o se escribió
     bool drumWasOn = false;
     FmEngine fmEngine;
     bool fmWasOn = false;
@@ -4140,6 +4232,9 @@ private:
         drumMachine.rom727.collect();
         drumMachine.rom707.collect();
         drumMachine.romDmx.collect();
+        drumMachine.dmxMemory.collect();
+        if (wantsDmxRoms())
+            dmxConsole.poll();
         updateDx7Bank();
         for (auto& b : rhythmBanks) b.slot.collect();
         // Ficheros de ritmos de usuario: una vez por segundo, y solo los bancos que puede sonar el motor elegido (antes, los 8
@@ -4150,6 +4245,8 @@ private:
                 rhythmSeedTried = {}; // al volver al motor, una nueva oportunidad de sembrar su memoria de fábrica
             rhythmPollKey = key;
             rhythmPollTicks = 0;
+            if (wantsDmxRoms() || isDmxMemoryUnsaved)
+                syncDmxMemory();
             for (int t = 0; t < (int) UserRhythms::Target::count; ++t)
                 if (rhythmTargetActive ((UserRhythms::Target) t))
                     updateUserRhythms ((UserRhythms::Target) t, false);

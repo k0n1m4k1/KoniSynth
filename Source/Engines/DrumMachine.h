@@ -2188,6 +2188,9 @@ static int kitKeyLane (int kit, int note, int map727 = 0)
 //==============================================================================
 // Voces de la DMX (Engines/Dmx.h). No pasan por DrumKit: sus números van detrás de los de DrumVoice, tarjeta * 3 + variación
 static constexpr int firstDmxVoice = (int) DrumVoice::count;
+// Detrás de sus 24 sonidos, los dos golpes de su metrónomo
+static constexpr int dmxClickVoice = firstDmxVoice + Dmx::numCards * Dmx::numVariations;
+static constexpr int dmxAccentClickVoice = dmxClickVoice + 1;
 
 static constexpr int dmxVoice (Dmx::Card card, int variation)
 {
@@ -2529,10 +2532,28 @@ struct DrumMachine
         sampleRate = sr;
         kit.prepare (sr);
         dmx.prepare (sr);
+        dmxPlayer.prepare (sr);
         reset();
     }
     void reseed (juce::int64 seed) { kit.reseed (seed); }
-    void reset() { silence(); dmxTouched.store (0); clock.restart(); paia.restartClock(); pattern = pattern2 = -2; m808Running = m78Running = m606Running = m909Running = m727Running = false; numFlam909 = numFlam727 = 0; ledStep.store (-1, std::memory_order_relaxed); }
+    void reset()
+    {
+        silence();
+        dmxTouched.store (0);
+        dmxPlayer.stop();
+        clock.restart();
+        paia.restartClock();
+        pattern = -2;
+        pattern2 = -2;
+        m808Running = false;
+        m78Running = false;
+        m606Running = false;
+        m909Running = false;
+        m727Running = false;
+        numFlam909 = 0;
+        numFlam727 = 0;
+        ledStep.store (-1, std::memory_order_relaxed);
+    }
     // PANIC (silencio total): el ritmo queda parado hasta la siguiente nota, otra elección de ritmo o Play (hilo de audio)
     void stopRhythm()
     {
@@ -2554,6 +2575,9 @@ struct DrumMachine
     // Teclas de instrumento del panel de la DMX (hilo de mensajes): suenan al empezar el bloque siguiente.
     // voice: tarjeta * 3 + variación
     void touchDmxKey (int voice) { dmxTouched.fetch_or (1u << voice); }
+    void beepDmx() { dmxBeep.store (true); }
+    DmxSeq::Player dmxPlayer;            // su secuenciador
+    DataSlot<DmxSeq::Memory> dmxMemory;  // y lo que toca: la publica KoniSynth::publishDmxMemory
     // Voces de la DMX que suenan, un bit por voz (luces del panel)
     juce::uint32 dmxPlayingVoices() const noexcept { return dmxPlaying.load (std::memory_order_relaxed); }
 
@@ -2605,8 +2629,11 @@ struct DrumMachine
         const auto isDmx = kitIndex == kitDmx;
         const auto* dmxRoms = romDmx.current.load (std::memory_order_acquire);
         dmx.setControls (dmxControls (p));
-        if (const auto touched = dmxTouched.exchange (0); isDmx && touched != 0)
-            strikeTouchedDmxKeys (dmxRoms, touched);
+        const auto touchedDmxKeys = dmxTouched.exchange (0);
+        if (isDmx)
+            strikeTouchedDmxKeys (dmxRoms, touchedDmxKeys);
+        if (dmxBeep.exchange (false) && isDmx)
+            dmx.beep();
         DrumKit::Settings s;
         s.tune = std::exp2 (p.drumTune->load() / 12.0);
         s.decay = std::exp2 (2.0 * p.drumDecay->load()); // -1..1 -> ×0,25..×4
@@ -2720,7 +2747,10 @@ struct DrumMachine
         {
             if (isDmx)
             {
-                dmx.strike (dmxRoms, voice - firstDmxVoice, level);
+                if (voice >= dmxClickVoice)
+                    dmx.click (voice == dmxAccentClickVoice);
+                else
+                    dmx.strike (dmxRoms, voice - firstDmxVoice, level);
                 return;
             }
             auto vs = s;
@@ -2767,8 +2797,9 @@ struct DrumMachine
         };
         // DMX, golpe de tecla MIDI. El mapa de 24 teclas da cada variación tal cual. En el GM la elige la velocidad: suave
         // por debajo de 50 [E], acento desde 100 como en los demás kits. Con Velocity, la variación más fuerte y el volumen
-        // proporcional
-        const auto fireDmxKey = [&] (int voice, int velocity)
+        // proporcional. samplesBeforeEnd: hasta el final del bloque, para que su secuenciador la grabe en su sitio
+        const auto* dmxSequences = dmxMemory.current.load (std::memory_order_acquire);
+        const auto fireDmxKey = [&] (int voice, int velocity, int samplesBeforeEnd)
         {
             constexpr int softBelow = 50;
             constexpr int accentFrom = 100;
@@ -2777,7 +2808,10 @@ struct DrumMachine
                 strength = 0.45f;
             const auto isExactKey = map727 == 1;
             const auto level = continuousVelocity ? (float) velocity / 127.0f : 1.0f;
-            fire (isExactKey ? voice : dmxVoiceForStrength (voice, strength), level);
+            const auto playedVoice = isExactKey ? voice : dmxVoiceForStrength (voice, strength);
+            fire (playedVoice, level);
+            if (dmxSequences != nullptr)
+                dmxPlayer.playerHit (playedVoice - firstDmxVoice, samplesBeforeEnd, *dmxSequences);
         };
         // Ch 10: solo el canal de percusión GM (una canción multipista toca solo su batería)
         const auto ch10Only = p.drumCh10->load() > 0.5f;
@@ -2863,17 +2897,24 @@ struct DrumMachine
         };
         const auto modePaia = kitIndex == kitPaia
                               && paia.process (out.getNumSamples(), sampleRate, (double) p.drumTempo->load(), transport, playPaiaSound);
-        const auto memoryMode = mode808 || mode606 || mode909 || mode727 || modePaia; // la lista de ritmos (Pattern, + Pattern) calla
+        // DMX con una secuencia (dmxSequence) o una canción (dmxSong) elegidas: suena su memoria (más abajo)
+        DmxSeq::Player::Selection dmxSelection;
+        if (isDmx && p.dmxSequence != nullptr && p.dmxSong != nullptr)
+            dmxSelection = { juce::roundToInt (p.dmxSequence->load()) - 1, juce::roundToInt (p.dmxSong->load()) - 1 };
+        const auto modeDmx = dmxSelection.isOn();
+        // Con una memoria en marcha, la lista de ritmos (Pattern, + Pattern) calla
+        const auto memoryMode = mode808 || mode606 || mode909 || mode727 || modePaia || modeDmx;
         // Parado por PANIC: vuelve, desde el principio, si se elige otra cosa (ritmo de la lista, memoria o pista, teclas del
         // CR-78, kit; también al cargar un preset) o con Play del lateral (resumeRhythm). Antes solo volvía con una nota MIDI:
         // con un CC 120 del controlador, elegir ritmos con el ratón no hacía nada
         if (rhythmStopped)
         {
             const auto raw = [] (const std::atomic<float>* a) { return a != nullptr ? juce::roundToInt (a->load()) : 0; };
-            const std::array<int, 13> sel { kitIndex, raw (p.drumPattern), raw (p.drumPattern2), basic808,
+            const std::array<int, 15> sel { kitIndex, raw (p.drumPattern), raw (p.drumPattern2), basic808,
                                             kitIndex == kit808 ? raw (p.d808Track) : 0, pattern606, track606, pattern909, track909,
                                             pattern727, track727, kitIndex == kitCR78 ? raw (p.cr78Row1) : 0,
-                                            kitIndex == kitCR78 ? raw (p.cr78Row2) : 0 };
+                                            kitIndex == kitCR78 ? raw (p.cr78Row2) : 0,
+                                            dmxSelection.sequence, dmxSelection.song };
             if (! stopSelTaken)
             {
                 stopSel = sel;
@@ -2887,6 +2928,26 @@ struct DrumMachine
         }
         else
             resumeRhythm.store (false); // Play con el ritmo en marcha: no queda pendiente para un PANIC posterior
+        if (isDmx && dmxSequences != nullptr)
+        {
+            const auto add = [&] (int sample, int voice)
+            {
+                if (numHits < (int) hits.size())
+                    hits[(size_t) numHits++] = { sample, voice, 1.0f };
+            };
+            const auto addDrum = [&] (int sample, int drum) { add (sample, firstDmxVoice + drum); };
+            const auto addClick = [&] (int sample, bool isAccent)
+            {
+                add (sample, isAccent ? dmxAccentClickVoice : dmxClickVoice);
+            };
+            dmxPlayer.process (out.getNumSamples(), (double) p.drumTempo->load(), transport, *dmxSequences,
+                               rhythmStopped ? DmxSeq::Player::Selection() : dmxSelection, addDrum, addClick);
+            for (int drum = 0; drum < DmxSeq::numDrums; ++drum) // las teclas del panel sonaron al empezar el bloque
+                if ((touchedDmxKeys >> drum & 1u) != 0)
+                    dmxPlayer.playerHit (drum, out.getNumSamples(), *dmxSequences);
+        }
+        else
+            dmxPlayer.stop();
         const std::array<const RhythmPattern*, 2> active { memoryMode ? nullptr : patternAt (pattern, userBank),
                                                            memoryMode ? nullptr : patternAt (pattern2, userBank) };
         std::array<unsigned, 2> ownSkips {};
@@ -3778,7 +3839,7 @@ struct DrumMachine
                         // 100 (la 808 tiene un único nivel de acento global). Drum Velocity: continua (127 = acento)
                         if (isDmx)
                         {
-                            fireDmxKey (voice, m.getVelocity());
+                            fireDmxKey (voice, m.getVelocity(), out.getNumSamples() - i);
                             continue;
                         }
                         const auto vel = m.getFloatVelocity();
@@ -3887,6 +3948,7 @@ struct DrumMachine
             controls.level[card] = p.dmxLevel[card]->load();
             controls.tune[card] = p.dmxTune[card]->load();
         }
+        controls.metronome = p.dmxMetronome->load();
         controls.volume = p.dmxVolume->load();
         controls.isMono = p.dmxMix->load() > 0.5f;
         controls.isSmooth = p.dmxInterp->load() > 0.5f;
@@ -3915,6 +3977,7 @@ struct DrumMachine
 
     Dmx::Machine dmx;
     std::atomic<juce::uint32> dmxTouched { 0 };
+    std::atomic<bool> dmxBeep { false }; // pitido de aviso pedido por su panel
     std::atomic<juce::uint32> dmxPlaying { 0 };
 
     // CR-78 CANCEL VOICE (OM p. 3, elemento 19; SN PDF p. 9 punto 4: se lee en cada ciclo, efecto inmediato): la voz de un
@@ -3964,7 +4027,7 @@ struct DrumMachine
     bool rhythmStopped = false; // PANIC: sin ritmo hasta la siguiente nota, otra elección de ritmo o Play
     // Lo elegido al parar por PANIC (kit, lista, memorias y teclas del CR-78); si cambia, el ritmo vuelve. stopSelTaken:
     // ya se leyó en el primer bloque tras el PANIC
-    std::array<int, 13> stopSel {};
+    std::array<int, 15> stopSel {};
     bool stopSelTaken = false;
     // TR-808, memoria: BASIC RHYTHM que suena (0 = no), patrón del banco en curso (-1 = por elegir), paso dentro del
     // compás (-1 = arranque), compases contados para AUTO FILL IN (la intro no cuenta) y última variación (0 A, 1 B)

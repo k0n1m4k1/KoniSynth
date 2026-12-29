@@ -181,6 +181,21 @@ again, _ = render_stereo(['drumPattern=1'], 2.0, [], 'dmx_rhythm_2.wav')
 is_repeatable = np.array_equal(rhythm, again)
 c.check(np.abs(rhythm).max() > 0.01 and is_repeatable, 'ritmo de la biblioteca: suena, y dos veces igual')
 
+# Su secuenciador, con la memoria de fábrica en una carpeta vacía. Lo que hacen las teclas lo prueba dmxtest (KoniBench)
+memory_folder = tempfile.mkdtemp()
+os.environ['KONISYNTH_RHYTHMS_DIR'] = memory_folder
+sequence, _ = render_stereo(['dmxSequence=1'], 3.0, [], 'dmx_sequence.wav')
+again, _ = render_stereo(['dmxSequence=1'], 3.0, [], 'dmx_sequence_2.wav')
+is_repeatable = np.array_equal(sequence, again)
+c.check(np.abs(sequence).max() > 0.01 and is_repeatable, 'secuencia 00: suena, y dos veces igual')
+with_list, _ = render_stereo(['dmxSequence=1', 'drumPattern=1'], 3.0, [], 'dmx_sequence_list.wav')
+c.check(np.array_equal(sequence, with_list), 'con una secuencia, la lista de ritmos calla')
+song, _ = render_stereo(['dmxSong=2'], 3.0, [], 'dmx_song.wav')
+c.check(np.abs(song).max() > 0.01, 'canción 01: suena')
+stopped, _ = render_stereo([], 1.0, [], 'dmx_stopped.wav')
+c.check(np.abs(stopped).max() == 0.0, 'sin secuencia ni canción: silencio')
+c.check(not os.path.exists(os.path.join(memory_folder, 'DMX', 'memory.txt')), 'tocar no escribe la memoria en disco')
+
 # Al parar, la continua que queda en el DAC se va sin chasquido
 tail, rate = strike(BASS, 2, seconds=2.0)
 c.check(np.abs(tail[int(1.6 * rate):]).max() < 1e-4, 'cola: silencio al acabar')

@@ -18,10 +18,10 @@ Without them the kit is silent. If some are missing, only their sounds are silen
 | Control | What it does | Default |
 |---|---|---|
 | BASS, SNARE, HI-HAT, TOMS (two), CYMBAL, PERC 1, PERC 2 | Volume of each voice card | 100 % |
+| METRONOME | Volume of the click, heard only while recording, and of the warning beep | 70 % |
 | VOLUME | Volume of the mixed output | 100 % |
 | 24 instrument keys | Play each sound exactly as it is. A key is outlined while it sounds | - |
-| PLAY/STOP | Starts and stops the rhythm chosen in the Rhythm Library | - |
-| TEMPO and the keypad | Three digits set the tempo. `<` and `>` change it by one | 120 BPM |
+| The other 24 keys and the display | The sequencer (below) | - |
 
 Side panel:
 
@@ -29,11 +29,48 @@ Side panel:
 |---|---|---|
 | Tune voices | Shows the tuning trimmers of the eight cards, which on the original are inside the case. About +6 / -5 semitones. Higher is also shorter | Centred |
 | Stereo / Mono | Which mixed output you hear. In stereo each card has the fixed place of the original | Stereo |
+| Protect | MEMORY PROTECT switch of the rear panel: nothing in the memory can be changed. Saved with the project | Off |
+| Cassette | CASSETTE ENABLE switch of the rear panel: SONG, EDIT and STEP become CHECK, PLAY and RECORD | Off |
 | PLAYBACK | Hold, as the original DACs, or Smooth: straight lines between samples, cleaner than the original | Hold |
 | KEYS & NOTES | Keyboard map (below) | GM drum map |
 
-METRONOME, SIGNATURE, QUANTIZE, SWING, SONG, EDIT, STEP, RECORD, ERASE, COPY and LENGTH belong to the sequencer of the
-machine, which is not built yet. They are dimmed.
+## Sequencer
+
+100 sequences (00 to 99) and 50 songs (00 to 49), with the procedures and the display of the original. RECORD and ERASE
+are held down on the original. Here they stay pressed until the next key.
+
+| To | Press |
+|---|---|
+| Choose a sequence | Two digits, or `<` and `>`. While one plays, the new one waits for its end |
+| Play and stop | PLAY/STOP. It can be assigned with MIDI Learn |
+| Record | RECORD, PLAY/STOP, and play the instrument keys or MIDI notes. Each pass adds to the last one |
+| Erase a sequence | ERASE, RECORD |
+| Erase one drum | ERASE and its key. While recording, it erases only the notes you play over |
+| Erase the whole memory | ERASE, `<`, `>`. It asks first |
+| Tempo | TEMPO and three digits, or `<` and `>`. It is stored with the sequence only while recording |
+| Length | LENGTH and two digits: 1 to 99 bars. It also shows the memory left |
+| Time signature | SIGNATURE, several times: click, beats per bar, beat value and length. Only in an empty sequence |
+| Round what you record | QUANTIZE: 1/4 to 1/48, or OFF (1/192) |
+| Swing | SWING: 50, 54, 58, 62, 66 or 71 %. Only with QUANTIZE at 1/08 or 1/16 |
+| Write beat by beat | STEP. An instrument key writes and goes to the next beat, `>` leaves a rest, STEP leaves |
+| Copy | COPY, the source, COPY, the destination, COPY. With RECORD before the last COPY it is added at the end |
+| Song mode | SONG. Two digits choose the song and PLAY/STOP plays it to its end |
+| Write a song | EDIT, two digits for each part, and `>` for the next one. RECORD, EDIT inserts and ERASE, EDIT removes |
+| Erase a song | ERASE, SONG |
+| Software version | Shift-click 3, 5 and 7 |
+
+`!` after a tempo means that the original cannot play it exactly and the nearest one is set. `?` means out of range.
+
+The parameters **DMX Sequence** and **DMX Song** choose what plays, so the DAW can automate them. With **Sync** on, the
+sequence follows the tempo, the start and the position of the DAW.
+
+**Memory.** It holds 2000 events and belongs to the machine, not to the project, as the memory with a battery of the
+original. It is the file `DMX/memory.txt` in the rhythms folder of KoniSynth, written when you change something. At first
+it holds 78 sequences and 20 songs, in the 19 styles that the owner's manual lists. The rhythms are KoniSynth's own, not
+those of the original.
+
+**Cassette.** With Cassette on, RECORD (the STEP key) saves the whole memory to a file, CHECK (SONG) tests a file and
+PLAY (EDIT) loads one or brings back the factory rhythms.
 
 ## Keyboard map
 
@@ -60,20 +97,47 @@ The DMX of 1981 has no MIDI, so both maps are KoniSynth's own.
 ## Limitations
 
 - Without ROM dumps the kit is silent.
-- The sequencer of the machine (100 sequences and 50 songs) is not built yet. Use the Rhythm Library, your own rhythms or
-  the DAW.
-- Estimated: the factory position of the trimmers (centred here) and the taper of the sliders (15 % at half travel).
+- The tempo goes from 30 to 250 BPM. The original goes down to 25. The sequencer plays the exact number shown, while the
+  original is up to 0.5 % away from it.
+- Estimated: the factory position of the trimmers (centred here), the taper of the sliders (15 % at half travel), the
+  pitch and length of the warning beep, and the messages that the manual does not print (memory full and software
+  version).
 - The first ROM sample of a hit always lasts one full clock period. On the original it lasts anything between none and
   one (0.05 ms at most), because the clock runs free.
 - Not modelled: the clipping of the DAC and the mixer on the loudest hits. The data sheets suggest it, but no measurement
   was found.
-- Not emulated: separate outputs, trigger inputs, cassette and pedal.
+- Not emulated: separate outputs, trigger inputs, the NEXT pedal, the external clock and the sound of the cassette.
 
 ## Specifications
 
+![Oberheim DMX (1981) panel](../../images/engines/drum-machine-dmx.png)
+
+**At a glance**
+
+| | |
+|---|---|
+| CPU | Not measured yet |
+| Latency | 0 samples reported to the DAW; internal 0.32 ms (15.5 samples at 48 kHz) (Hold, default) |
+| Memory | +0.3 MiB |
+| Voices | 24 sounds in 8 channels |
+| Fidelity | Clocks within 0.5 %, key levels within 0.2 dB of the calculated values; sequencer after the owner's manual |
+| Key limits | Silent without your ROM dumps; separate outputs not emulated |
+
+What the figures mean: **CPU** is the share of one processor core the engine uses while it plays (100 % would be a whole
+core; lower is lighter), with the time it takes to compute one block of 256 samples (a block lasts 5,333 µs at 48 kHz).
+**Latency** is how late the sound comes after the note. **Memory** is what using the engine adds to a plugin instance.
+Each figure says whether it was measured or calculated; the method and the test computer are in the [Specifications
+overview](../../specifications.md).
+
+Common to every machine (timing, oversampling, tempo): see the [Drum Machine](../drum-machine.md#specifications) page.
+
 | Item | Value | Notes |
 |---|---|---|
+| Latency reported to the DAW | 0 samples | Nothing to compensate |
+| Internal delay | 0.32 ms (15.5 samples at 48 kHz) (Hold, default) | Calculated: band-limited steps for the whole kit |
+| Memory | +0.3 MiB | Measured with reconstructed ROMs, over a kit without ROMs. Calculated: fifteen 4 KiB sound ROMs |
 | Voices | 24 sounds in 8 channels | The three keys of a card cut each other |
+| Sequencer | 100 sequences, 50 songs, 2000 events | Resolution 1/192 note |
 | Output | Stereo or mono | Mono is the average of both sides |
 | Internal rate | Host rate, with the ROM played at 15 to 59 kHz | 8-bit companded, depending on card, key and tuning |
 
@@ -83,8 +147,7 @@ The DMX of 1981 has no MIDI, so both maps are KoniSynth's own.
 |---|---|---|
 | Clocks, key levels, stereo places and tuning range | Values calculated from the service manual and the MAME dmx driver | Clocks within 0.5 %, levels within 0.2 dB, tuning within 0.15 semitones |
 | Length of each sound | EPROM size divided by the clock | Within 6 ms |
+| Sequencer keys and display | The numbered examples of the owner's manual | The same text and result |
 
 Sources: Oberheim DMX service manual (1981) and owner's manual, the dmx driver of MAME, the AM6070 data sheet and
 component lists of real voice cards.
-
-Common to every machine (timing, oversampling, tempo): see the [Drum Machine](../drum-machine.md#specifications) page.

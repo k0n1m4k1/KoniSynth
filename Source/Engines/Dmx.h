@@ -547,13 +547,11 @@ struct StereoGain
     double right = 0.0;
 };
 
-// Ganancia de una tarjeta a cada bus. Los sumadores invierten la fase de todas por igual: aquí no se invierte
-static StereoGain mixerGain (int card, double faderPosition)
+// Ganancia de una entrada a cada bus. Los sumadores invierten la fase de todas por igual: aquí no se invierte
+static StereoGain mixerGain (const MixerInput& input, double sourceOhms, double faderPosition)
 {
     constexpr double faderOhms = 10000.0;
-    constexpr double sourceOhms = 47.0;      // R21
     constexpr double feedbackOhms = 27000.0; // de la lista de piezas; el esquema de 1981 dibuja 47 k
-    const auto& input = mixerInputOf (card);
     const auto lowerOhms = faderOhms * faderLaw (faderPosition);
     if (lowerOhms <= 0.0)
         return {};
@@ -564,11 +562,73 @@ static StereoGain mixerGain (int card, double faderPosition)
 }
 
 //==============================================================================
+// Metrónomo (dmx.cpp:894-897 y 1021-1080, con la orden de cambio ECO 304): un pulso de 1 ms en dos niveles, 2,5 V en el
+// primer tiempo y 1,25 V en los demás. El mismo circuito da el pitido de aviso con pulsos seguidos. Sin su paso alto de
+// 7 Hz, que en 1 ms no se oye
+class Metronome
+{
+public:
+    void prepare (double sampleRate)
+    {
+        pulseSamples = juce::jmax (1, juce::roundToInt (0.001 * sampleRate));
+        reset();
+    }
+
+    void reset()
+    {
+        pulsesLeft = 0;
+        position = 0;
+    }
+
+    void click (bool isAccent) { start (1, isAccent ? loudLevel : quietLevel); }
+
+    // Frecuencia y duración del pitido estimadas [E]: 500 Hz y 0,1 s
+    void beep() { start (50, loudLevel); }
+
+    bool isActive() const noexcept { return pulsesLeft > 0; }
+
+    double render()
+    {
+        if (pulsesLeft == 0)
+            return 0.0;
+        const auto isHigh = position < pulseSamples;
+        if (++position == 2 * pulseSamples)
+        {
+            position = 0;
+            --pulsesLeft;
+        }
+        return isHigh ? level : 0.0;
+    }
+
+    // R25 y R26: al centro. Sin la resistencia de salida de las tarjetas
+    static constexpr MixerInput input { 10000.0, 10000.0 };
+    static constexpr double sourceOhms = 0.0;
+
+private:
+    void start (int numPulses, double newLevel)
+    {
+        reset();
+        pulsesLeft = numPulses;
+        level = newLevel;
+    }
+
+    // Una tarjeta a fondo de escala da 4,17 V con la corriente de referencia de este modelo [C]: es el 1 de VoiceCard
+    static constexpr double loudLevel = 2.5 / 4.17;
+    static constexpr double quietLevel = 1.25 / 4.17;
+
+    int pulseSamples = 48;
+    int pulsesLeft = 0;
+    int position = 0;
+    double level = 0.0;
+};
+
+//==============================================================================
 // Mandos de la DMX, todos de 0 a 1. Las tarjetas, en el orden de Card
 struct Controls
 {
     std::array<float, numCards> level {};
     std::array<float, numCards> tune {};
+    float metronome = 0.0f;
     float volume = 1.0f;
     bool isMono = false;
     bool isSmooth = false;
@@ -588,6 +648,7 @@ public:
     {
         for (int card = 0; card < numCards; ++card)
             cards[(size_t) card].prepare (card, sampleRate);
+        metronome.prepare (sampleRate);
         glide = 1.0 - std::exp (-1.0 / (glideSeconds * sampleRate));
         reset();
     }
@@ -596,6 +657,7 @@ public:
     {
         for (auto& card : cards)
             card.reset();
+        metronome.reset();
     }
 
     // Una vez por bloque
@@ -606,12 +668,17 @@ public:
         for (int card = 0; card < numCards; ++card)
         {
             const auto i = (size_t) card;
-            const auto gain = mixerGain (card, controls.level[i]);
+            constexpr double cardOhms = 47.0; // R21, a la salida de cada tarjeta
+            const auto gain = mixerGain (mixerInputOf (card), cardOhms, controls.level[i]);
             targets[i] = { gain.left * volume, gain.right * volume };
             if (! cards[i].isActive())
                 gains[i] = targets[i]; // callada: sin deslizamiento
         }
+        metronomeGain = mixerGain (Metronome::input, Metronome::sourceOhms, controls.metronome).left * volume;
     }
+
+    void click (bool isAccent) { metronome.click (isAccent); }
+    void beep() { metronome.beep(); }
 
     // voice: tarjeta * 3 + variación (0 a 23). level: de 0 a 1, para la velocidad continua
     void strike (const Roms* roms, int voice, double level)
@@ -627,7 +694,7 @@ public:
         for (const auto& card : cards)
             if (card.isActive())
                 return true;
-        return false;
+        return metronome.isActive();
     }
 
     // Una muestra de la mezcla. En mono, el conector del aparato suma los dos canales por resistencias iguales
@@ -644,6 +711,9 @@ public:
             mix.left += gains[i].left * sample;
             mix.right += gains[i].right * sample;
         }
+        const auto clicks = metronomeGain * metronome.render();
+        mix.left += clicks;
+        mix.right += clicks;
         if (controls.isMono)
         {
             const auto mono = 0.5 * (mix.left + mix.right);
@@ -674,6 +744,8 @@ private:
     std::array<VoiceCard, numCards> cards;
     std::array<StereoGain, numCards> gains {};
     std::array<StereoGain, numCards> targets {};
+    Metronome metronome;
+    double metronomeGain = 0.0;
     Controls controls;
     double glide = 1.0;
 };

@@ -169,7 +169,7 @@ core; lower is lighter), with the time it takes to compute one block of 256 samp
 Each figure says whether it was measured or calculated; the method and the test computer are in the [Specifications
 overview](../specifications.md).
 
-Each machine has its own page with its measured CPU, memory, voices and fidelity (CPU and memory of the DMX: not
+Each machine has its own page with its measured CPU, memory, voices and fidelity (CPU of the DMX: not
 measured yet). Common to all of them:
 
 | Item | Value | Notes |
@@ -189,6 +189,7 @@ least-squares fit to recordings; estimated = no source.
 | [PAiA 3750 Drum Set (1977)](drum-machine/paia-3750.md) | 0.80 % | 1.26 % | no measurable increase (< 0.1 MiB) |
 | [Roland CR-78 (1978)](drum-machine/cr-78.md) | 0.60 % | 0.76 % | no measurable increase (< 0.1 MiB) |
 | [Roland TR-808 (1980)](drum-machine/tr-808.md) | 0.91 % | 1.79 % | no measurable increase (< 0.1 MiB) |
+| [Oberheim DMX (1981)](drum-machine/dmx.md) | not measured yet | not measured yet | +0.3 MiB |
 | [Roland TR-606 (1981)](drum-machine/tr-606.md) | 0.88 % | 1.37 % | no measurable increase (< 0.1 MiB) |
 | [Roland TR-909 (1983)](drum-machine/tr-909.md) | 1.44 % | 4.24 % | +0.3 MiB |
 | [Roland TR-707 (1985)](drum-machine/tr-707.md) | 0.65 % | 0.82 % | +0.4 MiB |

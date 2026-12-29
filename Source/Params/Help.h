@@ -763,6 +763,17 @@ static juce::String paramHelp (const juce::String& id)
                       "About half an octave up or down. Higher is also shorter: it changes the speed at "
                       "which the ROM is read.\n"
                       "Default: 50 % (centre)." },
+        { "dmxMetronome", "DMX METRONOME slider: volume of the click while you record, and of the warning beep.\n"
+                          "The click is heard only while recording, as on the original.\n"
+                          "Default: 70 %." },
+        { "dmxSequence", "Which sequence of the DMX memory plays, 00 to 99.\n"
+                         "PLAY/STOP on its panel sets it. Automate it to change sequences from the DAW: the new one "
+                         "waits for the end of the one playing.\n"
+                         "Off: stopped (the rhythm of the Rhythm Library plays instead)." },
+        { "dmxSong", "Which song of the DMX memory plays, 00 to 49. It plays instead of the DMX sequence.\n"
+                     "A song is a list of sequences, each with its own tempo, length and time signature. It stops at "
+                     "its end.\n"
+                     "Off: no song." },
         { "dmxVolume", "DMX VOLUME slider: volume of its mixed output.\n"
                        "Default: 100 % (top)." },
         { "dmxMix", "Which mixed output of the DMX you hear.\n"

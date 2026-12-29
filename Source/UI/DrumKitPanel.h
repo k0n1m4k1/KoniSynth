@@ -759,6 +759,8 @@ struct DkModel
     {
         const auto poll = ++ticks % 15 == 0; // 0,5 s: un fichero de usuario cambiado fuera (editor de ritmos, otro programa)
         pollCompose();
+        if (kitDmxShown())
+            updateDmx();
         if (kit606Shown()) // 606: las teclas muestran y escriben su memoria
         {
             update606 (poll);
@@ -1742,6 +1744,7 @@ struct DkModel
         if (kit909Shown()) return running909() || listRunning();
         if (kit727Shown()) return running727() || listRunning();
         if (kit808Shown()) return running808() || listRunning();
+        if (kitDmxShown()) return koni.getDmxConsole().hasSelection() || listRunning();
         if (koni.getDrumKit() == kitCR78) return koni.is78Running();
         if (koni.getDrumKit() == kitMiniPops7) return listRunning() || koni.isMpFixedArmed(); // también sus voces fijas solas
         return listRunning();
@@ -1795,6 +1798,51 @@ struct DkModel
         }
     }
 
+    // DMX: su memoria (Engines/DmxConsole.h) y la lista del lateral no suenan a la vez: arrancar una para la otra
+    bool lastDmx = true; // lo último que sonó fue su memoria
+    std::array<int, 2> lastListDmx { -1, -1 }; // -1: aún sin mirar
+    bool kitDmxShown() const { return koni.getDrumKit() == kitDmx; }
+    void pressDmxKey (DmxSeq::Console::Key key)
+    {
+        koni.getDmxConsole().press (key);
+        if (! koni.getDmxConsole().isPlaying())
+            return;
+        lastDmx = true;
+        if (listRunning())
+            parkList();
+    }
+    void updateDmx()
+    {
+        koni.getDmxConsole().poll();
+        const std::array<int, 2> list { patternParam (0), patternParam (1) };
+        if (list == lastListDmx)
+            return;
+        const auto isFirstLook = lastListDmx[0] < 0; // panel recién abierto: nadie ha elegido nada ahora
+        lastListDmx = list;
+        if (isFirstLook || ! listRunning())
+            return;
+        lastDmx = false;
+        koni.getDmxConsole().halt();
+    }
+    // Play/Stop del lateral: para lo que suene; parada, arranca lo último que sonó
+    void startStopDmx()
+    {
+        if (koni.getDmxConsole().isPlaying())
+            pressDmxKey (DmxSeq::Console::Key::playStop);
+        else if (listRunning())
+        {
+            lastDmx = false;
+            parkList();
+        }
+        else if (! lastDmx && (parked[0] > 0 || parked[1] > 0))
+        {
+            DkLook::setChoice (koni.apvts, "drumPattern", parked[0]);
+            DkLook::setChoice (koni.apvts, "drumPattern2", parked[1]);
+        }
+        else
+            pressDmxKey (DmxSeq::Console::Key::playStop);
+    }
+
     // START / STOP: parar = Pattern y + Pattern a Off (se guardan); arrancar = los guardados
     void startStop()
     {
@@ -1806,6 +1854,11 @@ struct DkModel
         if (koni.getDrumKit() == kitPaia)
         {
             startStopPaia();
+            return;
+        }
+        if (kitDmxShown())
+        {
+            startStopDmx();
             return;
         }
         if (kit606Shown()) // 606: para lo que suene (memoria o lista); parado, arranca lo último que sonó (al principio, la memoria)
@@ -7318,11 +7371,7 @@ struct DkSoftware : juce::Component
         addAndMakeVisible (ch10);
         // Casillas sobre el fondo oscuro del lateral: texto claro fijo (los colores del skin claro no se leerían)
         for (juce::ToggleButton* t : { &sync, &freeRun, &velocity, &ch10 })
-        {
-            t->setColour (juce::ToggleButton::textColourId, juce::Colour (0xffdddddd));
-            t->setColour (juce::ToggleButton::tickColourId, juce::Colour (0xffff3020));
-            t->setColour (juce::ToggleButton::tickDisabledColourId, juce::Colour (0xff777777));
-        }
+            styleToggle (*t);
         playStop.setTooltip ("Play / Stop: stops what plays (a Rhythm Library rhythm, or the memory of the drum machine) and starts "
                              "it again, like START/STOP on the panel. The Rhythm Library is KoniSynth's: choosing one of its rhythms "
                              "writes nothing in the drum machine, and the panel keys never change it.");
@@ -7364,6 +7413,21 @@ struct DkSoftware : juce::Component
                 onTuneVoices();
         };
         addChildComponent (tuneVoices);
+        // Y dos interruptores de su panel trasero
+        protectDmx.setTooltip ("MEMORY PROTECT switch, on the rear panel of the DMX. On: nothing in its memory can be "
+                               "recorded, erased, copied or changed.\n"
+                               "Saved with the project. Default: off.");
+        protectDmx.onClick = [this] { model.koni.getDmxConsole().isProtected = protectDmx.getToggleState(); };
+        cassetteDmx.setTooltip ("CASSETTE ENABLE switch, on the rear panel of the DMX. On: SONG, EDIT and STEP become "
+                                "CHECK, PLAY and RECORD, which test, load and save its whole memory. The cassette is a "
+                                "file here.\n"
+                                "Default: off.");
+        cassetteDmx.onClick = [this] { model.koni.getDmxConsole().isCassetteEnabled = cassetteDmx.getToggleState(); };
+        for (auto* toggle : { &protectDmx, &cassetteDmx })
+        {
+            styleToggle (*toggle);
+            addChildComponent (*toggle);
+        }
         // TR-808: la memoria vuelve a los ritmos de fábrica (UserRhythms::Tr808Factory), tras confirmar
         reload808.setTooltip ("Reload the factory rhythms of the TR-808 into its 16 memories (A and B): Rock, Bossa Nova, "
                               "Mambo and Samba on BASIC RHYTHM 3-6, the rhythms of the factory tracks on 7-11, the sound check "
@@ -7488,7 +7552,8 @@ struct DkSoftware : juce::Component
         noteMap727.setVisible (kit == kit727);
         interp707.setVisible (kit == kit707);
         noteMap707.setVisible (kit == kit707);
-        for (auto* control : std::initializer_list<juce::Component*> { &interpDmx, &noteMapDmx, &mixDmx, &tuneVoices })
+        for (auto* control : std::initializer_list<juce::Component*> { &interpDmx, &noteMapDmx, &mixDmx, &tuneVoices,
+                                                                       &protectDmx, &cassetteDmx })
             control->setVisible (kit == kitDmx);
         shownRoms = -1; // el estado de las ROM del kit nuevo se lee en tick
         reload808.setVisible (kit == kit808);
@@ -7497,22 +7562,22 @@ struct DkSoftware : juce::Component
     }
 
     // Celda k de la rejilla de perillas (0 = Swing, después los EXTRAS del kit): 2 columnas, filas de 64
-    static juce::Point<float> cell (int k) { return { k % 2 == 0 ? 66.0f : 174.0f, 300.0f + 64.0f * (float) (k / 2) }; }
+    static juce::Point<float> cell (int k) { return { k % 2 == 0 ? 66.0f : 174.0f, 268.0f + 64.0f * (float) (k / 2) }; }
 
     void resized() override
     {
         sx = (float) getWidth() / designW;
         sy = (float) getHeight() / 500.0f;
         s = juce::jmin (sx, sy);
-        kitBox.setBounds (rect (12, 30, 216, 22).toNearestInt());
-        velocity.setBounds (rect (12, 58, 216, 20).toNearestInt());
-        ch10.setBounds (rect (12, 80, 216, 20).toNearestInt());
-        pattern.setBounds (rect (12, 132, 216, 22).toNearestInt());
-        pattern2.setBounds (rect (30, 160, 198, 20).toNearestInt());
-        playStop.setBounds (rect (12, 188, 104, 24).toNearestInt());
-        sync.setBounds (rect (124, 185, 104, 15).toNearestInt());
-        freeRun.setBounds (rect (124, 201, 104, 15).toNearestInt());
-        editRhythms.setBounds (rect (12, 218, 216, 22).toNearestInt());
+        kitBox.setBounds (rect (44, 9, 184, 22).toNearestInt());
+        velocity.setBounds (rect (12, 36, 216, 20).toNearestInt());
+        ch10.setBounds (rect (12, 57, 216, 20).toNearestInt());
+        pattern.setBounds (rect (12, 101, 216, 22).toNearestInt());
+        pattern2.setBounds (rect (30, 128, 198, 20).toNearestInt());
+        playStop.setBounds (rect (12, 155, 104, 24).toNearestInt());
+        sync.setBounds (rect (124, 152, 104, 15).toNearestInt());
+        freeRun.setBounds (rect (124, 168, 104, 15).toNearestInt());
+        editRhythms.setBounds (rect (12, 186, 216, 22).toNearestInt());
         romLocate.setBounds (rect (12, 394, 104, 22).toNearestInt());
         romRescan.setBounds (rect (124, 394, 104, 22).toNearestInt());
         reload808.setBounds (rect (12, 422, 216, 22).toNearestInt());
@@ -7523,8 +7588,10 @@ struct DkSoftware : juce::Component
             box->setBounds (rect (78, 426, 150, 20).toNearestInt());
         for (auto* box : { &noteMap727, &noteMap707, &noteMapDmx })
             box->setBounds (rect (110, 462, 118, 20).toNearestInt());
-        tuneVoices.setBounds (rect (124, 284, 104, 22).toNearestInt());
-        mixDmx.setBounds (rect (124, 312, 104, 20).toNearestInt());
+        tuneVoices.setBounds (rect (124, 247, 104, 22).toNearestInt());
+        mixDmx.setBounds (rect (124, 275, 104, 20).toNearestInt());
+        protectDmx.setBounds (rect (124, 302, 104, 18).toNearestInt());
+        cassetteDmx.setBounds (rect (124, 322, 104, 18).toNearestInt());
         keys.setFont (juce::FontOptions (10.0f * s, juce::Font::bold));
         keys.setBounds (isAllRom() ? rect (12, 463, 96, 18).toNearestInt() : rect (12, 474, 216, 18).toNearestInt());
     }
@@ -7542,12 +7609,13 @@ struct DkSoftware : juce::Component
         g.setColour (juce::Colour (0xff111111));
         g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 3.0f * s, 1.0f);
         const auto grey = juce::Colour (0xffaaaaaa);
-        text (16, 20, "KIT", 11.0f, juce::Colour (0xffdddddd), true, -1);
-        rule (110);
-        text (16, 122, "RHYTHM LIBRARY", 11.0f, juce::Colour (0xffdddddd), true, -1); // de KoniSynth, no la memoria del aparato
-        text (21, 170, "+", 11.0f, grey, true, 0);
-        rule (252);
-        text (16, 268, "SWING & EXTRAS", 9.5f, juce::Colour (0xffdddddd), true, -1);
+        text (16, 24, "KIT", 9.5f, juce::Colour (0xffdddddd), true, -1);
+        rule (82);
+        // Es la lista de KoniSynth, no la memoria del aparato
+        text (16, 95, "RHYTHM LIBRARY", 9.5f, juce::Colour (0xffdddddd), true, -1);
+        text (21, 142, "+", 11.0f, grey, true, 0);
+        rule (217);
+        text (16, 232, "SWING & EXTRAS", 9.5f, juce::Colour (0xffdddddd), true, -1);
         const auto label = [&] (int k, const char* name, float alpha)
         {
             const auto c = cell (k);
@@ -7619,6 +7687,11 @@ struct DkSoftware : juce::Component
             playStop.setButtonText (on ? "Stop" : "Play");
         }
         swing->refresh();
+        if (kit == kitDmx) // los puede cambiar un proyecto al cargarse
+        {
+            protectDmx.setToggleState (model.koni.getDmxConsole().isProtected, juce::dontSendNotification);
+            cassetteDmx.setToggleState (model.koni.getDmxConsole().isCassetteEnabled, juce::dontSendNotification);
+        }
         if (kit != fitKit) // Rhythm Library: los ritmos que el kit no puede tocar, atenuados y no seleccionables (rhythmFitsKit)
         {
             fitKit = kit;
@@ -7702,12 +7775,21 @@ private:
               "No swing: each event is", "a sixteenth of the BPM.", "not on the PAiA 3750 (the trimmers are on its lid)",
               { "Keys: B1 ACCENT BASS, C2 BASS, D2/E2 SNARE", "F2-D3 TOM (one drum), D4-E4 CONGA", "D#5 CLAVE, E5/F5 WOOD BLOCK",
                 "No velocity on the PAiA: ACCENT BASS is its only accent" } },
-            { "Rhythm Library rhythms play on the DMX; steps choose the", "level: soft, normal, accent. Its own sequencer is planned.",
+            { "The panel keys play and record the 100 sequences and 50",
+              "songs of the DMX memory; the Rhythm Library is apart.",
               "Swing delays every second", "sixteenth.", "not on the DMX (its sliders are on the panel)",
               { "Keys GM: C2 bass, D2 snare, C#2 rimshot, D#2 claps", "F#2 closed hat, A#2 open hat, F2-D3 toms 6-1",
                 "C#3 crash, D#3 ride, F#3 tambourine, A#4 shaker", "24 keys: C2-B3 = the keys of the panel, by columns" } },
         };
         return kits[juce::jlimit (0, numDrumKits - 1, kit)];
+    }
+
+    // Casilla sobre el fondo oscuro del lateral
+    static void styleToggle (juce::ToggleButton& toggle)
+    {
+        toggle.setColour (juce::ToggleButton::textColourId, juce::Colour (0xffdddddd));
+        toggle.setColour (juce::ToggleButton::tickColourId, juce::Colour (0xffff3020));
+        toggle.setColour (juce::ToggleButton::tickDisabledColourId, juce::Colour (0xff777777));
     }
 
     std::vector<DkControl*> allKnobs()
@@ -7751,6 +7833,7 @@ private:
     juce::ComboBox interpDmx, noteMapDmx, mixDmx; // DMX: PLAYBACK, KEYS & NOTES y salida de mezcla
     std::unique_ptr<APVTS::ComboBoxAttachment> interpDmxAttachment, noteMapDmxAttachment, mixDmxAttachment;
     juce::TextButton tuneVoices { "Tune voices" };
+    juce::ToggleButton protectDmx { "Protect" }, cassetteDmx { "Cassette" };
     juce::ComboBox interp727, noteMap727; // TR-727: d727Interp (PLAYBACK) y d727NoteMap (KEYS & NOTES)
     juce::ComboBox interp707, noteMap707; // TR-707: d707Interp y d707NoteMap
     std::unique_ptr<APVTS::ComboBoxAttachment> interp727Attachment, noteMap727Attachment, interp707Attachment, noteMap707Attachment;

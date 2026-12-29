@@ -161,7 +161,7 @@
  },
  "engines/drum-machine/dmx.html": {
   "title": "Oberheim DMX plugin in KoniSynth (bring your own ROMs)",
-  "desc": "A free Oberheim DMX (1981) emulation for VST3 and CLAP: 24 sampled sounds through eight analog voice cards, played from your own ROM dumps."
+  "desc": "A free Oberheim DMX (1981) emulation for VST3 and CLAP: 24 sampled sounds, eight analog voice cards and its full sequencer. Bring your own ROM dumps."
  },
  "engines/drum-machine/tr-606.html": {
   "title": "Roland TR-606 Drumatix plugin – KoniSynth",

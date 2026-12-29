@@ -675,6 +675,23 @@ static APVTS::ParameterLayout createLayout()
              { "dmxPerc2Tune", "DMX Perc 2 Tune" }, { "dmxCymbalTune", "DMX Cymbal Tune" } })
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name,
                                                       NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    // Su secuenciador: volumen del metrónomo y qué suena de su memoria (Engines/DmxMemory.h). Off = parado; la canción
+    // manda sobre la secuencia
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "dmxMetronome", 1 }, "DMX Metronome",
+                                                  NormalisableRange<float> (0.0f, 1.0f), 0.7f, percent));
+    {
+        const auto offAndNumbers = [] (int count)
+        {
+            StringArray options { "Off" };
+            for (int i = 0; i < count; ++i)
+                options.add (String (i).paddedLeft ('0', 2));
+            return options;
+        };
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "dmxSequence", 1 }, "DMX Sequence",
+                                                       offAndNumbers (100), 0));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "dmxSong", 1 }, "DMX Song",
+                                                       offAndNumbers (50), 0));
+    }
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "dmxMix", 1 }, "DMX Mix Output",
                                                    StringArray { "Stereo", "Mono" }, 0));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "dmxInterp", 1 }, "DMX DAC",

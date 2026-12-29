@@ -151,6 +151,7 @@ devices belong to the host, so a track costs less than these standalone figures.
 | [PAiA 3750 Drum Set (1977)](engines/drum-machine/paia-3750.md) | 0.58 % | 0.79 % | 0 | <= 0.1 MiB |
 | [Roland CR-78 (1978)](engines/drum-machine/cr-78.md) | 0.58 % | 0.73 % | 0 | <= 0.1 MiB |
 | [Roland TR-808 (1980)](engines/drum-machine/tr-808.md) | 0.88 % | 1.75 % | 0 | <= 0.1 MiB |
+| [Oberheim DMX (1981)](engines/drum-machine/dmx.md) | not measured yet | not measured yet | 0.32 | +0.3 MiB |
 | [Roland TR-606 (1981)](engines/drum-machine/tr-606.md) | 0.81 % | 1.34 % | 0 | <= 0.1 MiB |
 | [Roland TR-909 (1983)](engines/drum-machine/tr-909.md) | 1.38 % | 4.17 % | 0 analog, 0.32 ROM voices | +0.4 MiB |
 | [Roland TR-707 (1985)](engines/drum-machine/tr-707.md) | 0.61 % | 0.75 % | 0.32 | +0.4 MiB |

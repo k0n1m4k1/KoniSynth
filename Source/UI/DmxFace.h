@@ -6,8 +6,8 @@
 // Oberheim DMX (1981), 1208 x 500 px de diseño. Rótulos, orden y colores de las fotos y del manual de usuario
 // (User/Drum Machine/Oberheim DMX/Panel/SOURCES.md; maqueta aprobada: mockup-dmx.html). Marca y modelo, en texto.
 //
-// Funcionan los deslizadores, las 24 teclas de instrumento, PLAY/STOP y la página TEMPO del display con su teclado. El
-// secuenciador del aparato aún no existe: sus teclas van atenuadas y lo dicen al pasar el ratón
+// Todas las teclas funcionan. Lo que hacen y lo que enseña el display está en Engines/DmxConsole.h: aquí solo se
+// dibujan y se pide al usuario lo que la consola no puede resolver sola (ficheros y confirmaciones)
 namespace DmxLook
 {
     inline const juce::Colour panel { 0xff15181b }, stripe { 0xff1f78c0 }, print { 0xfff0f0ec };
@@ -28,32 +28,36 @@ namespace DmxLook
         { 'c', 1.0f, 0.5f, 1.0f, 1.0f }, { 'd', 0.0f, 1.0f, 0.5f, 1.0f }, { 'D', 0.5f, 1.0f, 1.0f, 1.0f },
         { 'e', 0.0f, 0.5f, 0.0f, 1.0f }, { 'f', 0.0f, 0.0f, 0.0f, 0.5f }, { 'g', 0.0f, 0.5f, 0.5f, 0.5f },
         { 'G', 0.5f, 0.5f, 1.0f, 0.5f }, { 'h', 0.0f, 0.0f, 0.5f, 0.5f }, { 'i', 0.5f, 0.0f, 0.5f, 0.5f },
-        { 'j', 1.0f, 0.0f, 0.5f, 0.5f }, { 'l', 0.5f, 0.5f, 0.5f, 1.0f },
+        { 'j', 1.0f, 0.0f, 0.5f, 0.5f }, { 'k', 0.5f, 0.5f, 0.0f, 1.0f }, { 'l', 0.5f, 0.5f, 0.5f, 1.0f },
+        { 'm', 0.5f, 0.5f, 1.0f, 1.0f },
+        // Puntos: los dos de «:» y el de abajo
+        { '1', 0.5f, 0.24f, 0.5f, 0.34f }, { '2', 0.5f, 0.68f, 0.5f, 0.78f }, { '3', 0.5f, 0.92f, 0.5f, 1.0f },
     };
 
-    // Segmentos encendidos de un carácter. Solo los que usa la página TEMPO
-    inline const char* glyph (juce::juce_wchar character)
+    // Segmentos encendidos de un carácter
+    struct Glyph
     {
-        switch (character)
-        {
-            case '0': return "aAbcdDef";
-            case '1': return "bc";
-            case '2': return "aAbdDegG";
-            case '3': return "aAbcdDgG";
-            case '4': return "bcfgG";
-            case '5': return "aAcdDfgG";
-            case '6': return "aAcdDefgG";
-            case '7': return "aAbc";
-            case '8': return "aAbcdDefgG";
-            case '9': return "aAbcdDfgG";
-            case 'E': return "aAdDefgG";
-            case 'M': return "bcefhj";
-            case 'O': return "aAbcdDef";
-            case 'P': return "aAbefgG";
-            case 'T': return "aAil";
-            case '=': return "gGdD";
-            default:  return ""; // el espacio
-        }
+        char character;
+        const char* segments;
+    };
+    inline constexpr Glyph glyphs[] {
+        { '0', "aAbcdDef" },  { '1', "bc" },        { '2', "aAbdDegG" },  { '3', "aAbcdDgG" },  { '4', "bcfgG" },
+        { '5', "aAcdDfgG" },  { '6', "aAcdDefgG" }, { '7', "aAbc" },      { '8', "aAbcdDefgG" }, { '9', "aAbcdDfgG" },
+        { 'A', "aAbcefgG" },  { 'B', "aAbcdDGil" }, { 'C', "aAdDef" },    { 'D', "aAbcdDil" },  { 'E', "aAdDefgG" },
+        { 'F', "aAefgG" },    { 'G', "aAcdDefG" },  { 'H', "bcefgG" },    { 'I', "aAdDil" },    { 'J', "bcdDe" },
+        { 'K', "efgjm" },     { 'L', "dDef" },      { 'M', "bcefhj" },    { 'N', "bcefhm" },    { 'O', "aAbcdDef" },
+        { 'P', "aAbefgG" },   { 'Q', "aAbcdDefm" }, { 'R', "aAbefgGm" },  { 'S', "aAcdDfgG" },  { 'T', "aAil" },
+        { 'U', "bcdDef" },    { 'V', "efjk" },      { 'W', "bcefkm" },    { 'X', "hjkm" },      { 'Y', "hjl" },
+        { 'Z', "aAdDjk" },    { '=', "gGdD" },      { '+', "gGil" },      { '-', "gG" },        { '*', "gGhijklm" },
+        { '/', "jk" },        { '%', "afigGlcDjk" }, { ':', "12" },       { '.', "3" },         { '!', "i23" },
+        { '?', "aAbGl" },
+    };
+    inline const char* segmentsOf (juce::juce_wchar character)
+    {
+        for (const auto& glyph : glyphs)
+            if ((juce::juce_wchar) glyph.character == character)
+                return glyph.segments;
+        return ""; // el espacio
     }
 }
 
@@ -64,10 +68,12 @@ struct DmxFace : DkFace
         addMixer();
         addTuning();
         addInstrumentKeys();
-        addTransport();
+        addFunctionKeys();
         addKeypad();
-        addPlannedKeys();
+        console().onRequest = [this] (DmxSeq::Console::Request request) { handleRequest (request); };
     }
+
+    ~DmxFace() override { console().onRequest = nullptr; } // la consola es del procesador y sigue viva
 
     // Trimmers de afinación, que en el aparato van dentro de la caja: los enseña el botón del lateral
     bool isTuningShown() const { return tuningShown; }
@@ -174,12 +180,8 @@ private:
             styleFader (fader);
             fader.dimmed = [this] { return romCount == 0; }; // sin ROM no suena nada
         }
+        styleFader (slider ("dmxMetronome", metronomeX, centreY, travel, "Metronome"));
         styleFader (slider ("dmxVolume", volumeX, centreY, travel, "Volume"));
-
-        const auto metronomeTip = planned ("METRONOME: level of the click");
-        auto& metronome = slider ({}, metronomeX, centreY, travel, "Metronome", metronomeTip);
-        styleFader (metronome);
-        metronome.makeInert (0, 0.4f);
     }
 
     void addTuning()
@@ -215,26 +217,101 @@ private:
             {
                 const auto voice = (int) column.card * Dmx::numVariations + variation;
                 const auto tip = juce::String (column.name) + " - " + column.keys[variation] + ". " + column.help
-                                 + " One key per voice card sounds at a time. The key is outlined while it sounds.";
+                                 + " One key per voice card sounds at a time. The key is outlined while it sounds.\n"
+                                   "With RECORD and PLAY running it is recorded. With ERASE it is erased. In STEP it "
+                                   "is written on the beat shown.";
                 auto& control = panelKey (columnX (i), keyRows[(size_t) variation], DmxLook::keyCap, tip);
-                control.onPress = [this, voice] (const juce::MouseEvent&) { model.koni.touchDmxKey (voice); };
+                control.onPress = [this, voice] (const juce::MouseEvent&) { console().pressDrum (voice); };
                 control.lit = [this, voice] { return (model.koni.dmxPlayingVoices() >> voice & 1u) != 0; };
             }
         }
     }
 
-    void addTransport()
+    // Teclas de función: su sitio, su nombre impreso y qué hacen
+    using Key = DmxSeq::Console::Key;
+    struct FunctionKey
     {
-        auto& play = panelKey (timeKeysX, playY, DmxLook::white,
-                               "PLAY/STOP: starts and stops the rhythm chosen in the Rhythm Library.");
-        play.onPress = [this] (const juce::MouseEvent&) { model.startStop(); };
-        play.down = [this] { return model.running(); };
-
-        auto& tempo = panelKey (timeKeysX - keyPitch, keyRows[0], DmxLook::keyCap,
-                                "TEMPO: type three digits on the keypad, or use < and >. Press it to start typing "
-                                "again.");
-        tempo.onPress = [this] (const juce::MouseEvent&) { typedTempo.clear(); };
+        Key key;
+        float x;
+        float y;
+        const char* name;
+        const char* help;
+    };
+    static const std::array<FunctionKey, 12>& functionKeys()
+    {
+        static const std::array<FunctionKey, 12> list {{
+            { Key::tempo, timeKeysX - keyPitch, keyRows[0], "TEMPO",
+              "TEMPO: shows the tempo. Type three digits, or use < and >. Press it again to leave.\n"
+              "\"!\" = the original cannot play that number exactly, so the nearest one is set. \"?\" = out of range "
+              "(30 to 250).\n"
+              "In a song it changes all its tempos in proportion." },
+            { Key::signature, timeKeysX, keyRows[0], "SIGNATURE",
+              "SIGNATURE: metronome click value, then the time signature. Press it again for the next page, and change "
+              "the value with < and >.\n"
+              "The time signature can only be changed while the sequence is empty." },
+            { Key::quantize, timeKeysX + keyPitch, keyRows[0], "QUANTIZE",
+              "QUANTIZE: rounds what you record to the nearest 1/4 to 1/48 note, or OFF (1/192). Change it with < and "
+              ">.\n"
+              "It is also the length of a beat in STEP." },
+            { Key::playStop, timeKeysX, playY, "PLAY/STOP",
+              "PLAY/STOP: plays the sequence or the song on the display, over and over for a sequence.\n"
+              "RECORD and then PLAY/STOP: records. Everything you play is added at each pass." },
+            { Key::swing, editKeysX - 1.5f * keyPitch, keyRows[1], "SWING",
+              "SWING: delays every second beat as you record, 50 to 71 % in six steps. Change it with < and >.\n"
+              "Only with QUANTIZE at 1/08 or 1/16." },
+            { Key::song, editKeysX - 0.5f * keyPitch, keyRows[1], "SONG",
+              "SONG: song mode, 50 songs. Press it again to go back to the sequences.\n"
+              "ERASE and then SONG: erases the song.\n"
+              "With Cassette on (side panel): CHECK, tests a memory file without loading it." },
+            { Key::edit, editKeysX + 0.5f * keyPitch, keyRows[1], "EDIT",
+              "EDIT: in song mode, edits its list of sequences. < and > choose the part and two digits its sequence.\n"
+              "RECORD and then EDIT: inserts a part. ERASE and then EDIT: removes it.\n"
+              "With Cassette on (side panel): PLAY, loads a memory file or the factory rhythms." },
+            { Key::step, editKeysX + 1.5f * keyPitch, keyRows[1], "STEP",
+              "STEP: records one beat at a time. An instrument key writes on the beat shown and goes to the next, and "
+              "> leaves a rest. ERASE and then an instrument key erases it from the beat.\n"
+              "With Cassette on (side panel): RECORD, saves the memory to a file." },
+            { Key::record, editKeysX - 1.5f * keyPitch, keyRows[2], "RECORD",
+              "RECORD: held on the original. Here it stays pressed until the next key.\n"
+              "Then PLAY/STOP: records the sequence. Then COPY, at the end of a copy: appends instead of replacing. "
+              "Then EDIT, in a song list: inserts a part." },
+            { Key::erase, editKeysX - 0.5f * keyPitch, keyRows[2], "ERASE",
+              "ERASE: held on the original. Here it stays pressed until the next key.\n"
+              "Then RECORD: erases the sequence. Then an instrument key: erases that drum from it, or only the notes "
+              "you play over while recording. Then SONG: erases the song. Then < and >: erases the whole memory." },
+            { Key::copy, editKeysX + 0.5f * keyPitch, keyRows[2], "COPY",
+              "COPY: type the sequence to copy, press COPY, type where it goes and press COPY again.\n"
+              "RECORD before the last COPY adds it at the end of the other instead of replacing it." },
+            { Key::length, editKeysX + 1.5f * keyPitch, keyRows[2], "LENGTH",
+              "LENGTH: bars of the sequence, 1 to 99, and memory left. Type two digits, or use < and >.\n"
+              "A shorter length cuts what is left outside." },
+        }};
+        return list;
     }
+
+    static juce::Colour fillOf (Key key)
+    {
+        if (key == Key::record)
+            return DmxLook::red;
+        return key == Key::playStop ? DmxLook::white : DmxLook::keyCap;
+    }
+
+    void addFunctionKeys()
+    {
+        for (const auto& functionKey : functionKeys())
+        {
+            const auto key = functionKey.key;
+            auto& control = panelKey (functionKey.x, functionKey.y, fillOf (key), functionKey.help);
+            control.onPress = [this, key] (const juce::MouseEvent&) { model.pressDmxKey (key); };
+            control.lit = [this, key] { return console().isLit (key); };
+            control.down = [this, key] { return isHeldDown (key) && console().isLit (key); };
+            if (key == Key::playStop) // el pedal START del aparato
+                control.learnable (MidiLearn::panelDmxStart).learnPress = [this, key] { model.pressDmxKey (key); };
+        }
+    }
+
+    // Las que se quedan pulsadas: en el aparato se mantienen, o arrancan y paran
+    static bool isHeldDown (Key key) { return key == Key::record || key == Key::erase || key == Key::playStop; }
 
     void addKeypad()
     {
@@ -246,94 +323,116 @@ private:
             const auto y = keypadTop + (float) (i / 3) * (keyHeight + 1.0f);
             const juce::String caption (captions[i]);
             const auto isArrow = caption == "<" || caption == ">";
-            const auto tip = isArrow ? juce::String ("Changes the tempo on the display by one.")
-                                     : "Types a " + caption + " in the tempo.";
+            const auto tip = isArrow ? juce::String ("Changes the value on the display. On the main page, goes to the "
+                                                     "sequence or song next to it.")
+                                     : juce::String ("Number for the display. On the main page, two digits choose the "
+                                                     "sequence (00 to 99) or the song (00 to 49). While one plays, the "
+                                                     "new sequence waits for its end.");
             auto& control = panelKey (x, y, DmxLook::keyCap, tip);
             control.caption = caption;
             control.captionPx = 13.0f;
             control.captionColour = DmxLook::print;
-            const auto change = caption == ">" ? 1 : -1;
             if (isArrow)
-                control.onPress = [this, change] (const juce::MouseEvent&) { setTempo (tempo() + change); };
+            {
+                const auto key = caption == ">" ? Key::next : Key::previous;
+                control.onPress = [this, key] (const juce::MouseEvent&) { console().press (key); };
+            }
             else
-                control.onPress = [this, caption] (const juce::MouseEvent&) { typeTempoDigit (caption); };
+            {
+                const auto digit = caption.getIntValue();
+                control.onPress = [this, digit] (const juce::MouseEvent& event)
+                {
+                    pressDigit (digit, event.mods.isShiftDown());
+                };
+            }
         }
     }
 
-    static juce::String planned (const juce::String& what)
+    // «3», «5» y «7» a la vez enseñan la versión del programa. Con un ratón, las tres con Mayúsculas
+    void pressDigit (int digit, bool isTogether)
     {
-        return "Planned: " + what + ". The sequencer of the DMX is not built yet.";
-    }
-
-    // Teclas del secuenciador del aparato: dibujadas en su sitio, sin función todavía
-    struct PlannedKey
-    {
-        float x;
-        size_t row;
-        const char* name;
-        const char* help;
-    };
-    static const std::array<PlannedKey, 10>& plannedKeys()
-    {
-        static const std::array<PlannedKey, 10> list {{
-            { timeKeysX, 0, "SIGNATURE", "SIGNATURE: metronome click and time signature" },
-            { timeKeysX + keyPitch, 0, "QUANTIZE", "QUANTIZE: rounds what you record, from 1/4 to 1/48 notes" },
-            { editKeysX - 1.5f * keyPitch, 1, "SWING", "SWING: 50 to 71 % in six steps" },
-            { editKeysX - 0.5f * keyPitch, 1, "SONG", "SONG: song mode, 50 songs" },
-            { editKeysX + 0.5f * keyPitch, 1, "EDIT", "EDIT: edits the list of sequences of a song" },
-            { editKeysX + 1.5f * keyPitch, 1, "STEP", "STEP: records one step at a time" },
-            { editKeysX - 1.5f * keyPitch, 2, "RECORD", "RECORD: with PLAY/STOP, records the sequence" },
-            { editKeysX - 0.5f * keyPitch, 2, "ERASE", "ERASE: erases a sequence or a drum" },
-            { editKeysX + 0.5f * keyPitch, 2, "COPY", "COPY: copies or appends a sequence" },
-            { editKeysX + 1.5f * keyPitch, 2, "LENGTH", "LENGTH: 1 to 99 bars" },
-        }};
-        return list;
-    }
-
-    void addPlannedKeys()
-    {
-        for (const auto& plannedKey : plannedKeys())
+        if (! isTogether)
         {
-            const auto isRecord = juce::String (plannedKey.name) == "RECORD";
-            panelKey (plannedKey.x, keyRows[plannedKey.row], isRecord ? DmxLook::red : DmxLook::keyCap,
-                      planned (plannedKey.help))
-                .makeInert();
+            digitsTogether = 0;
+            console().pressDigit (digit);
+            return;
         }
+        constexpr int versionDigits = 1 << 3 | 1 << 5 | 1 << 7;
+        digitsTogether |= 1 << digit;
+        if (digitsTogether != versionDigits)
+            return;
+        digitsTogether = 0;
+        console().showVersion();
     }
 
     //==========================================================================
-    // Página TEMPO
+    // Lo que la consola no puede hacer sola: confirmar y elegir ficheros
+    DmxSeq::Console& console() const { return model.koni.getDmxConsole(); }
 
-    juce::RangedAudioParameter& tempoParameter() const { return *model.koni.apvts.getParameter ("drumTempo"); }
-
-    int tempo() const
+    void handleRequest (DmxSeq::Console::Request request)
     {
-        const auto& parameter = tempoParameter();
-        return juce::roundToInt (parameter.convertFrom0to1 (parameter.getValue()));
+        using Request = DmxSeq::Console::Request;
+        switch (request)
+        {
+            case Request::eraseAll:  confirmEraseAll(); break;
+            case Request::saveTape:  saveTape(); break;
+            case Request::loadTape:  showLoadMenu(); break;
+            case Request::checkTape: chooseTape (juce::FileBrowserComponent::openMode, &DmxFace::checkTape); break;
+        }
     }
 
-    void setTempo (int beatsPerMinute)
+    void confirmEraseAll()
     {
-        typedTempo.clear();
-        auto& parameter = tempoParameter();
-        DkLook::setNormalised (parameter, parameter.convertTo0to1 ((float) beatsPerMinute)); // dentro de su rango
+        if (model.confirm)
+            model.confirm ("Erase the DMX memory",
+                           "Its 100 sequences and 50 songs will be erased. The factory rhythms can be loaded again: "
+                           "Cassette in the side panel, then EDIT (PLAY).",
+                           "Erase", [this] { console().eraseEverything(); });
     }
 
-    // El número se aplica al completar sus tres cifras, como en el aparato
-    void typeTempoDigit (const juce::String& digit)
+    void saveTape() { chooseTape (juce::FileBrowserComponent::saveMode, &DmxFace::writeTape); }
+
+    void showLoadMenu()
     {
-        constexpr int numDigits = 3;
-        typedTempo << digit;
-        if (typedTempo.length() == numDigits)
-            setTempo (typedTempo.getIntValue());
+        const juce::Component::SafePointer<DmxFace> safe (this);
+        juce::PopupMenu menu;
+        menu.addItem ("Factory rhythms (replaces the whole memory)", [safe]
+        {
+            if (safe != nullptr)
+                safe->console().loadTape (DmxSeq::factoryMemory());
+        });
+        menu.addItem ("Choose a memory file...", [safe]
+        {
+            if (safe != nullptr)
+                safe->chooseTape (juce::FileBrowserComponent::openMode, &DmxFace::readTape);
+        });
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this));
     }
 
-    juce::String displayText() const
+    void chooseTape (int mode, void (DmxFace::*useFile) (const juce::File&))
     {
-        if (typedTempo.isNotEmpty())
-            return "   TEMPO = " + typedTempo;
-        return "   TEMPO = " + juce::String (tempo()).paddedLeft ('0', 3);
+        const auto isSaving = mode == juce::FileBrowserComponent::saveMode;
+        const auto folder = DmxSeq::storageFolder();
+        folder.createDirectory();
+        const juce::String title (isSaving ? "Save the DMX memory" : "DMX memory file");
+        const auto firstChoice = isSaving ? folder.getChildFile ("DMX cassette.txt") : folder;
+        tapeChooser = std::make_unique<juce::FileChooser> (title, firstChoice, "*.txt");
+        const auto flags = mode | juce::FileBrowserComponent::canSelectFiles
+                           | (isSaving ? juce::FileBrowserComponent::warnAboutOverwriting : 0);
+        const juce::Component::SafePointer<DmxFace> safe (this);
+        tapeChooser->launchAsync (flags, [safe, useFile] (const juce::FileChooser& chooser)
+        {
+            if (safe != nullptr && chooser.getResult() != juce::File())
+                (safe.getComponent()->*useFile) (chooser.getResult());
+        });
     }
+
+    void writeTape (const juce::File& file)
+    {
+        console().showTapeResult (DmxSeq::writeMemory (file.withFileExtension ("txt"), console().getMemory()));
+    }
+    void readTape (const juce::File& file) { console().loadTape (DmxSeq::readMemory (file)); }
+    void checkTape (const juce::File& file) { console().showTapeResult (DmxSeq::readMemory (file).has_value()); }
 
     //==========================================================================
     // Dibujo
@@ -461,7 +560,7 @@ private:
         constexpr int numCharacters = 16;
         box (g, left, top, width, height, DmxLook::glass, 1.0f);
         outline (g, left, top, width, height, juce::Colours::black, 1.5f, 1.0f);
-        const auto content = displayText();
+        const auto content = console().display();
         const auto firstX = left + 0.5f * (width - characterPitch * (float) numCharacters) + 2.0f;
         for (int i = 0; i < juce::jmin (numCharacters, content.length()); ++i)
             paintCharacter (g, content[i], firstX + characterPitch * (float) i, top + 10.5f);
@@ -471,7 +570,7 @@ private:
     {
         constexpr float width = 7.0f, height = 12.5f;
         constexpr float slant = 1.4f; // los dígitos del aparato están algo inclinados
-        const juce::String lit (DmxLook::glyph (character));
+        const juce::String lit (DmxLook::segmentsOf (character));
         for (const auto& segment : DmxLook::segments)
         {
             if (! lit.containsChar ((juce::juce_wchar) segment.name))
@@ -500,17 +599,15 @@ private:
                 label (g, columnX (i), keyRows[row] + below, columns()[i].keys[row], size, print);
 
         constexpr float smallSize = 5.7f;
-        label (g, timeKeysX - keyPitch, keyRows[0] + below, "TEMPO", smallSize, print);
-        label (g, timeKeysX, playY + below, "PLAY/STOP", size, print);
-        const auto dim = print.withAlpha (0.5f);
-        for (const auto& plannedKey : plannedKeys())
-            label (g, plannedKey.x, keyRows[plannedKey.row] + below, plannedKey.name, smallSize, dim);
+        for (const auto& functionKey : functionKeys())
+            label (g, functionKey.x, functionKey.y + below, functionKey.name,
+                   functionKey.key == Key::playStop ? size : smallSize, print);
 
-        // Funciones de casete, impresas encima de SONG, EDIT y STEP. Con el secuenciador
+        // Funciones de casete, impresas encima de SONG, EDIT y STEP
         constexpr float cassetteY = 368.7f;
-        label (g, editKeysX - 0.5f * keyPitch, cassetteY, "CHECK", smallSize, dim);
-        label (g, editKeysX + 0.5f * keyPitch, cassetteY, "PLAY", smallSize, dim);
-        label (g, editKeysX + 1.5f * keyPitch, cassetteY, "RECORD", smallSize, dim);
+        label (g, editKeysX - 0.5f * keyPitch, cassetteY, "CHECK", smallSize, print);
+        label (g, editKeysX + 0.5f * keyPitch, cassetteY, "PLAY", smallSize, print);
+        label (g, editKeysX + 1.5f * keyPitch, cassetteY, "RECORD", smallSize, print);
     }
 
     // Lo que cambia sin tocar un mando: ROM cargadas, voces que suenan (24 bits) y el texto del display
@@ -518,13 +615,14 @@ private:
     {
         romCount = model.koni.dmxRomCount();
         const auto playing = tuningShown ? (juce::int64) model.koni.dmxPlayingVoices() : 0;
-        const auto shownText = (juce::int64) (displayText().hashCode() & 0x3fffffff);
+        const auto shownText = (juce::int64) (console().display().hashCode() & 0x3fffffff);
         return (juce::int64) romCount | playing << 5 | shownText << 29;
     }
 
     std::vector<DkControl*> tuningKnobs;
     std::vector<juce::Point<float>> holes; // centros de las teclas
-    juce::String typedTempo;               // cifras tecleadas, hasta completar tres
+    std::unique_ptr<juce::FileChooser> tapeChooser;
+    int digitsTogether = 0;                // cifras pulsadas con Mayúsculas, un bit cada una
     bool tuningShown = false;
     mutable int romCount = 0;
 };
