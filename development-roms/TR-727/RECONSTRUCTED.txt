@@ -1,0 +1,31 @@
+TR-727 sound ROMs: RECONSTRUCTED FROM RECORDINGS, not dumped from the chips.
+No dump of the TR-727 sound ROMs has been published (MAME: NO_DUMP). These images follow the layout and
+encoding of the originals (MAME roland_tr707.cpp, service notes table 1) with content taken from recordings
+of a real unit, so they are an approximation. For KoniSynth development and testing only.
+
+Generator: tools/make_727_rom.py (KoniSynth), 2026-12-12
+
+Images (SHA-1):
+  hn61256p_15179694.ic34  29fff1e3a684c75f1fe8fb5a253ecbc289b16601
+  hn61256p_15179695.ic35  43e1c415dba03fc3cf5fe5d25c7bb286dd8291cf
+  hn61256p_15179696.ic19  9e163622c02798bf90e76a916f853508b724943c
+  hn61256p_15179697.ic22  cf0b004ad621af13d41619fa0b96ed309b53fbed
+
+Sources (file, sample rate, length, SHA-1):
+  hi_bongo       05_hb.wav  46875 Hz  0.250 s  346317e04f2a115e8b63859efc52ae9487da47fc
+  low_bongo      04_lb.wav  46875 Hz  0.253 s  ff4a07b1bb75cdd7f07803837b6e722983f1dcac
+  mute_hi_conga  02_mc.wav  46875 Hz  0.235 s  49daf87829402ba581fdab452e283663a45708ba
+  open_hi_conga  03_hc.wav  46875 Hz  0.241 s  2cabb5478243537165043ba6bfb2e236d36b147d
+  low_conga      01_lc.wav  46875 Hz  0.327 s  ff03e9d2bef567ee2a7c6297ec9bcc96d5e15581
+  hi_timbale     07_ht.wav  46875 Hz  0.654 s  7368c09a3113cce937033d25959b644e19ffee42
+  low_timbale    06_lt.wav  46875 Hz  0.655 s  aaad5a47802b60a414bd66a8c0911e2338b45e28
+  whistle        16_wl.wav  46875 Hz  0.265 s  6a81c65c007d59e8c4f871d6e1038997d6b43ff3
+  hi_agogo       09_ha.wav  46875 Hz  0.138 s  aea6a873eba1d81f4e3da5c8af11e52e2d07389f
+  low_agogo      08_la.wav  46875 Hz  0.162 s  824d7f8f31ec6cce3dac36d81cafc0300dae3d16
+  cabasa         11_cb.wav  46875 Hz  0.148 s  693febe2e7c16def2df9c60ccc6c0c600c6b33a5
+  maracas        10_ma.wav  46875 Hz  0.097 s  cab916bb814d1dbd6b4d805fd6f6664aff107e22
+  quijada        12_qj.wav  46875 Hz  1.311 s  c19811b3a0d396ac797dfd4db0455226624d790a
+  star_chime     13_sc.wav  46875 Hz  1.308 s  71295d6835a605fc4a8a80cf31d1aead45d5b757
+
+Method: see the docstring of tools/make_727_rom.py (envelope removed, polyphase resampling to the
+voice clock, exact region length with the last sample held, peak 0.98, rounding without dither).

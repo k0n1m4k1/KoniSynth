@@ -1,0 +1,35 @@
+Oberheim DMX sound EPROMs: RECONSTRUCTED FROM RECORDINGS, not dumped from the chips.
+They follow the layout and encoding of the originals (MAME dmx.cpp) with content taken from recordings, so
+they are an approximation. For KoniSynth development and testing only.
+
+Generator: tools/make_dmx_rom.py (KoniSynth), 2026-12-29
+
+Images (SHA-1):
+  21kick.u7    4fdc0b6590e68dcaef1e8ad0c2d46f87690aa9a0
+  snare6.u7    84e8c3ccdc9ea3d82c98d3715b41562aa558e0ac
+  hat1a.u7     6853e65812ccd4c45fef36dd777e4e69a45cc824
+  stom5.u7     d158fbe3ab54f14a512e137e795592087ca47fdb
+  sfltom2.u7   b44b2db01864a1de0fa6069997ee676dae13a230
+  stik.u7      a8c718a894766545bb5615d20805f6c62a564077
+  shake6.u7    d084c8d37f3ac0841a93a27c7c5baaf73b11bf62
+  crash1.u12   cd2d64757f6c55eb2ee2199c558d493ffa27f88e
+  crash2.u11   38f251367eab448a8096ff61c2b77e98910bfaa8
+  crash3.u10   ed720c7ad185c4e0f74887cbcd5b956fb029b711
+  crash4.u9    9d1b4d6e0f88330c07dcd318938db1b4a01a87e4
+  ride2a1.u8   71bbf20c54e2c4877c1613877302ab9b7a24bdf1
+  ride2a2.u7   a925c41b8b7542f1fd6a3b79c33d5ef692982c7d
+  ride2a3.u6   13c7a5f02ae9a03bb7dab8f51b1957b63f73a124
+  ride2a4.u5   e9564a49c78b6400c0292c608b42e173445e8e52
+
+Sources:
+  bass        Kick01.wav
+  snare       Snare01.wav
+  hihat       Hat_O.wav
+  tom1        TomLo.wav
+  tom2        10.wav
+  rimshot     Rim.wav
+  tambourine  Tamborine.wav
+  claps       Clap.wav
+  shaker      Cabasa.wav
+  crash       Crash.wav
+  ride        Ride.wav

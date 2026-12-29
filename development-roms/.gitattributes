@@ -1,0 +1,3 @@
+# Binary images: Git must never change their line endings
+*.u* binary
+*.ic* binary

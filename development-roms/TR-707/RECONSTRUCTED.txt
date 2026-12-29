@@ -1,0 +1,31 @@
+TR-707 sound ROMs: RECONSTRUCTED FROM RECORDINGS, not dumped from the chips.
+Made for users without the dumps of the TR-707 sound ROMs. These images follow the layout and encoding of
+the originals (MAME roland_tr707.cpp, service notes table 1) with content taken from recordings of a real
+unit, so they are an approximation. For KoniSynth development and testing only.
+
+Generator: tools/make_707_rom.py (KoniSynth), 2026-12-12
+
+Images (SHA-1):
+  tr707_reconstructed.ic34  c0313ccf8053b85cdb66fd44b416564e879a9a33
+  tr707_reconstructed.ic35  934d345e3bda4c94c269e1b7627b54276608a9c9
+  tr707_reconstructed.ic19  6288c071645947dafeade832e6e9de23fd85ccdf
+  tr707_reconstructed.ic22  8cd107a832276a9ddf663ef057ab2782b701507d
+
+Sources (file, sample rate, length, SHA-1):
+  bd1            bd1.wav  44100 Hz  0.643 s  bc55ce47b48d98a428f6416ff6d7c6ed7656200e
+  bd2            bd2.wav  44100 Hz  0.656 s  d667d3c5793b2800f61e7fbeb713e80be34f4b9d
+  sd1            sd1.wav  44100 Hz  0.678 s  f834ccf5fed0efdeddfd0607c01bb66818f33b2d
+  sd2            sd2.wav  44100 Hz  0.640 s  502b52aa361461da1d6a11154f826596a7915c6c
+  low_tom        low_tom.wav  44100 Hz  0.657 s  96c9d58839a1ca12521a8bc5ee9efa1f2207de5d
+  mid_tom        mid_tom.wav  44100 Hz  0.664 s  5c497985b510416b7648c2f24235bd055ef7ebb3
+  hi_tom         hi_tom.wav  44100 Hz  0.663 s  af9e6aaa72e0a1fd1001d34a22d2f57249efdfde
+  hihat          hihat.wav  44100 Hz  0.330 s  52ba1549475897dd69f8dd4089d1482b948b3dae
+  rim            rim.wav  44100 Hz  0.664 s  57b3cfcadaa43d604430a60b3624235e9e1daff8
+  cowbell        cowbell.wav  44100 Hz  0.656 s  4c2950a8528200ce85fc45a7b77e2f1c39a5bed6
+  hand_clap      hand_clap.wav  44100 Hz  0.718 s  9d0915e0e9d6963c4a66a37040da23bfbd56b76e
+  tambourine     tambourine.wav  44100 Hz  1.169 s  b5eba031d25f93d32f197702807526669b610afa
+  crash          crash.wav  44100 Hz  1.262 s  72b5ba8dda1543f00f52479805a70a5fad759bd9
+  ride           ride.wav  44100 Hz  2.706 s  0ee5393790ea32bfa3cdc5a0032e9881abcc23ba
+
+Method: see the docstring of tools/make_707_rom.py (envelope removed, polyphase resampling to the
+voice clock, exact region length with the last sample held, peak 0.98, rounding without dither).
