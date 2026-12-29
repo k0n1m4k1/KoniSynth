@@ -339,6 +339,9 @@ clap-juce-extensions. Steps for Windows and Linux: [docs/BUILDING.md](docs/BUILD
 [docs/BUILDING-macos.md](docs/BUILDING-macos.md). [AGENTS.md](AGENTS.md) guides an AI coding agent through the setup on
 any of the three.
 
+Porting an engine to another project? [docs/REUSE.md](docs/REUSE.md) lists what each one needs, the noise
+generator and the fixes that change the sound.
+
 ## Tests
 
 `python Tests/run_all.py` needs the Release build of `KoniSynth_VST3` and `KoniBench`, and Python with numpy.
