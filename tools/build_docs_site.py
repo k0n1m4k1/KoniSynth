@@ -42,8 +42,8 @@ ENGINES = [('synth', 'Synth'), ('theremin', 'Theremin'), ('casio-vl1', 'Casio VL
 ANNEXES = {'synth': [('maths', 'Math Models (annex)')]}
 # Máquinas de la Drum Machine (cada una con su .md en docs/engines/drum-machine/): (fichero, título corto)
 MACHINES = [('mini-pops-7', 'Korg Mini Pops 7'), ('paia-3750', 'PAiA 3750'), ('cr-78', 'Roland CR-78'),
-            ('tr-808', 'Roland TR-808'), ('tr-606', 'Roland TR-606'), ('tr-909', 'Roland TR-909'),
-            ('tr-707', 'Roland TR-707'), ('tr-727', 'Roland TR-727')]
+            ('tr-808', 'Roland TR-808'), ('dmx', 'Oberheim DMX'), ('tr-606', 'Roland TR-606'),
+            ('tr-909', 'Roland TR-909'), ('tr-707', 'Roland TR-707'), ('tr-727', 'Roland TR-727')]
 # Modelos con panel propio: subsecciones "### <título>" del Specifications del motor -> (inicio del título, fichero, corto)
 VARIANTS = {
     'chip-8bit': [('NES NTSC', 'nes-ntsc', 'NES NTSC'), ('NES PAL', 'nes-pal', 'NES PAL'), ('Famicom', 'famicom', 'Famicom'),

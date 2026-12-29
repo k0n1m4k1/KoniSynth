@@ -92,7 +92,8 @@ static juce::String paramHelp (const juce::String& id)
                     "KoniSynth: polyphonic, the original engine.\n"
                     "Theremin: XY pad. Casio VL-1: monophonic + rhythm box. Dubreq Stylophone: monophonic, 20 keys. "
                     "Suzuki Omnichord: chords + strum plate + rhythm.\n"
-                    "Drum Machine: Korg Mini Pops 7, PAiA 3750, Roland CR-78, TR-808, TR-606, TR-909, TR-707 and TR-727.\n"
+                    "Drum Machine: Korg Mini Pops 7, PAiA 3750, Roland CR-78, TR-808, Oberheim DMX, Roland TR-606, "
+                    "TR-909, TR-707 and TR-727.\n"
                     "Yamaha DX7 (FM 6-Op): six-operator FM. Nintendo 8-Bit: NES / Famicom and Game Boy sound chips. "
                     "Polivoks: Soviet duophonic synth. ANS: photoelectronic synthesizer, 720 sine tones drawn on a "
                     "glass plate.\n"
@@ -556,9 +557,10 @@ static juce::String paramHelp (const juce::String& id)
                      "Old projects and presets take their kit from it when they load." },
         { "drumModel", "Which drum machine you play, by year.\n"
                        "Korg Mini Pops 7 (1966), PAiA 3750 Programmable Drum Set (1977), Roland CR-78 (1978), TR-808 "
-                       "(1980), TR-606 (1981), TR-909 (1983), TR-707 (1985) or TR-727 (1985).\n"
+                       "(1980), Oberheim DMX (1981), Roland TR-606 (1981), TR-909 (1983), TR-707 (1985) or "
+                       "TR-727 (1985).\n"
                        "Mini Pops 7, PAiA 3750, CR-78, TR-808 and TR-606 are synthesized from their circuits. The "
-                       "TR-909 too, except its hi-hats and cymbals. The TR-707 and TR-727 play their sound ROMs, "
+                       "TR-909 too, except its hi-hats and cymbals. The DMX, TR-707 and TR-727 play their sound ROMs, "
                        "which you provide (without them they are silent).\n"
                        "Keys follow the General MIDI drum map (C2 kick, D2 snare, F#2 closed hat, A#2 open hat...)." },
         { "drumPattern", "Rhythm Library: plays a KoniSynth rhythm with the selected kit, without writing anything in "
@@ -713,6 +715,68 @@ static juce::String paramHelp (const juce::String& id)
                             "Default: 100 % (top)." },
         { "d707RideLevel", "TR-707 RIDE slider: volume of the ride cymbal.\n"
                            "Default: 100 % (top)." },
+        { "dmxBassLevel", "DMX BASS slider: volume of the bass drum.\n"
+                       "Default: 100 % (top)." },
+        { "dmxSnareLevel", "DMX SNARE slider: volume of the snare drum.\n"
+                       "Default: 100 % (top)." },
+        { "dmxHihatLevel", "DMX HI-HAT slider: volume of the closed, accented and open hi-hat.\n"
+                       "Default: 100 % (top)." },
+        { "dmxTom1Level", "DMX left TOMS slider: volume of toms 1 to 3.\n"
+                       "Default: 100 % (top)." },
+        { "dmxTom2Level", "DMX right TOMS slider: volume of toms 4 to 6.\n"
+                       "Default: 100 % (top)." },
+        { "dmxPerc1Level", "DMX PERC 1 slider: volume of the tambourine and the rimshot.\n"
+                       "Default: 100 % (top)." },
+        { "dmxPerc2Level", "DMX PERC 2 slider: volume of the shaker and the claps.\n"
+                       "Default: 100 % (top)." },
+        { "dmxCymbalLevel", "DMX CYMBAL slider: volume of the ride and the crash.\n"
+                       "Default: 100 % (top)." },
+        { "dmxBassTune", "Tuning of the DMX bass drum (trimmer on its voice card, inside the original).\n"
+                      "About half an octave up or down. Higher is also shorter: it changes the speed at "
+                      "which the ROM is read.\n"
+                      "Default: 50 % (centre)." },
+        { "dmxSnareTune", "Tuning of the DMX snare drum (trimmer on its voice card, inside the original).\n"
+                      "About half an octave up or down. Higher is also shorter: it changes the speed at "
+                      "which the ROM is read.\n"
+                      "Default: 50 % (centre)." },
+        { "dmxHihatTune", "Tuning of the DMX hi-hat (trimmer on its voice card, inside the original).\n"
+                      "About half an octave up or down. Higher is also shorter: it changes the speed at "
+                      "which the ROM is read.\n"
+                      "Default: 50 % (centre)." },
+        { "dmxTom1Tune", "Tuning of the DMX toms 1 to 3 (trimmer on its voice card, inside the original).\n"
+                      "About half an octave up or down. Higher is also shorter: it changes the speed at "
+                      "which the ROM is read.\n"
+                      "Default: 50 % (centre)." },
+        { "dmxTom2Tune", "Tuning of the DMX toms 4 to 6 (trimmer on its voice card, inside the original).\n"
+                      "About half an octave up or down. Higher is also shorter: it changes the speed at "
+                      "which the ROM is read.\n"
+                      "Default: 50 % (centre)." },
+        { "dmxPerc1Tune", "Tuning of the DMX tambourine and rimshot (trimmer on its voice card, inside the original).\n"
+                      "About half an octave up or down. Higher is also shorter: it changes the speed at "
+                      "which the ROM is read.\n"
+                      "Default: 50 % (centre)." },
+        { "dmxPerc2Tune", "Tuning of the DMX shaker and claps (trimmer on its voice card, inside the original).\n"
+                      "About half an octave up or down. Higher is also shorter: it changes the speed at "
+                      "which the ROM is read.\n"
+                      "Default: 50 % (centre)." },
+        { "dmxCymbalTune", "Tuning of the DMX ride and crash (trimmer on its voice card, inside the original).\n"
+                      "About half an octave up or down. Higher is also shorter: it changes the speed at "
+                      "which the ROM is read.\n"
+                      "Default: 50 % (centre)." },
+        { "dmxVolume", "DMX VOLUME slider: volume of its mixed output.\n"
+                       "Default: 100 % (top)." },
+        { "dmxMix", "Which mixed output of the DMX you hear.\n"
+                    "Stereo: each voice card has a fixed place, as on the original (toms 1-3 left, toms 4-6 right, "
+                    "bass in the centre...).\n"
+                    "Mono: its MONO output, the sum of both sides." },
+        { "dmxInterp", "How the DMX DACs turn the ROM samples into sound.\n"
+                       "Hold: each sample is held until the next, as on the original. Brighter, with the images of "
+                       "its clocks (19 to 41 kHz with the tuning centred).\n"
+                       "Smooth: straight lines between samples. Cleaner than the original." },
+        { "dmxNoteMap", "Which MIDI notes play the DMX sounds (the 1981 DMX has no MIDI).\n"
+                        "GM drum map: the General MIDI notes. The velocity chooses between the levels of the DMX: soft "
+                        "below 50, accent from 100.\n"
+                        "24 keys: notes 36 to 59 play the 24 keys of its panel, column by column, exactly as they are." },
         { "paiaWbSustain", "How long the WOOD BLOCK rings (PAiA 3750 internal trimmer R7).\n"
                            "Turning it up lengthens the ring and lowers the pitch a little, as in the circuit. Near "
                            "the top it rings on by itself, like the original.\n"

@@ -93,7 +93,7 @@
  },
  "engines/drum-machine.html": {
   "title": "Drum machine plugin: TR-808, TR-909, CR-78 – KoniSynth",
-  "desc": "Eight vintage drum machines in one free plugin: Mini Pops 7, PAiA 3750, CR-78, TR-808, TR-606, TR-909, TR-707 and TR-727, each with its own panel."
+  "desc": "Nine vintage drum machines in one free plugin: Mini Pops 7, PAiA 3750, CR-78, TR-808, DMX, TR-606, TR-909, TR-707 and TR-727, each with its own panel."
  },
  "engines/fm-6op.html": {
   "title": "Free Yamaha DX7 plugin, loads SysEx banks – KoniSynth",
@@ -158,6 +158,10 @@
  "engines/drum-machine/tr-808.html": {
   "title": "Free Roland TR-808 plugin (VST3, CLAP) – KoniSynth",
   "desc": "A free Roland TR-808 emulation: 16 analog sounds in 11 tracks, tuned from the service notes, with the 16-key step sequencer and its pattern memory."
+ },
+ "engines/drum-machine/dmx.html": {
+  "title": "Oberheim DMX plugin in KoniSynth (bring your own ROMs)",
+  "desc": "A free Oberheim DMX (1981) emulation for VST3 and CLAP: 24 sampled sounds through eight analog voice cards, played from your own ROM dumps."
  },
  "engines/drum-machine/tr-606.html": {
   "title": "Roland TR-606 Drumatix plugin – KoniSynth",

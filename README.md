@@ -66,7 +66,7 @@ Each engine opens its own panel, laid out like the original front panel:
 | Casio VL-1 | The 1979 VL-Tone: its sounds, ADSR digits, rhythms and LCD | [casio-vl1.md](docs/engines/casio-vl1.md) |
 | Stylophone | The 1968 stylus organ (20 keys), the S-1 reissue and the experimental Gen X-2, with a gold-plate pad | [stylophone.md](docs/engines/stylophone.md) |
 | Omnichord | Suzuki Omnichord OM-27 and OM-84, modelled from their schematics: chord buttons, strum plate and rhythms | [omnichord.md](docs/engines/omnichord.md) |
-| Drum Machine | Eight rhythm machines, each with its own panel: Mini Pops 7, PAiA 3750, CR-78, TR-808, TR-606, TR-909, TR-707 and TR-727, with their pattern memories. The TR-707 and TR-727 sounds (and the 909 hi-hats and cymbals) play from your own ROM dumps | [drum-machine.md](docs/engines/drum-machine.md) |
+| Drum Machine | Nine rhythm machines, each with its own panel: Mini Pops 7, PAiA 3750, CR-78, TR-808, Oberheim DMX, TR-606, TR-909, TR-707 and TR-727, with their pattern memories. The DMX, TR-707 and TR-727 sounds (and the 909 hi-hats and cymbals) play from your own ROM dumps | [drum-machine.md](docs/engines/drum-machine.md) |
 | Yamaha DX7 (FM 6-Op) | Six-operator FM with the OPS chip arithmetic: 32 algorithms, pitch envelope, firmware pitch bend, display; loads DX7 SysEx banks | [fm-6op.md](docs/engines/fm-6op.md) |
 | 8-Bit/DPCM | 2A03 (NTSC/PAL), Famicom with VRC6, Game Boy / Color, with frame macros | [chip-8bit.md](docs/engines/chip-8bit.md) |
 | Polivoks | The Soviet Polivoks synthesizer | [polivoks.md](docs/engines/polivoks.md) |
@@ -358,6 +358,7 @@ any of the three.
 | `test_paia.py` | PAiA 3750 voices against an original unit: pitch and decay of each voice, the BASS accent, kit level, trimmers |
 | `test_tr707.py` | TR-707 with synthetic ROMs: sound regions, choke pairs, key maps, sliders, pattern memory; silent without ROMs |
 | `test_tr727.py` | TR-727 silent without ROMs; with `KONI_TR727_ROMS_REAL` each pad plays its region |
+| `test_dmx.py` | Oberheim DMX with synthetic ROMs: clocks, lengths, levels, stereo places, tuning, key maps; silent without ROMs |
 | `test_panic.py` | PANIC silences every engine and effect tail, and stops the rhythms that play on their own |
 | `test_sequencer.py` | Sequencer Legato: overlapping steps, repeated notes, TIE, rests and chords |
 | `test_extremes.py` | Synth phases at extreme pitch and modulation, and no stuck notes after All Notes Off |

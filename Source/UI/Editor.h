@@ -551,7 +551,7 @@ public:
                    .withHeaderButton ("ROMs...", "TR-909 hi-hat, crash and ride ROMs (HN61256P PC43, PC42 and PC44) or the four "
                                       "TR-707 or TR-727 sound ROMs (IC34, IC35, IC19, IC22), 32 KiB each: they are not included, you "
                                       "provide them. Choose their folder, open it or rescan it. Without them those voices are "
-                                      "silent.", [this] { if (isTr7x7 (kitFromModel (koni.apvts.getRawParameterValue ("drumModel")->load()))) tr727RomMenu(); else tr909RomMenu(); })
+                                      "silent.", [this] { drumRomMenu (nullptr); })
                    .withHeaderControl ({}, drumCh10Toggle, 120); // LED GM channel 10 (solo el canal de percusión GM)
         drumPatternSection.withHeaderButton ("Edit Rhythms...", "Open the rhythm editor: draw your own rhythms (User 1-8) on a grid of "
                                              "instrument lanes and steps. Each one is a MIDI file you can also edit elsewhere.",
@@ -664,11 +664,8 @@ public:
         drumKitPanel.setup = [this] (DrumKitPanel& d)
         {
             d.onEditRhythms() = [this] { openPanel ("Rhythm Editor", std::make_unique<RhythmEditor> (koni, UserRhythms::Target::drums), 1300, 560); };
-            d.onRomMenu() = [this] (juce::Component& button) // Locate... del lateral (909, 707 o 727) y la ranura del cartucho
-            {
-                if (isTr7x7 (kitFromModel (koni.apvts.getRawParameterValue ("drumModel")->load()))) tr727RomMenu (&button);
-                else tr909RomMenu (&button);
-            };
+            // Locate... del lateral y la ranura del cartucho del 707 y el 727
+            d.onRomMenu() = [this] (juce::Component& button) { drumRomMenu (&button); };
         };
         // MT-32: un solo módulo de 2U con el frontal del aparato (UI/Mt32Panel.h, maqueta aprobada: User/MT-32/Panel); ROMs... en
         // el juego de ROM del panel
@@ -1268,6 +1265,48 @@ private:
         m.addItem ("Open patch folder", [] { const auto f = gusPatchFolder(); f.createDirectory(); f.startAsProcess(); });
         m.addItem ("Rescan", [this] { koni.rebuildGus(); });
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&gusPanel));
+    }
+
+    // Menú de la carpeta de ROM del kit elegido
+    void drumRomMenu (juce::Component* target)
+    {
+        const auto kit = koni.getDrumKit();
+        if (kit == kitDmx)
+            dmxRomMenu (target);
+        else if (isTr7x7 (kit))
+            tr727RomMenu (target);
+        else
+            tr909RomMenu (target);
+    }
+
+    // DMX: sus 15 EPROM de sonido. La carpeta es global, como las de los demás kits
+    void dmxRomMenu (juce::Component* target)
+    {
+        juce::PopupMenu menu;
+        const auto status = koni.getDmxRomStatus();
+        menu.addSectionHeader (status.isEmpty() ? juce::String ("Not read yet") : status);
+        menu.addItem ("Choose ROM folder...", [this] { chooseDmxRomFolder(); });
+        const auto openFolder = []
+        {
+            const auto folder = dmxRomFolder();
+            folder.createDirectory();
+            folder.startAsProcess();
+        };
+        menu.addItem ("Open ROM folder", openFolder);
+        menu.addItem ("Rescan", [this] { koni.rebuildDmxRoms(); });
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target != nullptr ? target : &drumSection));
+    }
+
+    void chooseDmxRomFolder()
+    {
+        const auto openFolder = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories;
+        const auto useFolder = [safe = SafePointer<KoniSynthEditor> (this)] (const juce::FileChooser& chooser)
+        {
+            if (safe != nullptr && chooser.getResult() != juce::File())
+                safe->koni.setDmxFolder (chooser.getResult());
+        };
+        fileChooser = std::make_unique<juce::FileChooser> ("DMX ROM folder (15 EPROM images of 4 KB)", dmxRomFolder());
+        fileChooser->launchAsync (openFolder, useFolder);
     }
 
     // ROM de charles y platillos del TR-909: carpeta (global para todas las instancias), abrirla, volver a leerla y el estado

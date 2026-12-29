@@ -7289,6 +7289,8 @@ private:
     }
 };
 
+#include "DmxFace.h" // Oberheim DMX: usa DkFace y DkModel
+
 //==============================================================================
 // Lateral auxiliar a la izquierda de cada cara (común a todos los kits; no es del aparato): comodidades junto al panel fiel.
 // Ancho fijo de diseño (auxW, 240 de 500 de alto; antes 340-420 según el kit). Arriba, el selector de kit (drumModel),
@@ -7334,10 +7336,11 @@ struct DkSoftware : juce::Component
         romLocate.setTooltip (romTip);
         romLocate.onClick = [this] { if (onRomMenu) onRomMenu (romLocate); };
         romRescan.setTooltip ("Read the ROM folder of the kit again (after copying the files into it).");
-        romRescan.onClick = [this] { if (is7x7()) model.koni.rebuildTr7Roms (kit == 5); else model.koni.rebuildTr909Roms(); };
+        romRescan.onClick = [this] { rescanRoms(); };
         // TR-727 / TR-707: PLAYBACK (DAC Hold / Smooth) y KEYS & NOTES (mapa de teclas), desplegables de sus parámetros
         for (auto [box, id] : { std::pair<juce::ComboBox*, const char*> { &interp727, "d727Interp" }, { &noteMap727, "d727NoteMap" },
-                                { &interp707, "d707Interp" }, { &noteMap707, "d707NoteMap" } })
+                                { &interp707, "d707Interp" }, { &noteMap707, "d707NoteMap" },
+                                { &interpDmx, "dmxInterp" }, { &noteMapDmx, "dmxNoteMap" }, { &mixDmx, "dmxMix" } })
         {
             if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (apvts.getParameter (id)))
                 box->addItemList (choice->choices, 1); // los items deben existir antes del attachment
@@ -7349,6 +7352,18 @@ struct DkSoftware : juce::Component
         noteMap727Attachment = std::make_unique<APVTS::ComboBoxAttachment> (apvts, "d727NoteMap", noteMap727);
         interp707Attachment = std::make_unique<APVTS::ComboBoxAttachment> (apvts, "d707Interp", interp707);
         noteMap707Attachment = std::make_unique<APVTS::ComboBoxAttachment> (apvts, "d707NoteMap", noteMap707);
+        interpDmxAttachment = std::make_unique<APVTS::ComboBoxAttachment> (apvts, "dmxInterp", interpDmx);
+        noteMapDmxAttachment = std::make_unique<APVTS::ComboBoxAttachment> (apvts, "dmxNoteMap", noteMapDmx);
+        mixDmxAttachment = std::make_unique<APVTS::ComboBoxAttachment> (apvts, "dmxMix", mixDmx);
+        // DMX: sus trimmers de afinación, que en el aparato están dentro de la caja
+        tuneVoices.setTooltip ("Show or hide the tuning trimmers of the eight voice cards of the DMX. On the original they "
+                               "are inside the case.");
+        tuneVoices.onClick = [this]
+        {
+            if (onTuneVoices)
+                onTuneVoices();
+        };
+        addChildComponent (tuneVoices);
         // TR-808: la memoria vuelve a los ritmos de fábrica (UserRhythms::Tr808Factory), tras confirmar
         reload808.setTooltip ("Reload the factory rhythms of the TR-808 into its 16 memories (A and B): Rock, Bossa Nova, "
                               "Mambo and Samba on BASIC RHYTHM 3-6, the rhythms of the factory tracks on 7-11, the sound check "
@@ -7406,16 +7421,50 @@ struct DkSoftware : juce::Component
     }
 
     std::function<void()> onEditRhythms; // lo conecta el editor (abre el editor de ritmos)
-    std::function<void (juce::Component&)> onRomMenu; // ídem: menú de la carpeta de ROM del 909, junto al botón
+    std::function<void (juce::Component&)> onRomMenu; // ídem: menú de la carpeta de ROM del kit, junto al botón
+    std::function<void()> onTuneVoices; // DMX: enseña u oculta los trimmers de su cara (lo conecta DrumKitPanel)
     // Texto de una opción del selector de kit (índice de drumModel): los kits pendientes, marcados desde el editor
     void setKitItemText (int index, const juce::String& text) { kitBox.changeItemText (index + 1, text); }
 
-    // kit (numeración del lateral, la de drumModel antes de la PAiA): 0 Mini Pops 7, 1 CR-78, 2 TR-808, 3 TR-606, 4 TR-909,
-    // 5 TR-707, 6 TR-727, 7 PAiA 3750 (en drumModel, la 1: setKit la pasa al final para no renumerar el lateral)
-    bool is7x7() const { return kit == 5 || kit == 6; }
+    // Kits cuyos sonidos son todos de ROM: su estado, PLAYBACK y mapa de teclas ocupan el mismo sitio
+    bool isAllRom() const { return isTr7x7 (kit) || kit == kitDmx; }
+    bool usesRoms() const { return isAllRom() || kit == kit909; }
+    int romsNeeded() const { return kit == kitDmx ? Dmx::Roms::numChips : isTr7x7 (kit) ? 4 : 3; }
+    int romsFound() const
+    {
+        if (kit == kitDmx)
+            return model.koni.dmxRomCount();
+        return isTr7x7 (kit) ? model.koni.tr7RomCount (kit == kit707) : model.koni.tr909RomCount();
+    }
+    juce::String romReport() const
+    {
+        if (kit == kitDmx)
+            return model.koni.getDmxRomStatus();
+        return isTr7x7 (kit) ? model.koni.getTr7RomStatus (kit == kit707) : model.koni.getTr909RomStatus();
+    }
+    void rescanRoms()
+    {
+        if (kit == kitDmx)
+            model.koni.rebuildDmxRoms();
+        else if (isTr7x7 (kit))
+            model.koni.rebuildTr7Roms (kit == kit707);
+        else
+            model.koni.rebuildTr909Roms();
+    }
+    const juce::String& romHelp() const
+    {
+        switch (kit)
+        {
+            case kit727: return romTip727;
+            case kit707: return romTip707;
+            case kitDmx: return romTipDmx;
+            default:     return romTip;
+        }
+    }
+
     void setKit (int modelIndex)
     {
-        kit = modelIndex == 1 ? 7 : modelIndex > 1 ? modelIndex - 1 : modelIndex;
+        kit = kitFromModel ((float) modelIndex);
         const auto& kitInfo = info();
         juce::StringArray tip { kitInfo.keysNote1 + juce::String (" ") + kitInfo.keysNote2,
                                 kitInfo.swingNote1 + juce::String (" ") + kitInfo.swingNote2,
@@ -7428,18 +7477,21 @@ struct DkSoftware : juce::Component
         // ninguno (sus voces no tienen esos mandos, DrumMachine.h; su acento es ACCENT del panel); TR-909 tampoco (todos sus
         // mandos están en el panel; Accent es TOTAL ACCENT)
         static constexpr std::array<int, 5> order808 { 0, 1, 2, -1, -1 }, orderCR78 { 0, 1, 2, 3, -1 }, orderMp7 { 0, 1, 3, 4, -1 };
-        order = kit == 2 ? order808 : kit == 1 ? orderCR78 : orderMp7;
-        numExtras = kit >= 3 ? 0 : kit == 2 ? 3 : 4; // PAiA (7): ninguno, sus ajustes son los trimmers de la cara
+        // Los kits con todos sus mandos en la cara (606, 909, 707, 727, PAiA y DMX) no llevan ninguno
+        order = kit == kit808 ? order808 : kit == kitCR78 ? orderCR78 : orderMp7;
+        numExtras = kit == kit808 ? 3 : kit == kitCR78 || kit == kitMiniPops7 ? 4 : 0;
         for (int i = 0; i < 5; ++i)
             extras[(size_t) i]->setVisible (std::find (order.begin(), order.begin() + numExtras, i) != order.begin() + numExtras);
-        romLocate.setVisible (kit == 4 || is7x7());
-        romRescan.setVisible (kit == 4 || is7x7());
-        interp727.setVisible (kit == 6);
-        noteMap727.setVisible (kit == 6);
-        interp707.setVisible (kit == 5);
-        noteMap707.setVisible (kit == 5);
+        romLocate.setVisible (usesRoms());
+        romRescan.setVisible (usesRoms());
+        interp727.setVisible (kit == kit727);
+        noteMap727.setVisible (kit == kit727);
+        interp707.setVisible (kit == kit707);
+        noteMap707.setVisible (kit == kit707);
+        for (auto* control : std::initializer_list<juce::Component*> { &interpDmx, &noteMapDmx, &mixDmx, &tuneVoices })
+            control->setVisible (kit == kitDmx);
         shownRoms = -1; // el estado de las ROM del kit nuevo se lee en tick
-        reload808.setVisible (kit == 2);
+        reload808.setVisible (kit == kit808);
         resized();
         repaint();
     }
@@ -7467,10 +7519,14 @@ struct DkSoftware : juce::Component
         place (*swing, cell (0).x, cell (0).y, 16);
         for (int i = 0; i < numExtras; ++i)
             place (*extras[(size_t) order[(size_t) i]], cell (i + 1).x, cell (i + 1).y, 16);
-        for (auto* b : { &interp727, &interp707 }) b->setBounds (rect (78, 426, 150, 20).toNearestInt());
-        for (auto* b : { &noteMap727, &noteMap707 }) b->setBounds (rect (110, 462, 118, 20).toNearestInt());
+        for (auto* box : { &interp727, &interp707, &interpDmx })
+            box->setBounds (rect (78, 426, 150, 20).toNearestInt());
+        for (auto* box : { &noteMap727, &noteMap707, &noteMapDmx })
+            box->setBounds (rect (110, 462, 118, 20).toNearestInt());
+        tuneVoices.setBounds (rect (124, 284, 104, 22).toNearestInt());
+        mixDmx.setBounds (rect (124, 312, 104, 20).toNearestInt());
         keys.setFont (juce::FontOptions (10.0f * s, juce::Font::bold));
-        keys.setBounds (is7x7() ? rect (12, 463, 96, 18).toNearestInt() : rect (12, 474, 216, 18).toNearestInt());
+        keys.setBounds (isAllRom() ? rect (12, 463, 96, 18).toNearestInt() : rect (12, 474, 216, 18).toNearestInt());
     }
 
     void paint (juce::Graphics& g) override
@@ -7501,7 +7557,7 @@ struct DkSoftware : juce::Component
         static const char* names[5] { "TUNE", "DECAY", "TONE", "SNAPPY", "ACCENT" };
         for (int i = 0; i < numExtras; ++i)
             label (i + 1, names[order[(size_t) i]], extras[(size_t) order[(size_t) i]]->opacity());
-        if (kit == 3) // TR-606: lectura del estado (en el aparato se lee en los 16 LED). Tipografía de pantalla, verde de fósforo
+        if (kit == kit606) // TR-606: lectura del estado (en el aparato se lee en los 16 LED). Tipografía de pantalla, verde de fósforo
         {
             const auto lines = model.readout606();
             text (16, 362, "TRACK READOUT", 9.5f, juce::Colour (0xffdddddd), true, -1);
@@ -7522,11 +7578,11 @@ struct DkSoftware : juce::Component
             row (420, lines[2], dim, juce::Justification::centredLeft);
             row (436, lines[3], dim, juce::Justification::centredLeft);
         }
-        if (kit == 2) // TR-808: su memoria de fábrica
+        if (kit == kit808) // TR-808: su memoria de fábrica
         {
             text (16, 414, "808 MEMORY", 9.5f, juce::Colour (0xffdddddd), true, -1); // bajo la 2.ª fila de EXTRAS (y 364)
         }
-        if (kit == 4 && shownRoms >= 0) // TR-909: estado de las ROM de charles y platillos (ámbar si falta alguna: esas voces callan)
+        if (kit == kit909 && shownRoms >= 0) // TR-909: estado de las ROM de charles y platillos (ámbar si falta alguna: esas voces callan)
         {
             text (16, 362, "SAMPLE ROMS (HH, CRASH, RIDE)", 9.5f, juce::Colour (0xffdddddd), true, -1);
             const auto status = shownRoms == 3 ? juce::String ("Found: HH, crash and ride")
@@ -7537,19 +7593,21 @@ struct DkSoftware : juce::Component
             g.fillEllipse (juce::Rectangle<float> (8.0f * s, 8.0f * s).withCentre ({ 20.0f * sx, 381.0f * sy }));
             text (30, 385, status, 9.0f, c, false, -1);
         }
-        if (is7x7() && shownRoms >= 0) // TR-727 / TR-707: sus cuatro ROM de sonido (sin ellas, el kit calla)
+        if (isAllRom() && shownRoms >= 0) // DMX, TR-727 y TR-707: sus ROM de sonido (sin ellas, el kit calla)
         {
-            text (16, 362, "SOUND ROMS (ALL 15 SOUNDS)", 9.5f, juce::Colour (0xffdddddd), true, -1);
-            const auto status = shownRoms == 4 ? juce::String ("Found: all four ROMs")
+            const auto* title = kit == kitDmx ? "SOUND ROMS (ALL 24 SOUNDS)" : "SOUND ROMS (ALL 15 SOUNDS)";
+            text (16, 362, title, 9.5f, juce::Colour (0xffdddddd), true, -1);
+            const auto total = juce::String (romsNeeded());
+            const auto status = shownRoms == romsNeeded() ? "Found: all " + total + " ROMs"
                               : shownRoms == 0 ? juce::String ("Not found: kit silent")
-                                               : juce::String (shownRoms) + " of 4 found; some sounds silent";
-            const auto c = shownRoms == 4 ? juce::Colour (0xff9fc08a) : juce::Colour (0xffd9a066);
+                                               : juce::String (shownRoms) + " of " + total + " found; some sounds silent";
+            const auto c = shownRoms == romsNeeded() ? juce::Colour (0xff9fc08a) : juce::Colour (0xffd9a066);
             g.setColour (c.withAlpha (0.6f));
             g.fillEllipse (juce::Rectangle<float> (8.0f * s, 8.0f * s).withCentre ({ 20.0f * sx, 381.0f * sy }));
             text (30, 385, status, 9.0f, c, false, -1);
             text (16, 440, "PLAYBACK", 9.5f, juce::Colour (0xffdddddd), true, -1);
         }
-        rule (is7x7() ? 456.0f : 466.0f);
+        rule (isAllRom() ? 456.0f : 466.0f);
     }
 
     void tick()
@@ -7567,7 +7625,7 @@ struct DkSoftware : juce::Component
             const auto& lib = rhythmLibrary();
             for (auto* box : { &pattern, &pattern2 })
                 for (size_t i = 0; i < lib.size(); ++i)
-                    box->setItemEnabled ((int) i + 2, rhythmFitsKit (lib[i], kitFromModel ((float) kit))); // id = índice del parámetro + 1; 0 = Off; kit interno
+                    box->setItemEnabled ((int) i + 2, rhythmFitsKit (lib[i], kit)); // id = índice del parámetro + 1; 0 = Off
         }
         auto changed = false;
         for (int i = 0; i < numExtras; ++i)
@@ -7577,18 +7635,18 @@ struct DkSoftware : juce::Component
             changed = changed || o != shownOpacity[(size_t) i];
             shownOpacity[(size_t) i] = o;
         }
-        if (kit == 3) // TR-606: la lectura del estado
+        if (kit == kit606) // TR-606: la lectura del estado
             if (const auto now = model.readout606().joinIntoString ("|"); now != shownReadout)
             {
                 shownReadout = now;
                 changed = true;
             }
-        if (kit == 4 || is7x7()) // TR-909 / TR-727 / TR-707: cuántas ROM hay (cambian al elegir carpeta o con Rescan)
-            if (const auto n = is7x7() ? model.koni.tr7RomCount (kit == 5) : model.koni.tr909RomCount(); n != shownRoms)
+        if (usesRoms()) // cuántas ROM hay (cambian al elegir carpeta o con Rescan)
+            if (const auto n = romsFound(); n != shownRoms)
             {
                 shownRoms = n;
-                const auto status = is7x7() ? model.koni.getTr7RomStatus (kit == 5) : model.koni.getTr909RomStatus();
-                romLocate.setTooltip ((kit == 6 ? romTip727 : kit == 5 ? romTip707 : romTip) + (status.isEmpty() ? juce::String() : "\n" + status));
+                const auto status = romReport();
+                romLocate.setTooltip (romHelp() + (status.isEmpty() ? juce::String() : "\n" + status));
                 changed = true;
             }
         if (changed) repaint(); // rótulos de EXTRAS con la misma atenuación que su perilla
@@ -7611,19 +7669,19 @@ private:
     // Mapas de teclas (DrumMachine.h gmVoice; C4 = 60) y notas de cada kit
     const KitInfo& info() const
     {
-        static const KitInfo kits[8] {
-            { "The rhythm keys latch up to two rhythms (Pattern and", "+ Pattern), as holding two keys on the Mini Pops.",
-              "Triplet rhythms ignore swing.", "", "not on the Mini Pops 7, neutral = original",
-              { "Keys: C2 BD, D2 Sn1, D#2/E2 Sn2, F#2 HH, A#2 Cy1", "C#3 Cy2, F#3 TB, G#3 CB, A#3/A#4 quijada, C4-C#4/F2-D3 bongos",
-                "D4-E4 conga, C#5/D5 guiro, D#5 claves, C#2 rim", "No accent on the Mini Pops 7: Accent is in EXTRAS" } },
-            { "The rhythm keys play the rhythms with their name; the", "rest, and User 5-8, are in these lists.",
-              "The CR-78 has no swing control;", "its shuffle rhythms are written in.", "not on the CR-78, neutral = original",
-              { "Keys: C2 BD, D2 SD, C#2 RS, F#2 HH, A#2/C#3 CY", "G#3 CB, F#3 TB, C4/B2-D3 HB, C#4/F2-A2 LB, D4-E4 LC",
-                "A#4 M, D#5 C, C#5/D5 guiro, A5 metal beat", "Accent: velocity >= 100 (Velocity off) or ACCENT" } },
+        static const KitInfo kits[numDrumKits] { // en el orden de DrumKitId
             { "The step keys choose and write the 32 patterns of the", "808 memory; the Rhythm Library is apart.",
               "Swing delays every second", "sixteenth.", "not on the TR-808, neutral = original",
               { "Keys: C2 BD, D2/E2 SD, D#2 CP, F2 LT, B2 MT, D3 HT", "F#2 CH, A#2 OH, C#3 CY, G#3 CB, C#2 RS, D#5 CL",
                 "D4/D#4/E4 congas, A#4 MA (GM drum map)", "Accent: velocity >= 100 (Velocity off) or the AC lane" } },
+            { "The rhythm keys play the rhythms with their name; the", "rest, and User 5-8, are in these lists.",
+              "The CR-78 has no swing control;", "its shuffle rhythms are written in.", "not on the CR-78, neutral = original",
+              { "Keys: C2 BD, D2 SD, C#2 RS, F#2 HH, A#2/C#3 CY", "G#3 CB, F#3 TB, C4/B2-D3 HB, C#4/F2-A2 LB, D4-E4 LC",
+                "A#4 M, D#5 C, C#5/D5 guiro, A5 metal beat", "Accent: velocity >= 100 (Velocity off) or ACCENT" } },
+            { "The rhythm keys latch up to two rhythms (Pattern and", "+ Pattern), as holding two keys on the Mini Pops.",
+              "Triplet rhythms ignore swing.", "", "not on the Mini Pops 7, neutral = original",
+              { "Keys: C2 BD, D2 Sn1, D#2/E2 Sn2, F#2 HH, A#2 Cy1", "C#3 Cy2, F#3 TB, G#3 CB, A#3/A#4 quijada, C4-C#4/F2-D3 bongos",
+                "D4-E4 conga, C#5/D5 guiro, D#5 claves, C#2 rim", "No accent on the Mini Pops 7: Accent is in EXTRAS" } },
             { "The SELECTOR keys choose and write the 32 patterns", "of the 606 memory (I-1 ... II-16); the Rhythm Library is apart.",
               "Swing delays every second sixteenth", "(SCALE 1 patterns only).", "not on the TR-606",
               { "Keys: C2 BD, D2 SD, F2/A2 LT, C3/D3 HT", "F#2 CH, A#2 OH, C#3 CY (GM drum map; no MIDI on the 606)",
@@ -7632,20 +7690,24 @@ private:
               "Swing delays every second", "sixteenth.", "not on the TR-909 (every knob is on its panel)",
               { "Keys: B1/C2 BD, D2/E2 SD, C#2 RS, D#2 HC (909 MIDI map)", "F2/G2 LT, A2/B2 MT, C3/D3 HT",
                 "F#2/G#2 CH, A#2 OH, C#3 crash, D#3 ride (ROM voices)", "Accent: velocity >= 100 (Velocity off) or TOTAL ACCENT" } },
-            { "The step keys choose and write the 64 patterns and 4", "tracks of the 707 memory; the Rhythm Library is apart.",
-              "Swing delays every second", "sixteenth.", "not on the TR-707 (its sliders are on the panel)",
-              { "Keys Setting A (GM): B1 BD1, C2 BD2, D2 SD1, E2 SD2, C#2 rim", "D#2 clap, F2/A2/C3 toms, F#2 CH, A#2 OH, C#3 crash, D#3 ride",
-                "F#3 tambourine, G#3 cowbell; Setting B: C2-D3 in key order", "Accent: velocity >= 100 (Velocity off); AC slider" } },
             { "The step keys choose and write the 64 patterns and 4", "tracks of the 727 memory; the Rhythm Library is apart.",
               "Swing delays every second", "sixteenth.", "not on the TR-727 (its sliders are on the panel)",
               { "Keys 727: C4-D5 = the 15 sounds in pad order (Hi Bongo C4", "... Star Chime D5); Setting B: the TR-707 notes",
                 "(B1 Hi Bongo, C2 Low Bongo, D2 Mute Hi Conga...)", "Accent: velocity >= 100 (Velocity off); AC slider" } },
+            { "The step keys choose and write the 64 patterns and 4", "tracks of the 707 memory; the Rhythm Library is apart.",
+              "Swing delays every second", "sixteenth.", "not on the TR-707 (its sliders are on the panel)",
+              { "Keys Setting A (GM): B1 BD1, C2 BD2, D2 SD1, E2 SD2, C#2 rim", "D#2 clap, F2/A2/C3 toms, F#2 CH, A#2 OH, C#3 crash, D#3 ride",
+                "F#3 tambourine, G#3 cowbell; Setting B: C2-D3 in key order", "Accent: velocity >= 100 (Velocity off); AC slider" } },
             { "Its memory is programmed on the panel: RESET, PROGRAM,", "the events with the pads, REPEAT; then RESET, PLAY.",
               "No swing: each event is", "a sixteenth of the BPM.", "not on the PAiA 3750 (the trimmers are on its lid)",
               { "Keys: B1 ACCENT BASS, C2 BASS, D2/E2 SNARE", "F2-D3 TOM (one drum), D4-E4 CONGA", "D#5 CLAVE, E5/F5 WOOD BLOCK",
                 "No velocity on the PAiA: ACCENT BASS is its only accent" } },
+            { "Rhythm Library rhythms play on the DMX; steps choose the", "level: soft, normal, accent. Its own sequencer is planned.",
+              "Swing delays every second", "sixteenth.", "not on the DMX (its sliders are on the panel)",
+              { "Keys GM: C2 bass, D2 snare, C#2 rimshot, D#2 claps", "F#2 closed hat, A#2 open hat, F2-D3 toms 6-1",
+                "C#3 crash, D#3 ride, F#3 tambourine, A#4 shaker", "24 keys: C2-B3 = the keys of the panel, by columns" } },
         };
-        return kits[juce::jlimit (0, 7, kit)];
+        return kits[juce::jlimit (0, numDrumKits - 1, kit)];
     }
 
     std::vector<DkControl*> allKnobs()
@@ -7683,16 +7745,22 @@ private:
     const juce::String romTip707 { "TR-707 sound ROMs (HN61256P IC34 15179661, IC35 15179662, IC19 15179663, IC22 15179664; 32 KiB "
                                    "each; the 727 ones are refused): choose their folder or open it. They are not included; without them "
                                    "the kit is silent. The program ROM (IC13), if it is there too, gives the factory patterns." };
+    const juce::String romTipDmx { "DMX sound ROMs (15 EPROMs of 4 KiB: 21kick, snare6, hat1a, stom5, sfltom2, stik, shake6, "
+                                   "crash1-4 and ride2a1-4; recognised by CRC32, or by name for your own images): choose their "
+                                   "folder or open it. They are not included; without them the kit is silent." };
+    juce::ComboBox interpDmx, noteMapDmx, mixDmx; // DMX: PLAYBACK, KEYS & NOTES y salida de mezcla
+    std::unique_ptr<APVTS::ComboBoxAttachment> interpDmxAttachment, noteMapDmxAttachment, mixDmxAttachment;
+    juce::TextButton tuneVoices { "Tune voices" };
     juce::ComboBox interp727, noteMap727; // TR-727: d727Interp (PLAYBACK) y d727NoteMap (KEYS & NOTES)
     juce::ComboBox interp707, noteMap707; // TR-707: d707Interp y d707NoteMap
     std::unique_ptr<APVTS::ComboBoxAttachment> interp727Attachment, noteMap727Attachment, interp707Attachment, noteMap707Attachment;
     juce::Label keys;
     bool shownRunning = false;
-    int shownRoms = -1; // ROM del 909 o del 727 encontradas (-1: aún sin leer)
-    MissingFrame romsMissing { romLocate, [this] { return shownRoms >= 0 && shownRoms < (is7x7() ? 4 : 3); } };
+    int shownRoms = -1; // ROM del kit encontradas (-1: aún sin leer)
+    MissingFrame romsMissing { romLocate, [this] { return shownRoms >= 0 && shownRoms < romsNeeded(); } };
     int fitKit = -1; // kit con el que se habilitaron los ritmos de la Rhythm Library
     juce::String shownReadout;
-    int kit = 2, numExtras = 3;
+    int kit = kit808, numExtras = 3; // kit: DrumKitId
     std::array<int, 5> order { 0, 1, 2, -1, -1 }; // índices de extras visibles, en orden (setKit)
     float designW = auxW, sx = 1.0f, sy = 1.0f, s = 1.0f;
 };
@@ -7755,15 +7823,16 @@ public:
         });
     }
 
-    // Valores de drumModel con cara propia: 0 Mini Pops 7, 1 PAiA 3750, 2 CR-78, 3 TR-808, 4 TR-606, 5 TR-909, 6 TR-707,
-    // 7 TR-727 (todos)
-    static bool hasPanel (int drumModel) { return drumModel >= 0 && drumModel <= 7; }
+    // Valores de drumModel con cara propia: todos
+    static bool hasPanel (int drumModel) { return juce::isPositiveAndBelow (drumModel, (int) numDrumKits); }
 
     explicit DrumKitPanel (KoniSynthProcessor& p)
-        : koni (p), model (p), tr808 (model), cr78 (model), miniPops (model), paia (model), tr606 (model), tr909 (model), tr707 (model, true), tr727 (model), software (model)
+        : koni (p), model (p), tr808 (model), cr78 (model), miniPops (model), paia (model), dmx (model), tr606 (model), tr909 (model),
+          tr707 (model, true), tr727 (model), software (model)
     {
         tr727.onRomMenu = [this] (juce::Component& c) { if (software.onRomMenu) software.onRomMenu (c); };
         tr707.onRomMenu = tr727.onRomMenu;
+        software.onTuneVoices = [this] { dmx.showTuning (! dmx.isTuningShown()); };
         model.notify = [this] (const juce::String& title, const juce::String& message)
         {
             overlay = Overlay::create (*this, title, message, std::nullopt, "OK", {}, [this] (bool, const juce::String&, int) { overlay.reset(); });
@@ -7796,8 +7865,12 @@ public:
     }
 
 private:
-    std::array<DkFace*, 8> faces() { return { &miniPops, &paia, &cr78, &tr808, &tr606, &tr909, &tr707, &tr727 }; } // orden de drumModel
-    DkFace& face() { return *faces()[(size_t) juce::jlimit (0, 7, shownKit)]; }
+    // En el orden de drumModel
+    std::array<DkFace*, numDrumKits> faces()
+    {
+        return { &miniPops, &paia, &cr78, &tr808, &dmx, &tr606, &tr909, &tr707, &tr727 };
+    }
+    DkFace& face() { return *faces()[(size_t) juce::jlimit (0, numDrumKits - 1, shownKit)]; }
 
     void syncKit()
     {
@@ -7827,6 +7900,7 @@ private:
     Cr78Face cr78;
     MiniPopsFace miniPops;
     PaiaFace paia;
+    DmxFace dmx;
     Tr606Face tr606;
     Tr909Face tr909;
     Tr727Face tr707; // la misma cara con los rótulos, deslizadores y LCD del TR-707

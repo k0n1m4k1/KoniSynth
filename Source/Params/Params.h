@@ -127,6 +127,22 @@ struct Params
         d727Interp = get ("d727Interp"); d727NoteMap = get ("d727NoteMap"); d727Pattern = get ("d727Pattern"); d727Track = get ("d727Track");
         { int d = 0; for (const auto* id : { "d707BdLevel", "d707SdLevel", "d707LtLevel", "d707MtLevel", "d707HtLevel", "d707RimCowLevel", "d707HcpTambLevel", "d707HhLevel", "d707CrashLevel", "d707RideLevel" }) d707Level[(size_t) d++] = get (id); }
         d707Interp = get ("d707Interp"); d707NoteMap = get ("d707NoteMap"); d707Pattern = get ("d707Pattern"); d707Track = get ("d707Track");
+        {
+            size_t card = 0;
+            for (const auto* id : { "dmxBassLevel", "dmxSnareLevel", "dmxHihatLevel", "dmxTom1Level", "dmxTom2Level",
+                                   "dmxPerc1Level", "dmxPerc2Level", "dmxCymbalLevel" })
+                dmxLevel[card++] = get (id);
+        }
+        {
+            size_t card = 0;
+            for (const auto* id : { "dmxBassTune", "dmxSnareTune", "dmxHihatTune", "dmxTom1Tune", "dmxTom2Tune",
+                                   "dmxPerc1Tune", "dmxPerc2Tune", "dmxCymbalTune" })
+                dmxTune[card++] = get (id);
+        }
+        dmxVolume = get ("dmxVolume");
+        dmxMix = get ("dmxMix");
+        dmxInterp = get ("dmxInterp");
+        dmxNoteMap = get ("dmxNoteMap");
         { int d = 0; for (const auto* id : { "paiaWbSustain", "paiaClaveSustain", "paiaTomSustain", "paiaCongaSustain", "paiaBassSustain", "paiaSnareNoise" }) paiaTrim[(size_t) d++] = get (id); }
         { int d = 0; for (const auto* id : { "d606BdLevel", "d606SdLevel", "d606TomLevel", "d606CyLevel", "d606HatLevel" }) d606Level[(size_t) d++] = get (id); }
         { int d = 0; for (const auto* id : { "d909BdTune", "d909BdLevel", "d909BdAttack", "d909BdDecay", "d909SdTune", "d909SdLevel", "d909SdTone", "d909SdSnappy", "d909LtTune", "d909LtLevel", "d909LtDecay", "d909MtTune", "d909MtLevel", "d909MtDecay", "d909HtTune", "d909HtLevel", "d909HtDecay", "d909RsLevel", "d909HcLevel", "d909HhLevel", "d909ChDecay", "d909OhDecay", "d909CrLevel", "d909CrTune", "d909RdLevel", "d909RdTune" }) d909[(size_t) d++] = get (id); }
@@ -425,6 +441,12 @@ struct Params
     std::atomic<float>* d727NoteMap = nullptr;         // TR-727: 0 = 60-74, 1 = Setting B
     std::atomic<float>* d727Pattern = nullptr;         // TR-727: patrón de la memoria (0 Off, 1-64 = A-1 ... D-16)
     std::atomic<float>* d727Track = nullptr;           // TR-727: pista (0 Off, 1-4 = I-IV)
+    std::array<std::atomic<float>*, 8> dmxLevel {}; // DMX: deslizadores, en el orden de Dmx::Card
+    std::array<std::atomic<float>*, 8> dmxTune {};  // DMX: trimmer de afinación de cada tarjeta
+    std::atomic<float>* dmxVolume = nullptr;        // DMX: volumen de la mezcla
+    std::atomic<float>* dmxMix = nullptr;           // DMX: 0 estéreo, 1 mono
+    std::atomic<float>* dmxInterp = nullptr;        // DMX: 0 Hold, 1 Smooth
+    std::atomic<float>* dmxNoteMap = nullptr;       // DMX: 0 GM, 1 las 24 teclas del panel (36-59)
     std::array<std::atomic<float>*, 10> d707Level {}; // TR-707: BD, SD, LT, MT, HT, RIM/COW, HCP/TAMB, HH, CRASH, RIDE (canales 0-4, 6, 7, 5, 8, 9)
     std::atomic<float>* d707Interp = nullptr;          // TR-707: 0 Hold, 1 Smooth
     std::atomic<float>* d707NoteMap = nullptr;         // TR-707: 0 = Setting A (GM), 1 = Setting B (36-50)

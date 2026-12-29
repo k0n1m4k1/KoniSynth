@@ -73,7 +73,10 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "Dsp/Biquad.h"
 #include "Dsp/BlepBuffer.h" // antes de la caja de ritmos: las ROM del TR-909 se reconstruyen con escalones de banda limitada
 
+#include "Dsp/OnePole.h"
+
 #include "Engines/PaiaSequencer.h"
+#include "Engines/Dmx.h"
 #include "Engines/DrumMachine.h"
 
 #include "Engines/Omnichord.h"
@@ -553,6 +556,42 @@ public:
     void rebuildTr7Roms (bool is707) { if (is707) rebuildTr707Roms(); else rebuildTr727Roms(); }
     void setTr7Folder (bool is707, const juce::File& folder) { if (is707) setTr707Folder (folder); else setTr727Folder (folder); }
 
+    // DMX: sus 15 EPROM de sonido, de su carpeta. Sin ellas, el kit calla
+    void rebuildDmxRoms()
+    {
+        const juce::ScopedLock loadLock (engineLoadLock);
+        dmxRomsBuilt = true;
+        juce::String report;
+        drumMachine.romDmx.replace (Dmx::Roms::load (dmxRomFolder(), report));
+        const juce::ScopedLock sl (sampleInfoLock);
+        dmxRomStatus = report;
+    }
+    void setDmxFolder (const juce::File& folder)
+    {
+        setDmxRomFolder (folder);
+        rebuildDmxRoms();
+    }
+    juce::String getDmxRomStatus() const
+    {
+        const juce::ScopedLock sl (sampleInfoLock);
+        return dmxRomStatus;
+    }
+    int dmxRomCount() const
+    {
+        int count = 0;
+        const auto readCount = [&count] (const Dmx::Roms* roms)
+        {
+            if (roms != nullptr)
+                count = roms->count();
+        };
+        drumMachine.romDmx.withCurrent (readCount);
+        return count;
+    }
+    bool wantsDmxRoms() const { return (int) params.engine->load() == 5 && getDrumKit() == kitDmx; }
+    // Teclas de instrumento de su panel y voces que suenan (tarjeta * 3 + variación)
+    void touchDmxKey (int voice) { drumMachine.touchDmxKey (voice); }
+    juce::uint32 dmxPlayingVoices() const { return drumMachine.dmxPlayingVoices(); }
+
     // Banco DX7 (.syx) del motor FM: la ruta va en la propiedad de estado "dx7Bank" (preset y proyecto). Sus voces, en
     // dx7BankVoices (hilo de mensajes: lista del bloque FM) y, ya convertidas a parámetros, en dx7ProgramSlot para el Program
     // Change, que el DX7 usa para elegir voz (0-31 = voz 1-32)
@@ -849,6 +888,8 @@ public:
             rebuildTr727Roms();
         if (wantsTr707Roms() && ! tr707RomsBuilt) // TR-707, igual
             rebuildTr707Roms();
+        if (wantsDmxRoms() && ! dmxRomsBuilt) // DMX, igual
+            rebuildDmxRoms();
         if ((int) params.engine->load() == 16 && ! fm1Tried) // FM-1: el firmware, la primera vez (también sin editor)
             startFm1();
         updateAnsScore(); // la partitura existe antes del primer bloque (no espera al temporizador)
@@ -2154,6 +2195,7 @@ public:
         drumMachine.rom909.blocksDone.fetch_add (1, std::memory_order_release);
         drumMachine.rom727.blocksDone.fetch_add (1, std::memory_order_release);
         drumMachine.rom707.blocksDone.fetch_add (1, std::memory_order_release);
+        drumMachine.romDmx.blocksDone.fetch_add (1, std::memory_order_release);
         dx7ProgramSlot.blocksDone.fetch_add (1, std::memory_order_release);
     }
 
@@ -2295,6 +2337,7 @@ public:
             xml->setAttribute (rhythms58Attribute, 1); // y los 12 latinos del 727 detrás; sin la marca, User 1 = 47
             xml->setAttribute (tr707Attribute, 1);     // drumModel con el TR-707 en el 5 (el 727, en el 6); sin la marca, 727 = 5
             xml->setAttribute (paiaAttribute, 1);      // drumModel con la PAiA 3750 en el 1; sin la marca, un índice menos desde el 1
+            xml->setAttribute (dmxAttribute, 1);       // drumModel con la DMX en el 4; sin la marca, un índice menos desde el 4
             xml->setAttribute (format27Attribute, 1);  // ancho propio de Osc 2 y Feedback con la ley del preamplificador (formato 27)
         xml->setAttribute (glottalAttribute, 1);   // tablas con Glottal (LF) en el 6; sin la marca, User File era el 6
             // Melodía grabada del VL-1: con el proyecto, como la que mantienen las pilas del aparato; no en los presets
@@ -2333,6 +2376,7 @@ public:
     static constexpr const char* rhythms58Attribute = "rhythms58";
     static constexpr const char* tr707Attribute = "drumModel707";
     static constexpr const char* paiaAttribute = "drumModelPaia";
+    static constexpr const char* dmxAttribute = "drumModelDmx";
     static constexpr const char* vl1MelodyAttribute = "vl1Melody";
     static constexpr const char* format27Attribute = "osc2PwFeedback";
     static constexpr const char* glottalAttribute = "wtGlottal";
@@ -2744,6 +2788,13 @@ public:
                     if (auto* m = xml->getChildByAttribute ("id", "drumModel"))
                         m->setAttribute ("value", PresetManager::drumModelFromFormat24 (juce::roundToInt (m->getDoubleAttribute ("value"))));
                 xml->removeAttribute (paiaAttribute);
+                if (xml->getIntAttribute (dmxAttribute, 0) != 1) // anteriores a la DMX en drumModel: del TR-606 en adelante, +1
+                    if (auto* model = xml->getChildByAttribute ("id", "drumModel"))
+                    {
+                        const auto oldIndex = juce::roundToInt (model->getDoubleAttribute ("value"));
+                        model->setAttribute ("value", PresetManager::drumModelFromFormat28 (oldIndex));
+                    }
+                xml->removeAttribute (dmxAttribute);
                 // Estados anteriores al formato 27: Osc 2 usaba pulseWidth (se copia a osc2PulseWidth) y el Feedback tenía la ley
                 // de ganancia lineal (la misma ganancia en pequeña señal con la ley actual; PresetManager::migrateFormat26)
                 if (xml->getIntAttribute (format27Attribute, 0) != 1)
@@ -3796,6 +3847,8 @@ private:
     juce::String tr727RomStatus; // protegido por sampleInfoLock
     bool tr707RomsBuilt = false; // ídem, TR-707
     juce::String tr707RomStatus; // protegido por sampleInfoLock
+    bool dmxRomsBuilt = false;   // ídem, DMX
+    juce::String dmxRomStatus;   // protegido por sampleInfoLock
     double mt32Rate = 0.0;
     // rebuildMt32, rebuildGus y startFm1: los llaman prepareToPlay (algunos hosts lo hacen fuera del hilo de mensajes) y el
     // temporizador; como updateConsoleSources con consoleSourcesLock, no deben solaparse
@@ -4086,6 +4139,7 @@ private:
         drumMachine.rom909.collect();
         drumMachine.rom727.collect();
         drumMachine.rom707.collect();
+        drumMachine.romDmx.collect();
         updateDx7Bank();
         for (auto& b : rhythmBanks) b.slot.collect();
         // Ficheros de ritmos de usuario: una vez por segundo, y solo los bancos que puede sonar el motor elegido (antes, los 8
@@ -4115,6 +4169,8 @@ private:
             rebuildTr727Roms(); // y las del TR-727
         if (wantsTr707Roms() && ! tr707RomsBuilt)
             rebuildTr707Roms(); // y las del TR-707
+        if (wantsDmxRoms() && ! dmxRomsBuilt)
+            rebuildDmxRoms(); // y las de la DMX
         if ((int) params.engine->load() == 16)
         {
             if (! fm1Tried)

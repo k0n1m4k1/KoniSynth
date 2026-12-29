@@ -634,44 +634,6 @@ enum class Tr909Knob
 };
 static_assert ((size_t) Tr909Knob::count == std::tuple_size_v<decltype (Params::d909)>, "un puntero por mando del 909");
 
-// Paso bajo de un polo (transformada bilineal de un RC)
-struct OnePoleLp
-{
-    double b0 = 1.0, a1 = 0.0, x1 = 0.0, y1 = 0.0;
-    void set (double f, double sr)
-    {
-        const auto k = std::tan (juce::MathConstants<double>::pi * juce::jlimit (1.0, 0.45 * sr, f) / sr);
-        b0 = k / (1.0 + k);
-        a1 = (k - 1.0) / (k + 1.0);
-    }
-    double process (double x)
-    {
-        const auto y = b0 * (x + x1) - a1 * y1;
-        x1 = x;
-        y1 = y;
-        return y;
-    }
-};
-
-// Paso alto de un polo (transformada bilineal de un RC)
-struct OnePoleHp
-{
-    double b0 = 1.0, a1 = 0.0, x1 = 0.0, y1 = 0.0;
-    void set (double f, double sr)
-    {
-        const auto k = std::tan (juce::MathConstants<double>::pi * f / sr);
-        b0 = 1.0 / (1.0 + k);
-        a1 = (k - 1.0) / (k + 1.0);
-    }
-    double process (double x)
-    {
-        const auto y = b0 * (x - x1) - a1 * y1;
-        x1 = x;
-        y1 = y;
-        return y;
-    }
-};
-
 struct DrumKit
 {
     // Aleatoriedad reproducible (Dsp/RandomClock.h): el procesador la resiembra en cada anclaje del transporte
@@ -2048,7 +2010,8 @@ private:
 //==============================================================================
 // Tabla de kits. Índice interno (el que usan slotVoice, gmVoice y el Omnichord, que toca el kit 1): los tres primeros
 // conservan el de siempre; los nuevos van detrás. El parámetro drumModel los ordena por año (kitFromModel)
-enum DrumKitId { kit808 = 0, kitCR78 = 1, kitMiniPops7 = 2, kit606 = 3, kit909 = 4, kit727 = 5, kit707 = 6, kitPaia = 7, numDrumKits = 8 };
+enum DrumKitId { kit808 = 0, kitCR78 = 1, kitMiniPops7 = 2, kit606 = 3, kit909 = 4, kit727 = 5, kit707 = 6, kitPaia = 7,
+                 kitDmx = 8, numDrumKits = 9 };
 // Los dos de la misma plataforma (memoria, secuenciador, LCD y ROM): TR-727 y TR-707
 static constexpr bool isTr7x7 (int kit) { return kit == kit727 || kit == kit707; }
 
@@ -2081,15 +2044,21 @@ static const DrumKitInfo& drumKitInfo (int kit)
                                         S::OH, S::CY, S::RD }), false },
         // PAiA 3750: sus 7 pads de sonido (MANUAL-NOTES.md §1): ACCENT BASS en AB, el TOM en MT, la CONGA en LC
         { "PAiA 3750",   1977, lanes ({ S::AB, S::BD, S::SD, S::MT, S::LC, S::CL, S::WB }), false },
+        // DMX: sus 24 teclas en 13 instrumentos (dmxLaneVoice). Los tres volúmenes de bombo y caja y las parejas normal /
+        // acento son un solo carril: los elige la fuerza del paso
+        { "DMX",         1981, lanes ({ S::BD, S::SD, S::CH, S::OH, S::LT, S::MT, S::HT, S::RD, S::CY, S::TB, S::RS, S::MA,
+                                        S::CP }), false },
     };
     return table[juce::jlimit (0, numDrumKits - 1, kit)];
 }
 
-// Parámetro drumModel (8 kits por año: Mini Pops 7, PAiA 3750, CR-78, TR-808, TR-606, TR-909, TR-707, TR-727; el 707 antes
-// que el 727: salió primero, RESEARCH.md §1; la PAiA, 1977, antes que el CR-78, 1978) -> kit interno
+// Parámetro drumModel (9 kits por año: Mini Pops 7, PAiA 3750, CR-78, TR-808, DMX, TR-606, TR-909, TR-707, TR-727; el 707
+// antes que el 727: salió primero, RESEARCH.md §1; la PAiA, 1977, antes que el CR-78, 1978; la DMX y el TR-606 son los dos
+// de 1981: la DMX delante) -> kit interno
 static int kitFromModel (float value)
 {
-    static constexpr int map[numDrumKits] { kitMiniPops7, kitPaia, kitCR78, kit808, kit606, kit909, kit707, kit727 };
+    static constexpr int map[numDrumKits] { kitMiniPops7, kitPaia, kitCR78, kit808, kitDmx, kit606, kit909, kit707,
+                                            kit727 };
     return map[juce::jlimit (0, numDrumKits - 1, (int) value)];
 }
 // El parámetro drumKit de la 1.1.0 y anteriores (3 kits por año: Mini Pops 7, CR-78, TR-808) tiene los índices 0-2 de
@@ -2216,9 +2185,112 @@ static int kitKeyLane (int kit, int note, int map727 = 0)
     }
 }
 
+//==============================================================================
+// Voces de la DMX (Engines/Dmx.h). No pasan por DrumKit: sus números van detrás de los de DrumVoice, tarjeta * 3 + variación
+static constexpr int firstDmxVoice = (int) DrumVoice::count;
+
+static constexpr int dmxVoice (Dmx::Card card, int variation)
+{
+    return firstDmxVoice + (int) card * Dmx::numVariations + variation;
+}
+
+// Carril de patrón -> voz. Los de tres volúmenes van en el medio y las parejas en el normal: el acento los sube
+// (dmxVoiceForStrength). Los toms, con la voz de su nota GM, para que tocar y secuenciar suenen igual
+static int dmxLaneVoice (DrumSlot slot)
+{
+    using S = DrumSlot;
+    switch (slot)
+    {
+        case S::AB:
+        case S::BD: return dmxVoice (Dmx::bass, 1);
+        case S::ES:
+        case S::SD: return dmxVoice (Dmx::snare, 1);
+        case S::CH: return dmxVoice (Dmx::hihat, 0);
+        case S::OH: return dmxVoice (Dmx::hihat, 2);
+        case S::HT: return dmxVoice (Dmx::smallToms, 0);
+        case S::MT: return dmxVoice (Dmx::smallToms, 2);
+        case S::LT: return dmxVoice (Dmx::largeToms, 0);
+        case S::RD: return dmxVoice (Dmx::cymbal, 0);
+        case S::CY: return dmxVoice (Dmx::cymbal, 2);
+        case S::TB: return dmxVoice (Dmx::perc1, 0);
+        case S::RS: return dmxVoice (Dmx::perc1, 2);
+        case S::MA: return dmxVoice (Dmx::perc2, 0);
+        case S::CP: return dmxVoice (Dmx::perc2, 2);
+        default:    return -1;
+    }
+}
+
+// Variación que corresponde a la fuerza de un golpe (0,75 = paso normal, 1 = acento, menos = suave). La DMX no tiene
+// velocidad: sus dinámicas son teclas distintas. Bombo y caja tienen tres volúmenes. Charles cerrado, pandereta, shaker y
+// ride, normal y acento. Los toms cambian de tono y no tienen acento
+static int dmxVoiceForStrength (int voice, float strength)
+{
+    constexpr float accentStrength = 0.9f;
+    constexpr float softStrength = 0.6f;
+    const auto isAccent = strength >= accentStrength;
+    const auto variation = (voice - firstDmxVoice) % Dmx::numVariations;
+    const auto cardStart = voice - variation;
+    switch ((voice - firstDmxVoice) / Dmx::numVariations)
+    {
+        case Dmx::bass:
+        case Dmx::snare:
+            if (isAccent)
+                return cardStart + 2;
+            return strength < softStrength ? cardStart : cardStart + 1;
+        case Dmx::hihat:
+        case Dmx::perc1:
+        case Dmx::perc2:
+        case Dmx::cymbal:
+            return variation == 0 && isAccent ? cardStart + 1 : voice;
+        default:
+            return voice;
+    }
+}
+
+// Tecla -> voz. El aparato de 1981 no tiene MIDI. Mapa 0: notas GM, con los seis toms del grave (41) al agudo (50).
+// Mapa 1: las 24 teclas del panel desde la nota 36, por columnas y de arriba abajo, para tener cada una a mano
+static int dmxKeyVoice (int note, int noteMap)
+{
+    constexpr int firstNote = 36;
+    constexpr int numVoices = Dmx::numCards * Dmx::numVariations;
+    if (noteMap == 1)
+    {
+        // Orden del panel; las tarjetas de la placa van en otro
+        static constexpr std::array<Dmx::Card, Dmx::numCards> panelOrder { Dmx::bass, Dmx::snare, Dmx::hihat,
+                                                                           Dmx::smallToms, Dmx::largeToms, Dmx::cymbal,
+                                                                           Dmx::perc1, Dmx::perc2 };
+        const auto key = note - firstNote;
+        if (! juce::isPositiveAndBelow (key, numVoices))
+            return -1;
+        return dmxVoice (panelOrder[(size_t) (key / Dmx::numVariations)], key % Dmx::numVariations);
+    }
+    switch (note)
+    {
+        case 35: case 36: return dmxVoice (Dmx::bass, 1);
+        case 37:          return dmxVoice (Dmx::perc1, 2);     // rimshot
+        case 38: case 40: return dmxVoice (Dmx::snare, 1);
+        case 39:          return dmxVoice (Dmx::perc2, 2);     // palmas
+        case 41:          return dmxVoice (Dmx::largeToms, 2); // tom 6, el más grave
+        case 43:          return dmxVoice (Dmx::largeToms, 1);
+        case 45:          return dmxVoice (Dmx::largeToms, 0);
+        case 47:          return dmxVoice (Dmx::smallToms, 2);
+        case 48:          return dmxVoice (Dmx::smallToms, 1);
+        case 50:          return dmxVoice (Dmx::smallToms, 0); // tom 1, el más agudo
+        case 42: case 44: return dmxVoice (Dmx::hihat, 0);
+        case 46:          return dmxVoice (Dmx::hihat, 2);
+        case 49: case 52: case 55: case 57: return dmxVoice (Dmx::cymbal, 2); // crash
+        case 51: case 53: case 59: return dmxVoice (Dmx::cymbal, 0);          // ride
+        case 54:          return dmxVoice (Dmx::perc1, 0);     // pandereta
+        case 70: case 82: return dmxVoice (Dmx::perc2, 0);     // shaker: maracas de GM y shaker de GM2
+        default:          return -1;
+    }
+}
+
 // Instrumento de patrón -> voz de cada kit (-1: el kit no lo tiene)
 static int slotVoice (int kit, DrumSlot slot)
 {
+    if (kit == kitDmx)
+        return dmxLaneVoice (slot);
     using V = DrumVoice;
     static constexpr V none = V::count;
     constexpr auto numLanes = (size_t) DrumSlot::Bass;
@@ -2390,6 +2462,8 @@ struct Tr808Panel
 static int gmVoice (int kit, int note, int map727 = 0)
 {
     using V = DrumVoice;
+    if (kit == kitDmx)
+        return dmxKeyVoice (note, map727);
     if (! drumKitInfo (kit).legacy) // kits nuevos: tecla -> carril (su mapa) -> voz
     {
         const auto lane = kitKeyLane (kit, note, map727);
@@ -2450,9 +2524,15 @@ static int gmVoice (int kit, int note, int map727 = 0)
 // Motor caja de ritmos: kit TR-808 o CR-78 tocado desde el teclado (mapa GM) y/o un patrón con reloj propio o del host
 struct DrumMachine
 {
-    void prepare (double sr) { sampleRate = sr; kit.prepare (sr); reset(); }
+    void prepare (double sr)
+    {
+        sampleRate = sr;
+        kit.prepare (sr);
+        dmx.prepare (sr);
+        reset();
+    }
     void reseed (juce::int64 seed) { kit.reseed (seed); }
-    void reset() { kit.reset(); clock.restart(); paia.restartClock(); pattern = pattern2 = -2; m808Running = m78Running = m606Running = m909Running = m727Running = false; numFlam909 = numFlam727 = 0; ledStep.store (-1, std::memory_order_relaxed); }
+    void reset() { silence(); dmxTouched.store (0); clock.restart(); paia.restartClock(); pattern = pattern2 = -2; m808Running = m78Running = m606Running = m909Running = m727Running = false; numFlam909 = numFlam727 = 0; ledStep.store (-1, std::memory_order_relaxed); }
     // PANIC (silencio total): el ritmo queda parado hasta la siguiente nota, otra elección de ritmo o Play (hilo de audio)
     void stopRhythm()
     {
@@ -2468,6 +2548,14 @@ struct DrumMachine
     DataSlot<Tr727Roms> rom727;
     // TR-707: las suyas (KoniSynth::rebuildTr707Roms; mismo formato, Tr727Roms con is707)
     DataSlot<Tr727Roms> rom707;
+    // DMX: sus 15 EPROM de sonido (KoniSynth::rebuildDmxRoms)
+    DataSlot<Dmx::Roms> romDmx;
+
+    // Teclas de instrumento del panel de la DMX (hilo de mensajes): suenan al empezar el bloque siguiente.
+    // voice: tarjeta * 3 + variación
+    void touchDmxKey (int voice) { dmxTouched.fetch_or (1u << voice); }
+    // Voces de la DMX que suenan, un bit por voz (luces del panel)
+    juce::uint32 dmxPlayingVoices() const noexcept { return dmxPlaying.load (std::memory_order_relaxed); }
 
     PaiaSequencer paia; // PAiA 3750: pads, memoria y reloj de su secuenciador
 
@@ -2514,6 +2602,11 @@ struct DrumMachine
                 trim[i] = p.paiaTrim[i] != nullptr ? p.paiaTrim[i]->load() : 0.0f;
             kit.setPaia (trim);
         }
+        const auto isDmx = kitIndex == kitDmx;
+        const auto* dmxRoms = romDmx.current.load (std::memory_order_acquire);
+        dmx.setControls (dmxControls (p));
+        if (const auto touched = dmxTouched.exchange (0); isDmx && touched != 0)
+            strikeTouchedDmxKeys (dmxRoms, touched);
         DrumKit::Settings s;
         s.tune = std::exp2 (p.drumTune->load() / 12.0);
         s.decay = std::exp2 (2.0 * p.drumDecay->load()); // -1..1 -> ×0,25..×4
@@ -2585,8 +2678,8 @@ struct DrumMachine
         // TR-909: el nivel que llega a fire es el código del DAC de acento (Tr909); aquí se lee la fila de mandos del panel
         // (giro 0..1) y se devuelve la ganancia de su LEVEL. TOTAL ACCENT = Drum Accent, 32 posiciones como el firmware
         const auto tr909 = kitIndex == kit909;
-        const auto* noteMap7 = is707 ? p.d707NoteMap : p.d727NoteMap;
-        const auto map727 = noteMap7 != nullptr ? juce::roundToInt (noteMap7->load()) : 0; // teclas del TR-727 / TR-707
+        const auto* noteMap7 = isDmx ? p.dmxNoteMap : is707 ? p.d707NoteMap : p.d727NoteMap;
+        const auto map727 = noteMap7 != nullptr ? juce::roundToInt (noteMap7->load()) : 0; // teclas del 727, el 707 o la DMX
         const auto ta909 = juce::roundToInt (31.0f * accent);
         const auto panel909 = [&p] (int voice, DrumKit::Settings& vs) -> double
         {
@@ -2625,6 +2718,11 @@ struct DrumMachine
         };
         const auto fire = [&] (int voice, float level)
         {
+            if (isDmx)
+            {
+                dmx.strike (dmxRoms, voice - firstDmxVoice, level);
+                return;
+            }
             auto vs = s;
             if (tr909)
             {
@@ -2667,6 +2765,20 @@ struct DrumMachine
         {
             return tr606 ? level606[(size_t) group606 (voice)] * vel * accent606 / 3.0f : vel * (0.75f + 0.5f * accent);
         };
+        // DMX, golpe de tecla MIDI. El mapa de 24 teclas da cada variación tal cual. En el GM la elige la velocidad: suave
+        // por debajo de 50 [E], acento desde 100 como en los demás kits. Con Velocity, la variación más fuerte y el volumen
+        // proporcional
+        const auto fireDmxKey = [&] (int voice, int velocity)
+        {
+            constexpr int softBelow = 50;
+            constexpr int accentFrom = 100;
+            auto strength = velocity >= accentFrom || continuousVelocity ? 1.0f : 0.75f;
+            if (velocity < softBelow && ! continuousVelocity)
+                strength = 0.45f;
+            const auto isExactKey = map727 == 1;
+            const auto level = continuousVelocity ? (float) velocity / 127.0f : 1.0f;
+            fire (isExactKey ? voice : dmxVoiceForStrength (voice, strength), level);
+        };
         // Ch 10: solo el canal de percusión GM (una canción multipista toca solo su batería)
         const auto ch10Only = p.drumCh10->load() > 0.5f;
         const auto heard = [ch10Only] (const juce::MidiMessage& m) { return ! ch10Only || m.getChannel() == 10; };
@@ -2692,6 +2804,18 @@ struct DrumMachine
         struct Hit { int sample, voice; float velocity; };
         std::array<Hit, 64> hits;
         int numHits = 0;
+        // Golpe de un paso de la biblioteca de ritmos, con el nivel en la escala de cada kit. vel: 1 = acento
+        const auto patternHit = [&] (int sample, int voice, float vel) -> Hit
+        {
+            const auto isAccent = vel >= 1.0f;
+            if (isDmx)
+                return { sample, dmxVoiceForStrength (voice, vel), 1.0f };
+            if (tr606)
+                return { sample, voice, level606For (voice, vel, isAccent) };
+            if (tr909)
+                return { sample, voice, code909For (voice, vel, isAccent) };
+            return { sample, voice, isAccent ? 0.75f + 0.5f * accent : vel };
+        };
         // Contador de 16 posiciones por compás, como el de 32 pasos (2 compases) del Mini Pops 7 (manual de Bucket Pops,
         // p. 5): los ritmos de vals saltan las posiciones 4-5 y 8-9; los de tresillo, una de cada 4 y van a 3 pasos por
         // tiempo. Con dos patrones se suman los golpes (matriz de diodos = OR) y los saltos (supuesto: OR, no publicado).
@@ -3629,9 +3753,7 @@ struct DrumMachine
                                 if (const auto voice = kitIndex == kit808 ? channel808 (slotVoice (kitIndex, slot), switches808)
                                                                           : slotVoice (kitIndex, slot);
                                     voice >= 0 && numHits < (int) hits.size() && ! (preset && cancelled78 (voice)))
-                                    hits[(size_t) numHits++] = { sample, voice, tr606 ? level606For (voice, vel, vel >= 1.0f)
-                                                                              : tr909 ? code909For (voice, vel, vel >= 1.0f)
-                                                                                      : vel < 1.0f ? vel : 0.75f + 0.5f * accent };
+                                    hits[(size_t) numHits++] = patternHit (sample, voice, vel);
                     }
                     // Mini Pops 7: QUIJADA, GUIRO y TAMBOURINE con su patrón fijo sobre el contador de 16 posiciones (c):
                     // en los ritmos que saltan posiciones se recorre a saltos, como el ritmo (HARDWARE.md §2)
@@ -3654,6 +3776,11 @@ struct DrumMachine
                     {
                         // Como el aparato (por defecto): nivel normal (0,75, el "x" de los patrones) o acento desde velocidad
                         // 100 (la 808 tiene un único nivel de acento global). Drum Velocity: continua (127 = acento)
+                        if (isDmx)
+                        {
+                            fireDmxKey (voice, m.getVelocity());
+                            continue;
+                        }
                         const auto vel = m.getFloatVelocity();
                         const auto accented = m.getVelocity() >= 100;
                         // TR-909 con Velocity: la ley MIDI del aparato, código = tabla[v >> 1] >> 1 (Tr909::midiCode)
@@ -3667,7 +3794,7 @@ struct DrumMachine
                         fire (voice, level);
                     }
                 if (m.isAllSoundOff())
-                    kit.reset();
+                    silence();
             }
             for (; hit < numHits && hits[(size_t) hit].sample <= i; ++hit)
                 fire (hits[(size_t) hit].voice, hits[(size_t) hit].velocity);
@@ -3698,7 +3825,10 @@ struct DrumMachine
                 y *= fadeGain78;
             for (int ch = 0; ch < out.getNumChannels(); ++ch)
                 out.addSample (ch, i, y);
+            if (dmx.isActive()) // también tras cambiar de kit: lo que sonaba acaba
+                addDmxSample (out, i, dmxRoms);
         }
+        dmxPlaying.store (dmx.playingVoices(), std::memory_order_relaxed);
         // Luz que recorre los pasos: posición entre las que suenan (un compás de 12 pasos usa los LED 1-12, como la TR-808
         // con PRE-SCALE de tresillo). Parado sin patrón o con el transporte del host detenido
         if (m808Running) // 808: el LED es el paso dentro del compás (la cara lo reparte en 1st / 2nd PART)
@@ -3741,6 +3871,51 @@ struct DrumMachine
         ledStep.store (running ? (int) (clock.lastFired % numPlayable) : -1, std::memory_order_relaxed);
         stepCount.store (running ? clock.lastFired : -1, std::memory_order_relaxed);
     }
+
+    // Corta todo lo que suena
+    void silence()
+    {
+        kit.reset();
+        dmx.reset();
+    }
+
+    static Dmx::Controls dmxControls (const Params& p)
+    {
+        Dmx::Controls controls;
+        for (size_t card = 0; card < (size_t) Dmx::numCards; ++card)
+        {
+            controls.level[card] = p.dmxLevel[card]->load();
+            controls.tune[card] = p.dmxTune[card]->load();
+        }
+        controls.volume = p.dmxVolume->load();
+        controls.isMono = p.dmxMix->load() > 0.5f;
+        controls.isSmooth = p.dmxInterp->load() > 0.5f;
+        return controls;
+    }
+
+    void strikeTouchedDmxKeys (const Dmx::Roms* roms, juce::uint32 touched)
+    {
+        for (int voice = 0; voice < Dmx::numCards * Dmx::numVariations; ++voice)
+            if ((touched >> voice & 1u) != 0)
+                dmx.strike (roms, voice, 1.0);
+    }
+
+    // La DMX es el único kit con panorama. En una salida mono, la suma del aparato
+    void addDmxSample (juce::AudioBuffer<float>& out, int index, const Dmx::Roms* roms)
+    {
+        const auto mix = dmx.render (roms);
+        if (out.getNumChannels() == 1)
+        {
+            out.addSample (0, index, (float) (0.5 * (mix.left + mix.right)));
+            return;
+        }
+        out.addSample (0, index, (float) mix.left);
+        out.addSample (1, index, (float) mix.right);
+    }
+
+    Dmx::Machine dmx;
+    std::atomic<juce::uint32> dmxTouched { 0 };
+    std::atomic<juce::uint32> dmxPlaying { 0 };
 
     // CR-78 CANCEL VOICE (OM p. 3, elemento 19; SN PDF p. 9 punto 4: se lee en cada ciclo, efecto inmediato): la voz de un
     // golpe de ritmo preset que su tecla calla. Grupos del panel: CYMBAL + HIGH HAT, BASS DRUM, SNARE DRUM, COW BELL +

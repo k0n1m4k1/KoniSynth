@@ -521,9 +521,10 @@ static APVTS::ParameterLayout createLayout()
     // kitFromModel). Insertarlo aquí y no al final no cambia la identidad de los demás en VST3, CLAP ni AU: JUCE los identifica
     // por el hash de su ID (JUCE_FORCE_USE_LEGACY_PARAM_IDS = 0). El TR-707 (2026-12-12) va en su orden, antes del 727 (índice
     // 5; el 727 pasa al 6): los presets se migran (PresetManager, formato 24) y los estados guardados (KoniSynth.cpp,
-    // drumModelVersion); una automatización grabada del selector cambia de significado
+    // drumModelVersion); una automatización grabada del selector cambia de significado. La DMX (2026-12-29) entra igual, en
+    // el índice 4: del TR-606 en adelante, uno más (formato 29 de los presets y atributo drumModelDmx de los estados)
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "drumModel", 1 }, "Drum Kit",
-                                                   StringArray { "Korg Mini Pops 7 (1966)", "PAiA 3750 Drum Set (1977)", "Roland CR-78 (1978)", "Roland TR-808 (1980)", "Roland TR-606 (1981)", "Roland TR-909 (1983)", "Roland TR-707 (1985)", "Roland TR-727 (1985)" }, 3)); // DrumMachine.h kitFromModel
+                                                   StringArray { "Korg Mini Pops 7 (1966)", "PAiA 3750 Drum Set (1977)", "Roland CR-78 (1978)", "Roland TR-808 (1980)", "Oberheim DMX (1981)", "Roland TR-606 (1981)", "Roland TR-909 (1983)", "Roland TR-707 (1985)", "Roland TR-727 (1985)" }, 3)); // DrumMachine.h kitFromModel
     {
         StringArray patterns { "Off" };
         for (const auto& r : rhythmLibrary()) patterns.add (r.name);
@@ -656,6 +657,30 @@ static APVTS::ParameterLayout createLayout()
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d707Pattern", 1 }, "TR-707 Pattern", patterns, 0));
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "d707Track", 1 }, "TR-707 Track", StringArray { "Off", "I", "II", "III", "IV" }, 0));
     }
+    // Oberheim DMX (User/Drum Machine/Oberheim DMX/HARDWARE.md): deslizadores de las ocho tarjetas y volumen general,
+    // arriba por defecto como en los demás kits de ROM. Afinación de cada tarjeta (su trimmer T1, dentro de la caja), en el
+    // centro. Salida de mezcla estéreo o mono, DAC Hold o Smooth (más limpio que el original, apagado) y mapa de teclas
+    for (const auto& [id, name] : std::initializer_list<std::pair<const char*, const char*>> {
+             { "dmxBassLevel", "DMX Bass Level" }, { "dmxSnareLevel", "DMX Snare Level" },
+             { "dmxHihatLevel", "DMX Hi-Hat Level" }, { "dmxTom1Level", "DMX Toms 1-3 Level" },
+             { "dmxTom2Level", "DMX Toms 4-6 Level" }, { "dmxPerc1Level", "DMX Perc 1 Level" },
+             { "dmxPerc2Level", "DMX Perc 2 Level" }, { "dmxCymbalLevel", "DMX Cymbal Level" },
+             { "dmxVolume", "DMX Volume" } })
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name,
+                                                      NormalisableRange<float> (0.0f, 1.0f), 1.0f, percent));
+    for (const auto& [id, name] : std::initializer_list<std::pair<const char*, const char*>> {
+             { "dmxBassTune", "DMX Bass Tune" }, { "dmxSnareTune", "DMX Snare Tune" },
+             { "dmxHihatTune", "DMX Hi-Hat Tune" }, { "dmxTom1Tune", "DMX Toms 1-3 Tune" },
+             { "dmxTom2Tune", "DMX Toms 4-6 Tune" }, { "dmxPerc1Tune", "DMX Perc 1 Tune" },
+             { "dmxPerc2Tune", "DMX Perc 2 Tune" }, { "dmxCymbalTune", "DMX Cymbal Tune" } })
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name,
+                                                      NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "dmxMix", 1 }, "DMX Mix Output",
+                                                   StringArray { "Stereo", "Mono" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "dmxInterp", 1 }, "DMX DAC",
+                                                   StringArray { "Hold", "Smooth" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "dmxNoteMap", 1 }, "DMX Keys",
+                                                   StringArray { "GM drum map", "24 keys (36-59)" }, 0));
     // PAiA 3750: los trimmers internos de sustain (R7, R15, R23, R31, R39; giro hacia la flecha = más sustain) y el del ruido
     // del SNARE (R48), MANUAL-NOTES.md §2.3. Por defecto, la posición de la unidad del vídeo de referencia (Paia3750::Osc)
     for (const auto& [id, name, def] : std::initializer_list<std::tuple<const char*, const char*, float>> {

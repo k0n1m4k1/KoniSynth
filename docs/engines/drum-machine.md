@@ -1,6 +1,6 @@
 # Drum Machine
 
-The Drum Machine engine plays eight rhythm machines, each with its own front panel and its own page:
+The Drum Machine engine plays nine rhythm machines, each with its own front panel and its own page:
 
 | Machine | Year | Sounds |
 |---|---|---|
@@ -8,6 +8,7 @@ The Drum Machine engine plays eight rhythm machines, each with its own front pan
 | [PAiA 3750 Programmable Drum Set](drum-machine/paia-3750.md) | 1977 | Twin-T oscillators and noise snare, event sequencer |
 | [Roland CR-78](drum-machine/cr-78.md) | 1978 | Analog, preset rhythms transcribed from its manual |
 | [Roland TR-808](drum-machine/tr-808.md) | 1980 | Analog, 16 sounds, its own pattern memory |
+| [Oberheim DMX](drum-machine/dmx.md) | 1981 | 24 sounds from ROM (your dumps) through 8 analog voice cards |
 | [Roland TR-606](drum-machine/tr-606.md) | 1981 | Analog, 7 voices |
 | [Roland TR-909](drum-machine/tr-909.md) | 1983 | 7 analog voices + 4 from ROM (your dumps) |
 | [Roland TR-707](drum-machine/tr-707.md) | 1985 | 15 sounds from ROM (your dumps), pattern and track memory |
@@ -28,6 +29,7 @@ ROMs, which KoniSynth does not include:
 
 | Kit | ROMs | Default folder | Without them |
 |---|---|---|---|
+| Oberheim DMX | 15 sound EPROMs, 4 KiB each (listed on [its page](drum-machine/dmx.md#what-you-need)) | `Documents/KoniSynth/ROMs/DMX` | The kit is silent; if some are missing, only their sounds are. |
 | TR-909 | Hi-hat (HN61256P C43, IC69), crash (C42, IC62) and ride (C44, IC54), 32 KiB each | `Documents/KoniSynth/ROMs/TR-909` | Hi-hats and cymbals are silent; the analog voices play. |
 | TR-707 | IC34, IC35, IC19 and IC22 (its own: 15179661-15179664), 32 KiB each; optional: the program ROM (IC13, 16 KiB) for the factory patterns | `Documents/KoniSynth/ROMs/TR-707` | The kit is silent; without IC13 the pattern memory starts empty. TR-727 ROMs in this folder are ignored. |
 | TR-727 | IC34, IC35, IC19 and IC22, 32 KiB each; optional: the OS v1.0 program ROM (IC13, 16 KiB) for the factory patterns | `Documents/KoniSynth/ROMs/TR-727` | The kit is silent; without IC13 the pattern memory starts empty. |
@@ -43,7 +45,7 @@ the panel of the selected machine (described on its page) and a side panel with 
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Kit menu (header) | Drum kit, by year: Korg Mini Pops 7 (1966), PAiA 3750 Drum Set (1977), Roland CR-78 (1978), TR-808 (1980), TR-606 (1981), TR-909 (1983), TR-707 (1985) or TR-727 (1985). Keys follow the General MIDI drum map (the TR-727 also takes its own factory keys). | 8 kits / TR-808 |
+| Kit menu (header) | Drum kit, by year: Korg Mini Pops 7 (1966), PAiA 3750 Drum Set (1977), Roland CR-78 (1978), TR-808 (1980), Oberheim DMX (1981), TR-606 (1981), TR-909 (1983), TR-707 (1985) or TR-727 (1985). Keys follow the General MIDI drum map (the TR-727 also takes its own factory keys). | 9 kits / TR-808 |
 | Velocity (switch) | Off: a MIDI note plays at the normal level, or accented from velocity 100. On: the level follows the velocity, up to the accent level at 127. Not on the PAiA 3750, which has no accent level other than ACCENT BASS. | Off / On / **Off** |
 | Tune | Tunes all drums together. | -12 to +12 st / 0 st |
 | Decay | Scales all decay times; x1 is the factory decay of each voice. | x0.25 to x4 / x1.00 |
@@ -115,7 +117,8 @@ of user rhythms are saved to the file at once; clearing cannot be undone with Un
   pattern step); velocity 100-127 plays accented.
 - **Velocity on:** the level is proportional to velocity; velocity 127 plays at the accent level.
 - Accent level = 0.75 + 0.5 x Accent, so with Accent at 50 % an accent is level 1.0. The TR-606, TR-707, TR-727 and
-  PAiA 3750 have their own accent: see their pages.
+  PAiA 3750 have their own accent: see their pages. The DMX has no accent level: velocity and accents choose between
+  its keys.
 
 ### Running a pattern
 
@@ -153,7 +156,7 @@ to patterns with 4 steps per beat; triplet patterns ignore it.
 - The Rhythm Library patterns are KoniSynth's own, written in the conventions of each style. They are **not**
   transcriptions of the Roland or Korg ROMs (the CR-78 factory rhythms and the TR-707 / TR-727 demo patterns, read from
   their manual or program ROM, are the exceptions; see their pages).
-- TR-909, TR-707 and TR-727: without your ROM dumps their ROM voices are silent (see What you need).
+- DMX, TR-909, TR-707 and TR-727: without your ROM dumps their ROM voices are silent (see What you need).
 - Per-machine limits: on each machine's page.
 
 ## Specifications
@@ -166,7 +169,8 @@ core; lower is lighter), with the time it takes to compute one block of 256 samp
 Each figure says whether it was measured or calculated; the method and the test computer are in the [Specifications
 overview](../specifications.md).
 
-Each machine has its own page with its measured CPU, memory, voices and fidelity. Common to the eight machines:
+Each machine has its own page with its measured CPU, memory, voices and fidelity (CPU and memory of the DMX: not
+measured yet). Common to all of them:
 
 | Item | Value | Notes |
 |---|---|---|

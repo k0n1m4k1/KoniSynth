@@ -158,6 +158,17 @@ static juce::File tr707RomFolder()
 
 static void setTr707RomFolder (const juce::File& folder) { setConfigText ("tr707Roms", folder.getFullPathName()); }
 
+// Igual para la DMX (clave dmxRoms, ROMs/DMX, KONI_DMX_ROMS): sus 15 EPROM de sonido, de 4 KiB cada una
+static juce::File dmxRomFolder()
+{
+    if (const auto env = juce::SystemStats::getEnvironmentVariable ("KONI_DMX_ROMS", {}); env.isNotEmpty())
+        return juce::File (env);
+    auto config = openConfig();
+    return chosenOr (config != nullptr ? config->getValue ("dmxRoms") : juce::String(), "DMX");
+}
+
+static void setDmxRomFolder (const juce::File& folder) { setConfigText ("dmxRoms", folder.getFullPathName()); }
+
 // Carpeta de firmwares del M-VAVE FM-1: una subcarpeta por firmware con sus versiones (.fwsc), p. ej. M-VAVE/FM-1_015.fwsc o
 // GHOULBOX/ghoulbox-2.4.fwsc. La elegida (clave fm1Firmware) o ROMs/FM-1. KONI_FM1_FIRMWARE (pruebas y KoniBench) la sustituye
 // sin tocar el ajuste del usuario. KoniSynth no incluye ningún firmware: los aporta el usuario

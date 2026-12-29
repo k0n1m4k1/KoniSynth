@@ -60,9 +60,13 @@ public:
             case 2: add ("Chip"); break;                                     // Casio VL-1
             case 5:                                                          // Drum Machine: según el kit
             {
-                const auto kit = index ("drumModel"); // Mini Pops, PAiA, CR-78, 808, 606, 909, 707, 727
-                if (kit <= 5) add ("Analog");
-                if (kit >= 5) add ("Sample");         // 909: platillos de ROM; 707 y 727: PCM
+                // Índices de drumModel (Layout.h): 4 DMX, 7 TR-707 y 8 TR-727, todo muestras; 6 TR-909, platillos de ROM
+                const auto kit = index ("drumModel");
+                const auto isAllSamples = kit == 4 || kit >= 7;
+                if (! isAllSamples)
+                    add ("Analog");
+                if (isAllSamples || kit == 6)
+                    add ("Sample");
                 break;
             }
             case 6: case 13: case 16: add ("FM"); break;                     // FM 6-Op, OPL, M-VAVE FM-1
@@ -153,7 +157,9 @@ public:
     // preamplificador del Minimoog (feedbackFromFormat26: la misma ganancia en pequeña señal)
     // 28 (1.2.1): tabla Glottal (LF) entre Formant Sweep y User File en wtTable / osc2WtTable / osc3WtTable: User File pasa de 6
     // a 7 (glottalFromFormat27)
-    static constexpr int formatVersion = 28;
+    // 29 (posterior a la 1.3.0): la Oberheim DMX (1981) en drumModel, en su orden (índice 4): del TR-606 en adelante, +1
+    // (drumModelFromFormat28)
+    static constexpr int formatVersion = 29;
     static int glottalFromFormat27 (int index) { return index >= 6 ? index + 1 : index; }
     // Feedback del formato 26 (ganancia x, tope 1) -> ley actual 27,6·audioTaper(x') (Synth.h): x' = log81(1 + 80·x/27,6)
     static float feedbackFromFormat26 (float x) { return x > 0.0f ? (float) (std::log1p (80.0 * x / 27.6) / std::log (81.0)) : 0.0f; }
@@ -172,6 +178,7 @@ public:
     static int drumPatternFromFormat22 (int index) { return index > 46 ? index + 12 : index; } // 0 = Off, 1-46 de la biblioteca
     static int drumModelFromFormat23 (int index) { return index >= 5 ? index + 1 : index; }    // 5 = TR-727 -> 6
     static int drumModelFromFormat24 (int index) { return index >= 1 ? index + 1 : index; }    // 1 = CR-78 -> 2
+    static int drumModelFromFormat28 (int index) { return index >= 4 ? index + 1 : index; }    // 4 = TR-606 -> 5
     static int modSourceFromFormat14 (int index) { return index >= 12 ? index + 2 : index; }
     // Formato 15 -> 16 (1.1.0): destinos de la matriz en su orden lógico, con Osc 1 Pitch (Dsp/ModMatrix.h)
     static int modDestinationFromFormat15 (int index)
@@ -1061,6 +1068,10 @@ private:
         if (from < 25)
             if (const auto it = real.find ("drumModel"); it != real.end())
                 it->second = (float) drumModelFromFormat24 (juce::roundToInt (it->second));
+        // 28 -> 29: la DMX delante del TR-606 en drumModel
+        if (from < 29)
+            if (const auto it = real.find ("drumModel"); it != real.end())
+                it->second = (float) drumModelFromFormat28 (juce::roundToInt (it->second));
         if (from < 2) // 1 -> 2: presets anteriores a "engine": thereminOn = 1 -> engine = Theremin
             if (real.count ("engine") == 0 && real.count ("thereminOn") != 0)
                 real["engine"] = real["thereminOn"] > 0.5f ? 1.0f : 0.0f;
