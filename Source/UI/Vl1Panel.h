@@ -10,9 +10,9 @@
 // 1600 x 470 px, escalado al módulo (posiciones con sx y sy por separado; tamaños con la menor, s), como el del Polivoks.
 //  - Arriba, como el aparato: la pantalla (Vl1Display, solo el LCD con su bisel "CASIO VL-TONE" y sus 9 posiciones; ocupa
 //    también el sitio de la rejilla del altavoz, que se omite), los deslizadores y conmutadores (VOLUME = Output de la cadena, BALANCE, OCTAVE, SOUND como desplegable
-//    con la serigrafía del conmutador encima y su posición ADSR al lado, MODE PLAY/CAL) y la botonera con sus colores (RESET
-//    rojo, MUSIC naranja, AUTO PLAY y ONE KEY PLAY verde azulado) y las dos serigrafías de cada tecla: la de PLAY encima, la
-//    de CAL debajo; se enciende la del modo actual.
+//    con la serigrafía del conmutador encima y su posición ADSR al lado, MODE PLAY/REC/CAL) y la botonera con sus
+//    colores (RESET rojo, MUSIC naranja, AUTO PLAY y ONE KEY PLAY verde azulado) y las dos serigrafías de cada tecla:
+//    la de PLAY encima, la de CAL debajo; se enciende la del modo actual.
 //  - Abajo, la banda del teclado del aparato: las teclas 0-9 con el nombre del ritmo serigrafiado debajo (MARCH ... BEGUINE),
 //    más OFF y USER 1-8 (añadidos), como selector del ritmo; y el bloque ADSR (añadido: en el aparato el sonido ADSR es un
 //    código de 8 cifras que se teclea en CAL) con la vista de la envolvente, A, D, SL, ST, R, Vibrato y Tremolo.
@@ -310,14 +310,19 @@ private:
 };
 
 //==============================================================================
-// Conmutador MODE (PLAY / CAL) con el aspecto de los del panel: ranura, tapa y rótulos en tinta encima. No es un parámetro
-// (el modo es de la instancia, como el ModeSwitch de Vl1Display, cuyo rótulo blanco no se leería sobre la caja crema)
+// Conmutador MODE (PLAY / REC / CAL) con el aspecto de los del panel: ranura, tapa y rótulos en tinta encima. No es un
+// parámetro: el modo es de la instancia y arranca en PLAY. Falta la posición OFF del aparato, que aquí no hace nada
 struct VlModeSwitch : juce::Component, public juce::SettableTooltipClient
 {
-    explicit VlModeSwitch (KoniSynthProcessor& p) : koni (p) {}
+    explicit VlModeSwitch (KoniSynthProcessor& p) : koni (p)
+    {
+        setTooltip ("MODE. PLAY: the keyboard plays notes. REC: the keyboard plays and stores up to 100 notes in the "
+                    "melody memory, for ONE KEY PLAY and AUTO PLAY. CAL: the keyboard (white keys G3-B5) and the "
+                    "buttons work as the VL-1 calculator and nothing sounds. Switching stops the rhythm. "
+                    "Default: PLAY.");
+    }
 
     float s = 1.0f;
-    bool shown = false;
 
     void paint (juce::Graphics& g) override
     {
@@ -327,37 +332,47 @@ struct VlModeSwitch : juce::Component, public juce::SettableTooltipClient
         const auto track = r.withSizeKeepingCentre (r.getWidth() - 4.0f * s, 14.0f * s);
         g.setColour (VlLook::slot);
         g.fillRoundedRectangle (track, 3.0f * s);
-        const auto half = track.getWidth() * 0.5f;
-        const auto cap = juce::Rectangle<float> (24.0f * s, 24.0f * s)
-                             .withCentre ({ track.getX() + half * (shown ? 1.5f : 0.5f), track.getCentreY() });
+
+        const auto positionWidth = track.getWidth() / (float) numPositions;
+        const auto capCentre = track.getX() + positionWidth * ((float) shown + 0.5f);
+        const auto cap = juce::Rectangle<float> (24.0f * s, 24.0f * s).withCentre ({ capCentre, track.getCentreY() });
         VlLook::fillCap (g, cap, 2.0f * s);
         g.setColour (juce::Colours::white.withAlpha (0.18f));
         g.fillRect (cap.withSizeKeepingCentre (1.5f * s, cap.getHeight() - 6.0f * s));
+
+        static constexpr const char* names[numPositions] { "PLAY", "REC", "CAL" }; // en el orden de VL1::Mode
         g.setFont (VlLook::font (8.0f * s));
-        g.setColour (shown ? VlLook::inkSoft : VlLook::ink);
-        g.drawText ("PLAY", labels.withWidth (half).translated (track.getX() - labels.getX(), 0.0f), juce::Justification::centred, false);
-        g.setColour (shown ? VlLook::ink : VlLook::inkSoft);
-        g.drawText ("CAL", labels.withWidth (half).translated (track.getX() - labels.getX() + half, 0.0f), juce::Justification::centred, false);
+        for (int i = 0; i < numPositions; ++i)
+        {
+            const auto label = labels.withX (track.getX() + positionWidth * (float) i).withWidth (positionWidth);
+            g.setColour (i == shown ? VlLook::ink : VlLook::inkSoft);
+            g.drawText (names[i], label, juce::Justification::centred, false);
+        }
     }
 
+    // La posición en la que se pulsa
     void mouseDown (const juce::MouseEvent& e) override
     {
-        if (! e.mods.isPopupMenu())
-            koni.setVl1CalMode (! koni.isVl1CalMode());
+        if (e.mods.isPopupMenu())
+            return;
+        const auto clicked = juce::jlimit (0, numPositions - 1, e.x * numPositions / juce::jmax (1, getWidth()));
+        koni.setVl1Mode ((VL1::Mode) clicked);
         refresh();
     }
 
     void refresh()
     {
-        if (koni.isVl1CalMode() != shown)
-        {
-            shown = ! shown;
-            repaint();
-        }
+        const auto current = (int) koni.getVl1Mode();
+        if (current == shown)
+            return;
+        shown = current;
+        repaint();
     }
 
 private:
+    static constexpr int numPositions = 3;
     KoniSynthProcessor& koni;
+    int shown = 0;
 };
 
 //==============================================================================
@@ -371,7 +386,7 @@ struct VlKey : MidiActionButton<juce::Button>
     bool lit = false, ring = false; // ring: ONE KEY PLAY (aro impreso en la tapa)
     juce::String text;
     float s = 1.0f;
-    std::function<void (bool)> onHold; // TEMPO: pulsado / soltado
+    std::function<void (bool)> onHold; // TEMPO y ONE KEY PLAY: pulsada / soltada
 
     void buttonStateChanged() override
     {
@@ -562,10 +577,8 @@ public:
         add ("vl1Vibrato", K::knob, 1505, 296, 50, 62, addition ("vl1Vibrato")).showValue = true;
         add ("vl1Tremolo", K::knob, 1505, 376, 50, 62, addition ("vl1Tremolo")).showValue = true;
 
-        // Pantalla (solo el LCD) y el selector PLAY / CAL, en su sitio del panel (con el texto de ayuda del de Vl1Display)
-        display.setLcdOnly (true);
+        // Pantalla (solo el LCD) y el selector de modo, en su sitio del panel
         addAndMakeVisible (display);
-        mode.setTooltip (display.modeSwitch.getTooltip());
         addAndMakeVisible (mode);
 
         // SOUND: desplegable (más cómodo que el conmutador deslizante del aparato) con la cifra del código ADSR
@@ -576,19 +589,26 @@ public:
         sound.setTooltip ("SOUND: " + paramTooltip (koni.apvts, "vl1Sound"));
         addAndMakeVisible (sound);
 
-        // Botonera: el orden y las acciones de Vl1Display (VL1Calculator::keyReset + k; 9 = ADSR, el selector de sonido)
+        // Botonera: tecla k = VL1Calculator::keyReset + k; 9 = ADSR, el selector de sonido
         const std::array<juce::String, 10> tips {
-            "RESET (PLAY): stops the rhythm, the notes and the demo. AC (CAL): clears everything except the memory.",
-            "DEL: only used for recording on the VL-1 (not available here). C (CAL): clears the number being entered or the error.",
+            "RESET (PLAY, REC): stops the rhythm, the notes, AUTO PLAY and the demo, and goes back to the start of the "
+            "melody. AC (CAL): clears everything except the memory.",
+            "DEL (REC): deletes the last note stored, or the one ONE KEY PLAY has just played; the next key takes its "
+            "place. DEL (PLAY): then AUTO PLAY plays the melody 4 times. C (CAL): clears the number being "
+            "entered or the error.",
             "TEMPO up (PLAY): tempo +1, up to +9. Holding it makes the vibrato a notch faster, like the VL-1. Square root (CAL).",
             "TEMPO down (PLAY): tempo -1, down to -9. Holding it makes the vibrato a notch faster, like the VL-1. Percent (CAL).",
             "RHYTHM (PLAY): then press a key 0-9 to start a rhythm (0 = March ... 9 = Beguine); that key does not sound. RESET "
             "stops it, as on the VL-1.",
-            "ML-C: only used for recording on the VL-1 (not available here). MC (CAL): clears the memory.",
+            "ML-C (REC): clears the melody and sets the tempo to 0. MC (CAL): clears the memory.",
             "MUSIC (PLAY): plays the VL-1 demo (German Folk Song, 4 times, tempo set to 4); press again or RESET to stop it. "
             "MR (CAL): recalls the memory.",
-            "AUTO PLAY: plays recorded notes on the VL-1 (not available here). M- (CAL): subtracts the result from the memory.",
-            "ONE KEY PLAY: steps through recorded notes on the VL-1 (not available here). M+ (CAL): adds the result to the memory.",
+            "AUTO PLAY: plays the melody stored in REC, with its rhythm; press again to pause and to go on, RESET to "
+            "stop. TEMPO, SOUND and OCTAVE work while it plays. DEL first: 4 times. M- (CAL): subtracts the result "
+            "from the memory.",
+            "ONE KEY PLAY: each press plays the next note of the melody stored in REC, for as long as you hold it. In "
+            "REC it also stores your timing, and keys pressed after it insert notes there. M+ (CAL): adds the result "
+            "to the memory.",
             "ADSR (the ADSR position of the VL-1 sound selector): when lit, the sound is the 8-digit code stored in the calculator "
             "memory (waveform, A, D, SL, ST, R, V, T), loaded on switching back to PLAY or on turning ADSR on. To program it: CAL, "
             "MC, type the 8 digits, M+, PLAY. The ADSR block below sets the same values with controls. Default: off." };
@@ -606,6 +626,8 @@ public:
                 b.onClick = [this, k] { koni.vl1Key (VL1Calculator::keyReset + k); };
             if (k == 2 || k == 3)
                 b.onHold = [this] (bool held) { koni.setVl1TempoHeld (held && ! koni.isVl1CalMode()); };
+            if (k == 8)
+                b.onHold = [this] (bool held) { koni.setVl1OneKeyHeld (held); };
             addAndMakeVisible (b);
         }
         keys[0].cap = VlLook::reset;
@@ -622,6 +644,7 @@ public:
         oneKeyTwin.action = MidiLearn::actionVl1OneKey;
         oneKeyTwin.setTriggeredOnMouseDown (true);
         oneKeyTwin.setWantsKeyboardFocus (false);
+        oneKeyTwin.onHold = [this] (bool held) { koni.setVl1OneKeyHeld (held); };
         oneKeyTwin.onClick = [this] { koni.vl1Key (VL1Calculator::keyOneKey); };
         addAndMakeVisible (oneKeyTwin);
 
@@ -796,14 +819,14 @@ private:
             rhythmKeys.shownIndex = rhythmKeys.current();
             rhythmKeys.repaint();
         }
-        // Botonera: encendida (en marcha) e inerte (sin función en el modo actual, 35 %), como en Vl1Display
-        const auto cal = koni.isVl1CalMode(), demo = koni.isVl1DemoPlaying(), armed = koni.isVl1RhythmArmed(), adsr = koni.isVl1Adsr();
+        // Botonera: encendida (en marcha) e inerte (sin función en el modo actual, 35 %)
+        const auto cal = koni.isVl1CalMode();
+        const auto demo = koni.isVl1DemoPlaying();
         for (int k = 0; k < 10; ++k)
         {
             auto& b = keys[(size_t) k];
-            const auto inert = cal ? k == 4 : (k == 1 || k == 5 || k == 7 || k == 8 || (k == 4 && demo));
-            const auto lit = (k == 9 && adsr) || (! cal && ((k == 6 && demo) || (k == 4 && armed)));
-            const auto alpha = inert ? 0.35f : 1.0f;
+            const auto lit = isKeyLit (k);
+            const auto alpha = isKeyInert (k) ? 0.35f : 1.0f;
             // El alfa se guarda en 8 bits (0,35 -> 89/255 = 0,349): compararlo exacto repintaba las teclas inertes en cada tic
             if (b.lit != lit || std::abs (b.getAlpha() - alpha) > 0.01f)
             {
@@ -826,6 +849,46 @@ private:
         {
             shownCal = cal;
             repaint();
+        }
+    }
+
+    // Teclas de la botonera, en el orden de keys
+    enum PanelKey
+    {
+        resetKey, delKey, tempoUpKey, tempoDownKey, rhythmKey,
+        mlcKey, musicKey, autoPlayKey, oneKeyPlayKey, adsrKey
+    };
+
+    bool isKeyLit (int key) const
+    {
+        if (key == adsrKey)
+            return koni.isVl1Adsr();
+        if (koni.isVl1CalMode())
+            return false;
+        switch (key)
+        {
+            case delKey:      return koni.isVl1RepeatArmed();
+            case rhythmKey:   return koni.isVl1RhythmArmed();
+            case musicKey:    return koni.isVl1DemoPlaying();
+            case autoPlayKey: return koni.isVl1AutoPlayOn();
+            default:          return false;
+        }
+    }
+
+    // Sin función ahora mismo: las de la melodía, mientras no haya ninguna grabada
+    bool isKeyInert (int key) const
+    {
+        const auto currentMode = koni.getVl1Mode();
+        if (currentMode == VL1::Mode::cal)
+            return key == rhythmKey;
+        switch (key)
+        {
+            case rhythmKey:     return koni.isVl1DemoPlaying();
+            case mlcKey:        return currentMode != VL1::Mode::rec || ! koni.hasVl1Melody();
+            case delKey:
+            case autoPlayKey:
+            case oneKeyPlayKey: return ! koni.hasVl1Melody();
+            default:            return false;
         }
     }
 

@@ -26,6 +26,7 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include <array>
 #include "../Source/Midi/MonoNoteFilter.h" // monotest: filtro Mono / Legato (sin el plugin)
 #include "../Source/Engines/VL1Calculator.h" // calctest: calculadora del VL-1 (sin el plugin)
+#include "../Source/Engines/VL1Recorder.h" // vl1rectest: melodía grabada del VL-1 (sin el plugin)
 #include <thread>
 #include "../Source/SimdUnison.h"
 #include "../Source/Engines/DdspModel.h" // ddsptest: decodificador DDSP contra una referencia (sin el plugin)
@@ -1945,6 +1946,169 @@ int formulaTest (const juce::File& dir, const juce::File& outDir)
     return count > 0 && failures == 0 ? 0 : 1;
 }
 
+// vl1rectest: melodía grabada del VL-1 (Source/Engines/VL1Recorder.h) contra el procedimiento de su manual (p. 16-22)
+struct MelodyRig
+{
+    VL1Recorder recorder;
+
+    void wait (int ticks)
+    {
+        for (int i = 0; i < ticks; ++i)
+            recorder.tick();
+    }
+
+    // Toca una tecla en REC: suena gate ticks y la siguiente llega a los step
+    void play (int key, int gate, int step)
+    {
+        recorder.record (key);
+        wait (gate);
+        recorder.closeNote (key);
+        wait (step - gate);
+    }
+
+    // "nota:duración:distancia" de cada nota guardada
+    juce::String stored() const
+    {
+        juce::StringArray words;
+        for (int i = 0; i < recorder.size(); ++i)
+        {
+            const auto& note = recorder.note (i);
+            words.add (juce::String (note.key) + ":" + juce::String (note.gate) + ":" + juce::String (note.step));
+        }
+        return words.joinIntoString (" ");
+    }
+
+    // Lo que toca Auto Play: "+nota@tick", "-@tick" al soltar y "fin@tick"
+    juce::String heard (int ticks)
+    {
+        juce::StringArray words;
+        for (int tick = 0; tick < ticks; ++tick)
+        {
+            const auto cue = recorder.tick();
+            if (cue.releasesNote)
+                words.add ("-@" + juce::String (tick));
+            if (cue.noteToStart >= 0)
+                words.add ("+" + juce::String (cue.noteToStart) + "@" + juce::String (tick));
+            if (cue.hasFinished)
+                words.add ("fin@" + juce::String (tick));
+        }
+        return words.joinIntoString (" ");
+    }
+};
+
+int vl1RecorderTest()
+{
+    int fails = 0;
+    const auto check = [&fails] (const char* what, const juce::String& got, const juce::String& expected)
+    {
+        const auto ok = got == expected;
+        std::printf ("%s %-46s -> %s (esperado %s)\n", ok ? "OK   " : "FALLO", what, got.toRawUTF8(),
+                     expected.toRawUTF8());
+        if (! ok)
+            ++fails;
+    };
+    const auto recordThree = [] (MelodyRig& rig)
+    {
+        rig.play (60, 6, 8);
+        rig.play (62, 4, 16);
+        rig.play (64, 10, 12);
+    };
+    {
+        MelodyRig rig;
+        recordThree (rig);
+        check ("REC guarda duraciones y distancias", rig.stored(), "60:6:8 62:4:16 64:10:16");
+        rig.recorder.startAutoPlay (1);
+        check ("AUTO PLAY la repite igual", rig.heard (60), "+60@0 -@6 +62@8 -@12 +64@24 -@34 fin@34");
+        rig.recorder.startAutoPlay (VL1Recorder::repeatPlays);
+        const auto fourTimes = rig.heard (200);
+        const auto numEvents = juce::StringArray::fromTokens (fourTimes, " ", {}).size();
+        check ("DEL y AUTO PLAY: cuatro veces", juce::String (numEvents), "25");
+        check ("  y acaba en 4 x 34 ticks", fourTimes.fromLastOccurrenceOf (" ", false, false), "fin@136");
+    }
+    {
+        MelodyRig rig;
+        recordThree (rig);
+        rig.recorder.startAutoPlay (1);
+        const auto before = rig.heard (10);
+        rig.recorder.togglePause();
+        const auto paused = rig.heard (50);
+        rig.recorder.togglePause();
+        check ("Pausa: calla y sigue donde estaba", before + " | " + paused + " | " + rig.heard (30),
+               "+60@0 -@6 +62@8 |  | -@2 +64@14 -@24 fin@24");
+    }
+    {
+        MelodyRig rig;
+        recordThree (rig);
+        rig.recorder.removePrevious();
+        rig.play (65, 3, 5);
+        check ("DEL y otra tecla: la sustituye", rig.stored(), "60:6:8 62:4:16 65:3:16");
+        rig.recorder.rewind();
+        rig.recorder.playNext (false);
+        rig.recorder.playNext (false);
+        rig.recorder.removePrevious();
+        rig.recorder.record (63);
+        rig.wait (2);
+        rig.recorder.closeNote (63);
+        check ("Corregir una de en medio no mueve el resto", rig.stored(), "60:6:8 63:2:16 65:3:16");
+    }
+    {
+        MelodyRig rig;
+        recordThree (rig);
+        juce::String played;
+        rig.recorder.rewind();
+        for (int i = 0; i < 4; ++i)
+            played << rig.recorder.playNext (false) << " ";
+        check ("ONE KEY PLAY: en orden y vuelve a empezar", played.trim(), "60 62 64 60");
+        check ("  sin cambiar lo grabado", rig.stored(), "60:6:8 62:4:16 64:10:16");
+        rig.recorder.rewind();
+        for (int i = 0; i < 3; ++i)
+        {
+            const auto key = rig.recorder.playNext (true);
+            rig.wait (3);
+            rig.recorder.closeNote (key);
+            rig.wait (17);
+        }
+        check ("  en REC graba el ritmo con que se pulsa", rig.stored(), "60:3:20 62:3:20 64:3:16");
+    }
+    {
+        MelodyRig rig;
+        recordThree (rig);
+        rig.recorder.rewind();
+        rig.recorder.playNext (true);
+        const auto isInserted = rig.recorder.record (61) == VL1Recorder::Stored::inserted;
+        check ("Insertar en medio avisa", isInserted ? "sí" : "no", "sí");
+        const auto insertedKey = juce::String (rig.recorder.note (1).key);
+        check ("  y queda en su sitio", insertedKey + " " + juce::String (rig.recorder.size()), "61 4");
+    }
+    {
+        MelodyRig rig;
+        for (int i = 0; i < VL1Recorder::capacity; ++i)
+            rig.play (60 + i % 12, 1, 2);
+        const auto isFull = rig.recorder.record (72) == VL1Recorder::Stored::memoryFull;
+        check ("La nota 101 no entra y se avisa", (isFull && rig.recorder.isOverflowShown() ? "sí " : "no ")
+                                                       + juce::String (rig.recorder.size()), "sí 100");
+        SharedMelody shared;
+        shared.store (rig.recorder);
+        SharedMelody restored;
+        restored.fromText (shared.toText());
+        MelodyRig loaded;
+        restored.loadInto (loaded.recorder);
+        check ("Guardar y cargar da la misma melodía", loaded.stored() == rig.stored() ? "igual" : "distinta", "igual");
+    }
+    {
+        MelodyRig rig;
+        const auto starts = rig.recorder.startAutoPlay (1);
+        check ("Sin melodía no hace nada", juce::String (rig.recorder.playNext (false)) + (starts ? " sí" : " no"),
+               "-1 no");
+        SharedMelody damaged;
+        damaged.fromText ("0 zz ffffffff");
+        damaged.loadInto (rig.recorder);
+        check ("Un texto dañado queda en rango", rig.stored(), "0:1:1 0:1:1 127:4095:8191");
+    }
+    std::printf ("%d fallos\n", fails);
+    return fails == 0 ? 0 : 1;
+}
+
 // paiatest: secuenciador de la PAiA 3750 (Source/Engines/PaiaSequencer.h) contra el procedimiento de su manual (p. 17-21)
 struct PaiaRig
 {
@@ -1987,6 +2151,15 @@ struct PaiaRig
     }
 };
 
+// Pasos que da el reloj de ritmos en 2 s, a 4 por negra, con su tempo propio a 60 BPM
+int stepsInTwoSeconds (StepClock& clock, const StepClock::Transport& transport)
+{
+    int steps = 0;
+    for (int done = 0; done < (int) (2.0 * kSampleRate); done += kBlockSize)
+        clock.process (kBlockSize, kSampleRate, 60.0, 4, 0.0, transport, [&steps] (int, long long) { ++steps; });
+    return steps;
+}
+
 int paiaTest()
 {
     using P = PaiaSequencer;
@@ -1997,6 +2170,14 @@ int paiaTest()
         std::printf ("%s %-46s -> %s (esperado %s)\n", ok ? "OK   " : "FALLO", what, got.toRawUTF8(), expected.toRawUTF8());
         if (! ok) ++fails;
     };
+    {
+        StepClock clock;
+        const StepClock::Transport stopped { 120.0, 8.3, false }, freeRun { 120.0, 8.3, true, true };
+        check ("Sync, host parado: espera", juce::String (stepsInTwoSeconds (clock, stopped)), "0");
+        check ("Free run: 16 pasos al tempo del host (120)", juce::String (stepsInTwoSeconds (clock, freeRun)), "16");
+        stepsInTwoSeconds (clock, stopped);
+        check ("Sync apagado tras esperar: 8 pasos a 60", juce::String (stepsInTwoSeconds (clock, {})), "8");
+    }
     // Principal: 4 (BASS), REST, 5 (SNARE), REPEAT. Puente: 1 (CLAVE), 2 (TOM), REPEAT
     const auto programBoth = [] (PaiaRig& rig)
     {
@@ -2114,6 +2295,8 @@ int main (int argc, char** argv)
         return schedTest();
     if (argc >= 2 && juce::String (argv[1]) == "calctest")
         return calcTest();
+    if (argc >= 2 && juce::String (argv[1]) == "vl1rectest")
+        return vl1RecorderTest();
     if (argc >= 2 && juce::String (argv[1]) == "paiatest")
         return paiaTest();
     if (argc >= 2 && juce::String (argv[1]) == "skintest")

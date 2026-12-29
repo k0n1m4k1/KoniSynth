@@ -78,6 +78,7 @@ the figures of its manual (8 digits plus one position on the left), It takes the
 switch selects the mode:
 
 - **PLAY** (default): the keyboard plays notes.
+- **REC**: the keyboard plays and stores the notes in the melody memory (up to 100). See *Recording a melody* below.
 - **CAL**: the VL-1 calculator. The white keys G3-B5 (MIDI 55-83, also on the on-screen keyboard) are its keys, as printed
   on the VL-1 keyboard: +/-, ., 0-9, ÷, ×, −, +, =. Nothing sounds. Click the display to type with the computer keyboard
   too: digits, `. + - * / =` (or Enter), `%`, `R` (square root), `N` (+/-), Backspace (C), Esc (AC). 8 digits; `E` marks
@@ -90,14 +91,14 @@ for MIDI Learn. The two ONE KEY PLAY keys do the same:
 | Button | PLAY | CAL |
 |---|---|---|
 | RESET / AC | Stops the rhythm, the notes and the demo | Clears everything but the memory |
-| DEL / C | - (recording, not available) | Clears the number being entered or the error |
+| DEL / C | REC: deletes the last note stored or played. PLAY: then AUTO PLAY plays the melody 4 times | Clears the number being entered or the error |
 | ▲TEMPO / √ | Tempo +1. Held: vibrato and tremolo a notch faster, as on the VL-1 | Square root |
 | ▼TEMPO / % | Tempo -1. Held: as above | Percent |
 | RHYTHM | Then a key 0-9 starts that rhythm (0 March ... 9 Beguine); that key does not sound. With a rhythm playing, it stops it (the Rhythm menu shows Off) and the keys keep playing notes; **Play** in the rhythm box resumes it. On the VL-1 only RESET stops the rhythm: stopping with RHYTHM is a KoniSynth addition | - |
-| ML-C / MC | - (recording, not available) | Clears the memory |
+| ML-C / MC | REC only: clears the melody and sets the tempo to 0 | Clears the memory |
 | MUSIC / MR | Plays the demo; press again or RESET to stop | Recalls the memory |
-| AUTO PLAY / M− | - (recording, not available) | Subtracts the result from the memory |
-| ONE KEY / M+ | - (recording, not available) | Adds the result to the memory |
+| AUTO PLAY / M− | Plays the melody; press again to pause and to go on, RESET to stop | Subtracts the result from the memory |
+| ONE KEY / M+ | Each press plays the next note of the melody, for as long as you hold it | Adds the result to the memory |
 | ADSR (next to SOUND) | The VL-1 sound selector set to ADSR (lit when on): the sound comes from the memory code | Same; while lit, the computer keyboard's `+` and `-` are M+ and MC |
 
 **Programming a sound (ADSR, manual chapter IX).** Turn ADSR on, switch to CAL, press MC, type the 8 digits (waveform, A,
@@ -105,6 +106,23 @@ D, SL, ST, R, V, T; the numeric keypad works with the display focused), press M+
 controls of the ADSR block take the code (one undo step). A leading 0 cannot be typed, as on the VL-1: `00453200` is
 entered as `453200` and still reads as Piano. A negative or decimal memory leaves the sound as it was (the manual does not
 say what the VL-1 does). ADSR belongs to the instance and starts off; it is not saved in presets.
+
+**Recording a melody (manual chapters VII and VIII).** There are two ways:
+
+- *Play it.* Set MODE to REC, press ML-C, play, and press RESET. Each note keeps its length and its place.
+- *Notes first, timing later.* Store the notes in REC at any speed and press RESET. Then play the whole melody with ONE KEY
+  PLAY, still in REC: the timing of your presses becomes the timing of the melody. Press RESET.
+
+Then set MODE to PLAY and use AUTO PLAY or ONE KEY PLAY. To add a rhythm, start it before you record and again before AUTO
+PLAY. It stops after the last note. TEMPO changes the speed of both, and SOUND and OCTAVE can be changed while it plays.
+
+To correct a note, step to it with ONE KEY PLAY in REC, press DEL and play the right one. To insert notes, step to the place
+and play them. To add another tune, step to the end first. A beep marks each correction. When the 100 notes are used, dots
+appear on the display and no more are stored.
+
+The melody is saved with the project, not in presets. With Sync on and the host playing, it follows the host tempo. The
+keyboard does nothing while AUTO PLAY runs. The manual does not say what the beep sounds like (KoniSynth uses the Peek
+sound), nor how long the last note lasts before the melody repeats (here, its own length).
 
 **Demo (MUSIC).** The VL-1's "German Folk Song" with its own sounds and rhythms: four rounds of 56 beats (Swing, Rock 1,
 Rock 2, Beguine), tempo set to 4. It plays on the VL-1's own clock even with Sync on, and the keyboard does nothing while

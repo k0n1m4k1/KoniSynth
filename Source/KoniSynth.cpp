@@ -64,6 +64,7 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "Dsp/StepClock.h" // antes del VL-1, que también lo usa
 
 #include "Engines/VL1Demo.h"       // demo de la tecla MUSIC
+#include "Engines/VL1Recorder.h"   // melodía grabada: antes del motor
 #include "Engines/VL1.h"
 #include "Engines/VL1Calculator.h" // modo CAL
 
@@ -1273,7 +1274,7 @@ public:
             panicRequested = true;
         // Botonera del VL-1 por MIDI learn en PLAY: en este mismo bloque (un ritmo elegido con RHYTHM arranca sin los 20 ms
         // del sondeo). En CAL quedan para pollActions: la calculadora es del hilo de mensajes
-        if (! vl1.calMode.load())
+        if (! vl1.isCalMode())
             for (int k = MidiLearn::actionVl1Reset; k <= MidiLearn::actionVl1OneKey; ++k)
                 if (midiLearn.takeAction (k))
                     vl1PlayKey (VL1Calculator::keyReset + (k - MidiLearn::actionVl1Reset));
@@ -2296,6 +2297,8 @@ public:
             xml->setAttribute (paiaAttribute, 1);      // drumModel con la PAiA 3750 en el 1; sin la marca, un índice menos desde el 1
             xml->setAttribute (format27Attribute, 1);  // ancho propio de Osc 2 y Feedback con la ley del preamplificador (formato 27)
         xml->setAttribute (glottalAttribute, 1);   // tablas con Glottal (LF) en el 6; sin la marca, User File era el 6
+            // Melodía grabada del VL-1: con el proyecto, como la que mantienen las pilas del aparato; no en los presets
+            xml->setAttribute (vl1MelodyAttribute, vl1.melody.toText());
             // PAiA 3750: SAVE y SCORE; con SAVE en ON, su memoria (256 bytes en hexadecimal) va con el proyecto, como la pila que
             // la mantiene en el aparato. Con SAVE en off se pierde al cerrar, como al apagarlo (MANUAL-NOTES.md §3.1)
             {
@@ -2330,6 +2333,7 @@ public:
     static constexpr const char* rhythms58Attribute = "rhythms58";
     static constexpr const char* tr707Attribute = "drumModel707";
     static constexpr const char* paiaAttribute = "drumModelPaia";
+    static constexpr const char* vl1MelodyAttribute = "vl1Melody";
     static constexpr const char* format27Attribute = "osc2PwFeedback";
     static constexpr const char* glottalAttribute = "wtGlottal";
     //==============================================================================
@@ -2797,6 +2801,10 @@ public:
                             e->setAttribute ("value", def);
                         }
 
+                // Sin el atributo (proyectos anteriores), la melodía queda vacía
+                vl1.melody.fromText (xml->getStringAttribute (vl1MelodyAttribute));
+                vl1.melodyLoadRequest = true;
+                xml->removeAttribute (vl1MelodyAttribute);
                 apvts.replaceState (juce::ValueTree::fromXml (*xml));
                 syncPresetLearn(); // asignaciones del preset ("midiMap"): ya, sin esperar al sondeo (render sin bucle de mensajes)
                 presetManager.invalidateSnapshot();
@@ -3126,10 +3134,10 @@ public:
 
     // Botonera del VL-1 (VL1Calculator::Key; hilo de mensajes): la pulsan la pantalla del motor, el teclado del ordenador
     // y las acciones con MIDI learn. En CAL todo va a la calculadora; en PLAY, lo que hace cada botón según el manual
-    // (caps. VI y X). DEL, ML-C, AUTO PLAY y ONE KEY PLAY no hacen nada en PLAY: son del modo REC, que no existe aquí
+    // (caps. VI y X), y DEL, ML-C, AUTO PLAY y ONE KEY PLAY, los de la melodía grabada (caps. VII y VIII)
     void vl1Key (int key)
     {
-        if (vl1.calMode.load())
+        if (vl1.isCalMode())
             vl1Calc.input (key);
         else
             vl1PlayKey (key);
@@ -3182,29 +3190,56 @@ public:
                     vl1.rhythmArmed = true; // como el aparato: espera la tecla, sin límite de tiempo
                 break;
             }
+            // Melodía grabada (Engines/VL1Recorder.h). ML-C solo actúa en REC: borra la melodía y deja el tempo a 0
+            // (VL1.cpp del emulador, OnMlc)
+            case VL1Calculator::keyDel:
+                vl1.melodyKeys.fetch_or (VL1::deleteKey);
+                break;
+            case VL1Calculator::keyMlc:
+                if (vl1.mode.load() != VL1::Mode::rec || demoOn)
+                    break;
+                setPlain ("vl1Rhythm", 0.0f);
+                setPlain ("vl1Tempo", 0.0f);
+                vl1.melodyKeys.fetch_or (VL1::clearKey);
+                break;
+            case VL1Calculator::keyAutoPlay:
+                vl1.melodyKeys.fetch_or (VL1::autoPlayKey);
+                break;
+            case VL1Calculator::keyOneKey:
+                vl1.melodyKeys.fetch_or (VL1::oneKeyPlayKey);
+                break;
             default:
                 break;
         }
     }
     // Modo del selector del VL-1 (de la instancia, no se guarda: arranca en PLAY). Cambiarlo para el ritmo (manual, cap. VI)
-    void setVl1CalMode (bool cal)
+    void setVl1Mode (VL1::Mode newMode)
     {
-        if (cal == vl1.calMode.load()) return;
+        const auto oldMode = vl1.mode.load();
+        if (newMode == oldMode)
+            return;
         if (auto* prm = apvts.getParameter ("vl1Rhythm"))
             prm->setValueNotifyingHost (0.0f);
         vl1.rhythmArmed = false;
-        vl1.calMode = cal;
+        vl1.mode = newMode;
         vl1.resetRequest = true;
-        if (! cal && vl1Adsr)
+        if (oldMode == VL1::Mode::cal && vl1Adsr)
             applyVl1AdsrMemory();
     }
-    bool isVl1CalMode() const { return vl1.calMode.load(); }
+    VL1::Mode getVl1Mode() const { return vl1.mode.load(); }
+    bool isVl1CalMode() const { return vl1.isCalMode(); }
+    // Melodía grabada: para la botonera y la pantalla
+    bool hasVl1Melody() const { return vl1.melody.size() > 0; }
+    bool isVl1AutoPlayOn() const { return vl1.autoPlayOn.load(); }
+    bool isVl1RepeatArmed() const { return vl1.repeatArmed.load(); }
+    bool isVl1MemoryFull() const { return vl1.memoryFull.load(); }
+    void setVl1OneKeyHeld (bool held) { vl1.oneKeyHeld = held; }
     // Selector de sonido en ADSR (manual, cap. IX): en PLAY el sonido es el código de 8 cifras de la memoria de la
     // calculadora. Se lee al pasar a PLAY y al encender el selector en PLAY. De la instancia, no se guarda: arranca apagado
     void setVl1Adsr (bool on)
     {
         vl1Adsr = on;
-        if (on && ! vl1.calMode.load())
+        if (on && ! vl1.isCalMode())
             applyVl1AdsrMemory();
     }
     bool isVl1Adsr() const { return vl1Adsr; }
@@ -3240,7 +3275,7 @@ public:
     // mensajes (botón de la cabecera de VL-1 Rhythm y su MIDI learn, desde pollActions)
     void toggleVl1Rhythm()
     {
-        if (isVl1DemoPlaying() || vl1.calMode.load())
+        if (isVl1DemoPlaying() || vl1.isCalMode())
             return;
         auto* prm = apvts.getParameter ("vl1Rhythm");
         if (prm == nullptr)
@@ -3351,6 +3386,9 @@ public:
         if (const auto r = vl1.rhythmPicked.exchange (-1); r >= 0)
             if (auto* prm = apvts.getParameter ("vl1Rhythm"))
                 prm->setValueNotifyingHost (prm->convertTo0to1 ((float) (r + 1)));
+        if (vl1.rhythmEnded.exchange (false)) // el ritmo acabó con la melodía grabada
+            if (auto* prm = apvts.getParameter ("vl1Rhythm"))
+                prm->setValueNotifyingHost (prm->convertTo0to1 (0.0f));
         if (midiLearn.takeAction (MidiLearn::actionVl1RhythmRun))
             toggleVl1Rhythm();
         syncPresetLearn(); // asignaciones de MIDI learn del preset <-> su propiedad "midiMap"
@@ -3699,8 +3737,9 @@ private:
     VL1 vl1;
     VL1Calculator vl1Calc; // modo CAL del VL-1 (hilo de mensajes)
 
-    // Transporte de los ritmos con Sync: el del host. Parado y con Free run, uno propio a su tempo, para tocar o escuchar un
-    // ritmo sin poner en marcha el host. El VL-1 cuenta desde ppq, y vuelve a 0 cada vez que su ritmo arranca
+    // Transporte de los ritmos con Sync: el del host. Parado y con Free run, uno propio a su tempo, para tocar o
+    // escuchar un ritmo sin poner en marcha el host. El VL-1 cuenta desde ppq, y vuelve a 0 cada vez que su ritmo
+    // arranca
     StepClock::Transport rhythmTransport (const Arpeggiator::HostTime& host, int numSamples)
     {
         const auto isVl1Running = params.vl1Rhythm->load() > 0.5f;

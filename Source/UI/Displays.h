@@ -786,116 +786,28 @@ private:
 //  - CAL: el número de la calculadora alineado a la derecha con su signo y punto decimal, y los indicadores E (error), M
 //    (memoria), K (constante) y el operador (Lcd.cpp ShowString del emulador de PolyValens). Su sitio encima de las cifras
 //    es una elección de interfaz (no medido en el aparato)
-// Debajo, la botonera del panel con sus dos serigrafías (función en PLAY / en CAL); la que vale en el modo actual va
-// encendida. En la cabecera de la sección, el selector PLAY/CAL (modeSwitch, lo coloca el editor). En CAL, con el foco en
-// la pantalla, el teclado del ordenador también teclea en la calculadora.
+//  - REC: si se intenta grabar más de 100 notas, puntos en las siete posiciones de la derecha (figura de la p. 18)
+// La botonera y el selector de modo están en el panel (UI/Vl1Panel.h). En CAL, con el foco en la pantalla, el teclado
+// del ordenador también teclea en la calculadora.
 // Elecciones de interfaz: el tempo se ve 2 s al cambiarlo, con RESET y al arrancar la demo; el teclado del VL-1 va de Sol a
 // Si (17 teclas blancas, p. 18) y aquí las notas MIDI 60-71 son la octava central, las de debajo la baja y desde la 72 la
-// alta. Estimado: el tempo positivo sin signo ("[ 2]"). Sin los puntos de más de 100 notas grabadas (p. 18): KoniSynth no
-// graba notas. Colores fijos: no siguen el skin
+// alta. Estimado: el tempo positivo sin signo ("[ 2]"). Colores fijos: no siguen el skin
 class Vl1Display : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
 {
 public:
-    // Selector PLAY/CAL de la cabecera (no es un parámetro: el modo es de la instancia y arranca en PLAY)
-    struct ModeSwitch : juce::ToggleButton
-    {
-        void paintButton (juce::Graphics& g, bool over, bool) override
-        {
-            SlideSwitch::drawSlide (g, getLocalBounds().toFloat(), { "PLAY", "CAL" }, getToggleState() ? 1 : 0, -1, over);
-        }
-    };
-    ModeSwitch modeSwitch;
-    static constexpr int modeSwitchWidth = 130;
-
     explicit Vl1Display (KoniSynthProcessor& p) : processor (p), tempoParam (p.apvts.getRawParameterValue ("vl1Tempo"))
     {
         setTooltip ("The VL-1 display. PLAY: the last three notes played, the last one on the right (1-7 = C to B; a bar "
                     "below = low octave, above = high octave; a small # = sharp); a tempo change shows the tempo for 2 s; the "
-                    "mark on the left blinks with the rhythm. CAL: the calculator (E = error, M = memory, K = constant). "
+                    "mark on the left blinks with the rhythm. REC: the same; dots mean that the 100-note memory "
+                    "is full. CAL: the calculator (E = error, M = memory, K = constant). "
                     "Click it in CAL to type with the computer keyboard: digits . + - * / = (Enter), % , R = square root, "
                     "N = +/-, Backspace = C, Esc = AC; with ADSR lit, + = M+ and - = MC.");
         setWantsKeyboardFocus (true);
-        modeSwitch.setTooltip ("VL-1 mode selector. PLAY: the keyboard plays notes. CAL: the keyboard (white keys G3-B5) and the "
-                               "buttons work as the VL-1 calculator and nothing sounds. Switching stops the rhythm. Default: PLAY.");
-        modeSwitch.setClickingTogglesState (true);
-        modeSwitch.onClick = [this] { processor.setVl1CalMode (modeSwitch.getToggleState()); refresh(); };
-
-        // Botonera en el orden del panel: serigrafía de PLAY y de CAL (VL1defs.h kKeyReset..kKeyOneKeyPlayDotDot)
-        const juce::String up = juce::CharPointer_UTF8 ("\xe2\x96\xb2"), down = juce::CharPointer_UTF8 ("\xe2\x96\xbc");
-        const juce::String root = juce::CharPointer_UTF8 ("\xe2\x88\x9a"), minus = juce::CharPointer_UTF8 ("M\xe2\x88\x92");
-        const std::array<std::array<juce::String, 3>, 10> spec { {
-            { "RESET", "AC", "RESET (PLAY): stops the rhythm, the notes and the demo. AC (CAL): clears everything except the memory." },
-            { "DEL", "C", "DEL: only used for recording on the VL-1 (not available here). C (CAL): clears the number being entered or the error." },
-            { up + "TEMPO", root, "TEMPO up (PLAY): tempo +1, up to +9. Holding it makes the vibrato a notch faster, like the "
-                                  "VL-1 (its program loop runs 19 % faster). Square root (CAL)." },
-            { down + "TEMPO", "%", "TEMPO down (PLAY): tempo -1, down to -9. Holding it makes the vibrato a notch faster, like the "
-                                   "VL-1. Percent (CAL)." },
-            { "RHYTHM", {}, "RHYTHM (PLAY): then press a key 0-9 on the keyboard to start a rhythm (0 = March ... 9 = Beguine); "
-                            "that key does not sound. RESET stops it, as on the VL-1. With a rhythm playing, RHYTHM also stops it "
-                            "(a KoniSynth addition); Play in the VL-1 Rhythm header resumes it." },
-            { "ML-C", "MC", "ML-C: only used for recording on the VL-1 (not available here). MC (CAL): clears the memory." },
-            { "MUSIC", "MR", "MUSIC (PLAY): plays the VL-1 demo (German Folk Song, 4 times, tempo set to 4); press again or "
-                             "RESET to stop it. MR (CAL): recalls the memory." },
-            { "AUTO PLAY", minus, "AUTO PLAY: plays recorded notes on the VL-1 (not available here). M- (CAL): subtracts the "
-                                  "result from the memory." },
-            { "ONE KEY", "M+", "ONE KEY PLAY: steps through recorded notes on the VL-1 (not available here). M+ (CAL): adds the "
-                               "result to the memory." },
-            // El selector de sonido del aparato en ADSR (manual, cap. IX); aquí, una tecla que se queda encendida
-            { "ADSR", "ADSR", "ADSR (the VL-1 sound selector set to ADSR): when lit, the sound is the 8-digit code stored in the "
-                              "calculator memory (waveform, A, D, SL, ST, R, V, T), loaded on switching back to PLAY or on "
-                              "turning ADSR on. To program it: CAL, MC, type the 8 digits, M+, PLAY. While lit, + and - on "
-                              "the computer keyboard are M+ and MC. Default: off." },
-        } };
-        for (int k = 0; k < 10; ++k)
-        {
-            auto& b = buttons[(size_t) k];
-            b.texts = { spec[(size_t) k][0], spec[(size_t) k][1] };
-            b.setTooltip (spec[(size_t) k][2] + " Right-click: MIDI Learn.");
-            b.learn = &processor.midiLearn;
-            b.action = MidiLearn::actionVl1Reset + k;
-            b.setTriggeredOnMouseDown (true); // los botones del VL-1 actúan al pulsar
-            b.setWantsKeyboardFocus (false);
-            if (k == 9)
-                b.onClick = [this] { processor.setVl1Adsr (! processor.isVl1Adsr()); refresh(); };
-            else
-                b.onClick = [this, k] { processor.vl1Key (VL1Calculator::keyReset + k); refresh(); };
-            if (k == 2 || k == 3)
-                b.onHold = [this] (bool held) { processor.setVl1TempoHeld (held && ! processor.isVl1CalMode()); };
-            addAndMakeVisible (b);
-        }
         lastTempo = tempo();
         lastTempoShown = processor.getVl1TempoShown();
         tempoUntil = juce::Time::getMillisecondCounter(); // vencido: sin tempo al abrir
         startTimerHz (30);
-    }
-
-    ~Vl1Display() override { processor.setVl1TempoHeld (false); }
-
-    // Solo la pantalla: el panel del VL-1 (UI/Vl1Panel.h) dibuja la botonera y el selector en su sitio del aparato
-    void setLcdOnly (bool on)
-    {
-        lcdOnly = on;
-        for (auto& b : buttons)
-            b.setVisible (! on);
-        resized();
-    }
-
-    void resized() override
-    {
-        if (lcdOnly)
-        {
-            lcdArea = getLocalBounds();
-            return;
-        }
-        auto r = getLocalBounds();
-        auto row = r.removeFromBottom (juce::jlimit (26, 40, r.getHeight() / 3)).reduced (4, 2);
-        lcdArea = r;
-        const auto n = (int) buttons.size(), gap = 4, w = (row.getWidth() - gap * (n - 1)) / n;
-        for (auto& b : buttons)
-        {
-            b.setBounds (row.removeFromLeft (w));
-            row.removeFromLeft (gap);
-        }
     }
 
     void paint (juce::Graphics& g) override
@@ -905,7 +817,7 @@ public:
         // el bisel oscuro del aparato (fotos del VL-1: "CASIO VL-TONE" encima de la ventana y "ELECTRONIC MUSICAL
         // INSTRUMENT VL-1" debajo; aquí con texto, no el logotipo): bandas de 0,5·h y 0,35·h. Panel centrado del mayor
         // tamaño que cabe
-        auto r = lcdArea.toFloat();
+        auto r = getLocalBounds().toFloat();
         const auto h = juce::jmin ((r.getHeight() - 16.0f) / 2.35f, (r.getWidth() - 16.0f) / 7.8f);
         if (h < 6.0f)
             return;
@@ -943,7 +855,7 @@ public:
         for (int k = 0; k < 9; ++k)
         {
             const auto cell = juce::Rectangle<float> (x0 + step * (float) k, y0, w, h);
-            SevenSegment::draw (g, cell, cells[(size_t) k], on, off, calView && k > 0 ? (dotCell == k ? 1 : 0) : -1);
+            SevenSegment::draw (g, cell, cells[(size_t) k], on, off, dotState (k));
             if (sharps[(size_t) k])
                 drawSharp (g, { cell.getCentreX() + 0.12f * w, y0 - 0.15f * h }, 0.2f * h, on);
         }
@@ -1003,40 +915,6 @@ public:
     }
 
 private:
-    // Botón del panel: serigrafía de PLAY arriba y de CAL abajo, la del modo actual encendida; lit = en marcha (MUSIC con la
-    // demo, RHYTHM esperando tecla); inert = sin función en el modo actual (35 %, como updateInert)
-    struct PanelButton : MidiActionButton<juce::Button>
-    {
-        PanelButton() : MidiActionButton<juce::Button> (juce::String()) {}
-        std::array<juce::String, 2> texts;
-        bool cal = false, lit = false;
-        std::function<void (bool)> onHold; // TEMPO: pulsado / soltado
-
-        void buttonStateChanged() override
-        {
-            if (onHold) onHold (isDown());
-        }
-
-        void paintButton (juce::Graphics& g, bool over, bool down) override
-        {
-            auto r = getLocalBounds().toFloat().reduced (0.5f);
-            g.setColour (juce::Colour (down ? 0xff23262a : over ? 0xff3d4247 : 0xff32363b)); // tecla de plástico oscuro
-            g.fillRoundedRectangle (r, 2.0f);
-            g.setColour (lit ? juce::Colour (0xffffb000) : juce::Colour (0xff15170f));
-            g.drawRoundedRectangle (r, 2.0f, lit ? 2.0f : 1.0f);
-            const auto lineH = r.getHeight() * 0.5f;
-            const auto font = juce::FontOptions (juce::jlimit (8.0f, 13.0f, lineH * 0.8f), juce::Font::bold);
-            for (int k = 0; k < 2; ++k)
-            {
-                const auto active = (k == 1) == cal;
-                g.setColour (juce::Colours::white.withAlpha (active ? 0.95f : 0.35f));
-                g.setFont (font);
-                g.drawFittedText (texts[(size_t) k], r.withHeight (lineH).translated (0.0f, lineH * (float) k).toNearestInt(),
-                                  juce::Justification::centred, 1, 0.7f);
-            }
-        }
-    };
-
     // ♯ pequeño: dos verticales inclinadas y dos horizontales subiendo a la derecha, de lado 'size' centrado en c
     static void drawSharp (juce::Graphics& g, juce::Point<float> c, float size, juce::Colour colour)
     {
@@ -1049,6 +927,14 @@ private:
     }
 
     int tempo() const { return juce::roundToInt (tempoParam->load()); }
+
+    // Punto de la posición k para SevenSegment::draw: 1 encendido, 0 apagado, -1 sin punto
+    int dotState (int k) const
+    {
+        if (calView && k > 0)
+            return dotCell == k ? 1 : 0;
+        return overflowView && k >= 2 ? 1 : -1;
+    }
 
     void timerCallback() override { if (! isShowing()) return; refresh(); }
 
@@ -1120,48 +1006,28 @@ private:
                 }
             }
         }
-        if (c != cells || s != sharps || cal != calView || dc != dotCell || f != flags || op != opIndex)
+        const auto overflow = ! cal && processor.isVl1MemoryFull();
+        if (c != cells || s != sharps || cal != calView || overflow != overflowView || dc != dotCell || f != flags
+            || op != opIndex)
         {
             cells = c;
             sharps = s;
             calView = cal;
+            overflowView = overflow;
             dotCell = dc;
             flags = f;
             opIndex = op;
             repaint();
         }
-
-        // Botonera y selector
-        if (modeSwitch.getToggleState() != cal)
-            modeSwitch.setToggleState (cal, juce::dontSendNotification);
-        const auto demo = processor.isVl1DemoPlaying(), armed = processor.isVl1RhythmArmed();
-        const auto adsr = processor.isVl1Adsr();
-        for (int k = 0; k < 10; ++k)
-        {
-            auto& b = buttons[(size_t) k];
-            const auto inert = cal ? k == 4 : (k == 1 || k == 5 || k == 7 || k == 8 || (k == 4 && demo));
-            const auto lit = (k == 9 && adsr) || (! cal && ((k == 6 && demo) || (k == 4 && armed)));
-            const auto alpha = inert ? 0.35f : 1.0f;
-            if (b.cal != cal || b.lit != lit || std::abs (b.getAlpha() - alpha) > 0.01f) // alfa en 8 bits: comparar exacto repintaba siempre
-            {
-                b.cal = cal;
-                b.lit = lit;
-                b.setAlpha (alpha);
-                b.repaint();
-            }
-        }
     }
 
     KoniSynthProcessor& processor;
     std::atomic<float>* tempoParam;
-    std::array<PanelButton, 10> buttons; // los 9 del panel y ADSR (el selector de sonido)
-    juce::Rectangle<int> lcdArea;
-    bool lcdOnly = false;
     int lastTempo = 0, lastTempoShown = 0;
     juce::uint32 tempoUntil = 0;
     std::array<int, 9> cells {};
     std::array<bool, 9> sharps {};
-    bool calView = false;
+    bool calView = false, overflowView = false;
     int dotCell = -1, opIndex = 0;
     std::array<bool, 3> flags {};
 };

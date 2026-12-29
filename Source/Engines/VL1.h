@@ -163,6 +163,10 @@ struct VL1
         electroCounter = 8;
         electroAlt = false;
         rhythm = -1;
+        recorder.rewind();
+        melodyNote = -1;
+        isMelodyNoteHeld = false;
+        ticksToMelodyRelease = 0;
         drumTimes.fill (-1);
         lfsr = 0;
         noisePhase = 0.0;
@@ -179,7 +183,21 @@ struct VL1
 
     // Botonera y selector de modo del panel (no son parámetros ni van en el estado): los escribe el hilo de mensajes
     // (KoniSynthProcessor::vl1Key) y render los atiende al principio del bloque siguiente
-    std::atomic<bool> calMode { false };      // selector PLAY/CAL en CAL: el teclado es la calculadora y no suena nada
+    // Selector de modo del aparato (OFF no hace falta). rec: el teclado suena y graba la melodía; cal: es la
+    // calculadora y no suena nada
+    enum class Mode { play, rec, cal };
+    std::atomic<Mode> mode { Mode::play };
+    bool isCalMode() const noexcept { return mode.load() == Mode::cal; }
+    // Teclas de la melodía grabada, como máscara: render las atiende al principio del bloque siguiente
+    enum MelodyKey : juce::uint32 { deleteKey = 1, clearKey = 2, autoPlayKey = 4, oneKeyPlayKey = 8 };
+    std::atomic<juce::uint32> melodyKeys { 0 };
+    std::atomic<bool> oneKeyHeld { false };   // ONE KEY PLAY pulsada: la nota dura lo que la tecla
+    SharedMelody melody;                      // copia para guardar con el proyecto
+    std::atomic<bool> melodyLoadRequest { false }; // proyecto cargado: melody pasa al grabador
+    // Lo que publica render para la pantalla y la botonera
+    std::atomic<bool> autoPlayOn { false }, repeatArmed { false }, memoryFull { false };
+    // El ritmo acabó con la melodía: el hilo de mensajes pone vl1Rhythm en Off
+    std::atomic<bool> rhythmEnded { false };
     std::atomic<int> demoRequest { 0 };       // MUSIC: 1 arrancar la demo, -1 pararla
     std::atomic<bool> resetRequest { false }; // RESET: corta notas, ritmo y demo
     std::atomic<bool> rhythmArmed { false };  // RHYTHM pulsado: la siguiente tecla 0-9 elige el ritmo y no suena
@@ -228,10 +246,12 @@ struct VL1
         tickPeriod = 192.0 * (15 - tempo) / clockHz * sampleRate;   // en muestras
 
         // Panel: modo CAL (al entrar se corta todo, como el aparato, que apaga la parte musical), RESET y MUSIC
-        const auto cal = calMode.load();
+        const auto cal = isCalMode();
         if (resetRequest.exchange (false) || (cal && ! wasCal))
             silence();
         wasCal = cal;
+        if (melodyLoadRequest.exchange (false))
+            melody.loadInto (recorder);
         if (const auto req = demoRequest.exchange (0); req > 0 && ! cal)
             startDemo();
         else if (req < 0)
@@ -245,6 +265,7 @@ struct VL1
             pulse.store (-1, std::memory_order_relaxed);
             stepCount.store (-1, std::memory_order_relaxed);
             demoPlaying.store (false, std::memory_order_relaxed);
+            publishMelodyState();
             return;
         }
 
@@ -313,8 +334,12 @@ struct VL1
             auto noteOn = false;
             for (const auto meta : midi)
                 noteOn = noteOn || meta.getMessage().isNoteOn();
-            if (newRhythm != stopRhythmSel || resumeRhythm.exchange (false) || noteOn)
+            // Parado al acabar la melodía: el ritmo no vuelve con la nota siguiente, como en el aparato
+            if (newRhythm != stopRhythmSel || resumeRhythm.exchange (false) || (noteOn && ! hasMelodyEndedRhythm))
+            {
                 rhythmStopped = false;
+                hasMelodyEndedRhythm = false;
+            }
         }
         else
             resumeRhythm.store (false); // Play con el ritmo en marcha: no queda pendiente para un PANIC posterior
@@ -324,6 +349,8 @@ struct VL1
             setRhythm (newRhythm);
             tickAcc = tickPeriod;      // primer tick en la primera muestra
         }
+        selectedRhythm = newRhythm;
+        handleMelodyKeys(); // tras elegir voces, sonido y ritmo: la nota de One Key Play suena ya en este bloque
 
         // Con el host (BPM + PPQ): los ticks salen de su posición, 32 por negra, y cada paso suena en su tick absoluto dentro
         // del patrón (mismos patrones y duraciones; solo cambia el periodo del tick, sin esperar a la pasada del bucle). Con el
@@ -455,6 +482,7 @@ struct VL1
         const auto userNow = rhythm >= numPatterns && userBank != nullptr && userBank->pattern (rhythm - numPatterns) != nullptr;
         stepCount.store (userNow && userSteps >= 0 ? userSteps : -1, std::memory_order_relaxed);
         demoPlaying.store (demoActive, std::memory_order_relaxed);
+        publishMelodyState();
     }
 
 private:
@@ -519,6 +547,11 @@ private:
             v.note = -1;
         }
         setRhythm (-1);
+        recorder.rewind();
+        melodyNote = -1;
+        isMelodyNoteHeld = false;
+        ticksToMelodyRelease = 0;
+        isRepeatArmed = false;
         pickedRhythm = -1;
         rhythmArmed.store (false);
         demoActive = false;
@@ -600,6 +633,7 @@ private:
             demoTickNow(); // antes del ritmo: un cambio de ritmo de la demo suena en este mismo tick
             electro = electroOn;
         }
+        melodyTick();
         electroTick (electro);
         beatTicks = (beatTicks + 1) % W; // pulso de la pantalla: una negra (W ticks)
         // Sync con el host parado (synced): sin ritmo
@@ -632,6 +666,7 @@ private:
     // y stepCounter como los dejaría el reloj propio, para seguir sin salto si se apaga Sync
     void hostTickAt (long long n, bool electro, const RhythmPattern* user)
     {
+        melodyTick();
         electroTick (electro);
         beatTicks = (int) stepMod (n, W);
         if (rhythm >= 0 && rhythm < numPatterns)
@@ -691,62 +726,247 @@ private:
     {
         if (demoActive)
             return;
+        const auto isNote = m.isNoteOn() || m.isNoteOff();
+        if (isNote && recorder.isPlaying()) // Auto Play en marcha: como la demo (VL1.cpp HandleKey)
+            return;
         if (m.isNoteOn())
         {
-            if (rhythmArmed.exchange (false))
-            {
-                const auto key = calcKeyFor (m.getNoteNumber());
-                if (key >= 2 && key <= 11)
-                {
-                    const auto r = key - 2;
-                    setRhythm (r);
-                    tickAcc = tickPeriod; // arranca al pulsar la tecla (manual, cap. VI)
-                    pickedRhythm = r;
-                    rhythmPicked.store (r);
-                    return;
-                }
-            }
-            if (polyOn)
-            {
-                polyNoteOn (m.getNoteNumber());
-                showNote (m.getNoteNumber());
+            if (rhythmArmed.exchange (false) && pickRhythm (m.getNoteNumber()))
                 return;
-            }
-            removeHeld (m.getNoteNumber());
-            if (numHeld < (int) held.size())
-                held[(size_t) numHeld++] = m.getNoteNumber();
-            voices[0].startNote (m.getNoteNumber());
-            showNote (m.getNoteNumber());
+            if (mode.load() == Mode::rec)
+                recordNote (m.getNoteNumber());
+            pressNote (m.getNoteNumber());
         }
         else if (m.isNoteOff())
         {
-            if (polyOn)
-            {
-                for (auto& v : voices)
-                    if (v.note == m.getNoteNumber())
-                    {
-                        v.gateOff();
-                        v.note = -1;
-                    }
-                return;
-            }
-            const auto wasLast = numHeld > 0 && held[(size_t) numHeld - 1] == m.getNoteNumber();
-            removeHeld (m.getNoteNumber());
-            if (wasLast)
-            {
-                if (numHeld > 0) voices[0].startNote (held[(size_t) numHeld - 1]);
-                else voices[0].gateOff();
-            }
+            closeRecordedNote (m.getNoteNumber());
+            releaseNote (m.getNoteNumber());
         }
         else if (m.isAllNotesOff() || m.isAllSoundOff())
         {
-            numHeld = 0;
-            for (auto& v : voices)
-            {
-                v.gateOff();
-                v.note = -1;
-            }
+            releaseAllNotes();
         }
+    }
+
+    // RHYTHM + tecla 0-9: arranca ese ritmo. false si la tecla no es de ritmo
+    bool pickRhythm (int note)
+    {
+        const auto key = calcKeyFor (note);
+        if (key < 2 || key > 11)
+            return false;
+        const auto r = key - 2;
+        setRhythm (r);
+        tickAcc = tickPeriod; // arranca al pulsar la tecla (manual, cap. VI)
+        pickedRhythm = r;
+        rhythmPicked.store (r);
+        return true;
+    }
+
+    // Una tecla del teclado o una nota de la melodía grabada
+    void pressNote (int note)
+    {
+        showNote (note);
+        if (polyOn)
+        {
+            polyNoteOn (note);
+            return;
+        }
+        removeHeld (note);
+        if (numHeld < (int) held.size())
+            held[(size_t) numHeld++] = note;
+        voices[0].startNote (note);
+    }
+
+    void releaseNote (int note)
+    {
+        if (polyOn)
+        {
+            for (auto& v : voices)
+                if (v.note == note)
+                {
+                    v.gateOff();
+                    v.note = -1;
+                }
+            return;
+        }
+        const auto wasLast = numHeld > 0 && held[(size_t) numHeld - 1] == note;
+        removeHeld (note);
+        if (! wasLast)
+            return;
+        if (numHeld > 0)
+            voices[0].startNote (held[(size_t) numHeld - 1]);
+        else
+            voices[0].gateOff();
+    }
+
+    void releaseAllNotes()
+    {
+        numHeld = 0;
+        melodyNote = -1;
+        for (auto& v : voices)
+        {
+            v.gateOff();
+            v.note = -1;
+        }
+    }
+
+    //==============================================================================
+    // Melodía grabada (VL1Recorder.h): lo que hacen DEL, ML-C, AUTO PLAY y ONE KEY PLAY, y sus notas
+
+    void handleMelodyKeys()
+    {
+        const auto keys = melodyKeys.exchange (0);
+        const auto isRecording = mode.load() == Mode::rec;
+        if (isMelodyNoteHeld && ! oneKeyHeld.load())
+            releaseOneKeyNote();
+        if ((keys & deleteKey) != 0 && ! demoActive)
+        {
+            if (isRecording)
+                deleteRecordedNote();
+            else
+                isRepeatArmed = recorder.size() > 0; // DEL y AUTO PLAY: cuatro veces (p. 20)
+        }
+        if ((keys & clearKey) != 0 && isRecording && ! demoActive)
+        {
+            silence();
+            recorder.clear();
+            melody.store (recorder);
+        }
+        if ((keys & autoPlayKey) != 0)
+            toggleAutoPlay();
+        if ((keys & oneKeyPlayKey) != 0 && ! demoActive)
+            playOneKey();
+    }
+
+    void recordNote (int note)
+    {
+        const auto result = recorder.record (note);
+        if (result == VL1Recorder::Stored::inserted)
+            beep(); // "At this time a beep tone will be heard" (p. 19)
+        melody.store (recorder);
+    }
+
+    void closeRecordedNote (int note)
+    {
+        if (mode.load() != Mode::rec)
+            return;
+        recorder.closeNote (note);
+        melody.store (recorder);
+    }
+
+    void deleteRecordedNote()
+    {
+        if (! recorder.removePrevious())
+            return;
+        beep();
+        melody.store (recorder);
+        showRecordedNotes();
+    }
+
+    // Aviso al corregir o insertar. El manual solo dice "beep": con qué sonido y altura es un supuesto; se usa el Peek,
+    // el pitido del propio generador de ritmo
+    void beep() { hitDrum (Peek, true); }
+
+    // La pantalla tras DEL: las tres notas anteriores a la posición actual, o el tempo si no queda ninguna (VL1.cpp,
+    // OnDel)
+    void showRecordedNotes()
+    {
+        shownNotes.store (0, std::memory_order_relaxed);
+        for (int i = juce::jmax (0, recorder.position() - 3); i < recorder.position(); ++i)
+            showNote (recorder.note (i).key);
+        if (recorder.position() == 0)
+            tempoShown.fetch_add (1);
+    }
+
+    // AUTO PLAY: arranca, pausa y sigue (p. 22). Con la demo sonando la para y arranca la melodía (VL1.cpp AutoPlay)
+    void toggleAutoPlay()
+    {
+        if (demoActive)
+            silence();
+        if (recorder.isAutoPlayOn())
+        {
+            recorder.togglePause();
+            if (! recorder.isPlaying())
+                releaseAllNotes();
+            return;
+        }
+        releaseAllNotes();
+        recorder.startAutoPlay (isRepeatArmed ? VL1Recorder::repeatPlays : 1);
+        isRepeatArmed = false;
+    }
+
+    // ONE KEY PLAY: la nota dura lo que la tecla. Desde MIDI Learn no hay "soltar": dura lo grabado
+    void playOneKey()
+    {
+        const auto isRecording = mode.load() == Mode::rec;
+        const auto note = recorder.playNext (isRecording);
+        if (note < 0)
+            return;
+        startMelodyNote (note);
+        isMelodyNoteHeld = oneKeyHeld.load();
+        ticksToMelodyRelease = isMelodyNoteHeld ? 0 : recorder.note (recorder.position() - 1).gate;
+        if (isRecording)
+            melody.store (recorder);
+    }
+
+    void releaseOneKeyNote()
+    {
+        isMelodyNoteHeld = false;
+        closeRecordedNote (melodyNote);
+        endMelodyNote();
+        if (mode.load() == Mode::play && recorder.position() == recorder.size())
+            endRhythm();
+    }
+
+    void startMelodyNote (int note)
+    {
+        const auto previous = melodyNote;
+        melodyNote = note;
+        pressNote (note);
+        if (previous >= 0 && previous != note)
+            releaseNote (previous);
+    }
+
+    void endMelodyNote()
+    {
+        if (melodyNote >= 0)
+            releaseNote (melodyNote);
+        melodyNote = -1;
+    }
+
+    // Un tick del reloj de tempo: mide lo que se graba y toca Auto Play
+    void melodyTick()
+    {
+        const auto cue = recorder.tick();
+        if (cue.releasesNote)
+            endMelodyNote();
+        if (cue.noteToStart >= 0)
+            startMelodyNote (cue.noteToStart);
+        if (cue.hasFinished)
+            endRhythm();
+        if (ticksToMelodyRelease > 0 && --ticksToMelodyRelease == 0)
+            releaseOneKeyNote();
+    }
+
+    // El ritmo se para al acabar la última nota de One Key Play y de Auto Play (ToDo.txt del emulador, 11/10/2005; el
+    // manual no lo dice)
+    void endRhythm()
+    {
+        if (rhythm < 0)
+            return;
+        setRhythm (-1);
+        pickedRhythm = -1;
+        rhythmStopped = true;
+        hasMelodyEndedRhythm = true;
+        stopRhythmSel = selectedRhythm;
+        rhythmEnded.store (true);
+    }
+
+    void publishMelodyState()
+    {
+        autoPlayOn.store (recorder.isAutoPlayOn(), std::memory_order_relaxed);
+        repeatArmed.store (isRepeatArmed, std::memory_order_relaxed);
+        memoryFull.store (recorder.isOverflowShown(), std::memory_order_relaxed);
     }
 
     // Poly: una voz por tecla. Tecla ya sonando: esa misma voz (como el legato del aparato, sin reiniciar la fase); si no,
@@ -1105,6 +1325,13 @@ private:
     int pickedRhythm = -1;          // elegido con RHYTHM + tecla, hasta que el parámetro lo refleje
     bool rhythmStopped = false;     // PANIC: sin ritmo hasta otro ritmo, Play o la siguiente nota (stopRhythm)
     int stopRhythmSel = -1;         // ritmo elegido (índice, -1 Off) cuando se paró
+    int selectedRhythm = -1;        // el del parámetro en este bloque
+    bool hasMelodyEndedRhythm = false; // parado por el final de la melodía, no por PANIC
+    VL1Recorder recorder;
+    int melodyNote = -1;            // nota de la melodía que suena; -1, ninguna
+    bool isMelodyNoteHeld = false;  // la mantiene la tecla ONE KEY PLAY
+    int ticksToMelodyRelease = 0;   // o se suelta sola tras estos ticks; 0, no
+    bool isRepeatArmed = false;     // DEL pulsada en PLAY: AUTO PLAY sonará cuatro veces
     juce::AbstractFifo calcFifo { 64 };
     std::array<int, 64> calcKeys {};
 };
