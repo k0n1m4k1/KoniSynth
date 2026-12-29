@@ -675,7 +675,11 @@ struct OnePoleHp
 struct DrumKit
 {
     // Aleatoriedad reproducible (Dsp/RandomClock.h): el procesador la resiembra en cada anclaje del transporte
-    void reseed (juce::int64 seed) { random.setSeed (seed); }
+    void reseed (juce::int64 seed)
+    {
+        random.setSeed (seed);
+        samplesRendered = 0; // y las fases del metal de la 808: el mismo compás suena igual en cada bounce
+    }
 
     // charge: TR-606 OH y CY, tensión del disparo que carga la envolvente (C45 en el OH) respecto a la del acento máximo:
     // 1/3 en un paso normal y ACCENT / 3 en uno acentuado (2 y 6 Vpp, SN spec). La envolvente pasa por un VCA con umbral
@@ -844,10 +848,13 @@ struct DrumKit
         v.velocity = velocity;
         v.settings = s;
         setupFilters (id, v);
+        if (id == DrumVoice::CY808 || id == DrumVoice::OH808 || id == DrumVoice::CH808 || id == DrumVoice::CB808)
+            joinMetal808 (id, v);
     }
 
     float render()
     {
+        ++samplesRendered;
         if (voices[(size_t) DrumVoice::CH606].active || voices[(size_t) DrumVoice::OH606].active
             || voices[(size_t) DrumVoice::CY606].active)
             metal606();
@@ -1389,13 +1396,31 @@ private:
 
     double noise() { return (random.nextFloat() * 2.0 - 1.0) * noiseScale; } // densidad espectral fija (prepare)
 
-    // Suma de las 6 cuadradas del metal de la 808 (afinación de fábrica; Tune las desplaza juntas)
+    // Metal de la 808: seis osciladores (afinación de fábrica; Tune los desplaza juntos). En la placa no se paran
+    // nunca: lo que se abre y se cierra es el VCA de cada sonido, y el cencerro usa los dos últimos (notas de
+    // servicio: "six Schumitt triggers including two for CB generator"). Por eso dos golpes seguidos no son idénticos
+    static constexpr std::array<double, 6> metalHz808 { 205.3, 304.4, 369.6, 522.7, 540.0, 800.0 };
+
+    // Un golpe entra con la fase que llevan los osciladores en ese momento. Se calcula desde el tiempo transcurrido
+    // en vez de tenerlos girando: no cuesta CPU con el kit en silencio
+    void joinMetal808 (DrumVoice id, Voice& v) const
+    {
+        const auto seconds = (double) samplesRendered / sampleRate;
+        const auto isBell = id == DrumVoice::CB808;
+        const size_t first = isBell ? 4 : 0;
+        const size_t count = isBell ? 2 : metalHz808.size();
+        for (size_t k = 0; k < count; ++k)
+        {
+            const auto cycles = metalHz808[first + k] * v.settings.tune * seconds;
+            v.phase[k] = cycles - std::floor (cycles);
+        }
+    }
+
     double metal808 (Voice& v)
     {
-        static constexpr double f[6] = { 205.3, 304.4, 369.6, 522.7, 540.0, 800.0 };
         double s = 0.0;
         for (int k = 0; k < 6; ++k)
-            s += squareOsc (v, k, f[k] * v.settings.tune);
+            s += squareOsc (v, k, metalHz808[(size_t) k] * v.settings.tune);
         return s / 6.0;
     }
 
@@ -1967,6 +1992,7 @@ private:
 
     double sampleRate = 44100.0;
     double noiseScale = 1.0, impulseScale = 1.0; // independencia de fs (prepare)
+    juce::int64 samplesRendered = 0;             // reloj de los osciladores libres de la 808
     float pinkCoef = 0.05f;
     std::array<Voice, (size_t) DrumVoice::count> voices;
     std::array<Voice, (size_t) DrumVoice::count> ghosts; // voz anterior de cada instrumento tras un redisparo (trigger)

@@ -1,5 +1,6 @@
 # KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
-# Regresión bit a bit: render de 12 motores con semilla fija y SHA-256 del WAV frente a Tests/regression_ref.json.
+# Regresión bit a bit: render de los motores y de cada caja de ritmos con semilla fija y SHA-256 del WAV frente a
+# Tests/regression_ref.json.
 # "python test_regression.py save" regenera la referencia (solo tras un cambio de sonido intencionado y verificado).
 import os, sys, hashlib, json, wave
 import numpy as np
@@ -17,12 +18,31 @@ CASES = {
     'minimoog': ['Engine=Minimoog Model D', 'Minimoog Emphasis=6', 'Minimoog Noise On=On', 'Minimoog Noise Volume=3'],
 }
 NOTES = ['60:0.05:0.6:100', '64:0.1:0.5:90', '67:0.15:0.4:80']
+
+# Cajas de ritmos sin ROM (valor de drumModel). La TR-808 ya va en 'drums'
+DRUM_KITS = {'minipops': 0, 'paia': 1, 'cr78': 2, 'tr808keys': 3, 'tr606': 4, 'tr909': 5}
+# Teclas GM: bombo, caja, tom, charles cerrado y abierto, plato, cencerro y conga, sueltas y con un redisparo del bombo
+DRUM_NOTES = ['36:0.02:0.1:100', '38:0.15:0.1:90', '45:0.28:0.1:100', '42:0.40:0.05:80', '46:0.50:0.1:100',
+              '49:0.62:0.1:110', '56:0.75:0.1:100', '64:0.86:0.1:100', '36:0.96:0.1:127', '36:1.02:0.1:100']
+for kit_name, kit in DRUM_KITS.items():
+    CASES[kit_name] = ['Engine=Drum Machine', '--param=drumModel=%d' % kit]
+# TR-909: sin charles ni platos. Salen de ROM que solo tienen algunos equipos y el resultado dependería de ellas
+ROM_KEYS_909 = ('42:', '46:', '49:')
+
+
+def notes_for(case):
+    if case not in DRUM_KITS:
+        return NOTES
+    if case == 'tr909':
+        return [note for note in DRUM_NOTES if not note.startswith(ROM_KEYS_909)]
+    return DRUM_NOTES
+
 REF = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'regression_ref.json')
 
 res = {}
 for k, p in CASES.items():
     path = os.path.join(RENDERS, 'rf_' + k + '.wav')
-    r = subprocess.run([EXE, VST, 'render', path, '1.2'] + p + [SEED] + NOTES, capture_output=True, text=True)
+    r = subprocess.run([EXE, VST, 'render', path, '1.2'] + p + [SEED] + notes_for(k), capture_output=True, text=True)
     if r.returncode != 0:
         print(k, r.stdout, r.stderr); sys.exit(1)
     w = wave.open(path); raw = w.readframes(w.getnframes())

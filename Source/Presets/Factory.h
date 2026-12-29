@@ -1077,6 +1077,35 @@ static const std::vector<FactoryPreset>& factoryPresets()
         // Kit TR-808 sin patrón (lo carga el selector de motor): bombo de decay largo, su rasgo más conocido (Wikipedia
         // "Roland TR-808"; MusicRadar)
         { "808 Kit", "Drums", { { "outputGain", 0.6f }, { "engine", 5 }, { "drumKit", 2 }, { "drumDecay", 0.4f } }, {}, "Drum keys: C2 kick, D2 snare, F#2 closed hat, A#2 open hat", 35, 75 },
+        // Las cajas que no tenían ninguno (2026-12-29): teclas y un ritmo que cada una puede tocar entero. Nivel: las
+        // teclas, como 808 Kit, y los ritmos, como la mediana de los de la 808 y la CR-78 (máximo K en ventanas de
+        // 200 ms)
+        { "PAiA Kit", "Drums", { { "engine", 5 }, { "drumModel", 1 }, { "outputGain", 4.5f } },
+          {}, "Drum keys: C2 bass, D2 snare, A2 tom", 35, 77 },
+        { "PAiA Rumba", "Rhythm", { { "engine", 5 }, { "drumModel", 1 }, { "drumPattern", 22 },
+            { "drumTempo", 100.0f }, { "outputGain", 2.9f } },
+          {}, "The pattern starts by itself; keys play the kit (C2 bass)" },
+        { "606 Kit", "Drums", { { "engine", 5 }, { "drumModel", 4 }, { "outputGain", -0.2f } },
+          {}, "Drum keys: C2 kick, D2 snare, F#2 closed hat, A#2 open hat", 35, 57 },
+        { "606 Disco", "Rhythm", { { "engine", 5 }, { "drumModel", 4 }, { "drumPattern", 3 },
+            { "drumTempo", 118.0f }, { "outputGain", -3.4f } },
+          {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
+        { "909 Kit", "Drums", { { "engine", 5 }, { "drumModel", 5 }, { "outputGain", -4.3f } },
+          {}, "Drum keys: C2 kick, D2 snare, F#2 closed hat, A#2 open hat."
+              " Hats and cymbals need your TR-909 ROMs", 35, 59 },
+        { "909 Techno", "Rhythm", { { "engine", 5 }, { "drumModel", 5 }, { "drumPattern", 30 },
+            { "drumTempo", 132.0f }, { "outputGain", -3.0f } },
+          {}, "The pattern starts by itself; keys play the kit (C2 kick). Hats and cymbals need your TR-909 ROMs" },
+        { "707 Kit", "Drums", { { "engine", 5 }, { "drumModel", 6 }, { "outputGain", 0.0f } },
+          {}, "Drum keys: C2 kick, D2 snare, F#2 closed hat, A#2 open hat. Needs your TR-707 ROMs", 35, 59 },
+        { "707 Synth Pop", "Rhythm", { { "engine", 5 }, { "drumModel", 6 }, { "drumPattern", 7 },
+            { "drumTempo", 118.0f }, { "outputGain", -2.2f } },
+          {}, "The pattern starts by itself; keys play the kit (C2 kick). Needs your TR-707 ROMs" },
+        { "727 Kit", "Drums", { { "engine", 5 }, { "drumModel", 7 }, { "outputGain", 1.5f } },
+          {}, "Drum keys: C4 to D5, bongos, congas, timbales, agogo and more. Needs your TR-727 ROMs", 60, 74 },
+        { "727 Salsa", "Rhythm", { { "engine", 5 }, { "drumModel", 7 }, { "drumPattern", 47 },
+            { "drumTempo", 96.0f }, { "outputGain", -2.7f } },
+          {}, "The pattern starts by itself; keys C4 to D5 play the kit. Needs your TR-727 ROMs" },
         // CR-78, preset Disco a 96 BPM (Phil Collins, "In the Air Tonight": Wikipedia "Roland CR-78" y "In the Air Tonight"; Reverb)
         { "CR-78 Disco", "Rhythm", { { "outputGain", -0.1f }, { "engine", 5 }, { "drumKit", 1 }, { "cr78Row1", 5 }, { "drumTempo", 96.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
         // CR-78, Cha-Cha + Rumba a la vez (Blondie, "Heart of Glass": Roland Cloud; happymag). Tempo no publicado: el por defecto
