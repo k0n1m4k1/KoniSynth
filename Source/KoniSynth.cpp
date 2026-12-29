@@ -1366,7 +1366,7 @@ public:
             tapClock.tempoBpm = params.tempoBpm.load();
             updateRandomClock (host.playing ? hostSamples : std::nullopt, numSamples); // antes del arpegiador (usa aleatorio)
             if (rhythmSync)
-                transport = { host.bpm, host.ppq, host.playing };
+                transport = rhythmTransport (host, numSamples);
             chordMemory.trackInput (midi); // teclas pulsadas, para Learn
             sequencer.process (midi, numSamples, params, host); // si está activo, sustituye las notas antes que el arpegiador
             // Chord Memory: tras el secuenciador (cada paso, un acorde). Con el arpegiador, antes (chordIntoArp: el acorde se
@@ -3698,6 +3698,25 @@ private:
     bool thereminWasOn = false;
     VL1 vl1;
     VL1Calculator vl1Calc; // modo CAL del VL-1 (hilo de mensajes)
+
+    // Transporte de los ritmos con Sync: el del host. Parado y con Free run, uno propio a su tempo, para tocar o escuchar un
+    // ritmo sin poner en marcha el host. El VL-1 cuenta desde ppq, y vuelve a 0 cada vez que su ritmo arranca
+    StepClock::Transport rhythmTransport (const Arpeggiator::HostTime& host, int numSamples)
+    {
+        const auto isVl1Running = params.vl1Rhythm->load() > 0.5f;
+        const auto startsVl1 = isVl1Running && ! wasVl1Running;
+        wasVl1Running = isVl1Running;
+        const auto runsFree = ! host.playing && host.bpm.has_value() && params.rhythmFree->load() > 0.5f;
+        if (! runsFree || startsVl1)
+            freeRhythmBeats = 0.0;
+        if (! runsFree)
+            return { host.bpm, host.ppq, host.playing };
+        const StepClock::Transport own { host.bpm, freeRhythmBeats, true, true };
+        freeRhythmBeats += *host.bpm / 60.0 * numSamples / getSampleRate();
+        return own;
+    }
+    double freeRhythmBeats = 0.0; // negras desde que corre libre (hilo de audio)
+    bool wasVl1Running = false;
     bool vl1Adsr = false;  // selector de sonido del VL-1 en ADSR (hilo de mensajes)
     bool vl1WasOn = false;
     Stylophone stylophone;

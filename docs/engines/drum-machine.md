@@ -68,6 +68,7 @@ recorded on it must be moved to **Drum Kit**.
 | + Pattern | A second pattern played at the same time, like holding two rhythm buttons on the Mini Pops 7. | Off + 58 rhythms + User 1-8 / Off |
 | Tempo | Pattern tempo. With Sync on, it follows the host tempo and position while the host is playing. | 30-300 BPM / 120 BPM |
 | Sync (switch in the header) | On: the rhythm follows the host tempo and position while the host plays. Off: it always runs at its own Tempo. | Off / On / **On** |
+| Free run | With Sync on, the rhythm also plays while the host is stopped, at the host tempo. No effect with Sync off. | Off / On / **Off** |
 | Swing | Delays every second 16th note. 0 = straight; 33 % = triplet feel. | 0-50 % / 0 % |
 
 Rhythm Library (shown alphabetically in the menus): Rock 1, Rock 2, Disco, Funk, Electro, Hip Hop, Synth Pop, Bossa Nova,

@@ -551,7 +551,8 @@ public:
         voices = &add ("vl1Voices", K::hslide, 1458, 34, 120, 26, addition ("vl1Voices"));
         voices->showValue = true;
         // Ritmo (añadidos)
-        add ("rhythmSync", K::led, 1432, 104, 56, 30, addition ("rhythmSync")).ledText = "SYNC";
+        add ("rhythmSync", K::led, 1430, 100, 58, 15, addition ("rhythmSync")).ledText = "SYNC";
+        add ("rhythmFree", K::led, 1430, 116, 58, 15, addition ("rhythmFree")).ledText = "FREE";
         tempo = &add ("vl1Tempo", K::hslide, 1396, 145, 160, 26, addition ("vl1Tempo"));
         tempo->showValue = true;
         // Bloque ADSR: A D SL ST R en vertical, Vibrato y Tremolo en perilla

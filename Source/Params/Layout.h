@@ -442,6 +442,8 @@ static APVTS::ParameterLayout createLayout()
     // Ritmos de los motores emulados (VL-1, Omnichord, Drum Machine): encendido, siguen el tempo y la posición del host mientras
     // reproduce; apagado, su propio reloj (su perilla Tempo), como el aparato aunque haya host
     l.add (std::make_unique<AudioParameterBool>   (ParameterID { "rhythmSync", 1 }, "Rhythm Sync", true));
+    // Con Sync y el host parado, el ritmo suena igualmente, al tempo del host
+    l.add (std::make_unique<AudioParameterBool>   (ParameterID { "rhythmFree", 1 }, "Rhythm Free Run", false));
 
     // Stylophone: sustituye a las voces (monofónico). Modelos: el de 1968 (registro = rango de 20 teclas de cada versión:
     // Standard, Bass, Treble) y el Gen X-2 (experimental)

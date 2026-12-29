@@ -525,7 +525,8 @@ public:
                                       "automatic bass (root, low root, 5th, 3rd of the chord you hold). Each one is a MIDI file "
                                       "you can also edit elsewhere (drums on channel 10, bass on channel 2).",
                                       [this] { openPanel ("Omnichord Rhythm Editor", std::make_unique<RhythmEditor> (koni, UserRhythms::Target::omnichord), 1300, 560); })
-                   .withCombo (s, "omniModel").withExtraToggle (s, "rhythmSync", "Sync").withBody (omniPanel, 0, OmnichordPanel::minWidth);
+                   .withCombo (s, "omniModel").withExtraToggle (s, "rhythmSync", "Sync")
+                   .withHeaderControl ({}, omniFreeToggle, 90).withBody (omniPanel, 0, OmnichordPanel::minWidth);
         omniPanel.make = [this] { return std::make_unique<OmnichordPanel> (koni); };
         // Selector de kit: drumModel (7 kits). drumKit, el de antes, no tiene control: su función la cubre este (Layout.h)
         drumSection.withCombo (s, "drumModel").withExtraToggle (s, "drumVelocity", "Velocity <-> Accent")
@@ -4834,6 +4835,7 @@ private:
     SlideSwitch noisePathSwitch { koni.apvts, "noisePath", "Pre", "Post" };         // Path de Noise: 0 = Pre, a la izquierda
     SlideSwitch satPosSwitch { koni.apvts, "voiceSatPos", "Pre-filter", "Post-filter", true };     // Position de Saturation: 1 = Pre-filter, a la izquierda
     ParamToggle drumCh10Toggle { koni.apvts, "drumCh10", "GM channel 10" };     // antes que drumSection
+    ParamToggle omniFreeToggle { koni.apvts, "rhythmFree", "Free run" };        // antes que omniSection
     // Paneles de aparato: solo existen mientras su motor está elegido (LazyPanel, Widgets.h; los crea y destruye updateMode)
     LazyPanel<AnsRack> ansRack; // el ANS en su bloque: mandos, placa, registros y herramientas (UI/AnsPanel.h)
     // Paneles de conexiones (UI/PatchBay.h): el del complejo (dentro de su sección) y el de los destinos de los LFO

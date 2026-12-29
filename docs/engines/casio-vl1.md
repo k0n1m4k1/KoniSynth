@@ -67,6 +67,7 @@ the sound (`VL-1 Piano`), the ones programmed with an ADSR code start with `VL-1
 | Rhythm keys | VL-1 rhythm box (Rock 1 is the one from "Da Da Da"), one key per rhythm with its name printed under it, as under the keys 0-9 of the VL-1 keyboard. Click the lit key again, or OFF, to stop it. USER opens a menu with User 1-8. User 1-8 are your own rhythms (an empty slot plays nothing). | Off, March, Waltz, 4 Beat, Swing, Rock 1, Rock 2, Bossanova, Samba, Rhumba, Beguine, User 1-8 / Off |
 | Play / Stop (rhythm box) | Stops the rhythm, or resumes the last one that played (March if none). A KoniSynth addition: on the VL-1 only RESET stops the rhythm. With Sync on and the host stopped, the rhythm waits for the host. Right-click: MIDI Learn. | - |
 | SYNC (rhythm box) | The rhythm follows the host transport and tempo (see Playing it). Not on the VL-1. | Off, On / On |
+| FREE (rhythm box) | With SYNC on, the rhythm also plays while the host is stopped, at the host tempo. Not on the VL-1. | Off, On / Off |
 | Tempo (rhythm box) | VL-1 tempo; 0 = about 130 BPM. | -9 to +9 / 0 |
 | BALANCE | Balance between melody and rhythm (top row, as on the VL-1). | 0-100 % / 50 % |
 

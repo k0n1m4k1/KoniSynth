@@ -1463,6 +1463,12 @@ static juce::String paramHelp (const juce::String& id)
                         "and stops when it stops.\n"
                         "Off: it runs on its own clock with its Tempo control, as the original instrument.\n"
                         "Shared by the VL-1, Omnichord and Drum Machine rhythms." },
+        { "rhythmFree", "Free run: with Sync on, the rhythm also plays while the host is stopped, at the host tempo, "
+                        "so you can try rhythms without starting your song. When the host plays, the rhythm goes back "
+                        "to its position.\n"
+                        "Stop it with its own Play/Stop. No effect with Sync off.\n"
+                        "Shared by the VL-1, Omnichord and Drum Machine rhythms.\n"
+                        "Default: Off." },
         { "crushOn", "Turns the bit crusher on: lo-fi grit of 8-bit games and early samplers.\n"
                      "It lowers the resolution and the sample rate." },
         { "crushBits", "How coarse the sound gets, in bits.\n"

@@ -14,7 +14,14 @@ static inline long long stepDiv (long long step, long long n) noexcept { return 
 // sin él corre libre con el tempo propio. Swing: retrasa los pasos impares una fracción de paso.
 struct StepClock
 {
-    struct Transport { std::optional<double> bpm, ppq; bool playing = false; };
+    // keepsOwnPosition: del host solo se toma el tempo; el patrón empieza en su primer paso al pulsar Play (Free run,
+    // con el host parado)
+    struct Transport
+    {
+        std::optional<double> bpm, ppq;
+        bool playing = false;
+        bool keepsOwnPosition = false;
+    };
 
     void restart() { pos = -1.0e-9; lastFired = -1; swingBase = 0; }
 
@@ -22,14 +29,18 @@ struct StepClock
     template <typename Fire>
     void process (int numSamples, double sampleRate, double freeBpm, int stepsPerBeat, double swing, const Transport& t, Fire&& fire)
     {
-        const auto synced = t.bpm.has_value() && t.ppq.has_value();
+        const auto synced = t.bpm.has_value() && t.ppq.has_value() && ! t.keepsOwnPosition;
         if (synced && ! t.playing)
         {
-            pos = -1.0e9; // al volver a reproducir se resincroniza con la posición del host
+            pos = waitingForHost; // al volver a reproducir se resincroniza con la posición del host
             lastFired = -1;
             return;
         }
-        const auto bpm = synced ? *t.bpm : freeBpm;
+        // Al dejar de esperar al host (Free run, o Sync apagado) empieza por el primer paso: desde waitingForHost no
+        // llegaría nunca
+        if (! synced && pos <= 0.5 * waitingForHost)
+            restart();
+        const auto bpm = synced || t.keepsOwnPosition ? t.bpm.value_or (freeBpm) : freeBpm;
         const auto stepsPerSample = bpm / 60.0 * stepsPerBeat / sampleRate;
         if (synced)
         {
@@ -51,6 +62,7 @@ struct StepClock
         }
     }
 
+    static constexpr double waitingForHost = -1.0e9; // pasos
     double pos = -1.0e-9;
     long long lastFired = -1;
     // Paso (absoluto) que cuenta como par para el swing: los pasos (next - swingBase) impares se retrasan. 0 = los impares

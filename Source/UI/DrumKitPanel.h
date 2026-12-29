@@ -7302,7 +7302,8 @@ struct DkSoftware : juce::Component
 
     explicit DkSoftware (DkModel& m)
         : model (m), apvts (m.koni.apvts),
-          sync (apvts, "rhythmSync", "Sync"), velocity (apvts, "drumVelocity", "Velocity <-> Accent"),
+          sync (apvts, "rhythmSync", "Sync"), freeRun (apvts, "rhythmFree", "Free run"),
+          velocity (apvts, "drumVelocity", "Velocity <-> Accent"),
           ch10 (apvts, "drumCh10", "GM channel 10")
     {
         if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (apvts.getParameter ("drumModel")))
@@ -7314,7 +7315,7 @@ struct DkSoftware : juce::Component
         addAndMakeVisible (velocity);
         addAndMakeVisible (ch10);
         // Casillas sobre el fondo oscuro del lateral: texto claro fijo (los colores del skin claro no se leerían)
-        for (auto* t : { static_cast<juce::ToggleButton*> (&sync), static_cast<juce::ToggleButton*> (&velocity), static_cast<juce::ToggleButton*> (&ch10) })
+        for (juce::ToggleButton* t : { &sync, &freeRun, &velocity, &ch10 })
         {
             t->setColour (juce::ToggleButton::textColourId, juce::Colour (0xffdddddd));
             t->setColour (juce::ToggleButton::tickColourId, juce::Colour (0xffff3020));
@@ -7383,6 +7384,7 @@ struct DkSoftware : juce::Component
         patternAttachment = std::make_unique<APVTS::ComboBoxAttachment> (apvts, "drumPattern", pattern);
         pattern2Attachment = std::make_unique<APVTS::ComboBoxAttachment> (apvts, "drumPattern2", pattern2);
         addAndMakeVisible (sync);
+        addAndMakeVisible (freeRun);
 
         swing = std::make_unique<DkControl> (model.koni, "drumSwing", DkControl::Kind::knob, "Swing", juce::String());
         addAndMakeVisible (*swing);
@@ -7456,7 +7458,8 @@ struct DkSoftware : juce::Component
         pattern.setBounds (rect (12, 132, 216, 22).toNearestInt());
         pattern2.setBounds (rect (30, 160, 198, 20).toNearestInt());
         playStop.setBounds (rect (12, 188, 104, 24).toNearestInt());
-        sync.setBounds (rect (124, 188, 104, 24).toNearestInt());
+        sync.setBounds (rect (124, 185, 104, 15).toNearestInt());
+        freeRun.setBounds (rect (124, 201, 104, 15).toNearestInt());
         editRhythms.setBounds (rect (12, 218, 216, 22).toNearestInt());
         romLocate.setBounds (rect (12, 394, 104, 22).toNearestInt());
         romRescan.setBounds (rect (124, 394, 104, 22).toNearestInt());
@@ -7668,7 +7671,7 @@ private:
     juce::ComboBox kitBox; // drumModel, en su orden (por año)
     std::unique_ptr<APVTS::ComboBoxAttachment> patternAttachment, pattern2Attachment, kitAttachment;
     std::vector<std::unique_ptr<ParamMenu>> menus;
-    ParamToggle sync, velocity, ch10;
+    ParamToggle sync, freeRun, velocity, ch10;
     std::unique_ptr<DkControl> swing;
     std::array<std::unique_ptr<DkControl>, 5> extras;
     std::array<float, 5> shownOpacity { -1.0f, -1.0f, -1.0f, -1.0f, -1.0f };

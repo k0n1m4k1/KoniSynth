@@ -25,6 +25,7 @@ rhythm, a second rhythm with Play / Stop, Bass, Oct, Split) sits under the chord
 | Model menu (header) | OM-27 (1981, the original: 27 buttons, 12 plate zones) or OM-84 System Two (1984: 36 buttons, 84 chords, 13 plate zones, two harp voices). | OM-27, OM-84 / OM-84 |
 | Edit Rhythms... (header) | Opens the rhythm editor for your own rhythms, User 1-8: drum lanes and the auto bass (see [User rhythms](../user-rhythms.md)). | - |
 | Sync (header) | The rhythm follows the host transport and tempo. | On / Off |
+| Free run (header) | With Sync on, the rhythm also plays while the host is stopped, at the host tempo. | On / Off |
 | Voice 1 (OM-84) | The strum plate through a resonance that jumps between about 1.6 kHz and 670 Hz a few times per second (faster for higher chords): a "wah" with two stops. | 0-100 % / 0 % |
 | Voice 2 (OM-84) / Harp Volume (OM-27) | The plain strum plate voice. | 0-100 % / 80 % |
 | Sustain (OM-84) / Harp Sustain (OM-27) | Where each plucked string stops fading fast. Every note ends in a finite time, as on the hardware. | 0-100 % (OM-84 about 0.3 to 1.2 s, OM-27 0.3 to 2.4 s) / 50 % |
