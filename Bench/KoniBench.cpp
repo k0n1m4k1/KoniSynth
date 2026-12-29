@@ -214,6 +214,29 @@ void run (juce::AudioPluginInstance& plugin, const Scenario& s)
 }
 }
 
+// Enseña el editor del plugin durante unos segundos, para capturar un panel con el estado dado sin abrir el standalone ni
+// tocar sus ajustes. Es un componente suelto y no una ventana de JUCE porque estas toman el foco del teclado al aparecer
+int showEditor (juce::AudioPluginInstance& plugin, double seconds)
+{
+    const std::unique_ptr<juce::AudioProcessorEditor> editor (plugin.createEditorAndMakeActive());
+    if (editor == nullptr)
+    {
+        std::printf ("el plugin no ha creado su editor\n");
+        return 1;
+    }
+    juce::Component window;
+    window.setName ("KoniBench editor");
+    window.addAndMakeVisible (*editor);
+    window.setSize (editor->getWidth(), editor->getHeight());
+    window.addToDesktop (0);
+    window.setVisible (true);
+
+    auto* messages = juce::MessageManager::getInstance();
+    juce::Timer::callAfterDelay (juce::roundToInt (1000.0 * seconds), [messages] { messages->stopDispatchLoop(); });
+    messages->runDispatchLoop();
+    return 0;
+}
+
 // Modo render: KoniBench <vst3> render <salida.wav> <segundos> [Nombre=texto ...] [nota:inicio:duración:velocidad[:canal] ...]
 // Los valores se dan como texto del parámetro ("Engine=Drum Machine", "Drum Tempo=120"). Mono a 48 kHz, 24 bits.
 int render (juce::AudioPluginInstance& plugin, int argc, char** argv)
@@ -231,6 +254,7 @@ int render (juce::AudioPluginInstance& plugin, int argc, char** argv)
     // el render (sin bucle de mensajes, solo lo de prepareToPlay; p. ej. las fuentes de SNES / N64)
     auto realtime = false;
     auto rate = kSampleRate; // --rate=<Hz>: frecuencia de muestreo del render (por defecto 48 kHz)
+    auto editorSeconds = 0.0; // --editor=<s>: después del render, enseña el editor ese tiempo (showEditor)
     // Propiedades del estado del plugin: --sample=<wav> (samplePath, el sample del panel Sample), --osc2-sample=<wav>
     // (osc2SamplePath, el de Osc 2 en modo Sample) y --prop=<nombre>=<valor>
     std::vector<std::pair<juce::String, juce::String>> props;
@@ -247,6 +271,8 @@ int render (juce::AudioPluginInstance& plugin, int argc, char** argv)
             stereo = true;
         else if (arg == "--realtime")
             realtime = true;
+        else if (arg.startsWith ("--editor="))
+            editorSeconds = arg.fromFirstOccurrenceOf ("=", false, false).getDoubleValue();
         else if (arg.startsWith ("--rate="))
             rate = arg.fromFirstOccurrenceOf ("=", false, false).getDoubleValue();
         else if (arg.startsWith ("--sample=") || arg.startsWith ("--osc2-sample="))
@@ -445,6 +471,8 @@ int render (juce::AudioPluginInstance& plugin, int argc, char** argv)
     }
     std::printf ("%s: %.2f s, pico %.3f, latencia %d muestras\n", out.getFullPathName().toRawUTF8(), seconds,
                  result.getMagnitude (0, total), plugin.getLatencySamples());
+    if (editorSeconds > 0.0)
+        return showEditor (plugin, editorSeconds);
     return 0;
 }
 
