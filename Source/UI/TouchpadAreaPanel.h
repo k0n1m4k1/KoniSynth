@@ -91,7 +91,7 @@ private:
     void placeFrame()
     {
         const juce::ScopedValueSetter<bool> placing (isPlacing, true);
-        frame.limits.setFixedAspectRatio (area.keepsProportions ? TouchpadSurface::proportions : 0.0);
+        frame.limits.setFixedAspectRatio (area.keepsProportions ? settings->proportions() : 0.0);
         const auto width = (float) getWidth(), height = (float) getHeight();
         const juce::Rectangle<float> bounds (area.left * width, (1.0f - area.bottom - area.height) * height,
                                              area.width * width, area.height * height);
@@ -122,6 +122,7 @@ private:
     }
 
     const TouchFingers& fingers;
+    juce::SharedResourcePointer<TouchpadSettings> settings;
     juce::Image picture;
     TouchpadArea area;
     Frame frame;
@@ -142,13 +143,14 @@ public:
           view (processor.touchFingers, pictureOf (pad))
     {
         view.onChange = [this] (const TouchpadArea& newArea) { save (newArea); };
+        device.onOrientationChange = [this] { keepProportions (area.keepsProportions); };
         proportions.setTooltip ("The frame keeps the shape of the touchpad, so a finger moves the same distance on "
                                 "screen in every direction. Default: on.");
         proportions.onClick = [this] { keepProportions (proportions.getToggleState()); };
         wholePad.setTooltip ("The touchpad covers the whole pad, from the lowest to the highest note.");
         wholePad.onClick = [this] { useWholePad(); };
         help.setText ("Each finger plays its own note: left to right is the pitch, up is louder. Mono sounds follow "
-                      "the last finger.\nSNAP also applies to the fingers.", juce::dontSendNotification);
+                      "the last finger. SNAP also applies to the fingers.", juce::dontSendNotification);
         help.setJustificationType (juce::Justification::topLeft);
         help.setMinimumHorizontalScale (1.0f);
         addAndMakeVisible (view);
@@ -186,7 +188,7 @@ private:
         area.keepsProportions = shouldKeep;
         if (shouldKeep) // el ancho manda; si no cabe a lo alto, manda el alto
         {
-            const auto heightPerWidth = padShape / TouchpadSurface::proportions;
+            const auto heightPerWidth = padShape / settings->proportions();
             area.height = juce::jmin (1.0f, area.width * heightPerWidth);
             area.width = juce::jmin (1.0f, area.height / heightPerWidth);
             area.bottom = juce::jmin (area.bottom, 1.0f - area.height);
@@ -215,6 +217,7 @@ private:
     }
 
     APVTS& state;
+    juce::SharedResourcePointer<TouchpadSettings> settings;
     TouchpadArea area;
     const float padShape; // ancho entre alto del pad
     TouchpadAreaView view;

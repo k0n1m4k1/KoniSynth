@@ -1,5 +1,5 @@
 // KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
-// Se incluye desde KoniSynth.cpp, dentro de la misma unidad de compilación, antes de UI/NotePad.h. No es una cabecera
+// Se incluye desde KoniSynth.cpp, dentro de la misma unidad de compilación, antes de UI/XyPad.h. No es una cabecera
 // independiente.
 #pragma once
 
@@ -11,36 +11,85 @@
 class TouchpadSettings : public juce::ChangeBroadcaster
 {
 public:
-    TouchpadSettings() : device (configText (deviceKey)), inBackground (configText (backgroundKey) == "1") {}
+    TouchpadSettings()
+        : device (configText (deviceKey)), isOn (configText (onKey) != "0"),
+          inBackground (configText (backgroundKey) == "1"), swapsAxes (configText (swapKey) == "1"),
+          isMirrored (configText (mirrorKey) == "1")
+    {
+    }
 
-    juce::String getDevice() const { return device; } // vacío: apagado
+    juce::String getDevice() const { return device; } // el elegido, aunque esté apagado; vacío, ninguno
+    juce::String getActiveDevice() const { return isOn ? device : juce::String(); }
     bool playsInBackground() const { return inBackground.load(); }
+    bool hasSwappedAxes() const { return swapsAxes.load(); }
+    bool hasMirror() const { return isMirrored.load(); }
 
-    void setDevice (const juce::String& id)
+    // Ancho entre alto del panel, tal como se usa. Medido en uno de 7612 x 5021 puntos
+    float proportions() const
+    {
+        constexpr float measured = 1.516f;
+        return swapsAxes ? 1.0f / measured : measured;
+    }
+
+    void setDevice (const juce::String& id) // elegir uno lo enciende
     {
         device = id;
         setConfigText (deviceKey, id);
-        sendChangeMessage();
+        setOn (true);
     }
-
+    void setOn (bool shouldBeOn)
+    {
+        isOn = shouldBeOn;
+        save (onKey, shouldBeOn);
+    }
     void setPlaysInBackground (bool shouldPlay)
     {
         inBackground = shouldPlay;
-        setConfigText (backgroundKey, shouldPlay ? "1" : "0");
-        sendChangeMessage();
+        save (backgroundKey, shouldPlay);
+    }
+    void setSwappedAxes (bool shouldSwap)
+    {
+        swapsAxes = shouldSwap;
+        save (swapKey, shouldSwap);
+    }
+    void setMirror (bool shouldMirror)
+    {
+        isMirrored = shouldMirror;
+        save (mirrorKey, shouldMirror);
+    }
+
+    // El toque como lo ve quien toca. Intercambiar los ejes: lo que subía va a la derecha, y al revés. El espejo,
+    // después: cambia la izquierda por la derecha
+    Touchpad::Touch oriented (Touchpad::Touch touch) const
+    {
+        if (swapsAxes)
+            std::tie (touch.x, touch.y) = std::pair (1.0f - touch.y, 1.0f - touch.x);
+        if (isMirrored)
+            touch.x = 1.0f - touch.x;
+        return touch;
     }
 
 private:
     static constexpr const char* deviceKey = "touchpadDevice";
+    static constexpr const char* onKey = "touchpadOn";
     static constexpr const char* backgroundKey = "touchpadInBackground";
+    static constexpr const char* swapKey = "touchpadSwapAxes";
+    static constexpr const char* mirrorKey = "touchpadMirror";
+
+    void save (const char* key, bool value)
+    {
+        setConfigText (key, value ? "1" : "0");
+        sendChangeMessage();
+    }
 
     juce::String device;
-    std::atomic<bool> inBackground; // lo lee el hilo del lector en cada golpe
+    bool isOn;
+    std::atomic<bool> inBackground, swapsAxes, isMirrored; // los lee el hilo del lector en cada toque
 };
 
 //==============================================================================
-// Escucha el panel elegido y sigue sus cambios. Sin panel elegido no hay hilo ni lector
-class TouchpadConnection : private juce::ChangeListener
+// Escucha el panel elegido, si está encendido, y sigue sus cambios. Sin él no hay hilo ni lector
+class TouchpadConnection : private juce::ChangeListener, private Touchpad::Listener
 {
 public:
     explicit TouchpadConnection (Touchpad::Listener& listenerToFeed) : listener (listenerToFeed)
@@ -55,27 +104,30 @@ public:
     }
 
 private:
+    void touchChanged (const Touchpad::Touch& touch) override { listener.touchChanged (settings->oriented (touch)); }
+    void touchesLost() override { listener.touchesLost(); }
+
     void changeListenerCallback (juce::ChangeBroadcaster*) override
     {
-        if (settings->getDevice() != connectedTo)
+        if (settings->getActiveDevice() != connectedTo)
             connect();
     }
 
     void connect()
     {
         disconnect();
-        connectedTo = settings->getDevice();
+        connectedTo = settings->getActiveDevice();
         if (connectedTo.isEmpty() || ! Touchpad::isSupported())
             return;
         reader = Touchpad::Reader::shared();
-        reader->add (listener, connectedTo.toStdString());
+        reader->add (*this, connectedTo.toStdString());
     }
 
     void disconnect()
     {
         if (reader == nullptr)
             return;
-        reader->remove (listener);
+        reader->remove (*this);
         reader.reset();
         listener.touchesLost();
     }
@@ -155,7 +207,9 @@ public:
     }
 
     bool isPlayingFingers() const { return use == Use::fingers; }
-    bool isConnected() const { return Touchpad::isSupported() && settings->getDevice().isNotEmpty(); }
+    bool isOn() const { return Touchpad::isSupported() && settings->getActiveDevice().isNotEmpty(); }
+    bool hasDevice() const { return Touchpad::isSupported() && settings->getDevice().isNotEmpty(); }
+    void toggle() { settings->setOn (! isOn()); }
 
 private:
     enum class Use { none, drums, fingers };

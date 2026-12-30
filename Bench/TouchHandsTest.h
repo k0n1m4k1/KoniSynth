@@ -33,6 +33,12 @@ struct Rig
 
     void touch (int finger, float pitch, float y) { fingers.touch (finger, input.range.positionOf (pitch), y); }
 
+    bool isTouching (float offset, float gain) const // adónde lleva la mano del pad
+    {
+        const auto& touch = hands.padTouch();
+        return touch.has_value() && std::abs (touch->offset - offset) < 0.01f && std::abs (touch->gain - gain) < 0.001f;
+    }
+
     int count (bool isOn) const
     {
         return (int) std::count_if (played.begin(), played.end(), [isOn] (const auto& message)
@@ -45,7 +51,7 @@ struct Rig
 inline void checkSliding (Checks& checks)
 {
     Rig rig;
-    rig.input.slides = true;
+    rig.input.following = TouchHands::Following::ownVoices;
     rig.touch (0, 60.0f, 1.0f);
     rig.touch (1, 64.0f, 0.5f);
     rig.touch (2, 67.0f, 1.0f);
@@ -75,28 +81,75 @@ inline void checkSliding (Checks& checks)
     checks.isTrue ("la caída conserva su altura", std::abs (rig.hands.voiceOf (first).offset - 5.5f) < 0.01f);
 }
 
-inline void checkJumping (Checks& checks)
+// Desvío común: un dedo desliza como el ratón; con varios, cada uno salta de nota en nota
+inline void checkShared (Checks& checks)
 {
     Rig rig;
     rig.touch (0, 60.0f, 0.5f);
     rig.block();
-    checks.isTrue ("sin altura por canal, la fuerza sale de Y",
-                   rig.count (true) == 1 && rig.played[0].getChannel() == 1 && rig.played[0].getVelocity() == 64);
-    rig.touch (0, 60.55f, 0.5f);
+    checks.isTrue ("un dedo: su nota, en el canal del teclado",
+                   rig.count (true) == 1 && rig.played[0].getChannel() == 1);
+    checks.isTrue ("Y es el nivel", rig.isTouching (0.0f, 0.25f)); // 40 log10 (0,5) = -12 dB
+    rig.touch (0, 65.5f, 1.0f);
+    rig.block();
+    checks.isTrue ("desliza sin volver a atacar", rig.played.empty() && rig.isTouching (5.5f, 1.0f));
+    rig.touch (1, 72.0f, 1.0f);
+    rig.block();
+    checks.isTrue ("con dos dedos, cada uno en su nota y sin desvío",
+                   rig.count (true) == 2 && rig.count (false) == 1 && rig.isTouching (0.0f, 1.0f));
+    rig.touch (1, 72.55f, 1.0f);
     rig.block();
     checks.isTrue ("entre dos notas no tiembla", rig.played.empty());
-    rig.touch (0, 62.0f, 0.5f);
+    rig.touch (1, 74.0f, 1.0f);
     rig.block();
     checks.isTrue ("salta a la nota nueva antes de soltar la anterior",
                    rig.played.size() == 2 && rig.played[0].isNoteOn() && rig.played[1].isNoteOff());
-    rig.touch (1, 62.0f, 0.5f);
-    rig.block();
     rig.fingers.lift (0);
     rig.block();
-    checks.isTrue ("dos dedos en la misma nota: la suelta el último", rig.played.empty());
     rig.fingers.lift (1);
     rig.block();
-    checks.isTrue ("al levantar el último, se apaga", rig.count (false) == 1);
+    checks.isTrue ("al levantar el último, se apaga y suelta la mano",
+                   rig.count (false) == 1 && ! rig.hands.padTouch().has_value());
+    rig.input.movesLevel = false;
+    rig.touch (0, 60.0f, 0.1f);
+    rig.block();
+    checks.isTrue ("con Y en otra cosa, nivel entero", rig.isTouching (0.0f, 1.0f));
+}
+
+// Una sola voz: manda el último dedo
+inline void checkLastFinger (Checks& checks)
+{
+    Rig rig;
+    rig.input.following = TouchHands::Following::lastFinger;
+    rig.touch (0, 60.0f, 1.0f);
+    rig.block();
+    rig.touch (0, 62.3f, 1.0f);
+    rig.block();
+    checks.isTrue ("una voz: desliza", rig.played.empty() && rig.isTouching (2.3f, 1.0f));
+    rig.touch (1, 67.0f, 1.0f);
+    rig.block();
+    checks.isTrue ("el segundo dedo liga: entra su nota y se va la primera",
+                   rig.played.size() == 2 && rig.played[0].isNoteOn() && rig.played[0].getNoteNumber() == 67
+                       && rig.played[1].isNoteOff() && rig.isTouching (0.0f, 1.0f));
+    rig.fingers.lift (1);
+    rig.block();
+    checks.isTrue ("al levantarlo vuelve al primero, donde esté",
+                   rig.count (true) == 1 && rig.played[0].getNoteNumber() == 62 && rig.isTouching (0.3f, 1.0f));
+}
+
+// La mano del pad (PadHand) sigue al dedo y suelta la nota del ratón
+inline void checkPadHand (Checks& checks)
+{
+    constexpr double blockTime = 0.01; // s
+    PadHand hand;
+    PadHand::Input mouse;
+    mouse.y = 1.0f;
+    mouse.widestOffset = 72.0f;
+    hand.advance (blockTime, mouse);
+    auto touched = mouse;
+    touched.touch = PadHand::Touch { 3.0f, 1.0f, true };
+    const auto notes = hand.advance (blockTime, touched);
+    checks.isTrue ("el táctil toma la mano del ratón", notes.off == 60 && std::abs (hand.offset() - 3.0f) < 0.001f);
 }
 
 inline void checkEdges (Checks& checks)
@@ -127,7 +180,7 @@ inline void checkEdges (Checks& checks)
 
     constexpr int cMajor = 0b101010110101;
     Rig snapping;
-    snapping.input.slides = true;
+    snapping.input.following = TouchHands::Following::ownVoices;
     snapping.input.snapsToNotes = true;
     snapping.input.scaleMask = cMajor;
     snapping.touch (0, 61.2f, 1.0f);
@@ -141,7 +194,9 @@ inline int run()
 {
     Checks checks;
     checkSliding (checks);
-    checkJumping (checks);
+    checkShared (checks);
+    checkLastFinger (checks);
+    checkPadHand (checks);
     checkEdges (checks);
     std::printf ("%d comprobaciones, %d fallos\n", checks.numDone, checks.numFailed);
     return checks.numFailed == 0 ? 0 : 1;

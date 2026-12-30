@@ -641,7 +641,7 @@ private:
 
     void readPad()
     {
-        const auto y = params->padY->load();
+        const auto y = params->ddspPadY;
         const auto* family = bank != nullptr ? familyOfPart (padPart()) : nullptr; // sin modelos cargados, callado
         if (y <= 0.0f || family == nullptr)
         {
@@ -649,7 +649,7 @@ private:
             return;
         }
         const auto range = PadHand::Range::fromOctaves ((int) params->padLow->load(), (int) params->padHigh->load());
-        const auto note = (double) range.pitchOf (params->padX->load());
+        const auto note = (double) range.pitchOf (params->ddspPadX);
         const auto keyBefore = padKey();
         padNote = note;
         const auto starts = ! padOn;
@@ -701,7 +701,7 @@ private:
     void smoothPad (int n) // la mano: 30 ms en altura y 20 ms en nivel
     {
         padPitch += (padNote - padPitch) * (1.0 - Ddsp::Math::expP (-n / (0.030 * rate)));
-        padLevel += (PadHand::levelDb (params->padY->load()) - padLevel) * (1.0 - Ddsp::Math::expP (-n / (0.020 * rate)));
+        padLevel += (PadHand::levelDb (params->ddspPadY) - padLevel) * (1.0 - Ddsp::Math::expP (-n / (0.020 * rate)));
     }
 
     bool followsPad (const Instance& i) const { return i.held && i.channel == padChannel && (! controls.harmony() || i.part == leader); }

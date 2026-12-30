@@ -412,7 +412,7 @@ static APVTS::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "thereminZero", 1 },  "Theremin Zero",  NormalisableRange<float> (20.0f, 90.0f), 60.0f, centimetres));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "thereminPitch", 1 },  "Theremin Pitch", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "thereminVolume", 1 }, "Theremin Volume", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
-    // Pad X/Y de los demás motores (UI/NotePad.h): altura continua y nivel (0 = callado, como la mano lejos de la antena en el Theremin). Interpretación: fuera de los presets
+    // Pad X/Y de los demás motores (UI/XyPad.h): altura continua y nivel (0 = callado, como la mano lejos de la antena en el Theremin). Interpretación: fuera de los presets
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "padX", 1 }, "Pad Pitch", NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "padY", 1 }, "Pad Level", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));
     const StringArray padOctaves { "C-1", "C0", "C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9" }; // PadHand::Range

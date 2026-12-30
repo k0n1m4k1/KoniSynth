@@ -28,12 +28,13 @@ private:
 };
 
 //==============================================================================
-// Lo que mueve Y: el nivel o, en su lugar, la rueda de modulación o una macro; entonces la nota suena a su nivel entero.
+// Lo que mueve Y: el nivel o, en su lugar, la rueda de modulación, una macro o nada; entonces la nota suena a su nivel
+// entero.
 // Durante un gesto no cambia, aunque se elija otra cosa
 class PadVertical
 {
 public:
-    static constexpr int numTargets = 10; // 0, el nivel; 1, la rueda; desde 2, las ocho macros
+    static constexpr int numTargets = 11; // 0, el nivel; 1, la rueda; desde 2, las ocho macros; al final, nada
 
     PadVertical (KoniSynthProcessor& processor, juce::RangedAudioParameter& levelParameter)
         : koni (processor), state (processor.apvts), level (levelParameter)
@@ -43,6 +44,7 @@ public:
     int target() const { return juce::jlimit (0, numTargets - 1, (int) state.state.getProperty (targetProp, levelTarget)); }
     void choose (int newTarget) { state.state.setProperty (targetProp, newTarget, nullptr); }
     bool movesLevel() const { return target() == levelTarget; }
+    bool movesNothing() const { return target() == noTarget; }
 
     static juce::String nameOf (int target)
     {
@@ -50,16 +52,24 @@ public:
         {
             case levelTarget:    return "Level";
             case modWheelTarget: return "Mod wheel";
+            case noTarget:       return "None";
             default:             return "Macro " + juce::String (macroNumber (target));
         }
     }
     juce::String name() const { return nameOf (target()); }
-    juce::String text() const { return name() + " " + juce::String (juce::roundToInt (100.0f * position())) + " %"; }
+    juce::String text() const
+    {
+        if (movesNothing())
+            return {};
+        return name() + " " + juce::String (juce::roundToInt (100.0f * position())) + " %";
+    }
 
     float position() const // 0..1
     {
         if (movesLevel())
             return level.getValue();
+        if (movesNothing())
+            return idleHeight;
         if (const auto* macro = macroOf (target()))
             return macro->getValue();
         return (float) koni.wheelShown[(size_t) MidiLearn::wheelMod].load (std::memory_order_relaxed) / 127.0f;
@@ -84,12 +94,12 @@ public:
 
     void write (float y)
     {
-        if (movedMacro != nullptr)
-            movedMacro->setValueNotifyingHost (y);
-        else if (moved == modWheelTarget)
-            koni.screenWheel[(size_t) MidiLearn::wheelMod].store (juce::roundToInt (127.0f * y));
+        writeModulation (movedMacro, moved, y);
         level.setValueNotifyingHost (moved == levelTarget ? y : 1.0f);
     }
+
+    // Un dedo del panel táctil: su nivel ya va con él; aquí, solo la rueda o la macro
+    void followFinger (float y) { writeModulation (macroOf (target()), target(), y); }
 
     void endGesture()
     {
@@ -100,19 +110,30 @@ public:
     }
 
 private:
-    static constexpr int levelTarget = 0, modWheelTarget = 1, firstMacroTarget = 2;
+    static constexpr int levelTarget = 0, modWheelTarget = 1, firstMacroTarget = 2, noTarget = 10;
     static inline const juce::Identifier targetProp { "padVertical" };
+
+    void writeModulation (juce::RangedAudioParameter* macro, int destination, float y)
+    {
+        idleHeight = y;
+        if (macro != nullptr)
+            macro->setValueNotifyingHost (y);
+        else if (destination == modWheelTarget)
+            koni.screenWheel[(size_t) MidiLearn::wheelMod].store (juce::roundToInt (127.0f * y));
+    }
 
     static int macroNumber (int target) { return target - firstMacroTarget + 1; }
 
     juce::RangedAudioParameter* macroOf (int target) const // nulo si no es una macro
     {
-        return target < firstMacroTarget ? nullptr : state.getParameter ("macro" + juce::String (macroNumber (target)));
+        const auto isMacro = target >= firstMacroTarget && target < noTarget;
+        return ! isMacro ? nullptr : state.getParameter ("macro" + juce::String (macroNumber (target)));
     }
 
     KoniSynthProcessor& koni;
     APVTS& state;
     juce::RangedAudioParameter& level;
+    float idleHeight = 0.5f; // dónde está la mano cuando Y no mueve nada: solo para dibujarla
     int moved = levelTarget;                          // lo que mueve el gesto en curso
     juce::RangedAudioParameter* movedMacro = nullptr; // si es una macro
 };

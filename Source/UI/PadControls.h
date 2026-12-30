@@ -9,7 +9,7 @@
 #include "PadStrip.h"
 
 //==============================================================================
-// Lo común a los pads X/Y (UI/NotePad.h y UI/ThereminPad.h): lleva la mano y ofrece las opciones en la franja y en el menú.
+// Lo común a los pads X/Y (UI/XyPad.h): lleva la mano y ofrece las opciones en la franja y en el menú.
 // X escribe un parámetro, la altura, e Y otro, el nivel (0 = no suena), como gestos: el DAW puede grabarlos y los dos admiten
 // MIDI Learn. Opciones:
 //   Snap: X va de nota en nota (lo aplica cada pad, que sabe dónde está cada una).
@@ -28,6 +28,10 @@ public:
         : pad (owner), koni (processor), pitch (*processor.apvts.getParameter (pitchId)), level (*processor.apvts.getParameter (levelId)),
           options (processor.apvts), vertical (processor, level), path (processor.apvts, pitchId, pitchRange),
           joystick (processor.midiLearn, pitch.getParameterIndex(), [this] { return vertical.learnTarget(); }),
+          touchpadKey (strip.addKey ("TOUCHPAD", 84,
+                                     "Play this pad with your fingers on a precision touchpad. Turning it on turns "
+                                     "Snap, Hold, Path and Transition off. Right-click: its settings. Default: off.",
+                                     [this] { toggleTouchpad(); }, true, [this] { openTouchpad(); })),
           snapKey (strip.addKey ("SNAP", 54, "Snap: the pitch goes from note to note, in the scale of the keyboard if one is on. Default: off.",
                                  whileAlive ([this] { options.toggle (PadOptions::snap); }))),
           holdKey (strip.addKey ("HOLD", 54, "Hold: the note stays where you leave it. Default: off.", whileAlive ([this] { toggleHold(); }))),
@@ -35,13 +39,10 @@ public:
                                  whileAlive ([this] { togglePath(); }))),
           transitionKey (strip.addKey ("TRANSITION", 96, "Transition: with Snap or Hold, the note glides to the point you click. Default: off.",
                                        whileAlive ([this] { toggleTransition(); }))),
-          touchpadKey (strip.addKey ("TOUCHPAD", 84,
-                                     "Play this pad with your fingers on a precision touchpad. Lit: a touchpad is "
-                                     "chosen. Default: off.",
-                                     [this] { openTouchpad(); }, true)),
           touchpad (processor),
           range (std::move (pitchRange)), changed (std::move (onChange))
     {
+        wasTouchpadOn = touchpad.isOn();
         strip.onTimeChange = [this] (double seconds) { options.setTravelTime (seconds); };
         strip.onMenu = [this] (const juce::MouseEvent& click) { showMenu (click); };
         pad.addAndMakeVisible (strip);
@@ -68,10 +69,25 @@ public:
     // Panel táctil (UI/TouchpadPlayer.h): sus dedos tocan el pad que esté a la vista
     std::function<void()> onTouchpad; // abre su diálogo, que depende del motor
 
+    void toggleTouchpad() // sin panel elegido, a elegirlo
+    {
+        if (touchpad.hasDevice())
+            touchpad.toggle();
+        else
+            openTouchpad();
+    }
+
     void openTouchpad()
     {
         if (onTouchpad)
             onTouchpad();
+    }
+
+    void setFold (std::function<void()> press) { foldKey = &strip.addFoldKey (std::move (press)); }
+    void showFolded (bool isFolded)
+    {
+        if (foldKey != nullptr)
+            foldKey->setToggleState (isFolded, juce::dontSendNotification);
     }
 
     void paintFingers (juce::Graphics& g, juce::Rectangle<float> area) const
@@ -163,6 +179,12 @@ public:
     void showMenu (const juce::MouseEvent& click) // sale donde se hizo clic
     {
         juce::PopupMenu menu;
+        if (CommonControls::keysPickSounds (koni.apvts)) // en las baterías no hay altura ni nivel que configurar
+        {
+            addTouchpadItems (menu);
+            menu.showMenuAsync ({});
+            return;
+        }
         addOptionItems (menu);
         menu.addSeparator();
         addPathItems (menu, path.markAt (click.getEventRelativeTo (&pad).position, pad.getLocalBounds().withTrimmedTop (stripHeight).toFloat()));
@@ -172,10 +194,11 @@ public:
             addOwnItems (menu);
         menu.addSeparator();
         addMidiLearnItems (menu, koni.midiLearn, pitch.getParameterIndex(), "Pitch (X)");
-        addMidiLearnItems (menu, koni.midiLearn, vertical.learnTarget(), vertical.name() + " (Y)");
+        if (! vertical.movesNothing())
+            addMidiLearnItems (menu, koni.midiLearn, vertical.learnTarget(), vertical.name() + " (Y)");
         menu.addItem ("MIDI Learn joystick (X, then Y)", whileAlive ([this] { joystick.start(); }));
         menu.addSeparator();
-        menu.addItem ("Touchpad...", whileAlive ([this] { openTouchpad(); }));
+        addTouchpadItems (menu);
         menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (juce::Rectangle<int> (1, 1).withPosition (click.getScreenPosition())));
     }
 
@@ -222,6 +245,12 @@ private:
         menu.addItem ("Delete all marks", hasMarks, false, whileAlive ([this] { path.removeAll(); }));
     }
 
+    void addTouchpadItems (juce::PopupMenu& menu)
+    {
+        menu.addItem ("Play with a touchpad", true, touchpad.isOn(), whileAlive ([this] { toggleTouchpad(); }));
+        menu.addItem ("Touchpad settings...", whileAlive ([this] { openTouchpad(); }));
+    }
+
     void addVerticalItems (juce::PopupMenu& menu)
     {
         juce::PopupMenu targets;
@@ -232,6 +261,14 @@ private:
 
     //==========================================================================
     // Opciones
+    void turnOptionsOff() // al encender el panel táctil: son de la mano del ratón
+    {
+        path.turnOff();
+        for (const auto& option : { PadOptions::snap, PadOptions::hold, PadOptions::transition })
+            options.set (option, false);
+        silenceUnlessHeld();
+    }
+
     void toggleHold()
     {
         options.toggle (PadOptions::hold);
@@ -442,16 +479,26 @@ private:
         changed();
     }
 
-    int restingRate() const { return touchpad.isConnected() ? touchpadRate : idleRate; } // para ver los dedos
+    int restingRate() const { return touchpad.isOn() ? touchpadRate : idleRate; } // para ver los dedos
 
     bool followTouchpad() // true si hay dedos que dibujar, o si se acaba de ir el último
     {
         touchpad.update (pad.isShowing(), CommonControls::keysPickSounds (koni.apvts));
-        koni.touchSnaps = isSnapOn();
-        touchpadKey.setToggleState (touchpad.isConnected(), juce::dontSendNotification);
+        if (const auto isOn = touchpad.isOn(); isOn != std::exchange (wasTouchpadOn, isOn) && isOn)
+            turnOptionsOff();
+        if (pad.isShowing())
+        {
+            koni.touchSnaps = isSnapOn();
+            koni.touchSingleVoice = CommonControls::singleVoice (koni.apvts);
+            koni.touchMovesLevel = vertical.movesLevel();
+        }
+        touchpadKey.setToggleState (touchpad.isOn(), juce::dontSendNotification);
         if (! isTravelling && getTimerInterval() != 1000 / restingRate())
             startTimerHz (restingRate()); // se acaba de elegir o de quitar
-        const auto hasFingers = touchpad.isPlayingFingers() && koni.touchFingers.newest().isDown;
+        const auto finger = koni.touchFingers.newest();
+        const auto hasFingers = touchpad.isPlayingFingers() && finger.isDown;
+        if (hasFingers)
+            vertical.followFinger (finger.y);
         return std::exchange (hadFingers, hasFingers) || hasFingers;
     }
 
@@ -478,9 +525,11 @@ private:
     PadPath path;
     PadJoystick joystick;
     PadStrip strip;
-    juce::Button &snapKey, &holdKey, &pathKey, &transitionKey, &touchpadKey; // de la franja: tras ella
+    juce::Button &touchpadKey, &snapKey, &holdKey, &pathKey, &transitionKey; // de la franja: tras ella
     TouchpadPlayer touchpad;
     bool hadFingers = false;
+    bool wasTouchpadOn = false;
+    juce::Button* foldKey = nullptr; // la de la franja, si se pliega
     juce::String reading;
 
     GlidingAxis across, up; // la mano: X e Y

@@ -156,7 +156,7 @@ private:
         vol = touch.isDown ? touch.y : 0.0f;
     }
 
-    // Snap: la posición (0..1) de la nota más cercana al dedo, como en el pad (UI/ThereminPad.h)
+    // Snap: la posición (0..1) de la nota más cercana al dedo, como en el pad (UI/ThereminFace.h)
     float nearestNotePosition (float hand, int scaleMask, bool physical, double range, const Params& p)
     {
         constexpr int lowestPhysicalNote = 24; // en Physical se puede bajar de C3

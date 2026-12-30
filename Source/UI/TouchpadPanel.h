@@ -12,8 +12,6 @@ class TouchpadSurface : public juce::Component,
                         private juce::Timer
 {
 public:
-    static constexpr float proportions = 1.516f; // ancho entre alto del panel medido (7612 x 5021 puntos)
-
     TouchpadSurface (APVTS& parameters, TouchpadZones& zonesToShow)
         : sounds (parameters), zones (zonesToShow), connection (*this)
     {
@@ -317,6 +315,7 @@ public:
         surface.onChange = [this] { save(); };
         addAndMakeVisible (surface);
         addAndMakeVisible (device);
+        device.onOrientationChange = [this] { resized(); };
         setUpSplits();
         setUpStrength();
         showZones();
@@ -337,8 +336,9 @@ public:
         auto area = getLocalBounds();
         auto column = area.removeFromRight (columnWidth);
         area.removeFromRight (gap);
-        const auto wantedHeight = juce::roundToInt ((float) area.getWidth() / TouchpadSurface::proportions);
-        surface.setBounds (area.removeFromTop (juce::jmin (area.getHeight(), wantedHeight)));
+        const auto proportions = settings->proportions();
+        const auto height = juce::jmin (area.getHeight(), juce::roundToInt ((float) area.getWidth() / proportions));
+        surface.setBounds (area.removeFromTop (height).withWidth (juce::roundToInt ((float) height * proportions)));
 
         headings.clear();
         const auto startSection = [&] (const char* text)
@@ -442,6 +442,7 @@ private:
     }
 
     APVTS& state;
+    juce::SharedResourcePointer<TouchpadSettings> settings;
     TouchpadZones zones;
     TouchpadSurface surface;
     TouchpadDeviceBox device;

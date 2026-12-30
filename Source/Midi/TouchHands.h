@@ -8,6 +8,7 @@
 #include <atomic>
 #include <functional>
 #include <map>
+#include <optional>
 
 #include "PadHand.h"
 #include "TouchpadReader.h"
@@ -234,13 +235,24 @@ class TouchHands
 public:
     static constexpr int numChannels = 16;
 
+    // Cómo sigue el motor a los dedos
+    enum class Following
+    {
+        ownVoices,  // cada nota, la altura y el nivel de su canal: un dedo por nota, todos deslizan
+        shared,     // un desvío y un nivel para todas: con un dedo desliza; con varios, cada uno salta de nota en nota
+        lastFinger  // de una sola voz: toca el último dedo que se apoyó, y desliza
+    };
+
     struct Input
     {
+        double seconds = 0.0; // lo que dura el bloque
         PadHand::Range range;
-        int scaleMask = 0;       // escala del teclado (0: todas las notas)
+        int scaleMask = 0; // escala del teclado (0: todas las notas)
         bool snapsToNotes = false;
-        bool slides = false;     // el motor sigue la altura y el nivel de cada canal; si no, el dedo salta de nota
-        bool isActive = false;   // false suelta todo: otro motor, batería o pad cerrado
+        bool movesLevel = true; // si no, Y mueve otra cosa y las notas suenan a su nivel entero
+        Following following = Following::shared;
+        float widestOffset = 72.0f; // semitonos que puede deslizarse una nota con el desvío común
+        bool isActive = false;      // false suelta todo: otro motor, batería o pad cerrado
     };
 
     struct Voice // lo que el motor suma a las notas de un canal
@@ -251,35 +263,55 @@ public:
 
     const Voice& voiceOf (int channel) const { return voices[(size_t) (channel - 1)]; } // canal 1..16
 
+    // Con el desvío común: adónde llevan los dedos la mano del pad (PadHand). Vacío si no tocan
+    const std::optional<PadHand::Touch>& padTouch() const { return common; }
+    bool playsOwnVoices() const { return following == Following::ownVoices && lastLanded() != nullptr; }
+
     // play (juce::MidiMessage): recibe las notas del bloque, en orden
     template <typename Play>
     void advance (const TouchFingers& fingers, const Input& in, Play&& play)
     {
-        if (in.slides != wasSliding) // los canales significan otra cosa: se empieza de cero
-            releaseAll (play);
-        wasSliding = in.slides;
-        for (int index = 0; index < TouchFingers::maxFingers; ++index)
+        const auto keepsPlaying = in.isActive && in.following == following;
+        following = in.following;
+        for (size_t index = 0; index < hands.size(); ++index)
+            hands[index].follow (fingers.read ((int) index), in.isActive, keepsPlaying);
+
+        silentFor += in.seconds;
+        jumps = false;
+        common.reset();
+        const auto* last = lastLanded();
+        const auto isAlone = following == Following::lastFinger || numPlaying() == 1;
+        std::array<Hand, TouchFingers::maxFingers> ended; // primero las notas nuevas: los sonidos Mono ligan
+        for (size_t index = 0; index < hands.size(); ++index)
         {
-            const auto finger = fingers.read (index);
-            auto& hand = hands[(size_t) index];
-            const auto isNew = finger.landing != hand.landing;
-            hand.landing = finger.landing;
-            if (! in.isActive)
-                release (hand, play); // el dedo que siga apoyado no suena al volver: hay que levantarlo
-            else if (isNew)
-                strike (hand, finger, in, play); // aunque ya se haya levantado: un toque muy corto suena un bloque
-            else if (! finger.isDown)
-                release (hand, play);
-            else if (hand.note != PadHand::noNote)
-                follow (hand, finger, in, play);
+            auto& hand = hands[index];
+            if (hand.isNew)
+                stop (std::exchange (hand, hand.withoutNote()), play); // el mismo dedo, apoyado otra vez
+            const auto before = hand;
+            if (! hand.isPlaying || (following == Following::lastFinger && &hand != last))
+                hand.note = PadHand::noNote;
+            else if (following == Following::ownVoices)
+                moveOwnVoice (hand, in, play);
+            else
+                moveShared (hand, in, isAlone, &hand == last, play);
+            if (hand.note != before.note)
+                ended[index] = before;
         }
+        for (const auto& hand : ended)
+            stop (hand, play);
+        if (last != nullptr)
+            silentFor = 0.0;
     }
 
     // PANIC ya ha callado el motor: se olvidan las notas, y un dedo apoyado no vuelve a sonar hasta que se levante
     void forgetNotes()
     {
+        common.reset();
         for (auto& hand : hands)
+        {
             hand.note = PadHand::noNote;
+            hand.isPlaying = false;
+        }
     }
 
     // Una nota que no es de los dedos empieza en ese canal: no hereda la altura ni el nivel del último que lo usó
@@ -290,66 +322,93 @@ public:
     }
 
 private:
-    static constexpr int sharedChannel = 1;         // sin altura por canal; en varios motores, elige el instrumento
-    static constexpr int firstOwnChannel = 2;       // el 1 es el del teclado y el del maestro de MPE
-    static constexpr float slidingVelocity = 0.8f;  // la del pad con ratón: la fuerza la da el nivel
-    static constexpr float stickiness = 0.6f;       // semitonos para saltar de nota: más de medio, para no temblar
+    static constexpr int sharedChannel = 1;   // el del teclado; en varios motores, el canal elige el instrumento
+    static constexpr int firstOwnChannel = 2; // el 1 es también el del maestro de MPE
+    static constexpr float velocity = 0.8f;   // la del pad con ratón: la fuerza la da el nivel
+    static constexpr float stickiness = 0.6f; // semitonos para saltar de nota: más de medio, para no temblar entre dos
 
     struct Hand
     {
-        juce::uint32 landing = 0;
+        TouchFingers::Finger finger;
+        bool isPlaying = false, isNew = false;
         int note = PadHand::noNote, channel = sharedChannel;
+
+        // Un dedo apoyado cuando no podía sonar, o al cambiar el motor de modo, sigue mudo hasta que se levante. Un
+        // toque más corto que un bloque llega ya levantado: suena un bloque
+        void follow (const TouchFingers::Finger& latest, bool mayStart, bool keepsPlaying)
+        {
+            isNew = mayStart && latest.landing != finger.landing;
+            isPlaying = isNew || (isPlaying && keepsPlaying && latest.isDown);
+            finger = latest;
+        }
+
+        Hand withoutNote() const
+        {
+            auto copy = *this;
+            copy.note = PadHand::noNote;
+            return copy;
+        }
     };
 
-    static float pitchOf (const TouchFingers::Finger& finger, const Input& in)
+    static float pitchOf (const Hand& hand, const Input& in)
     {
-        const auto pitch = in.range.pitchOf (finger.x);
+        const auto pitch = in.range.pitchOf (hand.finger.x);
         return in.snapsToNotes ? (float) PadHand::nearestInScale (pitch, in.scaleMask) : pitch;
     }
 
-    template <typename Play>
-    void strike (Hand& hand, const TouchFingers::Finger& finger, const Input& in, Play&& play)
+    static float gainOf (const Hand& hand, const Input& in) // la misma curva que el pad con ratón
     {
-        release (hand, play);
-        const auto pitch = pitchOf (finger, in);
-        hand.channel = in.slides ? nextFreeChannel() : sharedChannel;
-        if (in.slides)
-            setVoice (hand.channel, pitch - (float) PadHand::nearestInScale (pitch, in.scaleMask), finger.y);
-        start (hand, PadHand::nearestInScale (pitch, in.scaleMask), in.slides ? slidingVelocity : finger.y, play);
+        return in.movesLevel ? (float) std::pow (10.0, PadHand::levelDb (hand.finger.y) / 20.0) : 1.0f;
     }
 
     template <typename Play>
-    void follow (Hand& hand, const TouchFingers::Finger& finger, const Input& in, Play&& play)
+    void moveOwnVoice (Hand& hand, const Input& in, Play&& play)
     {
-        const auto pitch = pitchOf (finger, in);
-        if (in.slides)
-        {
-            setVoice (hand.channel, pitch - (float) hand.note, finger.y);
-            return;
-        }
+        const auto pitch = pitchOf (hand, in);
+        const auto starts = hand.note == PadHand::noNote;
+        const auto note = starts ? PadHand::nearestInScale (pitch, in.scaleMask) : hand.note;
+        if (starts)
+            hand.channel = nextFreeChannel();
+        voices[(size_t) (hand.channel - 1)] = { pitch - (float) note, gainOf (hand, in) };
+        if (starts)
+            startNote (hand, note, play);
+    }
+
+    template <typename Play>
+    void moveShared (Hand& hand, const Input& in, bool isAlone, bool isLast, Play&& play)
+    {
+        hand.channel = sharedChannel;
+        const auto pitch = pitchOf (hand, in);
+        const auto distance = std::abs (pitch - (float) hand.note);
         const auto nearest = PadHand::nearestInScale (pitch, in.scaleMask);
-        if (nearest == hand.note || std::abs (pitch - (float) hand.note) < stickiness)
+        if (hand.note == PadHand::noNote)
+            startNote (hand, isAlone ? startingNote (pitch, in) : nearest, play);
+        else if (isAlone ? distance > in.widestOffset : nearest != hand.note && distance >= stickiness)
+            startNote (hand, nearest, play);
+        if (! isLast)
             return;
-        const auto previous = hand;
-        start (hand, nearest, finger.y, play); // primero la nueva: los sonidos Mono ligan
-        stop (previous, play);
+        lastOffset = isAlone ? pitch - (float) hand.note : 0.0f;
+        common = PadHand::Touch { lastOffset, gainOf (hand, in), jumps };
+    }
+
+    // El desvío es común a todas las voces: si la nota anterior aún puede estar cayendo, se elige la que casi lo
+    // conserva
+    int startingNote (float pitch, const Input& in) const
+    {
+        const auto mayRing = silentFor > 0.0 && silentFor < PadHand::longestTail;
+        const auto wanted = PadHand::nearestInScale (pitch - (mayRing ? lastOffset : 0.0f), in.scaleMask);
+        const auto reaches = std::abs (pitch - (float) wanted) <= in.widestOffset;
+        return reaches ? wanted : PadHand::nearestInScale (pitch, in.scaleMask);
     }
 
     template <typename Play>
-    void start (Hand& hand, int note, float strength, Play&& play)
+    void startNote (Hand& hand, int note, Play&& play)
     {
         const auto isAlreadyOn = isHeld (note, hand.channel);
         hand.note = note;
+        jumps = true;
         if (! isAlreadyOn)
-            play (juce::MidiMessage::noteOn (hand.channel, note, juce::jlimit (1.0f / 127.0f, 1.0f, strength)));
-    }
-
-    template <typename Play>
-    void release (Hand& hand, Play&& play)
-    {
-        const auto previous = hand;
-        hand.note = PadHand::noNote;
-        stop (previous, play);
+            play (juce::MidiMessage::noteOn (hand.channel, note, velocity));
     }
 
     // Apaga la nota que tenía una mano, salvo que otra la siga tocando. La mano ya no la tiene
@@ -360,19 +419,26 @@ private:
             play (juce::MidiMessage::noteOff (previous.channel, previous.note));
     }
 
-    template <typename Play>
-    void releaseAll (Play&& play)
-    {
-        for (auto& hand : hands)
-            release (hand, play);
-    }
-
     bool isHeld (int note, int channel) const
     {
         return std::any_of (hands.begin(), hands.end(), [note, channel] (const Hand& hand)
         {
             return hand.note == note && hand.channel == channel;
         });
+    }
+
+    int numPlaying() const
+    {
+        return (int) std::count_if (hands.begin(), hands.end(), [] (const Hand& hand) { return hand.isPlaying; });
+    }
+
+    const Hand* lastLanded() const // de los que suenan; nulo si no hay ninguno
+    {
+        const Hand* last = nullptr;
+        for (const auto& hand : hands)
+            if (hand.isPlaying && (last == nullptr || hand.finger.landing > last->finger.landing))
+                last = &hand;
+        return last;
     }
 
     // Por turno, para que la caída de una nota soltada conserve su altura el mayor tiempo posible
@@ -392,14 +458,12 @@ private:
         });
     }
 
-    void setVoice (int channel, float offset, float y)
-    {
-        const auto gain = (float) std::pow (10.0, PadHand::levelDb (y) / 20.0); // la misma curva que el pad con ratón
-        voices[(size_t) (channel - 1)] = { offset, gain };
-    }
-
     std::array<Hand, TouchFingers::maxFingers> hands {};
     std::array<Voice, numChannels> voices {};
+    std::optional<PadHand::Touch> common;
+    Following following = Following::shared;
+    double silentFor = 1000.0; // s desde que se levantó el último dedo
+    float lastOffset = 0.0f;
+    bool jumps = false; // en este bloque ha empezado una nota: el desvío y el nivel no se suavizan
     int lastChannel = sharedChannel;
-    bool wasSliding = false;
 };

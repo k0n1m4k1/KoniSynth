@@ -3,7 +3,7 @@
 #pragma once
 
 //==============================================================================
-// Lo que el DDSP Neural Network añade al pad X/Y (UI/NotePad.h): zonas con el registro que canta cada altura (Auto by pitch: una
+// Lo que el DDSP Neural Network añade al pad X/Y (UI/NoteFace.h): zonas con el registro que canta cada altura (Auto by pitch: una
 // octava por registro; la primera y la última llegan al borde) o la tesitura entrenada del elegido. Se enciende el registro que
 // suena de verdad: el motor lo elige al empezar la nota y lo mantiene al arrastrar. Con Auto Harmony el pad lleva la parte de
 // Lead y la rejilla marca los grados de su escala

@@ -29,7 +29,7 @@ public:
           presetBar (p.presetManager),
           scope (p, [this] { openDisplayWindow(); }),
           keyboard (p.keyboardState, juce::MidiKeyboardComponent::horizontalKeyboard),
-          pad (p.apvts),
+          pad (p, std::make_unique<ThereminFace> (p.apvts)),
           styloPad (p),
           engineAttachment (*p.apvts.getParameter ("engine"), [this] (float v) { engine = juce::roundToInt (v); updateMode(); })
     {
@@ -711,6 +711,7 @@ public:
         ansSection.withCombo (s, "ansScore").withExtraToggle (s, "ansHold", "Hold")
                   .withResetSource ([] { juce::StringArray ids; for (int b = 1; b <= 20; ++b) ids.add ("ansReg" + juce::String (b)); return ids; })
                   .withBody (ansRack, 0, AnsRack::minWidth);
+        setPanelProportions(); // tras el último withBody: usa sus anchos mínimos
         ansRack.make = [this] { return std::make_unique<AnsRack> (koni); };
         ansSection.stretchToFill = true;
         // MOD FX: Phaser y Flanger en 2 × 2 (1U + 1U); Freq Shifter 2U, Shift solo en la primera fila
@@ -1437,6 +1438,54 @@ private:
         m.addSubMenu ("Skin", skins);
     }
 
+    void addProportionItem (juce::PopupMenu& m)
+    {
+        const auto isKept = PanelProportions::areKept();
+        m.addItem ("Keep panel proportions", true, isKept, [safe = SafePointer<KoniSynthEditor> (this), isKept]
+        {
+            if (safe != nullptr)
+                safe->keepPanelProportions (! isKept);
+        });
+    }
+
+    void keepPanelProportions (bool shouldKeep) // al momento, también en el motor flotante
+    {
+        PanelProportions::keep (shouldKeep);
+        for (auto* section : devicePanelSections())
+            section->resized();
+        if (auto* drums = drumKitPanel.get())
+            drums->resized();
+    }
+
+    // Los módulos con un panel de aparato. El Synth no tiene uno, y el FM-1 está hecho para el ancho de la fila
+    std::vector<Section*> devicePanelSections()
+    {
+        return { &thereminSection, &vl1Section, &styloSection, &omniSection, &fmSection, &chipSection, &mdSection,
+                 &snesSection, &n64Section, &oplSection, &pvSection, &mt32Section, &gusSection, &mmSection,
+                 &ddspSection, &ansSection };
+    }
+
+    void setPanelProportions()
+    {
+        // Los que se dibujan en px de diseño
+        vl1Section.withBodyProportion (Vl1Panel::designW / Vl1Panel::designH);
+        chipSection.withBodyProportion (ChipPanel::designW / ChipPanel::designH);
+        mdSection.withBodyProportion (MegaDrivePanel::designW / MegaDrivePanel::designH);
+        snesSection.withBodyProportion (SnesPanel::designW / SnesPanel::designH);
+        n64Section.withBodyProportion (N64Panel::designW / N64Panel::designH);
+        oplSection.withBodyProportion (OplBoardPanel::designW / OplBoardPanel::designH);
+        pvSection.withBodyProportion (PolivoksPanel::designW / PolivoksPanel::designH);
+        mt32Section.withBodyProportion (Mt32Panel::designW / Mt32Panel::designH);
+        gusSection.withBodyProportion (GusPanel::designW / GusPanel::designH);
+        mmSection.withBodyProportion (MinimoogPanel::designW / MinimoogPanel::designH);
+
+        // Los que reparten sus mandos según el hueco: la que tienen con la ventana en su tamaño de partida (unos
+        // 1560 x 625 px, calculado), para que ahí no cambien
+        constexpr float flexibleProportion = 2.5f;
+        for (auto* section : { &thereminSection, &styloSection, &omniSection, &fmSection, &ddspSection, &ansSection })
+            section->withBodyProportion (flexibleProportion, false);
+    }
+
     void setSkin (int id)
     {
         Skin::set (id);
@@ -1482,6 +1531,7 @@ private:
         addRandomItems (random);
         m.addSubMenu ("Randomness", random);
         addSkinItems (m);
+        addProportionItem (m);
         m.addSeparator();
         addAgentItem (m);
         if (onMinimalMode) // ventana ligera: solo motor y presets (UI/MinimalEditor.h); se recuerda en config.settings
@@ -1964,20 +2014,36 @@ private:
     std::unique_ptr<juce::Component> makeKeysPad (int forEngine)
     {
         if (forEngine == 1)
-            return withTouchpad (std::make_unique<ThereminPad> (koni.apvts));
-        return withTouchpad (std::make_unique<NotePad> (koni));
+            return withFold (makeXyPad (std::make_unique<ThereminFace> (koni.apvts)));
+        return withFold (makeXyPad (std::make_unique<NoteFace> (koni)));
+    }
+
+    bool padFolded() const { return (bool) koni.apvts.state.getProperty ("padFolded", false); } // al alto del teclado
+
+    std::unique_ptr<juce::Component> withFold (std::unique_ptr<XyPad> xyPad)
+    {
+        auto& controls = xyPad->getControls();
+        controls.setFold ([this, &controls]
+        {
+            koni.apvts.state.setProperty ("padFolded", ! padFolded(), nullptr);
+            controls.showFolded (padFolded());
+            if (keysPadFloats)
+                showPadInKeysWindow();
+            layoutContent();
+        });
+        controls.showFolded (padFolded());
+        return xyPad;
     }
 
     // Los pads X/Y no conocen el editor: aquí se les da cómo abrir el diálogo del panel táctil
-    template <typename Pad>
-    void connectTouchpad (Pad& xyPad)
+    void connectTouchpad (XyPad& xyPad)
     {
         xyPad.getControls().onTouchpad = [this, &xyPad] { openTouchpadPanel (xyPad); };
     }
 
-    template <typename Pad>
-    std::unique_ptr<juce::Component> withTouchpad (std::unique_ptr<Pad> xyPad)
+    std::unique_ptr<XyPad> makeXyPad (std::unique_ptr<PadFace> face)
     {
+        auto xyPad = std::make_unique<XyPad> (koni, std::move (face));
         connectTouchpad (*xyPad);
         return xyPad;
     }
@@ -2023,7 +2089,8 @@ private:
         {
             body.addAndMakeVisible (*keysPad);
             keysPad->setBounds (floatingKeyboard->keys.getBounds());
-            growth = juce::jmax (0, KeysPad::preferredHeight - floatingKeyboard->keys.getHeight());
+            if (! padFolded())
+                growth = juce::jmax (0, KeysPad::preferredHeight - floatingKeyboard->keys.getHeight());
         }
         keysWindowGrowth += growth;
         if (growth != 0)
@@ -2045,7 +2112,7 @@ private:
         if (wanted < 0)
             return;
         std::unique_ptr<juce::Component> body;
-        if (wanted == 1) body = withTouchpad (std::make_unique<ThereminPad> (koni.apvts));
+        if (wanted == 1) body = makeXyPad (std::make_unique<ThereminFace> (koni.apvts));
         else             body = std::make_unique<StylophonePad> (koni);
         floatingPad = std::make_unique<SurfaceWindow> (wanted == 1 ? "KoniSynth Theremin" : "KoniSynth Stylophone", std::move (body),
                                                        wanted == 1 ? 900 : 1000, wanted == 1 ? 300 : 160,
@@ -3727,7 +3794,10 @@ private:
             playDock.macroTile.setBounds (band.removeFromRight (PlayDock::macroWidth));
             band.removeFromRight (6);
             if (keysPad != nullptr)
-                keysPad->setBounds (band.withTop (juce::jmax (r.getY(), band.getBottom() - KeysPad::preferredHeight)));
+            {
+                const auto top = juce::jmax (r.getY(), band.getBottom() - KeysPad::preferredHeight);
+                keysPad->setBounds (padFolded() ? band : band.withTop (top));
+            }
             keyboard.setBounds (band);
             keyboard.setKeyWidth ((float) band.getWidth() / 75.0f); // 128 notas MIDI = 75 teclas blancas: llena el ancho
             r.removeFromBottom (8);
@@ -5013,7 +5083,7 @@ private:
     NoteKeyboard keyboard;
     ScaleBar scaleBar { koni.apvts }; // pie del teclado: Transpose y escala (UI/ScaleBar.h)
     PlayDock playDock { koni, [this] { openSequencerPanel(); } }; // baldosas ARP / SEQ / CHORD y sus capas (UI/PlayDock.h)
-    ThereminPad pad;
+    XyPad pad; // el del panel del Theremin
     StylophonePad styloPad;
     ThereminPanel thereminPanel { koni.apvts };   // mandos del Theremin con la estética del aparato
     StylophonePanel styloPanel { koni.apvts };    // 1968 / S-1 / Gen X-2

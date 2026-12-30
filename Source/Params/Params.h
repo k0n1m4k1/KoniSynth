@@ -359,6 +359,7 @@ struct Params
         int scaleMask = 0; // escala de Snap; 0, todas las notas
     };
     ThereminTouch thereminTouch;
+    float ddspPadX = 0.0f, ddspPadY = 0.0f; // el pad que sigue el DDSP: el último dedo o, sin él, padX y padY
     // Calidad del ladder del Synth aplicada (0 Classic 1x, 1 Balanced 2x + ADAA, 2 High Quality 4x). No es un parámetro: la
     // escribe el hilo de audio solo cuando no suena ninguna voz del Synth (todas las voces usan siempre el mismo modo)
     std::atomic<int> ladderQuality { 0 };

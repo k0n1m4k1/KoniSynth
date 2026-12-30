@@ -8347,12 +8347,15 @@ public:
 
     void resized() override
     {
-        // Lateral: ancho fijo en px de diseño escalado con el alto (no crece en anchura); la cara, el resto
-        const auto s = (float) getHeight() / designH;
-        const auto auxPx = juce::jmin (getWidth() / 3, juce::roundToInt (DkSoftware::auxW * s));
-        software.setBounds (0, 0, auxPx, getHeight());
-        const auto x = auxPx + juce::roundToInt (8.0f * s);
-        face().setBounds (x, 0, juce::jmax (0, getWidth() - x), getHeight());
+        // Lateral: ancho fijo en px de diseño escalado con el alto (no crece en anchura); la cara, el resto. La
+        // proporción depende del kit: por eso se aplica aquí y no en la sección
+        constexpr float faceGap = 8.0f;
+        const auto kitWidth = DkSoftware::auxW + faceGap + face().designW;
+        auto area = PanelProportions::fit (getLocalBounds(), kitWidth / designH);
+        const auto s = (float) area.getHeight() / designH;
+        software.setBounds (area.removeFromLeft (juce::jmin (getWidth() / 3, juce::roundToInt (DkSoftware::auxW * s))));
+        area.removeFromLeft (juce::roundToInt (faceGap * s));
+        face().setBounds (area);
     }
 
 private:

@@ -38,7 +38,7 @@ struct FloatPadButton : juce::Button
 // altavoz, como en los paneles del Stylophone). Los mandos del sonido a la izquierda; a su derecha, el LFO 1 en un bloque
 // (antes LFO 1 y Mod Patch aparte): pantalla cuadrada de todo el alto; a su lado, arriba los interruptores LFO y
 // VIBRATO / TREMOLO (lfoTarget; Filter no actúa en el Theremin) y abajo RATE y DEPTH, una al lado de la otra. Shape y Sync no se muestran: el Theremin no los lee (Engines/Theremin.h). La rejilla
-// rellena el ancho que sobra. El pad (ThereminPad, del editor) va dentro del frontal, abajo y a todo el ancho entre las
+// rellena el ancho que sobra. El pad (XyPad, del editor) va dentro del frontal, abajo y a todo el ancho entre las
 // tapas: el aparato es una sola pieza
 class ThereminPanel : public juce::Component, public RackSurface
 {
@@ -67,8 +67,8 @@ public:
     // Ancho mínimo: tapas (2 × 56), 7 perillas de 92 px, el bloque LFO (pantalla y columna de 224 px) y la rejilla mínima
     static constexpr int minWidth = 1240;
 
-    // Pad del editor (ThereminPad): dentro del frontal, bajo los mandos
-    void setPad (ThereminPad& p)
+    // Pad del editor (XyPad): dentro del frontal, bajo los mandos
+    void setPad (XyPad& p)
     {
         pad = &p;
         addAndMakeVisible (p);
@@ -184,7 +184,7 @@ private:
     LfoView lfoView;
     PanelSwitch lfoOn, target;
     std::unique_ptr<Knob> rate, depth;
-    ThereminPad* pad = nullptr;
+    XyPad* pad = nullptr;
     juce::Rectangle<float> inner, grille;
     float separatorX = 0.0f;
 };

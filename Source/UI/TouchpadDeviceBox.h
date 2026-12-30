@@ -9,7 +9,9 @@
 class TouchpadDeviceBox : public juce::Component, private juce::Timer
 {
 public:
-    static constexpr int height = 150;
+    static constexpr int height = 202;
+
+    std::function<void()> onOrientationChange;
 
     TouchpadDeviceBox()
     {
@@ -19,6 +21,7 @@ public:
         background.setToggleState (settings->playsInBackground(), juce::dontSendNotification);
         background.onClick = [this] { settings->setPlaysInBackground (background.getToggleState()); };
         addAndMakeVisible (background);
+        setUpOrientation();
         checkDevice();
         startTimer (deviceCheckMs);
     }
@@ -29,6 +32,8 @@ public:
         auto area = getLocalBounds();
         deviceMenu.setBounds (area.removeFromTop (rowHeight));
         background.setBounds (area.removeFromBottom (rowHeight));
+        mirror.setBounds (area.removeFromBottom (rowHeight));
+        swapAxes.setBounds (area.removeFromBottom (rowHeight));
         openSettings.setBounds (area.removeFromBottom (rowHeight));
         deviceStatus.setBounds (area);
     }
@@ -37,6 +42,33 @@ private:
     static constexpr int deviceCheckMs = 1000; // panel o ratón que se enchufa, o el ajuste de Windows que cambia
     static constexpr int offId = 1, firstDeviceId = 2;
 
+    void setUpOrientation()
+    {
+        swapAxes.setTooltip ("Up on the touchpad goes right on the pad, and right goes up: for a touchpad used on its "
+                             "side. Default: off.");
+        swapAxes.setToggleState (settings->hasSwappedAxes(), juce::dontSendNotification);
+        swapAxes.onClick = [this]
+        {
+            settings->setSwappedAxes (swapAxes.getToggleState());
+            orientationChanged();
+        };
+        mirror.setTooltip ("Left and right change places: low notes on the right. Default: off.");
+        mirror.setToggleState (settings->hasMirror(), juce::dontSendNotification);
+        mirror.onClick = [this]
+        {
+            settings->setMirror (mirror.getToggleState());
+            orientationChanged();
+        };
+        addAndMakeVisible (swapAxes);
+        addAndMakeVisible (mirror);
+    }
+
+    void orientationChanged()
+    {
+        if (onOrientationChange)
+            onOrientationChange();
+    }
+
     void setUpDevice()
     {
         deviceMenu.setTooltip ("The touchpad that plays the pads. It must be a precision touchpad. Default: Off.");
@@ -44,7 +76,10 @@ private:
         {
             const auto index = deviceMenu.getSelectedId() - firstDeviceId;
             const auto isDevice = juce::isPositiveAndBelow (index, (int) devices.size());
-            settings->setDevice (isDevice ? idOf (devices[(size_t) index]) : juce::String());
+            if (isDevice)
+                settings->setDevice (idOf (devices[(size_t) index]));
+            else
+                settings->setOn (false);
             checkDevice();
         };
         deviceStatus.setJustificationType (juce::Justification::topLeft);
@@ -66,7 +101,7 @@ private:
     {
         if (! deviceMenu.isPopupActive())
             fillDeviceMenu();
-        const auto chosen = settings->getDevice();
+        const auto chosen = settings->getActiveDevice();
         const auto isPresent = std::any_of (devices.begin(), devices.end(), [&chosen] (const auto& device)
         {
             return idOf (device) == chosen;
@@ -86,7 +121,7 @@ private:
         {
             const auto itemId = firstDeviceId + (int) index;
             deviceMenu.addItem (juce::String::fromUTF8 (devices[index].name.c_str()), itemId);
-            if (idOf (devices[index]) == settings->getDevice())
+            if (idOf (devices[index]) == settings->getActiveDevice())
                 selectedId = itemId;
         }
         deviceMenu.setSelectedId (selectedId, juce::dontSendNotification);
@@ -113,5 +148,6 @@ private:
     juce::ComboBox deviceMenu;
     juce::Label deviceStatus;
     juce::TextButton openSettings;
+    juce::ToggleButton swapAxes { "Swap X and Y" }, mirror { "Mirror (left and right)" };
     juce::ToggleButton background { "Play when another program is in front" };
 };

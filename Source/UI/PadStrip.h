@@ -27,13 +27,26 @@ public:
 
     // De derecha a izquierda. alwaysShown: también en las baterías
     juce::Button& addKey (const juce::String& name, int width, const juce::String& tooltip, std::function<void()> press,
-                          bool alwaysShown = false)
+                          bool alwaysShown = false, std::function<void()> rightClick = {})
     {
         auto& key = keys.emplace_back (std::make_unique<Key> (name, width, alwaysShown));
         key->setTooltip (tooltip);
         key->onClick = std::move (press);
+        key->onRightClick = std::move (rightClick);
         addAndMakeVisible (*key);
         return *key;
+    }
+
+    // Tecla de la izquierda: pliega el pad al alto del teclado. Solo en el de KEYS
+    juce::Button& addFoldKey (std::function<void()> press)
+    {
+        constexpr int width = 50;
+        foldKey = std::make_unique<Key> ("FOLD", width, true);
+        foldKey->setTooltip ("Fold the pad to the height of the keyboard. Click again to open it. Default: off.");
+        foldKey->onClick = std::move (press);
+        addAndMakeVisible (*foldKey);
+        resized();
+        return *foldKey;
     }
 
     void showTime (double seconds, bool isUsed)
@@ -70,6 +83,11 @@ public:
     {
         constexpr int timeWidth = 64;
         auto row = getLocalBounds().reduced (gap, 4);
+        if (foldKey != nullptr)
+        {
+            foldKey->setBounds (row.removeFromLeft (foldKey->width));
+            row.removeFromLeft (gap);
+        }
         for (auto& key : keys)
         {
             if (! key->isVisible())
@@ -102,6 +120,14 @@ private:
         {
         }
 
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            if (e.mods.isPopupMenu() && onRightClick)
+                onRightClick();
+            else
+                juce::Button::mouseDown (e);
+        }
+
         void paintButton (juce::Graphics& g, bool isHighlighted, bool) override
         {
             constexpr float ledDiameter = 7.0f, ledRoom = 18.0f;
@@ -117,9 +143,11 @@ private:
 
         const int width; // px
         const bool alwaysShown;
+        std::function<void()> onRightClick; // sin ella, como el izquierdo
     };
 
     std::vector<std::unique_ptr<Key>> keys;
+    std::unique_ptr<Key> foldKey; // nula si no se pliega
     juce::Slider timeSlider;
     juce::String reading;
     juce::Rectangle<int> readingArea; // lo que dejan libre las teclas

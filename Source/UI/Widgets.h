@@ -2919,6 +2919,40 @@ struct SegmentedChoice : juce::Component, juce::SettableTooltipClient
     ParamMenu menu;
 };
 
+// Proporción de los paneles de aparato: con el ajuste encendido (menú Options, uno para todos los proyectos) cada
+// panel se queda con la suya, centrado en su módulo; apagado, llena el módulo. Solo en el hilo de mensajes
+struct PanelProportions
+{
+    static bool areKept() { return kept(); }
+
+    static void keep (bool shouldKeep)
+    {
+        kept() = shouldKeep;
+        setConfigText (key, shouldKeep ? "1" : "0");
+    }
+
+    // El hueco del panel dentro de area. proportion: ancho entre alto; 0, sin proporción propia. narrowest (px): el
+    // ancho del que no baja un panel que no encoge sus mandos
+    static juce::Rectangle<int> fit (juce::Rectangle<int> area, float proportion, int narrowest = 0)
+    {
+        if (! kept() || proportion <= 0.0f || area.isEmpty())
+            return area;
+        const auto wanted = juce::roundToInt ((float) area.getHeight() * proportion);
+        const auto width = juce::jmin (area.getWidth(), juce::jmax (narrowest, wanted));
+        const auto height = juce::jmin (area.getHeight(), juce::roundToInt ((float) width / proportion));
+        return area.withSizeKeepingCentre (width, height);
+    }
+
+private:
+    static constexpr const char* key = "keepPanelProportions";
+
+    static bool& kept() // encendido si no se ha tocado; se lee una vez, no en cada recolocación
+    {
+        static bool isKept = configText (key) != "0";
+        return isKept;
+    }
+};
+
 // Panel de aparato que solo existe mientras su motor está elegido: el editor lo crea al elegir el motor (setActive (true)) y
 // lo destruye al cambiar a otro (setActive (false)), con sus mandos, timers, imágenes y la memoria que Direct2D guarda para
 // dibujarlo. El estado vive en los parámetros: al volver, el panel se rehace igual. 'make' construye el panel y 'setup' le
@@ -3191,6 +3225,15 @@ struct Section : juce::Component
         return *this;
     }
 
+    // El cuerpo es un panel de aparato con esa proporción (PanelProportions). El que no encoge sus mandos no baja del
+    // ancho mínimo de withBody
+    Section& withBodyProportion (float proportion, bool shrinksItsControls = true)
+    {
+        bodyProportion = proportion;
+        bodyNarrowest = shrinksItsControls ? 0 : bodyMinWidth;
+        return *this;
+    }
+
     // Componente a la izquierda de los controles, con su ancho en px y todo el alto bajo la cabecera (mini-display del
     // filtro); no es propiedad de la sección
     // tall: el componente ocupa todo el alto de la caja y la cabecera pasa a su derecha (envolventes, LFO)
@@ -3378,6 +3421,8 @@ struct Section : juce::Component
                              : r);
             r.removeFromTop (4);
         }
+        if (body != nullptr)
+            body->setBounds (PanelProportions::fit (body->getBounds(), bodyProportion, bodyNarrowest));
         if (sideBody != nullptr && ! sideBodyTall) // a la izquierda de los controles, todo su alto (bajo la cabecera)
         {
             sideBody->setBounds (r.removeFromLeft (sideBodyWidth));
@@ -3839,6 +3884,8 @@ private:
     std::vector<RowItem> row; // perillas, sliders y listas en el orden en que se añadieron
     juce::Component* body = nullptr;
     int bodyHeight = 0, bodyMinWidth = 0;
+    float bodyProportion = 0.0f; // withBodyProportion; 0, la del módulo
+    int bodyNarrowest = 0;
     juce::Component* sideBody = nullptr;
     int sideBodyWidth = 0;
     bool sideBodyTall = false;
