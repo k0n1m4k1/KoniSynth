@@ -9,7 +9,7 @@ from common import EXE, ROOT, Checker
 c = Checker('unitarias')
 for name in ('undotest', 'transporttest', 'practicetest', 'tuningtest', 'sattest', 'rhythmtest', 'schedtest',
              'monotest', 'taptest', 'eqtest', 'comptest', 'paiatest', 'dmxtest', 'learntest', 'vl1rectest',
-             'skintest'):
+             'sdsvtest', 'skintest'):
     r = subprocess.run([EXE, name], capture_output=True, text=True, timeout=300)
     m = re.search(r'(\d+) fallos', r.stdout)
     lines = [l for l in r.stdout.splitlines() if l.strip()]
