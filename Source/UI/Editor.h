@@ -692,6 +692,10 @@ public:
         // el cuerpo de ~469 px de alto en el rack, 469 x 1600 / 505 = 1486 -> 1490 px de ancho mínimo; se estira al ancho visible
         mmSection.withCombo (s, "mmModel").withBody (minimoogPanel, 0, 1490);
         minimoogPanel.make = [this] { return std::make_unique<MinimoogPanel> (koni); };
+        // Aelita: un solo módulo con el panel del aparato (UI/AelitaPanel.h). Diseño de 1600 x 512: con el cuerpo de
+        // ~469 px de alto en el rack, 469 x 1600 / 512 = 1466 -> 1470 px de ancho mínimo
+        aelitaSection.withBody (aelitaPanel, 0, 1470);
+        aelitaPanel.make = [this] { return std::make_unique<AelitaPanel> (koni); };
         // DDSP Neural Network: un módulo de 2U con sus tres tableros en pestañas a su izquierda (UI/DdspTabs.h)
         ddspSection.withBody (ddspPanel, 0, 1530).withResetSource ([] { return DdspUi::extraIds(); });
         ddspSection.bodyFlush = true;
@@ -884,7 +888,7 @@ public:
         for (auto* c : std::initializer_list<juce::Component*> { &signalStrip, &waveSection, &filter, &complexSection, &noiseSection, &thereminSection,
                                                                  &vl1Section, &styloSection, &omniSection,
                                                                  &drumSection, &drumPatternSection, &fmSection, &chipSection, &mdSection, &snesSection, &n64Section, &oplSection, &mt32Section, &gusSection, &fm1Section, &pvSection,
-                                                                 &mmSection, &ddspTabs,
+                                                                 &mmSection, &aelitaSection, &ddspTabs,
                                                                  &ansSection, &filterEnvSection, &satSection,
                                                                  &ampEnvSection })
             rows.addChildComponent (*c);
@@ -1001,7 +1005,8 @@ public:
     {
         if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (s.getParameter ("engine")))
         {
-            const std::pair<const char*, std::vector<int>> groups[] = { { "Synthesizers", { 0, 17, 2, 8, 6, 16 } }, // por año: Minimoog 1970, VL-1 1979...
+            // Synthesizers, por año: Minimoog 1970, VL-1 1979, Aelita 1980, Polivoks 1982...
+            const std::pair<const char*, std::vector<int>> groups[] = { { "Synthesizers", { 0, 17, 2, 19, 8, 6, 16 } },
                                                                         { "Instruments", { 1, 9, 3, 4, 5 } },
                                                                         { "Consoles", { 7, 10, 11, 12 } },
                                                                         { "Computers", { 13, 14, 15, 18 } } }; // por año: OPL 1984, MT-32 1987, GUS 1992, DDSP 2020
@@ -1597,6 +1602,7 @@ private:
         gusSection.setVisible (engine == 15);
         fm1Section.setVisible (engine == 16);
         mmSection.setVisible (engine == 17);
+        aelitaSection.setVisible (engine == 19);
         ddspTabs.setVisible (engine == 18);
         ddspTabs.showSelected();
         // Drum Machine con panel de kit (TR-808, CR-78, Mini Pops 7): su módulo sustituye a Drum Kit y Pattern
@@ -1619,6 +1625,7 @@ private:
             { [this] (bool on) { mt32Panel.setActive (on); }, engine == 14 },
             { [this] (bool on) { gusPanel.setActive (on); }, engine == 15 },
             { [this] (bool on) { minimoogPanel.setActive (on); }, engine == 17 },
+            { [this] (bool on) { aelitaPanel.setActive (on); }, engine == 19 },
             { [this] (bool on) { ddspPanel.setActive (on); }, engine == 18 } };
         for (const auto& [set, on] : lazy) if (! on) set (false);
         for (const auto& [set, on] : lazy) if (on) set (true);
@@ -2897,6 +2904,7 @@ private:
             case 16: return { { 2.4f, { &fm1Section }, 1 } }; // la pantalla del aparato
             case 17: return { { 1.0f, { &mmSection }, 0 } };
             case 18: return { { 1.0f, { &ddspTabs }, 0 } };
+            case 19: return { { 1.0f, { &aelitaSection }, 0 } };
             case 15: return { { 1.0f, { &gusSection }, 0 } };
             default: return { { 1.0f, { &ansSection }, 1 } };
         }
@@ -3955,6 +3963,11 @@ private:
                 // DDSP Neural Network: un solo módulo de 2U con pestañas (DdspTabs)
                 m.push_back ({ { { { &ddspTabs }, {}, true } } });
             }
+            else if (engine == 19)
+            {
+                // Aelita: un solo módulo de 2U con el panel del aparato (AelitaPanel)
+                m.push_back ({ { { { &aelitaSection }, {}, true } } });
+            }
             else if (engine == 9)
             {
                 // ANS: un solo módulo de 2U con la placa (AnsRack), al ancho visible
@@ -4043,7 +4056,8 @@ private:
                                                          || col.top[0] == &snesSection || col.top[0] == &n64Section
                                                          || col.top[0] == &oplSection || col.top[0] == &mt32Section
                                                          || col.top[0] == &gusSection || col.top[0] == &ansSection
-                                                         || col.top[0] == &drumKitSection || col.top[0] == &mmSection))
+                                                         || col.top[0] == &drumKitSection || col.top[0] == &mmSection
+                                                         || col.top[0] == &aelitaSection))
                     || (col.top.size() == 1 && (col.top[0] == &thereminSection || col.top[0] == &styloSection || col.top[0] == &omniSection)))
                     w = juce::jmax (w, viewWidth - x);
                 const auto colTopH = col.split > 0.0f ? juce::roundToInt ((float) height * col.split) : topH;
@@ -4908,6 +4922,7 @@ private:
     LazyPanel<SnesPanel> snesPanel;           // ídem con snesSection
     LazyPanel<N64Panel> n64Panel;             // ídem con n64Section
     LazyPanel<MinimoogPanel> minimoogPanel;   // ídem con mmSection
+    LazyPanel<AelitaPanel> aelitaPanel;       // ídem con aelitaSection
     LazyPanel<DdspBoards> ddspPanel; // ídem con el del DDSP
     std::weak_ptr<DdspUi::PanelState> ddspShared;
     LazyPanel<OplBoardPanel> oplBoardPanel;   // ídem con oplSection
@@ -4944,7 +4959,7 @@ private:
             pvSection { "Polivoks" }, ansSection { "ANS" },
             mdSection { "Sega Mega Drive" }, snesSection { "Nintendo SNES" },
             n64Section { "Nintendo 64" }, oplSection { "Yamaha OPL" }, mt32Section { "Roland MT-32" }, gusSection { "Gravis UltraSound" }, fm1Section { "M-VAVE FM-1" },
-            mmSection { "Minimoog Model D" }, ddspSection { "DDSP Neural Network" },
+            mmSection { "Minimoog Model D" }, aelitaSection { "Aelita" }, ddspSection { "DDSP Neural Network" },
             flangerSection { "Flanger" }, fshiftSection { "Freq Shifter" }, leslieSection { "Leslie" }, springSection { "Spring Reverb" }, eqSection { "Equalizer" },
             transSection { "Transient" }, deessSection { "De-esser" }, sidechainSection { "Sidechain" }, compSection { "Compressor" }, limiterSection { "Limiter" },
             ampSection { "Amplifier" }, waveSection { "Wave" };

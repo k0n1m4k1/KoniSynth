@@ -20,6 +20,8 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "Midi/GeneralMidi.h" // nombres de los programas GM (motor Gravis, reproductor MIDI)
 #include "Engines/Sdsv.h"     // antes de los parámetros: de él salen los valores de partida de sus mandos
 #include "Params/SdsvParams.h"
+#include "Engines/Aelita.h"   // antes de los parámetros: el texto de sus mandos sale de las leyes del motor
+#include "Params/AelitaParams.h"
 #include "Params/Layout.h"
 
 #include "Params/Help.h"
@@ -108,6 +110,7 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "Engines/Ddsp.h"     // DDSP Neural Network (motor 18): modelos del usuario
 
 #include "Engines/Polivoks.h"
+#include "Engines/AelitaEngine.h" // Aelita (motor 19): parámetros y MIDI de Engines/Aelita.h
 
 #include "Engines/Ans.h"
 
@@ -1007,6 +1010,7 @@ public:
         chipEngine.prepare (sampleRate, samplesPerBlock);
         polivoks.prepare (sampleRate);
         minimoog.prepare (sampleRate);
+        aelita.prepare (sampleRate);
         ddspEngine.prepare (sampleRate);
         ansEngine.prepare (sampleRate);
         easterEgg.prepare (sampleRate);
@@ -1635,6 +1639,7 @@ public:
         const auto fm1On = engine == 16;
         const auto mmOn = engine == 17;
         const auto ddspOn = engine == 18;
+        const auto aelitaOn = engine == 19;
         if (thereminOn)
         {
             if (! thereminWasOn)
@@ -1765,6 +1770,15 @@ public:
                 ddspEngine.reset();
             }
             ddspEngine.render (buffer, midi, params, ddspSlot.current.load());
+        }
+        else if (aelitaOn)
+        {
+            if (! aelitaWasOn)
+            {
+                allVoicesOff();
+                aelita.reset();
+            }
+            aelita.render (buffer, midi, params);
         }
         else if (n64On)
         {
@@ -1901,6 +1915,7 @@ public:
         fm1WasOn = fm1On;
         mmWasOn = mmOn;
         ddspWasOn = ddspOn;
+        aelitaWasOn = aelitaOn;
 
         // Captura "engine" del agente: la salida del motor con sus efectos propios, antes de todo lo añadido (Agent/AudioTap.h)
         if (auto* tap = agentTapActive.load (std::memory_order_acquire))
@@ -3394,6 +3409,7 @@ private:
             auto seedFor = [base] (juce::uint64 stream) { return (juce::int64) KoniRandom::key (base, stream); };
             theremin.reseed (seedFor (1)); stylophone.reseed (seedFor (2)); drumMachine.reseed (seedFor (3));
             polivoks.reseed (seedFor (4)); ansEngine.reseed (seedFor (5)); arp.reseed (seedFor (6)); minimoog.reseed (seedFor (10)); ddspEngine.reseed (seedFor (11));
+            aelita.reseed (seedFor (12));
             media.reseed (seedFor (7)); underwater.reseed (seedFor (8)); omnichord.reseed (seedFor (9));
             for (int i = 0; i < synth.getNumVoices(); ++i)
                 if (auto* v = dynamic_cast<SynthVoice*> (synth.getVoice (i))) v->reseed (seedFor (100u + (juce::uint64) i));
@@ -3843,6 +3859,7 @@ private:
         chipEngine.reset();
         polivoks.reset();
         minimoog.reset(); ddspEngine.reset();
+        aelita.reset();
         ansEngine.reset();
         ansEngine.stopHold();
         mdEngine.reset();
@@ -4146,6 +4163,8 @@ private:
     bool chipWasOn = false;
     PolivoksEngine polivoks;
     MinimoogEngine minimoog;
+    AelitaEngine aelita;
+    bool aelitaWasOn = false;
     DdspEngine ddspEngine;
     bool pvWasOn = false;
     AnsEngine ansEngine;
@@ -5036,6 +5055,7 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/SnesPanel.h"       // panel del motor SNES con el aspecto de la consola (tras ChipPanel)
 #include "UI/N64Panel.h"        // panel del motor N64 con el aspecto de la consola (tras ChipPanel)
 #include "UI/MinimoogPanel.h"   // panel del motor Minimoog con la disposición del aparato (tras Vl1Panel: VlLook)
+#include "UI/AelitaPanel.h"     // panel del motor Aelita con la disposición del aparato (tras Vl1Panel: VlLook)
 #include "UI/DdspPanel.h"       // panel del motor DDSP Neural Network (maqueta User/UI/DDSP-ML v3_C)
 #include "UI/DdspTabs.h"        // sus tres tableros en un módulo con pestañas (tras SourceTabs: paintFolderTab)
 #include "UI/Mt32Panel.h"       // panel del motor Roland MT-32 con el frontal del aparato (tras Displays: Mt32Lcd, y ChipPanel)

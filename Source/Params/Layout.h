@@ -38,9 +38,10 @@ static inline float gainDbFromLinear (float g) noexcept
 // KoniSynth 0 (referencia); Theremin -7 (la mediana era -10,5: suena algo más alto a propósito, su carácter); MT-32 +2
 // (mediana de sus 128 programas +2,2, con las ROM del autor); GUS 0 (mediana de sus programas +0,5, pero un acorde a
 // velocidad 127 ya llega a 0 dBFS) y FM-1 0 (depende del firmware del usuario: de -13,8 a +11 dB entre 30 firmwares)
-static constexpr float engineTrimDb[19] = { 5, -2, -5, 1, -2, -4, 4, 8, -4, 5, -6, -4, 1, -4, 7, 5, 5, 4, 4 };
+static constexpr float engineTrimDb[20] = { 5, -2, -5, 1, -2, -4, 4, 8, -4, 5, -6, -4, 1, -4, 7, 5, 5, 4, 4, -4 };
+// Aelita (19), medido 2026-12-30: mediana de las 15 cartas de sonido de su manual, -3,8 dB para -18 LUFS
 // Minimoog (17), medido 2026-12-19: mediana de sus 45 presets de fábrica +3,5 dB para -18 LUFS (ya con los 5 dB comunes) -> 4
-static inline float engineTrimFor (int engine) noexcept { return engine >= 0 && engine < 19 ? engineTrimDb[engine] : 0.0f; }
+static inline float engineTrimFor (int engine) noexcept { return engine >= 0 && engine < (int) std::size (engineTrimDb) ? engineTrimDb[engine] : 0.0f; }
 
 // Pasos del secuenciador (stepNote/stepOn/stepTie 1..32). Hasta la 1.1.0 eran 16 (seqSteps 1-16); seqLength (1-32) los
 // sustituye. Lo usan el diseño de parámetros, Params, el motor (Midi/StepSequencer.h) y el diálogo (UI/SequencerPanel.h)
@@ -196,7 +197,7 @@ static APVTS::ParameterLayout createLayout()
 
     // Motor de sonido (excluyentes). Sustituye a thereminOn: estados (setStateInformation) y presets de usuario
     // (PresetManager::targetValues) antiguos se migran
-    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "engine", 1 }, "Engine", StringArray { "KoniSynth", "Theremin", "Casio VL-1", "Stylophone", "Omnichord", "Drum Machine", "Yamaha DX7 (FM 6-Op)", "8-Bit/DPCM", "Polivoks", "ANS", "Mega Drive", "SNES", "N64", "OPL (AdLib / Sound Blaster)", "Roland MT-32", "Gravis UltraSound", "M-VAVE FM-1", "Minimoog Model D", "DDSP Neural Network" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "engine", 1 }, "Engine", StringArray { "KoniSynth", "Theremin", "Casio VL-1", "Stylophone", "Omnichord", "Drum Machine", "Yamaha DX7 (FM 6-Op)", "8-Bit/DPCM", "Polivoks", "ANS", "Mega Drive", "SNES", "N64", "OPL (AdLib / Sound Blaster)", "Roland MT-32", "Gravis UltraSound", "M-VAVE FM-1", "Minimoog Model D", "DDSP Neural Network", "Aelita" }, 0));
 
     // Oscilador + envolvente. Drift: deriva 1/f por voz, común y de Osc 2 (modelo y cifras: Synth.h, comentario de updateDrift)
     // Tri-Saw (triángulo/sierra del Minimoog) y después las mezclas Saw+Pulse, Saw+Tri, Tri+Pulse, Saw+Tri+Pulse (Prophet-5) y
@@ -1855,6 +1856,7 @@ static APVTS::ParameterLayout createLayout()
         l.add (std::make_unique<AudioParameterBool>  (ParameterID { "mmPoly", 1 }, "Minimoog Poly", false, twoModes ("Mono", "Poly")));
         l.add (std::make_unique<AudioParameterInt>   (ParameterID { "mmVoices", 1 }, "Minimoog Voices", 2, 16, 6));
     }
+    AelitaParams::addTo (l); // Aelita (motor 19; Params/AelitaParams.h)
     // DDSP Neural Network (motor 18; Engines/Ddsp.h). Los rótulos de registro, color y técnica los declara el modelo cargado:
     // aquí son ranuras numeradas
     {

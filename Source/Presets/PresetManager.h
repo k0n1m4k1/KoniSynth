@@ -56,7 +56,9 @@ public:
                     add ("Sample");
                 if (on ("stringLevel") && index ("stringExcite") != 0) add ("Math");
                 break;
-            case 1: case 3: case 4: case 8: case 17: add ("Analog"); break; // Theremin, Stylophone, Omnichord, Polivoks, Minimoog
+            case 1: case 3: case 4: case 8: case 17: case 19: // Theremin, Stylophone, Omnichord, Polivoks, Minimoog, Aelita
+                add ("Analog");
+                break;
             case 2: add ("Chip"); break;                                     // Casio VL-1
             case 5:                                                          // Drum Machine: según el kit
             {

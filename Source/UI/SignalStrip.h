@@ -513,6 +513,29 @@ private:
                 chip ("LOUDNESS", -1, "mmLAttack", "The amplifier with the loudness contour.");
                 modBadge ("MOD", "mmOscMod", "mmModMix", "Modulation: oscillator 3 and noise through the MOD wheel.");
                 break;
+            case 19: // Aelita: las tres voces (o las octavas del unísono) -> filtro -> volumen
+            {
+                const auto isUnison = on ("aeUnison");
+                static constexpr std::array<const char*, 3> octaves { "2'", "4'", "8'" };
+                begin();
+                for (size_t voice = 0; voice < octaves.size(); ++voice)
+                {
+                    const auto volume = AelitaParams::voiceId ("Vol", voice);
+                    const auto sounds = on (AelitaParams::voiceId ("On", voice)) && value (volume) > 0.0f;
+                    const auto label = isUnison ? juce::String (octaves[voice])
+                                                : "VOICE " + juce::String ((int) voice + 1);
+                    withBar (chip (label, sounds ? 1 : 0, volume, "The bar is its volume in the mix."), volume);
+                }
+                if (isUnison)
+                    withBar (chip ("16'", value ("aeVol16") > 0.0f ? 1 : 0, "aeVol16",
+                                   "The bar is its volume in the mix."), "aeVol16");
+                end();
+                glyph (arrow);
+                chip ("FILTER", -1, "aeCutoff", "The 24 dB/oct transistor ladder filter, with the timbre envelope.");
+                glyph (arrow);
+                chip ("VOLUME", -1, "aeAttack", "The amplifier with the volume envelope and the pedal.");
+                break;
+            }
             case 18: // DDSP: familia -> red (articulación) -> [armónicos || ruido] -> salida
                 chip (text ("ddspFamily"), 1, "ddspFamily", "Family of the loaded model that plays.");
                 glyph (arrow);

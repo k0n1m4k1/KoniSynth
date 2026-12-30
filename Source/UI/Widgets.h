@@ -52,6 +52,8 @@ static juce::String engineDisplayName (int k, const juce::StringArray& choices)
         // Los dos primeros modelos, ambos de 1970: el prototipo Model C y las primeras unidades de serie del Model D (n.º 1001).
         // El Model D 1978 (placa D) lleva su año en su opción de mmModel, como los chips de OPL o los kits de Drum Machine
         { 17, "Moog Minimoog Model C/D (1970)" },
+        // Аэлита. Las fuentes no coinciden en el año: 1980 (synts.ru) o 1983 (rw6ase.narod.ru, «posiblemente»)
+        { 19, juce::String::fromUTF8 ("Aelita (\xd0\x90\xd1\x8d\xd0\xbb\xd0\xb8\xd1\x82\xd0\xb0, 1980s)") },
         { 18, "DDSP Neural Network (2020)" } }; // año de la técnica: Engel et al., ICLR 2020
     if (const auto it = shown.find (k); it != shown.end())
         return it->second;

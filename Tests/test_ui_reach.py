@@ -33,6 +33,13 @@ for m in re.finditer(r'for \(const auto\* pre : \{ ([^}]*) \}\s*\{', lay):
 SDSV_IDS = ('knobId', 'memoryId', 'sensitivityId', 'volumeId', 'outputId', 'pedalId')
 unreached = [name for name in SDSV_IDS if 'SdsvParams::' + name in lay and 'SdsvParams::' + name not in ui]
 c.check(not unreached, 'parámetros del SDS-V con control en la UI %s' % ' '.join(unreached))
+# Aelita: sus ids salen de Params/AelitaParams.h; los de cada voz, de voiceId
+with open(os.path.join(src, 'Params', 'AelitaParams.h'), encoding='utf-8') as source:
+    aelita_source = source.read()
+aelita_ids = set(re.findall(r'add\.\w+ \(("ae\w+"|voiceId \("\w+")', aelita_source))
+unreached = sorted(name for name in aelita_ids if name not in ui)
+c.check(len(aelita_ids) == 32 and not unreached,
+        'parámetros de la Aelita con control en la UI: %d %s' % (len(aelita_ids), ' '.join(unreached)))
 dynamic_ok = {'macro%d' % k for k in range(1, 9)}  # la UI los crea con PerfMacros::paramId (m)
 # Los ponen PLAY/STOP y las cifras del panel de la DMX, a través de su consola (DmxHost::select, KoniSynth.cpp)
 dynamic_ok |= {'dmxSequence', 'dmxSong'}

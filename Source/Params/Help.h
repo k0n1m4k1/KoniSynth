@@ -103,7 +103,8 @@ static juce::String paramHelp (const juce::String& id)
                     "Yamaha OPL: AdLib / Sound Blaster, YM3526, YM3812, YMF262, YM2413 and VRC7. Roland MT-32: LA "
                     "synthesis via Munt, with your own ROMs. Gravis UltraSound: GF1 wavetable with your own patches. "
                     "M-VAVE FM-1: runs your own FM-1 firmware. Minimoog Model D: the classic monophonic synthesizer, 3 oscillators and the ladder filter, in its 1970 and 1978 versions and the Model C prototype.\n"
-                    "DDSP Neural Network: voices, strings, brass, woodwinds and saxophones from a small neural network, with your own model files." },
+                    "DDSP Neural Network: voices, strings, brass, woodwinds and saxophones from a small neural network, with your own model files.\n"
+                    "Aelita: Soviet monophonic synth, three voices on the same note, with a four-octave unison." },
         { "pvVoice", "Play one note at a time (Mono) or two (Duo).\n"
                      "Duo: the lowest key goes to VCO2 and the highest to VCO1, as on the original.\n"
                      "With Poly on, this switch has no effect: each voice plays both VCOs on its own note." },
@@ -2460,6 +2461,8 @@ static juce::String paramHelp (const juce::String& id)
         return juce::String::fromUTF8 (it->second);
     if (id.startsWith ("sdsv"))
         return SdsvParams::help (id);
+    if (id.startsWith ("ae"))
+        return AelitaParams::help (id);
     // Pasos del secuenciador (stepNote1..32, stepOn1..32, stepTie1..32)
     // Operadores FM: fm<N><campo>
     if (id.startsWith ("fm") && id.length() > 3 && juce::CharacterFunctions::isDigit (id[2]))

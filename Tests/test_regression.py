@@ -16,6 +16,8 @@ CASES = {
     'chip': ['Engine=8-Bit/DPCM', '8-Bit/DPCM Voice=Poly'], 'polivoks': ['Engine=Polivoks'], 'ans': ['Engine=ANS'],
     'md': ['Engine=Mega Drive', 'MD OP3 Total Level=30', 'MD Algorithm=4'], 'snes': ['Engine=SNES', 'SNES Echo=1', 'SNES Source=Strings'],
     'minimoog': ['Engine=Minimoog Model D', 'Minimoog Emphasis=6', 'Minimoog Noise On=On', 'Minimoog Noise Volume=3'],
+    'aelita': ['Engine=Aelita', '--param=aeOn2=1', '--param=aeVol2=6', '--param=aeWave2=2', '--param=aeCutoff=5',
+               '--param=aeRes=6', '--param=aeDrift=0.3'],
 }
 NOTES = ['60:0.05:0.6:100', '64:0.1:0.5:90', '67:0.15:0.4:80']
 

@@ -8,7 +8,7 @@
 # elegir el mismo, y un panic con otro motor no los deja parados.
 import os, subprocess, sys
 import numpy as np
-from common import EXE, VST, RENDERS, SEED, Checker, analysis
+from common import EXE, VST, RENDERS, SEED, Checker, analysis, ENGINES
 
 c = Checker('panic')
 FS, BS = 48000, 256  # render de KoniBench: 48 kHz, bloques de 256
@@ -30,8 +30,6 @@ def db(v):
     return 20 * np.log10(max(float(v), 1e-9))
 
 
-ENGINES = ['KoniSynth', 'Theremin', 'Casio VL-1', 'Stylophone', 'Omnichord', 'Drum Machine', 'Yamaha DX7 (FM 6-Op)', '8-Bit/DPCM',
-           'Polivoks', 'ANS', 'Mega Drive', 'SNES', 'N64', 'OPL (AdLib / Sound Blaster)', 'Roland MT-32', 'Gravis UltraSound']
 for k, name in enumerate(ENGINES):
     base = ['--param=engine=%d' % k] + FX
     held = peak(base, 1.6, ['60:0.1:1.5:100', 'cc:1.0:120:0:1'])
@@ -65,8 +63,9 @@ for name, args, cc in (('Drum Machine, otro ritmo', ['--param=engine=5', '--para
     c.check(stopped == 0 and (again > 1e-3 if resumes else again == 0),
             '%-28s parado %6.1f dBFS; tras elegir %s %6.1f dBFS' % (name, db(stopped), 'otro' if resumes else 'el mismo', db(again)))
 
-# Panic con el DX7 y, después, la Drum Machine (engine por un CC aprendido, 37/127 -> 5): su ritmo suena sin nota
-x = peak(['--param=engine=6', '--param=drumPattern=5', '--learn=22:engine'], 3.2, ['cc:1.0:120:0:1', 'cc:2.0:22:37:1'])
+# Panic con el DX7 y, después, la Drum Machine por un CC aprendido: su ritmo suena sin nota. 32/127 es el motor 5 con 20,
+# 21 y 22 motores en la lista
+x = peak(['--param=engine=6', '--param=drumPattern=5', '--learn=22:engine'], 3.2, ['cc:1.0:120:0:1', 'cc:2.0:22:32:1'])
 after = x[(CHANGE // BS) * BS:].max()
 c.check(after > 1e-3, '%-28s ritmo tras el cambio de motor %6.1f dBFS' % ('Panic en otro motor', db(after)))
 sys.exit(c.summary())
