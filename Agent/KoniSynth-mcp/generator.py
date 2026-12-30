@@ -22,7 +22,7 @@ ENGINE_PREFIXES: dict[int, tuple[str, ...]] = {
     1: ("theremin",), 2: ("vl1",), 3: ("stylo", "genx"), 4: ("omni",), 5: ("drum", "d808", "d909", "d606", "cr78"), 6: ("fm",), 7: ("chip",),
     8: ("pv",), 9: ("ans",), 10: ("md",), 11: ("snes",), 12: ("n64",), 13: ("opl",),
     14: ("mt32Program", "mt32Reverb"), 15: ("gusProgram",), 17: ("mm",),
-    19: ("ae",),
+    19: ("ae",), 20: ("al",),
     18: ("ddspAt", "ddspBright", "ddspDecay", "ddspSustain", "ddspRelease", "ddspDrift", "ddspEffort", "ddspFormant", "ddspHarmonics", "ddspJitter",
          "ddspNoise", "ddspScoop", "ddspVib"),
 }  # 16 (FM-1): el sonido está en el firmware del usuario, no en parámetros; solo mutan los efectos
@@ -33,7 +33,7 @@ FX_PREFIXES = ("crush", "formant", "tube", "eq", "ampOn", "ampModel", "ampGain",
 # Nunca al azar: salida, MIDI y expresión, macros, interpretación, entrada, fuentes de fichero, paneo de voces, mutes
 EXCLUDE_EXACT = {"engine", "gain", "outputGain", "monoOut", "midiInChannel", "bendRange", "fineTune", "modWheelDepth", "voiceMode",
                  "glide", "osc1Mute", "wtMute", "sampleMute", "stringMute", "wtTable", "chipModel", "mdModel", "oplModel", "drumModel", "mmModel", "mmA440", "mmPoly", "mmVoices",
-                 "aePedal", "aePoly", "aeVoices",
+                 "aePedal", "aePoly", "aeVoices", "alModel", "alPoly", "alVoices", "alOutOn",
                  "styloModel", "styloRange", "reverbFreeze", "voicePan", "voicePanMode", "unisonVoices",
                  "atFilter", "atVibrato", "atAmp"}  # aftertouch: ids exactos (un prefijo "at" se comería "attack")
 EXCLUDE_SUFFIXES = ("Pattern", "PatternVar", "BasicVar", "Basic", "IfVar", "Track", "Chain", "Measures", "Measure", "FillMode")  # ritmos de la Drum Machine

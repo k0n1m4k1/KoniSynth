@@ -200,6 +200,7 @@ struct Params
         mmLSustain = get ("mmLSustain"); mmVolume = get ("mmVolume"); mmMainOn = get ("mmMainOn"); mmA440 = get ("mmA440"); mmGlideOn = get ("mmGlideOn"); mmDecayOn = get ("mmDecayOn");
         mmFeedback = get ("mmFeedback"); mmDrift = get ("mmDrift"); mmPoly = get ("mmPoly"); mmVoices = get ("mmVoices");
         aelita.bind (get); // motor 19
+        alisa.bind (get);  // motor 20
         // DDSP Neural Network (motor 18)
         ddspFamily = get ("ddspFamily"); ddspRegister = get ("ddspRegister"); ddspCharacter = get ("ddspCharacter"); ddspRegisterB = get ("ddspRegisterB");
         ddspAutoReg = get ("ddspAutoReg"); ddspRegBlend = get ("ddspRegBlend"); ddspRangeGuard = get ("ddspRangeGuard"); ddspColorFrom = get ("ddspColorFrom");
@@ -476,6 +477,7 @@ struct Params
         std::array<std::array<std::atomic<float>*, SdsvParams::numKnobs>, SdsvParams::numEditableMemories> knobs {};
     };
     AelitaParams::Pointers aelita; // motor 19 (Params/AelitaParams.h)
+    AlisaParams::Pointers alisa;   // motor 20 (Params/AlisaParams.h)
     std::array<SdsvModule, Sdsv::numModules> sdsv {};
     std::atomic<float>* sdsvOutput = nullptr;       // SDS-V: 0 mezcla, 1 estéreo
     std::atomic<float>* sdsvPedal = nullptr;        // SDS-V: pedal del charles, 0 cerrado, 1 abierto

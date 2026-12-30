@@ -111,7 +111,8 @@ async def run():
             check(payload(await s.call_tool("panic", {})) is True, "panic")
             with tempfile.TemporaryDirectory(prefix="koni_e2e_") as folder:
                 await render(s, folder)
-            for eng, pid in (("Minimoog Model D", "mm"), ("Drum Machine", ("d", "cr78")), ("DDSP Neural Network", "ddsp"), ("Aelita", "ae")):
+            for eng, pid in (("Minimoog Model D", "mm"), ("Drum Machine", ("d", "cr78")), ("DDSP Neural Network", "ddsp"), ("Aelita", "ae"),
+                             ("Alisa", "al")):
                 await s.call_tool("set_parameters", {"values": {"engine": eng}})
                 ch = payload(await s.call_tool("mutate", {"amount": 0.6, "seed": 7, "include_fx": False}))["changed"]
                 check(ch and all(k.startswith(pid) for k in ch), "mutate con %s: %d parámetros del motor (%s...)" % (eng, len(ch), list(ch)[:4]))

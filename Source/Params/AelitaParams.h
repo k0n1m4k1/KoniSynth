@@ -1,7 +1,7 @@
 // KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Parámetros de la Aelita (motor 19): su registro, la lectura desde el hilo de audio y la ayuda de cada mando.
 // Layout.h, Params.h y Help.h solo llaman a addTo, Pointers y help.
-// La incluye KoniSynth.cpp detrás de Params/Attributes.h (parsing) y de Engines/Aelita.h, y antes de Layout.h.
+// La incluye KoniSynth.cpp detrás de Params/DeviceParams.h y de Engines/Aelita.h, y antes de Layout.h.
 // VOLUME, el mando del altavoz, no está aquí: es el Output Gain común (outputGain).
 #pragma once
 
@@ -9,9 +9,7 @@
 
 namespace AelitaParams
 {
-// Escalas impresas en el panel. En los deslizadores verticales el 0 está arriba
-static constexpr float topDial = 10.0f;
-static constexpr float tuneRange = 5.0f;
+static constexpr float topDial = 10.0f; // en los deslizadores verticales, el 0 está arriba
 
 // Mandos que hay una vez por voz: aeTune1, aeTune2, aeTune3...
 inline juce::String voiceId (const char* name, size_t oscillator)
@@ -20,35 +18,17 @@ inline juce::String voiceId (const char* name, size_t oscillator)
 }
 
 //==============================================================================
-// Texto de los valores: la cifra del panel y, entre paréntesis, lo que da el circuito. Sin kHz: parsing lee la cifra
-// del principio, pero multiplicaría por mil si viera esa unidad
-
-inline juce::String secondsText (double seconds)
-{
-    if (seconds < 1.0)
-        return juce::String (juce::roundToInt (1000.0 * seconds)) + " ms";
-    return juce::String (seconds, 2) + " s";
-}
-
-inline juce::String hertzText (double hertz)
-{
-    return juce::String (hertz, hertz < 100.0 ? 1 : 0) + " Hz";
-}
-
-inline juce::String semitonesText (double semitones)
-{
-    return (semitones > 0.0 ? "+" : "") + juce::String (semitones, 2) + " st";
-}
+// Lo que da el circuito con cada cifra del panel
 
 inline juce::String timeText (float dial)
 {
-    return secondsText (Aelita::envelopeSeconds (dial));
+    return DeviceParams::secondsText (Aelita::envelopeSeconds (dial));
 }
 
 // Con el triángulo y la cuadrada. Las rampas van a cerca del doble
 inline juce::String lfoRateText (float dial)
 {
-    return hertzText (Aelita::lfoHertz (dial, Aelita::LfoWave::triangle));
+    return DeviceParams::hertzText (Aelita::lfoHertz (dial, Aelita::LfoWave::triangle));
 }
 
 // El corte en reposo: sin envolvente, trémolo ni teclado
@@ -56,98 +36,35 @@ inline juce::String cutoffText (float dial)
 {
     Aelita::FilterSettings settings;
     settings.cutoff = dial;
-    return hertzText (Aelita::cutoffHertz (settings, {}, 0.0, 0.0));
+    return DeviceParams::hertzText (Aelita::cutoffHertz (settings, {}, 0.0, 0.0));
 }
 
 inline juce::String tuneText (float dial)
 {
-    return semitonesText (Aelita::tuneSemitones (dial));
+    return DeviceParams::semitonesText (Aelita::tuneSemitones (dial));
 }
 
 inline juce::String masterTuneText (float dial)
 {
-    return semitonesText (Aelita::masterSemitones (dial));
+    return DeviceParams::semitonesText (Aelita::masterSemitones (dial));
 }
 
 //==============================================================================
 // Registro de los parámetros
 
-using Law = juce::String (*) (float);
+using Registrar = DeviceParams::Registrar;
 
-inline juce::AudioParameterFloatAttributes dialAttributes (Law law)
+inline void addTune (Registrar& add, const juce::String& id, const juce::String& name, Registrar::Law law)
 {
-    const auto toText = [law] (float value, int)
-    {
-        const auto dial = juce::String (value, 1);
-        return law == nullptr ? dial : dial + " (" + law (value) + ")";
-    };
-    return parsing (juce::AudioParameterFloatAttributes().withStringFromValueFunction (toText));
+    add.number (id, name, { -5.0f, 5.0f }, 0.0f, law);
 }
-
-inline juce::AudioParameterFloatAttributes percentAttributes()
-{
-    const auto toText = [] (float value, int)
-    {
-        return juce::String (juce::roundToInt (100.0f * value)) + " %";
-    };
-    return parsing (juce::AudioParameterFloatAttributes().withStringFromValueFunction (toText));
-}
-
-class Registrar
-{
-public:
-    explicit Registrar (juce::AudioProcessorValueTreeState::ParameterLayout& layoutToFill) : layout (layoutToFill) {}
-
-    void dial (const juce::String& id, const juce::String& name, float defaultValue, Law law = nullptr)
-    {
-        layout.add (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { id, 1 }, "Aelita " + name, juce::NormalisableRange<float> (0.0f, topDial), defaultValue,
-            dialAttributes (law)));
-    }
-
-    void tune (const juce::String& id, const juce::String& name, Law law)
-    {
-        layout.add (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { id, 1 }, "Aelita " + name, juce::NormalisableRange<float> (-tuneRange, tuneRange), 0.0f,
-            dialAttributes (law)));
-    }
-
-    void percent (const juce::String& id, const juce::String& name, float defaultValue)
-    {
-        layout.add (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { id, 1 }, "Aelita " + name, juce::NormalisableRange<float> (0.0f, 1.0f), defaultValue,
-            percentAttributes()));
-    }
-
-    void button (const juce::String& id, const juce::String& name, bool isOnByDefault = false)
-    {
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { id, 1 }, "Aelita " + name,
-                                                                isOnByDefault));
-    }
-
-    void choice (const juce::String& id, const juce::String& name, const juce::StringArray& options,
-                 int defaultIndex = 0)
-    {
-        layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { id, 1 }, "Aelita " + name,
-                                                                  options, defaultIndex));
-    }
-
-    void integer (const juce::String& id, const juce::String& name, int lowest, int highest, int defaultValue)
-    {
-        layout.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { id, 1 }, "Aelita " + name, lowest,
-                                                               highest, defaultValue));
-    }
-
-private:
-    juce::AudioProcessorValueTreeState::ParameterLayout& layout;
-};
 
 // Las opciones de cada lista van en el orden de su enum de Aelita.h
 inline void addVoice (Registrar& add, size_t oscillator)
 {
     const auto isFirst = oscillator == 0; // la voz 1 suena de partida; en el ajuste inicial del manual no suena ninguna
     const auto name = "Voice " + juce::String ((int) oscillator + 1) + " ";
-    add.tune (voiceId ("Tune", oscillator), name + "Tune", tuneText);
+    addTune (add, voiceId ("Tune", oscillator), name + "Tune", tuneText);
     add.choice (voiceId ("Reg", oscillator), name + "Register", { "32'", "16'", "8'", "4'", "2'" },
                 (int) Aelita::Footage::feet8);
     add.choice (voiceId ("Wave", oscillator), name + "Timbre", { "Square", "Pulse", "Saw" });
@@ -195,8 +112,8 @@ inline void addExtras (Registrar& add)
 
 inline void addTo (juce::AudioProcessorValueTreeState::ParameterLayout& layout)
 {
-    Registrar add (layout);
-    add.tune ("aeTune", "Master Tune", masterTuneText);
+    Registrar add (layout, "Aelita");
+    addTune (add, "aeTune", "Master Tune", masterTuneText);
     for (size_t oscillator = 0; oscillator < Aelita::numOscillators; ++oscillator)
         addVoice (add, oscillator);
     add.dial ("aeVol16", "Unison 16' Volume", 0.0f);
@@ -336,12 +253,6 @@ private:
 //==============================================================================
 // Ayuda de cada mando
 
-struct HelpText
-{
-    const char* id;
-    const char* text;
-};
-
 inline juce::String voiceHelp (const juce::String& id, size_t oscillator)
 {
     static constexpr std::array<const char*, Aelita::numOscillators> unisonRows { "2'", "4'", "8'" };
@@ -367,7 +278,7 @@ inline juce::String voiceHelp (const juce::String& id, size_t oscillator)
 
 inline juce::String help (const juce::String& id)
 {
-    static constexpr std::array<HelpText, 26> texts {{
+    static constexpr std::array<DeviceParams::HelpText, 26> texts {{
         { "aeTune", "Tunes the whole instrument, 1.3 semitones each way.\nDefault: 0." },
         { "aeVol16", "Volume of the 16' octave. It only works in Unison.\nDefault: 0." },
         { "aeUnison", "Voices: each voice has its own register and timbre.\nUnison: the three voices play together in "

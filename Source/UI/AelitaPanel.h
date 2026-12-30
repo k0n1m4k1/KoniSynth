@@ -2,16 +2,17 @@
 // Panel de la Aelita (motor 19) con la disposición del aparato: las cuatro chapas del panel plegable y, bajo las dos
 // primeras, el volumen, el pedal y lo añadido. Rótulos y posiciones, de las fotos y del pasaporte
 // (User/Aelita/PANEL.md); maqueta aprobada: User/Aelita/Panel/mockup-rack_B.html.
-// La incluye KoniSynth.cpp tras UI/Vl1Panel.h (VlLook) y UI/Widgets.h. No es una cabecera independiente.
+// La incluye KoniSynth.cpp tras UI/DevicePanel.h. No es una cabecera independiente.
 #pragma once
 
 #include "AelitaControls.h"
 #include "AelitaText.h"
 
-class AelitaPanel : public juce::Component, public RackSurface, private juce::Timer
+class AelitaPanel : public DevicePanel
 {
 public:
-    explicit AelitaPanel (KoniSynthProcessor& processorToUse) : processor (processorToUse)
+    explicit AelitaPanel (KoniSynthProcessor& processorToUse)
+        : DevicePanel (processorToUse, { designWidth, designHeight }, caseColour)
     {
         addTuningPlate();
         addVoicePlate();
@@ -19,15 +20,12 @@ public:
         addTimbrePlate();
         addVolumeBlock();
         addExtras();
-        refreshControls();
-        startTimerHz (30);
+        refresh();
     }
 
-    void paint (juce::Graphics& g) override
+private:
+    void paintDevice (juce::Graphics& g) override
     {
-        const Skin::ScreenScope keepsItsColours;
-        g.fillAll (caseColour); // si el módulo es más ancho que el aparato, sobra caja a los lados
-        g.addTransform (juce::AffineTransform::scale (scale).translated (origin));
         paintCase (g);
         paintTuningPlate (g);
         paintVoicePlate (g);
@@ -38,19 +36,7 @@ public:
         paintExtras (g);
     }
 
-    // Una sola escala, para que los círculos no se deformen
-    void resized() override
-    {
-        scale = juce::jmin ((float) getWidth() / designWidth, (float) getHeight() / designHeight);
-        origin = { 0.5f * ((float) getWidth() - scale * designWidth),
-                   0.5f * ((float) getHeight() - scale * designHeight) };
-        for (auto& control : controls)
-            control->place (scale, origin);
-    }
-
-private:
-    using Anchor = AelitaLook::Anchor;
-    using Point = juce::Point<float>;
+    using Anchor = DeviceDraw::Anchor;
     using Track = AelitaFader::Track;
 
     //==============================================================================
@@ -124,22 +110,10 @@ private:
     //==============================================================================
     // Mandos
 
-    template <typename Control, typename... Arguments>
-    Control& add (const juce::String& id, const juce::String& name, Arguments&&... arguments)
-    {
-        auto control = std::make_unique<Control> (processor, id, name, std::forward<Arguments> (arguments)...);
-        auto& added = *control;
-        addAndMakeVisible (added);
-        controls.push_back (std::move (control));
-        return added;
-    }
-
     AelitaRoundButton& addButton (const juce::String& id, const juce::String& name, Point centre)
     {
         return add<AelitaRoundButton> (id, name, centre);
     }
-
-    bool isOn (const juce::String& id) const { return processor.apvts.getRawParameterValue (id)->load() > 0.5f; }
 
     static juce::String numbered (const char* text, size_t voice) { return text + juce::String ((int) voice + 1); }
 
@@ -251,19 +225,19 @@ private:
     static void english (juce::Graphics& g, Point at, const juce::String& text, float size,
                          Anchor anchor = Anchor::middle)
     {
-        AelitaLook::text (g, at, text, { size, AelitaLook::silk, true, anchor });
+        DeviceDraw::text (g, at, text, { size, AelitaLook::silk, true, anchor });
     }
 
     static void russian (juce::Graphics& g, Point at, const char* text, float size, Anchor anchor = Anchor::middle)
     {
         const auto colour = AelitaLook::silk.withAlpha (0.78f);
-        AelitaLook::text (g, at, juce::String::fromUTF8 (text), { size, colour, false, anchor });
+        DeviceDraw::text (g, at, juce::String::fromUTF8 (text), { size, colour, false, anchor });
     }
 
     static void digit (juce::Graphics& g, Point at, const juce::String& text, float size,
                        Anchor anchor = Anchor::middle)
     {
-        AelitaLook::text (g, at, text, { size, AelitaLook::silk, false, anchor });
+        DeviceDraw::text (g, at, text, { size, AelitaLook::silk, false, anchor });
     }
 
     // Rótulo doble: el inglés y, debajo, el original en ruso
@@ -349,7 +323,7 @@ private:
         {
             const auto x = from + (to - from) * (float) i / 10.0f;
             digit (g, { x, cross - 23.0f }, scaleDigit (i, isTuning), size);
-            AelitaLook::line (g, { x, cross - 20.0f }, { x, cross - 13.5f }, AelitaLook::silk, 1.2f);
+            DeviceDraw::line (g, { x, cross - 20.0f }, { x, cross - 13.5f }, AelitaLook::silk, 1.2f);
         }
     }
 
@@ -359,8 +333,8 @@ private:
         for (int i = 0; i < numScaleMarks; ++i)
         {
             const auto y = from + (to - from) * (float) i / 10.0f;
-            AelitaLook::line (g, { cross - 18.0f, y }, { cross - 14.0f, y }, AelitaLook::silk, 1.2f);
-            AelitaLook::line (g, { cross + 14.0f, y }, { cross + 18.0f, y }, AelitaLook::silk, 1.2f);
+            DeviceDraw::line (g, { cross - 18.0f, y }, { cross - 14.0f, y }, AelitaLook::silk, 1.2f);
+            DeviceDraw::line (g, { cross + 14.0f, y }, { cross + 18.0f, y }, AelitaLook::silk, 1.2f);
             const auto baseline = y + 0.35f * size;
             if (isTuning)
                 digit (g, { cross + 26.0f, baseline }, scaleDigit (i, true), size);
@@ -573,7 +547,7 @@ private:
             const auto y = volumeTop + (volumeBottom - volumeTop) * (float) i / 10.0f;
             for (const auto x : { 153.0f, 215.0f, 348.0f })
                 digit (g, { x, y + 2.9f }, juce::String (i), 8.4f);
-            AelitaLook::line (g, { 329.0f, y }, { 337.0f, y }, AelitaLook::silk, 1.1f);
+            DeviceDraw::line (g, { 329.0f, y }, { 337.0f, y }, AelitaLook::silk, 1.1f);
         }
     }
 
@@ -629,34 +603,10 @@ private:
         g.setColour (juce::Colour (0xff191a1b));
         g.fillRoundedRectangle (area, 4.0f);
 
-        juce::Path border;
-        border.addRoundedRectangle (area, 4.0f);
-        juce::Path dashes;
-        const std::array<float, 2> dashLengths { 5.0f, 3.0f };
-        juce::PathStrokeType (1.2f).createDashedStroke (dashes, border, dashLengths.data(), (int) dashLengths.size());
-        g.setColour (juce::Colour (0xff8a6d3b));
-        g.fillPath (dashes);
+        DeviceDraw::dashedBox (g, area, 4.0f, juce::Colour (0xff8a6d3b), 1.2f);
 
-        AelitaLook::text (g, extrasCorner.translated (109.0f, 22.0f), "NOT ON THE ORIGINAL",
+        DeviceDraw::text (g, extrasCorner.translated (109.0f, 22.0f), "NOT ON THE ORIGINAL",
                           { 10.0f, AelitaLook::extra });
-        AelitaLook::text (g, extrasCorner.translated (40.0f, 106.0f), "POLY", { 10.0f, AelitaLook::extra });
+        DeviceDraw::text (g, extrasCorner.translated (40.0f, 106.0f), "POLY", { 10.0f, AelitaLook::extra });
     }
-
-    //==============================================================================
-    void refreshControls()
-    {
-        for (auto& control : controls)
-            control->refresh();
-    }
-
-    void timerCallback() override
-    {
-        if (isShowing()) // no, con otro motor, el bloque plegado o la ventana minimizada
-            refreshControls();
-    }
-
-    KoniSynthProcessor& processor;
-    std::vector<std::unique_ptr<AelitaControl>> controls;
-    float scale = 1.0f;
-    Point origin;
 };

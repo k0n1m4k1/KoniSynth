@@ -1,6 +1,7 @@
 // KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // La Aelita (motor 19) dentro del plugin: le pasa los parámetros y el MIDI, y suma su señal a la salida. El sonido está
-// en Aelita.h. La incluye KoniSynth.cpp tras Params/Params.h. No es una cabecera independiente.
+// en Aelita.h. La incluye KoniSynth.cpp tras Params/Params.h y Midi/SplitAtEvents.h. No es una cabecera
+// independiente.
 #pragma once
 
 class AelitaEngine
@@ -30,22 +31,12 @@ public:
             reset();
         engine.setControls (params.aelita.read());
         engine.setPitchOffset (params.bendSemitones() + params.fineTune->load() / 100.0);
-
-        auto position = 0;
-        for (const auto metadata : midi)
-        {
-            const auto eventPosition = juce::jlimit (position, output.getNumSamples(), metadata.samplePosition);
-            renderRange (output, position, eventPosition);
-            position = eventPosition;
-            if (metadata.numBytes <= longestChannelMessage)
-                handleMidi (metadata.getMessage());
-        }
-        renderRange (output, position, output.getNumSamples());
+        splitAtEvents (midi, output.getNumSamples(),
+                       [&] (int start, int end) { renderRange (output, start, end); },
+                       [this] (const juce::MidiMessage& message) { handleMidi (message); });
     }
 
 private:
-    static constexpr int longestChannelMessage = 3; // bytes. Un SysEx reservaría memoria en el hilo de audio
-
     // El teclado del aparato no mide la fuerza, y no hay pedal de sostenido: ninguno de los dos cuenta
     void handleMidi (const juce::MidiMessage& message)
     {

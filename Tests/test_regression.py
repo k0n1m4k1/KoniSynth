@@ -18,6 +18,10 @@ CASES = {
     'minimoog': ['Engine=Minimoog Model D', 'Minimoog Emphasis=6', 'Minimoog Noise On=On', 'Minimoog Noise Volume=3'],
     'aelita': ['Engine=Aelita', '--param=aeOn2=1', '--param=aeVol2=6', '--param=aeWave2=2', '--param=aeCutoff=5',
                '--param=aeRes=6', '--param=aeDrift=0.3'],
+    'alisa1377': ['Engine=Alisa', '--param=alHarmOn=1', '--param=alHarmonics=6', '--param=alLfoOn=1', '--param=alFm=3',
+                  '--param=alLfoRate=6', '--param=alReso=5'],
+    'alisa1387': ['Engine=Alisa', '--param=alModel=1', '--param=alMix2=7', '--param=alInterval=4', '--param=alNoise=3',
+                  '--param=alFiltEnvOn=1', '--param=alFiltEnvAmt=5', '--param=alFDecay=5', '--param=alReso=5'],
 }
 NOTES = ['60:0.05:0.6:100', '64:0.1:0.5:90', '67:0.15:0.4:80']
 

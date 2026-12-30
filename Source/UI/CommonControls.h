@@ -32,6 +32,7 @@ inline bool singleVoice (APVTS& s)
         case 17: return value (s, "mmPoly") == 0;                                    // Minimoog: monofónico salvo con Poly
         case 18: return value (s, "ddspPolyMode") != 0;                              // DDSP: Mono y Legato
         case 19: return value (s, "aePoly") == 0;                                    // Aelita: monofónica salvo con Poly
+        case 20: return value (s, "alPoly") == 0;                                    // Alisa: ídem
         default: return false;
     }
 }
@@ -49,10 +50,12 @@ inline bool pitchWheelInert (APVTS& s)
     return e == 5 || (e == 1 && value (s, "thereminModel") == 0);
 }
 
-// Rueda de modulación: la leen Synth, Omnichord (rasgueo), FM 6-Op, Polivoks (PEDAL), MT-32 y FM-1
+// Rueda de modulación: la leen Synth, Omnichord (rasgueo), FM 6-Op, Polivoks (PEDAL), MT-32, FM-1 y la Alisa 1387
 inline bool modWheelInert (APVTS& s)
 {
     const auto e = value (s, "engine");
-    return ! (e == 0 || e == 4 || e == 6 || e == 8 || e == 14 || (e >= 16 && e != 19)); // la Aelita no tiene rueda
+    if (e == 20)
+        return value (s, "alModel") == (int) Alisa::Model::alisa1377; // la 1377 no tiene rueda; la Aelita, tampoco
+    return ! (e == 0 || e == 4 || e == 6 || e == 8 || e == 14 || (e >= 16 && e != 19));
 }
 } // namespace CommonControls

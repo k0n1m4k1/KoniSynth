@@ -62,7 +62,7 @@ def hits(notes, secs, every=0.5):
 
 ENGINES = ['KoniSynth', 'Theremin', 'Casio VL-1', 'Stylophone', 'Omnichord', 'Yamaha DX7 (FM 6-Op)', '8-Bit/DPCM', 'Polivoks',
            'ANS', 'Mega Drive', 'SNES', 'N64', 'OPL (AdLib / Sound Blaster)', 'Roland MT-32', 'Gravis UltraSound',
-           'Minimoog Model D', 'Aelita']
+           'Minimoog Model D', 'Aelita', 'Alisa']
 KITS = ['Korg Mini Pops 7 (1966)', 'PAiA 3750 Drum Set (1977)', 'Roland CR-78 (1978)', 'Roland TR-808 (1980)',
         'Oberheim DMX (1981)', 'Roland TR-606 (1981)', 'Simmons SDS-V (1981)', 'Roland TR-909 (1983)',
         'Roland TR-707 (1985)', 'Roland TR-727 (1985)']
@@ -79,6 +79,7 @@ VARIANTS = [
     ('Stylophone', 'Stylophone Model', ['1968', 'S-1', 'Gen X-2 (experimental)']),
     ('Omnichord', 'Omnichord Model', ['OM-27 (1981)', 'OM-84 (1984)']),
     ('Minimoog Model D', 'Minimoog Model', ['Model C (1970 prototype)', 'Model D (1970)', 'Model D (1978)']),
+    ('Alisa', 'Alisa Model', ['Alisa 1377', 'Alisa 1387']),
 ]
 
 MATH_MODELS = ['Noise Burst', 'Pick', 'Bow', 'Hammer', 'E-Bow', 'Modal', 'Reed', 'Flute', 'Brass', 'Banded', 'Shaker', 'Mallet']

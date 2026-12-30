@@ -37,6 +37,7 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "LearnTest.h" // learntest: pads y teclado numérico en MIDI Learn (sin el plugin)
 #include "SdsvTest.h" // sdsvtest: módulos del Simmons SDS-V (sin el plugin)
 #include "AelitaTest.h" // aelitatest: motor de la Aelita (sin el plugin)
+#include "AlisaTest.h"  // alisatest: motores de las Alisa 1377 y 1387 (sin el plugin)
 static std::unique_ptr<juce::PropertiesFile> openConfig() { return nullptr; } // la pide Skin.h; skintest no lee ajustes
 #include "../Source/UI/Skin.h" // skintest: las texturas se sueltan antes de descargar el plugin
 #if JUCE_WINDOWS // sin windows.h: sus macros (near, far...) chocan con nombres de este fichero
@@ -2356,6 +2357,8 @@ int main (int argc, char** argv)
         return SdsvTest::run();
     if (argc >= 2 && juce::String (argv[1]) == "aelitatest")
         return AelitaTest::run();
+    if (argc >= 2 && juce::String (argv[1]) == "alisatest")
+        return AlisaTest::run();
     if (argc >= 2 && juce::String (argv[1]) == "learntest")
     {
         juce::ScopedJuceInitialiser_GUI init;

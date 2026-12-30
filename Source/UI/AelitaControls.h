@@ -1,11 +1,11 @@
 // KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Mandos del panel de la Aelita: deslizador, botón redondo, tecla cuadrada, perilla y pedal, cada uno ligado a un
-// parámetro. La incluye UI/AelitaPanel.h. No es una cabecera independiente.
-// Todo se dibuja en px de diseño del panel (1600 x 512): cada mando sabe dónde está y se escala con place().
+// parámetro, en px de diseño del panel (1600 x 512). La base común está en UI/DevicePanel.h. La incluye
+// UI/AelitaPanel.h. No es una cabecera independiente.
 #pragma once
 
 //==============================================================================
-// Colores y dibujo común
+// Colores
 namespace AelitaLook
 {
 inline const juce::Colour silk { 0xffeceadb };
@@ -26,247 +26,10 @@ inline const CapColours red { juce::Colour (0xfff0333c), juce::Colour (0xffd3141
 inline const CapColours yellow { juce::Colour (0xffffdf4a), juce::Colour (0xfff2bd14), juce::Colour (0xffa97c00) };
 inline const CapColours brown { juce::Colour (0xff6d6345), juce::Colour (0xff4d4530), juce::Colour (0xff2b2619) };
 inline const CapColours blue { juce::Colour (0xff46b2ea), juce::Colour (0xff1f8fd0), juce::Colour (0xff0f5681) };
-
-enum class Anchor { start, middle, end };
-
-struct TextStyle
-{
-    float size = 10.0f; // cuerpo, en px de diseño
-    juce::Colour colour = silk;
-    bool isBold = false;
-    Anchor anchor = Anchor::middle;
-};
-
-// Texto con la línea base en at.y. Bahnschrift, como el panel del Polivoks; en otro sistema, la que JUCE sustituya
-inline void text (juce::Graphics& g, juce::Point<float> at, const juce::String& content, const TextStyle& style)
-{
-    const auto weight = style.isBold ? juce::Font::bold : juce::Font::plain;
-    const juce::Font font (juce::FontOptions ("Bahnschrift", style.size, weight).withPointHeight (style.size));
-    const auto width = juce::GlyphArrangement::getStringWidth (font, content);
-    auto left = at.x;
-    if (style.anchor == Anchor::middle)
-        left -= 0.5f * width;
-    if (style.anchor == Anchor::end)
-        left -= width;
-
-    juce::GlyphArrangement glyphs;
-    glyphs.addLineOfText (font, content, left, at.y);
-    g.setColour (style.colour);
-    glyphs.draw (g);
-}
-
-inline void line (juce::Graphics& g, juce::Point<float> from, juce::Point<float> to, juce::Colour colour, float width)
-{
-    g.setColour (colour);
-    g.drawLine (juce::Line<float> (from, to), width);
-}
 } // namespace AelitaLook
 
 //==============================================================================
-// Lo común a todos los mandos: posición, ayuda, menú del parámetro (clic derecho: Reset, Set value, MIDI Learn), punto
-// que avisa de que el valor no es el del preset, y burbuja con el valor
-class AelitaControl : public juce::Component, public juce::SettableTooltipClient
-{
-public:
-    AelitaControl (KoniSynthProcessor& processorToUse, const juce::String& id, const juce::String& shownName,
-                   juce::Rectangle<float> area)
-        : processor (processorToUse),
-          parameter (*processorToUse.apvts.getParameter (id)),
-          menu (processorToUse.apvts, id, *this),
-          name (shownName),
-          designArea (area)
-    {
-        setTooltip (name + ": " + paramTooltip (processor.apvts, id));
-    }
-
-    ~AelitaControl() override { hideBubble(); }
-
-    // Cuándo no hace nada con los demás mandos como están: se atenúa al 35 %, pero se puede mover
-    std::function<bool()> hasNoEffect;
-
-    // origin: dónde cae el (0, 0) del diseño, en px del panel
-    void place (float newScale, juce::Point<float> origin)
-    {
-        scale = newScale;
-        const auto toPanel = juce::AffineTransform::scale (scale).translated (origin);
-        setBounds (designArea.transformedBy (toPanel).toNearestInt());
-        toLocal = toPanel.translated (-getPosition().toFloat());
-    }
-
-    void paint (juce::Graphics& g) override
-    {
-        const Skin::ScreenScope keepsItsColours;
-        g.addTransform (toLocal);
-        paintControl (g);
-        if (isDotShown)
-            paintPresetDot (g);
-    }
-
-    // Repinta solo si cambia algo de lo que se ve. El panel la llama 30 veces por segundo
-    void refresh()
-    {
-        const auto isInert = hasNoEffect != nullptr && hasNoEffect();
-        setAlpha (isInert ? 0.35f : 1.0f);
-
-        const Shown now { parameter.getValue(), WheelGate::armed (*this), differsFromPreset() && Knob::blinkOn() };
-        if (now == shown)
-            return;
-        shown = now;
-        isDotShown = now.hasDot;
-        repaint();
-        if (bubble.isShowing())
-            showBubble();
-    }
-
-    void mouseEnter (const juce::MouseEvent&) override { repaint(); }
-    void mouseExit (const juce::MouseEvent&) override { repaint(); }
-
-protected:
-    // En px de diseño del panel
-    virtual void paintControl (juce::Graphics& g) = 0;
-
-    // Lo que se mueve: la burbuja sale encima
-    virtual juce::Rectangle<float> handleArea() const { return designArea; }
-
-    // En un grupo de botones, solo lleva el punto el que está pulsado
-    virtual bool canShowDot() const { return true; }
-
-    bool isHighlighted() const { return isMouseOverOrDragging() || WheelGate::armed (*this); }
-
-    void showBubble()
-    {
-        auto* top = getTopLevelComponent();
-        if (top == nullptr)
-            return;
-        if (bubble.getParentComponent() != top)
-            top->addChildComponent (bubble);
-        bubble.setInterceptsMouseClicks (false, false);
-        bubble.text = name + ":  " + parameter.getCurrentValueAsText();
-
-        const juce::Font font (juce::FontOptions (15.0f, juce::Font::bold)); // la de Knob::Bubble
-        const auto width = juce::roundToInt (juce::GlyphArrangement::getStringWidth (font, bubble.text)) + 24;
-        const auto handle = top->getLocalArea (this, handleArea().transformedBy (toLocal).toNearestInt());
-        const auto area = juce::Rectangle<int> (width, 28).withCentre ({ handle.getCentreX(), handle.getY() - 22 });
-        bubble.setBounds (area.constrainedWithin (top->getLocalBounds()));
-        bubble.setVisible (true);
-        bubble.toFront (false);
-        bubble.repaint();
-    }
-
-    void hideBubble()
-    {
-        bubble.setVisible (false);
-        if (auto* parent = bubble.getParentComponent())
-            parent->removeChildComponent (&bubble);
-    }
-
-    KoniSynthProcessor& processor;
-    juce::RangedAudioParameter& parameter;
-    ParamMenu menu;
-    const juce::String name;
-    const juce::Rectangle<float> designArea;
-    float scale = 1.0f;
-
-private:
-    struct Shown
-    {
-        float value = -1.0f;
-        bool isArmed = false;
-        bool hasDot = false;
-
-        bool operator== (const Shown&) const = default;
-    };
-
-    bool differsFromPreset() const
-    {
-        const auto reference = processor.presetManager.presetValue (parameter.getParameterID());
-        constexpr float tolerance = 1.0e-4f; // la de PresetManager::isDirty, en la escala de 0 a 1
-        return canShowDot() && reference.has_value() && std::abs (parameter.getValue() - *reference) > tolerance;
-    }
-
-    void paintPresetDot (juce::Graphics& g) const
-    {
-        const auto corner = designArea.getPosition().translated (1.0f, 1.0f);
-        const auto dot = juce::Rectangle<float> (5.0f, 5.0f).withPosition (corner);
-        g.setColour (juce::Colours::black.withAlpha (0.6f));
-        g.fillEllipse (dot.expanded (1.0f));
-        g.setColour (Skin::accent());
-        g.fillEllipse (dot);
-    }
-
-    juce::AffineTransform toLocal;
-    Knob::Bubble bubble;
-    Shown shown;
-    bool isDotShown = false;
-};
-
-//==============================================================================
-// Mando que se arrastra. Con Mayúsculas va cinco veces más fino; con la rueda, tras 300 ms quieto (WheelGate); con
-// doble clic se escribe el valor
-class AelitaDragControl : public AelitaControl
-{
-public:
-    AelitaDragControl (KoniSynthProcessor& processorToUse, const juce::String& id, const juce::String& shownName,
-                       juce::Rectangle<float> area)
-        : AelitaControl (processorToUse, id, shownName, area)
-    {
-        WheelGate::enable (*this);
-    }
-
-    void mouseDown (const juce::MouseEvent& event) override
-    {
-        if (event.mods.isPopupMenu())
-            return; // lo abre ParamMenu
-        startValue = parameter.getValue();
-        parameter.beginChangeGesture();
-        isDragging = true;
-        showBubble();
-    }
-
-    void mouseDrag (const juce::MouseEvent& event) override
-    {
-        if (! isDragging)
-            return;
-        const auto fineness = event.mods.isShiftDown() ? 0.2f : 1.0f;
-        const auto change = valueChange (event.getOffsetFromDragStart().toFloat() / scale) * fineness;
-        parameter.setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, startValue + change));
-        showBubble();
-    }
-
-    void mouseUp (const juce::MouseEvent&) override
-    {
-        if (! isDragging)
-            return;
-        parameter.endChangeGesture();
-        isDragging = false;
-        hideBubble();
-    }
-
-    void mouseDoubleClick (const juce::MouseEvent&) override { menu.askValue (parameter, *this); }
-
-    void mouseWheelMove (const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) override
-    {
-        if (! WheelGate::armed (*this) || wheel.deltaY == 0.0f)
-        {
-            juce::Component::mouseWheelMove (event, wheel); // desplaza el rack
-            return;
-        }
-        const auto oneStep = 1.0f / (float) juce::jmax (1, parameter.getNumSteps() - 1);
-        const auto step = juce::jmax (0.01f, oneStep);
-        VlLook::setGesture (parameter, parameter.getValue() + (wheel.deltaY > 0.0f ? step : -step));
-    }
-
-protected:
-    // Cuánto cambia el valor, de 0 a 1, con un arrastre en px de diseño
-    virtual float valueChange (juce::Point<float> offset) const { return -offset.y / 120.0f; }
-
-private:
-    float startValue = 0.0f;
-    bool isDragging = false;
-};
-
-//==============================================================================
-class AelitaFader : public AelitaDragControl
+class AelitaFader : public DeviceDragControl
 {
 public:
     // start y end: posición de la primera y la última cifra de la escala, de izquierda a derecha o de arriba abajo
@@ -281,7 +44,7 @@ public:
 
     AelitaFader (KoniSynthProcessor& processorToUse, const juce::String& id, const juce::String& shownName,
                  const Track& trackToUse, const AelitaLook::CapColours& capColours)
-        : AelitaDragControl (processorToUse, id, shownName, areaOf (trackToUse)),
+        : DeviceDragControl (processorToUse, id, shownName, areaOf (trackToUse)),
           track (trackToUse),
           colours (capColours)
     {
@@ -376,51 +139,14 @@ private:
 };
 
 //==============================================================================
-// Mando de dos posiciones. Con option, el botón de una lista: pulsarlo la elige, como los que se sueltan entre sí
-class AelitaSwitch : public AelitaControl
-{
-public:
-    static constexpr int isToggle = -1;
-
-    AelitaSwitch (KoniSynthProcessor& processorToUse, const juce::String& id, const juce::String& shownName,
-                  juce::Rectangle<float> area, int optionToChoose)
-        : AelitaControl (processorToUse, id, shownName, area),
-          option (optionToChoose)
-    {
-    }
-
-    void mouseDown (const juce::MouseEvent& event) override
-    {
-        if (event.mods.isPopupMenu())
-            return; // lo abre ParamMenu
-        if (option == isToggle)
-            VlLook::setGesture (parameter, isPressed() ? 0.0f : 1.0f);
-        else if (! isPressed())
-            VlLook::setGesture (parameter, parameter.convertTo0to1 ((float) option));
-    }
-
-protected:
-    bool isPressed() const
-    {
-        if (option == isToggle)
-            return parameter.getValue() > 0.5f;
-        return juce::roundToInt (parameter.convertFrom0to1 (parameter.getValue())) == option;
-    }
-
-    bool canShowDot() const override { return option == isToggle || isPressed(); }
-
-private:
-    const int option;
-};
-
 // Botón redondo negro con aro cromado. Pulsado se hunde y el aro pasa a rojo: el aparato no tiene lámpara, se añade
 // para que se vea el estado
-class AelitaRoundButton : public AelitaSwitch
+class AelitaRoundButton : public DeviceSwitch
 {
 public:
     AelitaRoundButton (KoniSynthProcessor& processorToUse, const juce::String& id, const juce::String& shownName,
                        juce::Point<float> centreToUse, int optionToChoose = isToggle)
-        : AelitaSwitch (processorToUse, id, shownName, juce::Rectangle<float> (38.0f, 38.0f).withCentre (centreToUse),
+        : DeviceSwitch (processorToUse, id, shownName, juce::Rectangle<float> (38.0f, 38.0f).withCentre (centreToUse),
                         optionToChoose),
           centre (centreToUse)
     {
@@ -486,12 +212,12 @@ private:
 };
 
 // Tecla cuadrada con el hueco para el dedo. La raya roja, como el aro de los botones, es un añadido
-class AelitaSquareKey : public AelitaSwitch
+class AelitaSquareKey : public DeviceSwitch
 {
 public:
     AelitaSquareKey (KoniSynthProcessor& processorToUse, const juce::String& id, const juce::String& shownName,
                      juce::Point<float> centreToUse)
-        : AelitaSwitch (processorToUse, id, shownName, juce::Rectangle<float> (44.0f, 36.0f).withCentre (centreToUse),
+        : DeviceSwitch (processorToUse, id, shownName, juce::Rectangle<float> (44.0f, 36.0f).withCentre (centreToUse),
                         isToggle),
           centre (centreToUse)
     {
@@ -532,12 +258,12 @@ private:
 
 //==============================================================================
 // Perilla de lo que no está en el aparato, con su rótulo y su valor debajo
-class AelitaExtraKnob : public AelitaDragControl
+class AelitaExtraKnob : public DeviceDragControl
 {
 public:
     AelitaExtraKnob (KoniSynthProcessor& processorToUse, const juce::String& id, const juce::String& shownName,
                      juce::Point<float> centreToUse)
-        : AelitaDragControl (processorToUse, id, shownName,
+        : DeviceDragControl (processorToUse, id, shownName,
                              { centreToUse.x - 30.0f, centreToUse.y - 18.0f, 60.0f, 62.0f }),
           centre (centreToUse)
     {
@@ -553,10 +279,10 @@ protected:
         g.drawEllipse (dial, 1.4f);
 
         const auto angle = juce::degreesToRadians (-140.0f + 280.0f * parameter.getValue());
-        AelitaLook::line (g, centre.getPointOnCircumference (4.0f, angle),
+        DeviceDraw::line (g, centre.getPointOnCircumference (4.0f, angle),
                           centre.getPointOnCircumference (12.0f, angle), AelitaLook::extra, 2.2f);
-        AelitaLook::text (g, centre.translated (0.0f, 28.0f), name, { 10.0f, AelitaLook::extra });
-        AelitaLook::text (g, centre.translated (0.0f, 40.0f), parameter.getCurrentValueAsText(),
+        DeviceDraw::text (g, centre.translated (0.0f, 28.0f), name, { 10.0f, AelitaLook::extra });
+        DeviceDraw::text (g, centre.translated (0.0f, 40.0f), parameter.getCurrentValueAsText(),
                           { 9.0f, AelitaLook::extra });
     }
 
@@ -571,13 +297,13 @@ private:
 
 //==============================================================================
 // Pedal de volumen, visto de lado: a tope, la punta abajo
-class AelitaPedal : public AelitaDragControl
+class AelitaPedal : public DeviceDragControl
 {
 public:
     // base: esquina superior izquierda de su chapa
     AelitaPedal (KoniSynthProcessor& processorToUse, const juce::String& id, const juce::String& shownName,
                  juce::Point<float> base)
-        : AelitaDragControl (processorToUse, id, shownName, { base.x + 16.0f, base.y + 36.0f, 144.0f, 72.0f }),
+        : DeviceDragControl (processorToUse, id, shownName, { base.x + 16.0f, base.y + 36.0f, 144.0f, 72.0f }),
           corner (base)
     {
     }
@@ -602,7 +328,7 @@ protected:
         for (int rib = 0; rib < numRibs; ++rib)
         {
             const auto x = -56.0f + 8.0f * (float) rib;
-            AelitaLook::line (g, { x, -8.0f }, { x, 3.0f }, juce::Colour (0xff7e8283), 1.4f);
+            DeviceDraw::line (g, { x, -8.0f }, { x, 3.0f }, juce::Colour (0xff7e8283), 1.4f);
         }
     }
 

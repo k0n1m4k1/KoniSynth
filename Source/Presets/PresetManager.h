@@ -56,7 +56,8 @@ public:
                     add ("Sample");
                 if (on ("stringLevel") && index ("stringExcite") != 0) add ("Math");
                 break;
-            case 1: case 3: case 4: case 8: case 17: case 19: // Theremin, Stylophone, Omnichord, Polivoks, Minimoog, Aelita
+            // Theremin, Stylophone, Omnichord, Polivoks, Minimoog, Aelita y Alisa
+            case 1: case 3: case 4: case 8: case 17: case 19: case 20:
                 add ("Analog");
                 break;
             case 2: add ("Chip"); break;                                     // Casio VL-1

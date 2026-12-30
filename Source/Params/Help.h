@@ -104,7 +104,9 @@ static juce::String paramHelp (const juce::String& id)
                     "synthesis via Munt, with your own ROMs. Gravis UltraSound: GF1 wavetable with your own patches. "
                     "M-VAVE FM-1: runs your own FM-1 firmware. Minimoog Model D: the classic monophonic synthesizer, 3 oscillators and the ladder filter, in its 1970 and 1978 versions and the Model C prototype.\n"
                     "DDSP Neural Network: voices, strings, brass, woodwinds and saxophones from a small neural network, with your own model files.\n"
-                    "Aelita: Soviet monophonic synth, three voices on the same note, with a four-octave unison." },
+                    "Aelita: Soviet monophonic synth, three voices on the same note, with a four-octave unison.\n"
+                    "Alisa: two Soviet monophonic synths, the 1377 with a wave folder and the 1387 with two "
+                    "oscillators." },
         { "pvVoice", "Play one note at a time (Mono) or two (Duo).\n"
                      "Duo: the lowest key goes to VCO2 and the highest to VCO1, as on the original.\n"
                      "With Poly on, this switch has no effect: each voice plays both VCOs on its own note." },
@@ -2463,6 +2465,8 @@ static juce::String paramHelp (const juce::String& id)
         return SdsvParams::help (id);
     if (id.startsWith ("ae"))
         return AelitaParams::help (id);
+    if (id.startsWith ("al"))
+        return AlisaParams::help (id);
     // Pasos del secuenciador (stepNote1..32, stepOn1..32, stepTie1..32)
     // Operadores FM: fm<N><campo>
     if (id.startsWith ("fm") && id.length() > 3 && juce::CharacterFunctions::isDigit (id[2]))

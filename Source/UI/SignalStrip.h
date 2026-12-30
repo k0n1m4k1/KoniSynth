@@ -536,6 +536,29 @@ private:
                 chip ("VOLUME", -1, "aeAttack", "The amplifier with the volume envelope and the pedal.");
                 break;
             }
+            case 20: // Alisa: generadores -> filtro -> volumen. La 1377 tiene uno, sin mezclador; la 1387, dos y ruido
+            {
+                begin();
+                if (value ("alModel") == (float) Alisa::Model::alisa1377)
+                    chip ("GENERATOR", -1, "alTune", "One oscillator: the waves pressed are averaged.");
+                else
+                {
+                    const auto source = [&] (const char* label, const char* id)
+                    {
+                        const auto tooltip = "The bar is its level in the mixer.";
+                        withBar (chip (label, value (id) > 0.0f ? 1 : 0, id, tooltip), id);
+                    };
+                    source ("GEN 1", "alMix1");
+                    source ("GEN 2", "alMix2");
+                    source ("NOISE", "alNoise");
+                }
+                end();
+                glyph (arrow);
+                chip ("FILTER", -1, "alCutoff", "The low-pass filter, with its contour.");
+                glyph (arrow);
+                chip ("OUTPUT", -1, "alAAttack", "The amplifier with its contour.");
+                break;
+            }
             case 18: // DDSP: familia -> red (articulación) -> [armónicos || ruido] -> salida
                 chip (text ("ddspFamily"), 1, "ddspFamily", "Family of the loaded model that plays.");
                 glyph (arrow);

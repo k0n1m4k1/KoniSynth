@@ -20,8 +20,11 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "Midi/GeneralMidi.h" // nombres de los programas GM (motor Gravis, reproductor MIDI)
 #include "Engines/Sdsv.h"     // antes de los parámetros: de él salen los valores de partida de sus mandos
 #include "Params/SdsvParams.h"
+#include "Params/DeviceParams.h" // registro y textos comunes de los aparatos con panel propio (Aelita, Alisa)
 #include "Engines/Aelita.h"   // antes de los parámetros: el texto de sus mandos sale de las leyes del motor
 #include "Params/AelitaParams.h"
+#include "Engines/Alisa.h"    // ídem
+#include "Params/AlisaParams.h"
 #include "Params/Layout.h"
 
 #include "Params/Help.h"
@@ -110,7 +113,9 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "Engines/Ddsp.h"     // DDSP Neural Network (motor 18): modelos del usuario
 
 #include "Engines/Polivoks.h"
+#include "Midi/SplitAtEvents.h"   // reparto del bloque entre sus mensajes MIDI: Aelita y Alisa
 #include "Engines/AelitaEngine.h" // Aelita (motor 19): parámetros y MIDI de Engines/Aelita.h
+#include "Engines/AlisaEngine.h"  // Alisa 1377 y 1387 (motor 20): parámetros y MIDI de Engines/Alisa.h
 
 #include "Engines/Ans.h"
 
@@ -951,6 +956,7 @@ public:
         return juce::jlimit (-1.0f, 1.0f, params.pitchBend.load() / range);
     }
     float getWheelMod() const { return params.modWheel.load(); }
+    float getAlisaLampGlow() const { return alisa.lampGlow(); } // piloto del modulador, de 0 a 1
 
     // Hilo de audio: tras el render del motor, antes de los efectos (la cola de un eco no enciende el LED de la consola)
     void markEngineSound (const juce::AudioBuffer<float>& b)
@@ -1011,6 +1017,7 @@ public:
         polivoks.prepare (sampleRate);
         minimoog.prepare (sampleRate);
         aelita.prepare (sampleRate);
+        alisa.prepare (sampleRate);
         ddspEngine.prepare (sampleRate);
         ansEngine.prepare (sampleRate);
         easterEgg.prepare (sampleRate);
@@ -1640,6 +1647,7 @@ public:
         const auto mmOn = engine == 17;
         const auto ddspOn = engine == 18;
         const auto aelitaOn = engine == 19;
+        const auto alisaOn = engine == 20;
         if (thereminOn)
         {
             if (! thereminWasOn)
@@ -1780,6 +1788,15 @@ public:
             }
             aelita.render (buffer, midi, params);
         }
+        else if (alisaOn)
+        {
+            if (! alisaWasOn)
+            {
+                allVoicesOff();
+                alisa.reset();
+            }
+            alisa.render (buffer, midi, params);
+        }
         else if (n64On)
         {
             if (! n64WasOn)
@@ -1916,6 +1933,7 @@ public:
         mmWasOn = mmOn;
         ddspWasOn = ddspOn;
         aelitaWasOn = aelitaOn;
+        alisaWasOn = alisaOn;
 
         // Captura "engine" del agente: la salida del motor con sus efectos propios, antes de todo lo añadido (Agent/AudioTap.h)
         if (auto* tap = agentTapActive.load (std::memory_order_acquire))
@@ -3410,6 +3428,7 @@ private:
             theremin.reseed (seedFor (1)); stylophone.reseed (seedFor (2)); drumMachine.reseed (seedFor (3));
             polivoks.reseed (seedFor (4)); ansEngine.reseed (seedFor (5)); arp.reseed (seedFor (6)); minimoog.reseed (seedFor (10)); ddspEngine.reseed (seedFor (11));
             aelita.reseed (seedFor (12));
+            alisa.reseed (seedFor (13));
             media.reseed (seedFor (7)); underwater.reseed (seedFor (8)); omnichord.reseed (seedFor (9));
             for (int i = 0; i < synth.getNumVoices(); ++i)
                 if (auto* v = dynamic_cast<SynthVoice*> (synth.getVoice (i))) v->reseed (seedFor (100u + (juce::uint64) i));
@@ -3860,6 +3879,7 @@ private:
         polivoks.reset();
         minimoog.reset(); ddspEngine.reset();
         aelita.reset();
+        alisa.reset();
         ansEngine.reset();
         ansEngine.stopHold();
         mdEngine.reset();
@@ -4165,6 +4185,8 @@ private:
     MinimoogEngine minimoog;
     AelitaEngine aelita;
     bool aelitaWasOn = false;
+    AlisaEngine alisa;
+    bool alisaWasOn = false;
     DdspEngine ddspEngine;
     bool pvWasOn = false;
     AnsEngine ansEngine;
@@ -5055,7 +5077,9 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/SnesPanel.h"       // panel del motor SNES con el aspecto de la consola (tras ChipPanel)
 #include "UI/N64Panel.h"        // panel del motor N64 con el aspecto de la consola (tras ChipPanel)
 #include "UI/MinimoogPanel.h"   // panel del motor Minimoog con la disposición del aparato (tras Vl1Panel: VlLook)
-#include "UI/AelitaPanel.h"     // panel del motor Aelita con la disposición del aparato (tras Vl1Panel: VlLook)
+#include "UI/DevicePanel.h"     // base de los paneles de la Aelita y la Alisa (tras Vl1Panel: VlLook)
+#include "UI/AelitaPanel.h"     // panel del motor Aelita con la disposición del aparato
+#include "UI/AlisaPanel.h"      // panel del motor Alisa: una cara por modelo, 1377 y 1387
 #include "UI/DdspPanel.h"       // panel del motor DDSP Neural Network (maqueta User/UI/DDSP-ML v3_C)
 #include "UI/DdspTabs.h"        // sus tres tableros en un módulo con pestañas (tras SourceTabs: paintFolderTab)
 #include "UI/Mt32Panel.h"       // panel del motor Roland MT-32 con el frontal del aparato (tras Displays: Mt32Lcd, y ChipPanel)

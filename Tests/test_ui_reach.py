@@ -36,10 +36,16 @@ c.check(not unreached, 'parámetros del SDS-V con control en la UI %s' % ' '.joi
 # Aelita: sus ids salen de Params/AelitaParams.h; los de cada voz, de voiceId
 with open(os.path.join(src, 'Params', 'AelitaParams.h'), encoding='utf-8') as source:
     aelita_source = source.read()
-aelita_ids = set(re.findall(r'add\.\w+ \(("ae\w+"|voiceId \("\w+")', aelita_source))
+aelita_ids = set(re.findall(r'(?:add\.\w+ \(|addTune \(add, )("ae\w+"|voiceId \("\w+")', aelita_source))
 unreached = sorted(name for name in aelita_ids if name not in ui)
 c.check(len(aelita_ids) == 32 and not unreached,
         'parámetros de la Aelita con control en la UI: %d %s' % (len(aelita_ids), ' '.join(unreached)))
+# Alisa: sus ids salen de Params/AlisaParams.h
+with open(os.path.join(src, 'Params', 'AlisaParams.h'), encoding='utf-8') as source:
+    alisa_ids = set(re.findall(r'add\.\w+ \("(al\w+)"', source.read()))
+unreached = sorted(name for name in alisa_ids if '"%s"' % name not in ui)
+c.check(len(alisa_ids) == 49 and not unreached,
+        'parámetros de la Alisa con control en la UI: %d %s' % (len(alisa_ids), ' '.join(unreached)))
 dynamic_ok = {'macro%d' % k for k in range(1, 9)}  # la UI los crea con PerfMacros::paramId (m)
 # Los ponen PLAY/STOP y las cifras del panel de la DMX, a través de su consola (DmxHost::select, KoniSynth.cpp)
 dynamic_ok |= {'dmxSequence', 'dmxSong'}
