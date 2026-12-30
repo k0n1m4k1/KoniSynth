@@ -13,7 +13,8 @@ public:
     static constexpr int capacity = 512; // hoy se nombran unos 260 entre todos los kits
 
     // Lo que toca un pulsador de instrumento. Lo publica su panel según el modo en que esté: el golpe suena desde el
-    // hilo de audio, en su muestra, sin esperar a la interfaz (30 Hz, hasta 33 ms). none: lo atiende el panel
+    // hilo de audio, sin esperar a la interfaz (30 Hz, hasta 33 ms). Una nota, en su muestra; los demás, al empezar un
+    // bloque. none: lo atiende el panel
     struct Sound
     {
         enum class Kind { none = 0, note, dmxDrum, paiaPad, sdsvPad };

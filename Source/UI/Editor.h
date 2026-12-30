@@ -528,7 +528,7 @@ public:
                    .withCombo (s, "omniModel").withExtraToggle (s, "rhythmSync", "Sync")
                    .withHeaderControl ({}, omniFreeToggle, 90).withBody (omniPanel, 0, OmnichordPanel::minWidth);
         omniPanel.make = [this] { return std::make_unique<OmnichordPanel> (koni); };
-        // Selector de kit: drumModel (7 kits). drumKit, el de antes, no tiene control: su función la cubre este (Layout.h)
+        // Selector de kit: drumModel. drumKit, el de antes, no tiene control: su función la cubre este (Layout.h)
         drumSection.withCombo (s, "drumModel").withExtraToggle (s, "drumVelocity", "Velocity <-> Accent")
                    .withKnob (s, "drumTune", "Tune").withKnob (s, "drumDecay", "Decay").withKnob (s, "drumTone", "Tone")
                    .withKnob (s, "drumSnappy", "Snappy").withKnob (s, "drumAccent", "Accent")
@@ -2523,7 +2523,7 @@ private:
                 master.resized();
             dim (master.knobFor (clock), koni.isDisplayBpmFromHost());
         }
-        // Drum Machine: los mandos del TR-606 solo se ven con ese kit (drumModel 4 = TR-606, DrumMachine.h kitFromModel); con
+        // Drum Machine: los mandos del TR-606 solo se ven con ese kit (DrumMachine.h kitFromModel); con
         // él, Tune / Decay / Tone / Snappy / Accent no actúan (el 606 no los tiene; su acento es AC) y se atenúan. Con el
         // TR-909, su fila de mandos; Tune / Decay / Tone / Snappy no actúan y se ocultan (dejan sitio a sus 19 perillas);
         // Accent es su TOTAL ACCENT. El TR-727 (todo ROM): el botón ROMs... con sus cuatro ROM

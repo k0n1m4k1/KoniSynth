@@ -15,6 +15,14 @@ public:
         held.fill (notHeld);
     }
 
+    // Al cerrar el editor con una tecla pulsada, su suelta ya no llegaría: la nota o el botón se quedarían puestos
+    ~NumpadKeys() override
+    {
+        for (size_t i = 0; i < held.size(); ++i)
+            if (held[i] != notHeld)
+                release (i);
+    }
+
     // true: la tecla está asignada, y no hace nada más (un número cargaría un favorito)
     bool keyPressed (const juce::KeyPress& key, juce::Component*) override
     {

@@ -13,8 +13,8 @@ sources.json asocia cada sonido con su grabación (WAV PCM de 16/24/32 bits o fl
     {"hi_bongo": "ruta.wav", "low_bongo": ..., "mute_hi_conga": ..., "open_hi_conga": ..., "low_conga": ...,
      "hi_timbale": ..., "low_timbale": ..., "hi_agogo": ..., "low_agogo": ..., "cabasa": ..., "maracas": ...,
      "whistle": <silbato largo>, "quijada": ..., "star_chime": ...}
-Las rutas relativas se resuelven desde la carpeta del JSON. Las grabaciones y las ROM resultantes son material del
-usuario: no se distribuyen con KoniSynth.
+Las rutas relativas se resuelven desde la carpeta del JSON. Las grabaciones no se incluyen
+en el repositorio. Las EPROM hechas con este guion para desarrollo están en development-roms/ (ver su README).
 
 Distribución (MAME roland_tr707.cpp:813-853; tabla 1 del manual de servicio, direcciones 2N / 2N+1):
     IC34 (hn61256p_15179694.ic34): regiones de 8 KiB (voz << 13)

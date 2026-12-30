@@ -12,8 +12,8 @@ sources.json asocia cada sonido con su grabación (WAV):
     {"bass": "ruta.wav", "snare": ..., "hihat": <charles abierto>, "tom1": <el más grave de los tres agudos>,
      "tom2": <el más grave de los tres graves>, "rimshot": ..., "tambourine": ..., "claps": ..., "shaker": ...,
      "crash": ..., "ride": ...}
-Las rutas relativas se resuelven desde la carpeta del JSON. Las grabaciones y las EPROM resultantes son material del
-usuario: no se distribuyen con KoniSynth.
+Las rutas relativas se resuelven desde la carpeta del JSON. Las grabaciones no se incluyen
+en el repositorio. Las EPROM hechas con este guion para desarrollo están en development-roms/ (ver su README).
 
 Proceso por sonido (circuito y valores: Source/Engines/Dmx.h, con sus fuentes):
     1. Se quita la caída de volumen de la tarjeta, que el motor volverá a aplicar. Como mucho MAX_DECAY_DB, para no

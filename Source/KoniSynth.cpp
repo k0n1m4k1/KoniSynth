@@ -701,7 +701,21 @@ public:
         isDmxMemoryUnsaved = true;
     }
 
-    // Guarda los cambios. Sin ellos, relee el fichero si lo ha escrito otra instancia. Una vez por segundo
+    // Que la DMX tenga sus secuencias desde el primer bloque, también en un render sin bucle de mensajes. Solo hace
+    // falta la primera vez. Si el host prepara desde otro hilo, la consola no se toca (es del hilo de mensajes): el
+    // audio recibe su copia y el temporizador cargará la de la consola
+    void prepareDmxMemory()
+    {
+        if (! wantsDmxRoms() || isDmxMemoryLoaded)
+            return;
+        if (juce::MessageManager::existsAndIsCurrentThread())
+            syncDmxMemory();
+        else
+            drumMachine.dmxMemory.replace (std::make_unique<DmxSeq::Memory> (DmxSeq::loadMachineMemory()));
+    }
+
+    // Guarda los cambios. Sin ellos, relee el fichero si lo ha escrito otra instancia. Una vez por segundo, en el hilo
+    // de mensajes
     void syncDmxMemory()
     {
         const auto file = DmxSeq::memoryFile();
@@ -988,9 +1002,7 @@ public:
         omnichord.prepare (sampleRate);
         drumMachine.prepare (sampleRate);
         updateUserRhythms(); // un render sin bucle de mensajes (bounce, KoniBench) también tiene el banco desde el primer bloque
-        // Y la memoria de la DMX, solo la primera vez: después la lleva el hilo de mensajes, y este puede ser otro
-        if (wantsDmxRoms() && ! isDmxMemoryLoaded)
-            syncDmxMemory();
+        prepareDmxMemory();
         fmEngine.prepare (sampleRate);
         chipEngine.prepare (sampleRate, samplesPerBlock);
         polivoks.prepare (sampleRate);
@@ -1393,7 +1405,10 @@ public:
                 noteScratch.addEvent (metadata.data, metadata.numBytes, metadata.samplePosition);
         }
         if (watchesNotes)
-            midi.swapWith (noteScratch);
+        {
+            midi.clear(); // no se intercambian: noteScratch perdería el sitio que tiene reservado
+            midi.addEvents (noteScratch, 0, -1, 0);
+        }
         learnedSample = juce::jmax (0, numSamples - 1);
         midiLearn.endBlock (getParameters()); // MSB de 14 bits sin su LSB en este bloque
         takeWheels (juce::jmax (0, numSamples - 1));
@@ -2599,7 +2614,7 @@ public:
     //==============================================================================
     // Pulsadores asignados por MIDI learn (Midi/LearnButtons.h)
 
-    // Desde una nota o un CC, en su muestra (hilo de audio)
+    // Desde una nota o un CC (hilo de audio). Las notas suenan en su muestra; lo demás, al empezar el bloque
     void playFromMidi (const LearnButtons::Sound& sound, bool isDown)
     {
         if (sound.kind != LearnButtons::Sound::Kind::note)
@@ -3637,7 +3652,14 @@ public:
     // Lo que sale de lo asignado por MIDI learn: ruedas y notas de los pulsadores de los paneles
     juce::MidiBuffer learnedScratch = [] { juce::MidiBuffer b; b.ensureSize (1024); return b; }();
     // El MIDI del bloque sin las notas asignadas
-    juce::MidiBuffer noteScratch = [] { juce::MidiBuffer b; b.ensureSize (4096); return b; }();
+    // Con sitio para un banco de voces del DX7 (SysEx de 4104 bytes) sin reservar memoria en el hilo de audio
+    static constexpr size_t noteScratchBytes = 16384;
+    juce::MidiBuffer noteScratch = []
+    {
+        juce::MidiBuffer buffer;
+        buffer.ensureSize (noteScratchBytes);
+        return buffer;
+    }();
     int learnedSample = 0; // muestra del mensaje que atiende midiLearn (hilo de audio)
     // Ruedas de pitch y modulación de la pantalla (KEYS, UI/PlayDock.h): screenWheel, el valor a mandar (pitch 0-16383, mod
     // 0-127; -1 nada; el audio lo recoge al principio del bloque); wheelShown, el último bend global y CC 1 que llegaron a
@@ -4042,15 +4064,16 @@ private:
     VL1Calculator vl1Calc; // modo CAL del VL-1 (hilo de mensajes)
 
     // Transporte de los ritmos con Sync: el del host. Parado y con Free run, uno propio a su tempo, para tocar o
-    // escuchar un ritmo sin poner en marcha el host. El VL-1 cuenta desde ppq, y vuelve a 0 cada vez que su ritmo
-    // arranca
+    // escuchar un ritmo sin poner en marcha el host. El VL-1 cuenta desde ppq: vuelve a 0 cada vez que su ritmo
+    // arranca, y espera en 0 mientras está parado (PANIC, o el final de la melodía) para reanudarse desde el principio
     StepClock::Transport rhythmTransport (const Arpeggiator::HostTime& host, int numSamples)
     {
         const auto isVl1Running = params.vl1Rhythm->load() > 0.5f;
         const auto startsVl1 = isVl1Running && ! wasVl1Running;
         wasVl1Running = isVl1Running;
         const auto runsFree = ! host.playing && host.bpm.has_value() && params.rhythmFree->load() > 0.5f;
-        if (! runsFree || startsVl1)
+        const auto isVl1Halted = vl1.rhythmStoppedShown.load (std::memory_order_relaxed);
+        if (! runsFree || startsVl1 || isVl1Halted)
             freeRhythmBeats = 0.0;
         if (! runsFree)
             return { host.bpm, host.ppq, host.playing };
@@ -4113,7 +4136,7 @@ private:
     };
     DmxHost dmxHost { *this };
     DmxSeq::Console dmxConsole { drumMachine.dmxPlayer, dmxHost };
-    bool isDmxMemoryLoaded = false;
+    std::atomic<bool> isDmxMemoryLoaded { false }; // la lee prepareToPlay, quizá en otro hilo
     bool isDmxMemoryUnsaved = false;
     juce::Time dmxMemoryTime; // fecha del fichero que se leyó o se escribió
     bool drumWasOn = false;

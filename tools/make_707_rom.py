@@ -12,7 +12,8 @@ Uso:
 
 sources.json: {"bd1": "ruta.wav", "bd2", "sd1", "sd2", "low_tom", "mid_tom", "hi_tom", "rim", "cowbell", "hand_clap",
 "tambourine", "hihat": <charles ABIERTO>, "crash", "ride"}. Las rutas relativas se resuelven desde la carpeta del JSON.
-Las grabaciones y las ROM resultantes son material del usuario: no se distribuyen con KoniSynth.
+Las grabaciones no se incluyen en el repositorio. Las ROM hechas con este guion para desarrollo están en
+development-roms/ (ver su README).
 
 Distribución (MAME roland_tr707.cpp; DrumMachine.h Tr727::sounds707; User/Drum Machine/TR-707/RESEARCH.md §2):
     IC34: 0 BD1 (pares) / BD2 (impares) 4096 + 4096 a 25 kHz; 1 SD1 / SD2 igual; 2 Low Tom y 3 Mid Tom, 8192 a 12,5 kHz

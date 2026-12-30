@@ -521,7 +521,7 @@ static APVTS::ParameterLayout createLayout()
     // kitFromModel). Insertarlo aquí y no al final no cambia la identidad de los demás en VST3, CLAP ni AU: JUCE los identifica
     // por el hash de su ID (JUCE_FORCE_USE_LEGACY_PARAM_IDS = 0). El TR-707 (2026-12-12) va en su orden, antes del 727 (índice
     // 5; el 727 pasa al 6): los presets se migran (PresetManager, formato 24) y los estados guardados (KoniSynth.cpp,
-    // drumModelVersion); una automatización grabada del selector cambia de significado. La DMX (2026-12-29) entra igual, en
+    // drumModel707); una automatización grabada del selector cambia de significado. La DMX (2026-12-29) entra igual, en
     // el índice 4: del TR-606 en adelante, uno más (formato 29 de los presets y atributo drumModelDmx de los estados).
     // El Simmons SDS-V (2026-12-30), en el índice 6: del TR-909 en adelante, uno más (formato 30 y atributo drumModelSdsv)
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "drumModel", 1 }, "Drum Kit",

@@ -2822,7 +2822,8 @@ static int gmVoice (int kit, int note, int map727 = 0)
 }
 
 //==============================================================================
-// Motor caja de ritmos: kit TR-808 o CR-78 tocado desde el teclado (mapa GM) y/o un patrón con reloj propio o del host
+// Motor caja de ritmos: el kit elegido (drumModel) tocado desde el teclado (mapa GM) y/o un patrón con reloj propio o
+// del host
 struct DrumMachine
 {
     void prepare (double sr)
