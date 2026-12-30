@@ -17,8 +17,19 @@ namespace Ddsp
 constexpr int kLayer = 256, kState = 512;                  // ancho de las capas y estado de la GRU
 constexpr int kHarm = 80, kBands = 65;
 constexpr int kOut = 1 + kHarm + kBands;                   // amplitud, armónicos y ruido
-constexpr int kZ = 8, kVowel = 4, kTech = 3, kEffort = 2;  // vectores aprendidos: intérprete, vocal, técnica y esfuerzo
-constexpr int kStyle = kZ + kVowel + kTech + kEffort;
+
+// Estilo: los vectores aprendidos, uno detrás de otro. Son los del formato 2, cuyos modelos de voces conocen los fonemas. Los del
+// formato 1 son más cortos y no llevan el fonema siguiente: se rellenan con ceros, que no cambian el resultado
+constexpr int kZ = 10;                                     // intérprete, y si es mujer u hombre
+constexpr int kVowel = 8, kNext = 8;                       // vocal (o fonema) y fonema siguiente
+constexpr int kTech = 3, kEffort = 2;                      // técnica y esfuerzo
+constexpr int kVowelStart = kZ, kNextStart = kVowelStart + kVowel;
+constexpr int kTechStart = kNextStart + kNext, kEffortStart = kTechStart + kTech;
+constexpr int kStyle = kEffortStart + kEffort;
+constexpr int kFirstZ = 8, kFirstVowel = 4;                // en el formato 1
+constexpr int kFirstStyle = kFirstZ + kFirstVowel + kTech + kEffort;
+constexpr int kPhones = 47;                                // fonemas del formato 2
+
 constexpr int kSlots = 6;                                  // vocales y técnicas por familia, como máximo
 constexpr int kMaxRegs = 5;
 constexpr double kModelFs = 44100.0, kFrameSeconds = 0.02;
@@ -209,6 +220,38 @@ struct Matrix
     }
 };
 
+struct Columns // un grupo de columnas que cambia de sitio
+{
+    int from, to, count;
+};
+
+constexpr Columns kFirstStyleColumns[] = {
+    { 0, 0, kFirstZ },
+    { kFirstZ, kVowelStart, kFirstVowel },
+    { kFirstZ + kFirstVowel, kTechStart, kTech },
+    { kFirstZ + kFirstVowel + kTech, kEffortStart, kEffort } };
+
+// Filas del formato 1 con las columnas del 2. Las que no existían quedan a cero
+inline std::vector<float> widenStyle (const std::vector<float>& source)
+{
+    const auto rows = source.size() / (size_t) kFirstStyle;
+    std::vector<float> wide (rows * (size_t) kStyle, 0.0f);
+    for (size_t row = 0; row < rows; ++row)
+        for (const auto& columns : kFirstStyleColumns)
+            for (int k = 0; k < columns.count; ++k)
+                wide[row * (size_t) kStyle + (size_t) (columns.to + k)] = source[row * (size_t) kFirstStyle + (size_t) (columns.from + k)];
+    return wide;
+}
+
+inline std::vector<float> padRows (const std::vector<float>& source, int cols, int wideCols) // con ceros al final de cada fila
+{
+    const auto rows = source.size() / (size_t) cols;
+    std::vector<float> wide (rows * (size_t) wideCols, 0.0f);
+    for (size_t row = 0; row < rows; ++row)
+        std::copy_n (source.begin() + (std::ptrdiff_t) (row * (size_t) cols), cols, wide.begin() + (std::ptrdiff_t) (row * (size_t) wideCols));
+    return wide;
+}
+
 struct Norm // LayerNorm
 {
     std::vector<float> gain, bias;
@@ -242,6 +285,10 @@ struct Family
     std::vector<float> gruInputBias, gruStateBias, hiddenBias, outputBias;
     Norm hiddenNorm;
     std::vector<float> performerTable, vowelTable, techniqueTable, effortTable; // vectores aprendidos, uno por fila
+
+    // Formato 2: la red canta también las consonantes, con el fonema de cada trama y el siguiente. vowelTable son sus primeras filas
+    bool singsPhones = false;
+    std::vector<float> phoneTable, nextTable;
 
     // Fichero del que sale
     juce::String file, license, version;
@@ -422,8 +469,9 @@ private:
 struct Reader
 {
     // Añade a bank las familias del fichero que aún no estén. Devuelve el error, o vacío.
-    // precision: 0 solo float16, 1 solo float32, -1 cualquiera. found acumula lo que trae el fichero (bit 0 fp16, bit 1 fp32)
-    static juce::String load (const juce::File& file, Bank& bank, int precision = -1, int* found = nullptr)
+    // precision: 0 solo float16, 1 solo float32, -1 cualquiera. found acumula lo que trae el fichero (bit 0 fp16, bit 1 fp32).
+    // version: si no está vacía, solo los ficheros de esa versión de los modelos
+    static juce::String load (const juce::File& file, Bank& bank, int precision = -1, int* found = nullptr, const juce::String& version = {})
     {
         TensorFile tensors (file);
         if (const auto error = tensors.readHeader(); error.isNotEmpty())
@@ -431,8 +479,10 @@ struct Reader
         const auto metadata = tensors.metadata();
         if (metadata["format"].toString() != "konisynth-ddsp")
             return "is not a KoniSynth DDSP model";
-        if (const auto format = metadata["format_version"].toString(); format != "1")
+        if (const auto format = metadata["format_version"].toString(); format != "1" && format != "2")
             return "needs a newer KoniSynth (format " + format + ")";
+        if (version.isNotEmpty() && metadata["models_version"].toString() != version)
+            return {};
         const auto manifest = juce::JSON::parse (metadata["konisynth"].toString());
         const auto* families = manifest["families"].getArray();
         if (families == nullptr)
@@ -481,6 +531,7 @@ private:
         if (! isPlayable)
             return "has a family this version cannot play";
         tensors.damaged = false;
+        family.singsPhones = (int) description["style_sizes"]["phone"] == kVowel;
         readNetwork (tensors, description["tensor_prefix"].toString(), family);
         if (tensors.damaged)
             return "is damaged";
@@ -511,9 +562,11 @@ private:
         family.outputBias = vector ("out.1.bias", kOut);
         family.f0Layer = readInputLayer (tensors, prefix + "mf.", 1);
         family.loudnessLayer = readInputLayer (tensors, prefix + "mp.", 1);
-        family.styleLayer = readInputLayer (tensors, prefix + "me.", kStyle);
-        family.performerTable = tensors.read (prefix + "emb.weight", 0, kZ);
-        family.vowelTable = tensors.read (prefix + "vemb.weight", kSlots, kVowel);
+        family.styleLayer = readInputLayer (tensors, prefix + "me.", family.singsPhones ? kStyle : kFirstStyle);
+        if (family.singsPhones)
+            readPhoneTables (tensors, prefix, family);
+        else
+            readFirstTables (tensors, prefix, family);
         family.techniqueTable = tensors.read (prefix + "temb.weight", kSlots, kTech);
         family.effortTable = tensors.read (prefix + "eemb.weight", 3, kEffort);
         if (tensors.damaged)
@@ -524,6 +577,22 @@ private:
         family.hiddenInput.set (hidden, kLayer, hiddenCols, 0, kState + 2 * kLayer);
         family.hiddenStyle.set (hidden, kLayer, hiddenCols, kState + 2 * kLayer, hiddenCols);
         family.output.set (output, kOut, kLayer, 0, kLayer);
+    }
+
+    static void readPhoneTables (TensorFile& tensors, const juce::String& prefix, Family& family)
+    {
+        family.performerTable = tensors.read (prefix + "emb.weight", 0, kZ);
+        family.phoneTable = tensors.read (prefix + "phone.weight", kPhones, kVowel);
+        family.nextTable = tensors.read (prefix + "next.weight", kPhones, kNext);
+        if (! tensors.damaged)
+            family.vowelTable.assign (family.phoneTable.begin(), family.phoneTable.begin() + kSlots * kVowel);
+    }
+
+    static void readFirstTables (TensorFile& tensors, const juce::String& prefix, Family& family) // formato 1
+    {
+        family.styleLayer.weight = widenStyle (family.styleLayer.weight);
+        family.performerTable = padRows (tensors.read (prefix + "emb.weight", 0, kFirstZ), kFirstZ, kZ);
+        family.vowelTable = padRows (tensors.read (prefix + "vemb.weight", kSlots, kFirstVowel), kFirstVowel, kVowel);
     }
 
     static InputLayer readInputLayer (TensorFile& tensors, const juce::String& prefix, int inputs)

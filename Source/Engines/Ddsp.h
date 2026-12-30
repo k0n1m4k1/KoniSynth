@@ -6,6 +6,7 @@
 #include "DdspModel.h"
 #include "DdspHarmony.h"
 #include "DdspConsonants.h"
+#include "DdspPhones.h"
 #include "DdspSolfege.h"
 #include "DdspLyrics.h"
 #include "DdspLyricsReader.h"
@@ -1641,6 +1642,9 @@ private:
         const SlotWeights onlyFirst { { 1.0f } };
         addArticulation (family, isVoices (family) ? i.colourWeights : onlyFirst, isVoices (family) ? technique : i.colourWeights, style);
 
+        if (family.singsPhones)
+            addPhones (i, ahead, style);
+
         const auto effort = effortOf (i);
         addEffort (family, effort, style);
         i.decoder.setStyle (family, style, avx2);
@@ -1775,14 +1779,60 @@ private:
 
     static void addArticulation (const Ddsp::Family& family, const SlotWeights& vowel, const SlotWeights& technique, Style& style)
     {
-        constexpr int vowelStart = Ddsp::kZ, techniqueStart = Ddsp::kZ + Ddsp::kVowel;
         for (int slot = 0; slot < Ddsp::kSlots; ++slot)
         {
             for (int k = 0; k < Ddsp::kVowel; ++k)
-                style[(size_t) (vowelStart + k)] += vowel[(size_t) slot] * family.vowelTable[(size_t) (slot * Ddsp::kVowel + k)];
+                style[(size_t) (Ddsp::kVowelStart + k)] += vowel[(size_t) slot] * family.vowelTable[(size_t) (slot * Ddsp::kVowel + k)];
             for (int k = 0; k < Ddsp::kTech; ++k)
-                style[(size_t) (techniqueStart + k)] += technique[(size_t) slot] * family.techniqueTable[(size_t) (slot * Ddsp::kTech + k)];
+                style[(size_t) (Ddsp::kTechStart + k)] += technique[(size_t) slot] * family.techniqueTable[(size_t) (slot * Ddsp::kTech + k)];
         }
+    }
+
+    // Modelos que cantan los fonemas: la consonante ocupa el sitio de la vocal, y al final de cada fonema se avisa del siguiente
+    void addPhones (const Instance& i, double ahead, Style& style) const
+    {
+        const auto& family = *i.family;
+        const auto phase = i.gesture.isActive() ? i.gesture.phaseAt (ahead) : Ddsp::Speech::Gesture::Phase {};
+        const auto& phone = Ddsp::Speech::phoneOf (i.gesture.current());
+        const auto row = i.gesture.isSoftened() ? phone.softRow : phone.row;
+        if (phase.isClosed)
+        {
+            const auto share = (float) i.gesture.share();
+            for (int k = 0; k < Ddsp::kVowel; ++k)
+            {
+                auto& value = style[(size_t) (Ddsp::kVowelStart + k)];
+                value += share * (family.phoneTable[(size_t) (row * Ddsp::kVowel + k)] - value);
+            }
+        }
+
+        const auto opensSoon = phase.isClosed && phase.untilOpen < Ddsp::Speech::nextPhoneSeconds;
+        const auto hasSecond = i.group.isPending && i.group.consonant != Ddsp::Speech::none;
+        if (opensSoon && ! hasSecond)
+        {
+            for (int slot = 0; slot < Ddsp::kSlots; ++slot)
+                addNext (family, slot, i.colourWeights[(size_t) slot], style);
+            return;
+        }
+        auto next = Ddsp::Speech::unknownPhone;
+        if (phase.isBefore)
+            next = row;
+        else if (opensSoon)
+            next = Ddsp::Speech::phoneOf (i.group.consonant).row;
+        addNext (family, next, 1.0f, style);
+    }
+
+    static void addNext (const Ddsp::Family& family, int row, float weight, Style& style)
+    {
+        for (int k = 0; k < Ddsp::kNext; ++k)
+            style[(size_t) (Ddsp::kNextStart + k)] += weight * family.nextTable[(size_t) (row * Ddsp::kNext + k)];
+    }
+
+    // dB que la consonante quita a lo que oye la red; 0 si no la canta ella
+    static double phoneLevel (const Instance& i, double ahead)
+    {
+        if (! i.family->singsPhones || ! i.gesture.isActive())
+            return 0.0;
+        return i.gesture.share() * Ddsp::Speech::phoneLevelDb (i.gesture.current(), i.gesture.phaseAt (ahead));
     }
 
     float effortOf (const Instance& i) const // -1 piano .. 1 forte
@@ -1796,11 +1846,10 @@ private:
 
     static void addEffort (const Ddsp::Family& family, float effort, Style& style)
     {
-        constexpr int effortStart = Ddsp::kZ + Ddsp::kVowel + Ddsp::kTech;
         const auto row = effort < 0.0f ? 1 : 2; // de effortTable: 0 sin especificar (o mezzo), 1 piano, 2 forte
         const auto amount = std::abs (effort);
         for (int k = 0; k < Ddsp::kEffort; ++k)
-            style[(size_t) (effortStart + k)] = (1.0f - amount) * family.effortTable[(size_t) k] + amount * family.effortTable[(size_t) (row * Ddsp::kEffort + k)];
+            style[(size_t) (Ddsp::kEffortStart + k)] = (1.0f - amount) * family.effortTable[(size_t) k] + amount * family.effortTable[(size_t) (row * Ddsp::kEffort + k)];
     }
 
     void publishStyle (const Style& style, float morph, float effort)
@@ -1855,10 +1904,12 @@ private:
         const auto gain = isOff ? 0.0 : Ddsp::Math::dbToGain (wanted - heard + partLevel (i));
         const auto f0 = juce::jlimit (16.0, 12000.0, hertz (pitch (i, ahead)));
 
+        const auto sung = std::max ((double) kModelFloor, heard + phoneLevel (i, ahead));
+
         if (native)
-            decode<true> (i, f0, heard, gain);
+            decode<true> (i, f0, sung, gain);
         else
-            decode<false> (i, f0, heard, gain);
+            decode<false> (i, f0, sung, gain);
         i.quietFrames = isOff ? i.quietFrames + 1 : 0;
         if (i.serial == shownNote)
             publishFrame (i, f0, heard, wanted);
@@ -1975,12 +2026,21 @@ private:
             i.amplitudeStep[k] = i.amplitudeB[k] - i.amplitudeA[k];
     }
 
+    double entryRamp (const Instance& i) const // s
+    {
+        constexpr double phoneEntry = 0.012; // la red empieza la consonante ya sonando: sin rampa haría un chasquido
+        if (isShaped (i))
+            return 0.0; // el gesto tiene su propia entrada
+        if (controls.attack < Ddsp::kFrameSeconds)
+            return controls.attack;
+        return i.gesture.isActive() ? phoneEntry : 0.0;
+    }
+
     void firstFrames (Instance& i)
     {
         i.position = 0.0;
         i.count = i.nextCount = 0;
-        const auto isRamped = controls.attack < Ddsp::kFrameSeconds && ! i.gesture.isActive(); // con consonante, su propia entrada
-        i.ramp = isRamped ? controls.attack : 0.0;
+        i.ramp = entryRamp (i);
         const auto slot = freeSlot (i);
         computeFrame (i, 0.0);
         advanceFrame (i, (1.0 - slot) * Ddsp::kFrameSeconds);
@@ -2055,7 +2115,7 @@ private:
         Block block;
         renderHarmonics (i, block, n);
         renderNoise (i, block, n);
-        if (i.gesture.isActive())
+        if (isShaped (i))
             articulateBlock (i, block, n);
         mixInstance (i, block, left, right, n);
         if (i.fast && i.fade <= 0.0)
@@ -2115,7 +2175,7 @@ private:
         // Ningún armónico sobre Nyquist aunque la altura suba dentro de la trama
         const auto belowNyquist = (int) (0.5 / std::max (i.increment, 1.0e-6));
         const auto count = std::min (std::max (i.count, i.nextCount), belowNyquist);
-        if (! i.gesture.isActive())
+        if (! isShaped (i))
         {
             Ddsp::oscBank (avx2, i.amplitudeA.data(), i.amplitudeStep.data(), count, block.frameFraction, block.twiceCosine, block.harmonics);
             return;
@@ -2138,13 +2198,16 @@ private:
         for (size_t t = 0; t < filterNow.size(); ++t)
             filterNow[t] = i.filterA[t] + (i.filterB[t] - i.filterA[t]) * middle;
         Ddsp::fir (avx2, filterNow.data(), taps, input, block.noise);
-        if (i.gesture.isActive() && i.gesture.needsNoise())
+        if (isShaped (i) && i.gesture.needsNoise())
             renderConsonantNoise (i, input, block, n);
         std::memmove (history, history + n, (size_t) (taps - 1) * sizeof (float)); // historial para el bloque siguiente
     }
 
     //==========================================================================
     // Consonantes
+
+    // La consonante se hace dando forma a la vocal de la red. Falso si el modelo canta los fonemas: la hace él
+    static bool isShaped (const Instance& i) { return i.gesture.isActive() && ! i.family->singsPhones; }
 
     // Una sílaba nueva en la instancia. afterSilence: la nota empieza; si no, la voz ya sonaba
     void articulate (Instance& i, const Syllable& syllable, bool afterSilence)
@@ -2163,6 +2226,16 @@ private:
         const auto hasGroup = syllable.opening != noVowel || syllable.second != Ddsp::Speech::none;
         i.group = { groupSeconds, syllable.second, syllable.vowel, hasGroup };
         speak (i, syllable.consonant, syllable.gap, afterSilence, i.gesture.isClosing(), syllable.isSoft);
+        if (i.family->singsPhones && i.consonant != Ddsp::Speech::none)
+            i.group.wait = groupWait (i);
+    }
+
+    // La red necesita el primer sonido entero: el segundo entra justo antes de que se abra, y una vocal breve, tras ella
+    static double groupWait (const Instance& i)
+    {
+        constexpr double overlap = 0.002; // s: aún cerrada, para pasar de una consonante a otra sin vocal en medio
+        const auto left = i.gesture.secondsLeft();
+        return i.group.consonant != Ddsp::Speech::none ? std::max (0.0, left - overlap) : left + groupSeconds;
     }
 
     bool isSpoken (const Instance& i, int consonant) const { return consonant != Ddsp::Speech::none && controls.consonantAmount > 0.0f && isVoices (*i.family); }
@@ -2182,7 +2255,9 @@ private:
         constexpr double entryLevel = 0.44; // la voz entra con Attack ya empezado [E]
         if (afterSilence)
             i.attackFrom = entryLevel;
-        i.gesture.start (consonant, afterSilence, gap, controls.consonantAmount, followsClosed, isSoft);
+        const auto phoneTiming = Ddsp::Speech::phoneTiming (consonant);
+        const auto* ownTiming = i.family->singsPhones ? &phoneTiming : nullptr;
+        i.gesture.start (consonant, afterSilence, gap, controls.consonantAmount, followsClosed, isSoft, ownTiming);
         if (followsClosed)
             holdSegment (i);
         else
@@ -2214,7 +2289,8 @@ private:
         const auto isBusy = controls.lyrics ? ! i.gesture.isSettled() || i.gesture.isClosing() : i.gesture.isActive();
         if (isBusy)
             return false;
-        i.gesture.startCoda (i.coda, controls.consonantAmount, speed);
+        const auto phoneTiming = Ddsp::Speech::phoneTiming (i.coda);
+        i.gesture.startCoda (i.coda, controls.consonantAmount, speed, i.family->singsPhones ? &phoneTiming : nullptr);
         i.segment.isReady = false;
         return true;
     }

@@ -60,7 +60,7 @@ int ddspTest (const juce::File& folder, const juce::File& reference)
 {
     juce::MemoryBlock data;
     if (! reference.loadFileAsData (data)) { std::printf ("ddsptest: no se puede leer la referencia\n"); return 1; }
-    constexpr int frames = 200, record = 2 + Ddsp::kStyle + Ddsp::kOut, floats = 2 + frames * record;
+    constexpr int frames = 200, record = 2 + Ddsp::kFirstStyle + Ddsp::kOut, floats = 2 + frames * record;
     const auto* f = static_cast<const float*> (data.getData());
     const auto cases = (int) (data.getSize() / sizeof (float)) / floats;
     Ddsp::Bank bank[2]; // float32 y float16
@@ -89,13 +89,14 @@ int ddspTest (const juce::File& folder, const juce::File& reference)
             {
                 const auto* r = f + 2 + t * record;
                 std::array<float, Ddsp::kStyle> s;
-                std::copy_n (r + 2, Ddsp::kStyle, s.begin());
+                const auto wide = Ddsp::widenStyle (std::vector<float> (r + 2, r + 2 + Ddsp::kFirstStyle));
+                std::copy (wide.begin(), wide.end(), s.begin());
                 float o[Ddsp::kOut];
                 d.setStyle (*m, s, route > 0);
                 if (route == 2) d.step<true> (*m, r[0], r[1], true, o); else d.step<false> (*m, r[0], r[1], route > 0, o);
                 for (int k = 0; k < Ddsp::kOut; ++k)
                 {
-                    const auto e = std::abs ((double) o[k] - r[2 + Ddsp::kStyle + k]);
+                    const auto e = std::abs ((double) o[k] - r[2 + Ddsp::kFirstStyle + k]);
                     worst = std::max (worst, e); sum += e * e;
                 }
             }

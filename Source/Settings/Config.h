@@ -215,6 +215,16 @@ static int ddspModelPrecision()
 }
 static void setDdspModelPrecision (int precision) { setConfigText ("ddspPrecision", precision == 1 ? "32" : "16"); }
 
+// Versión de los modelos que manda si hay varias en la carpeta (clave ddspVersion): la del último fichero elegido con Load...
+// Vacía: la primera por orden de nombre. Con KONI_DDSP_MODELS (pruebas), la de KONI_DDSP_VERSION
+static juce::String ddspModelVersion()
+{
+    if (juce::SystemStats::getEnvironmentVariable ("KONI_DDSP_MODELS", {}).isNotEmpty())
+        return juce::SystemStats::getEnvironmentVariable ("KONI_DDSP_VERSION", {});
+    return configText ("ddspVersion");
+}
+static void setDdspModelVersion (const juce::String& version) { setConfigText ("ddspVersion", version); }
+
 // Donde empieza el selector de bancos DX7 (.syx): ROMs/DX7 (el .syx elegido va en el preset; no es un ajuste)
 static juce::File dx7BankFolder() { return romsFolder ("DX7"); }
 

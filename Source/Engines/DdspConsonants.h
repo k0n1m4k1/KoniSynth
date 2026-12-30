@@ -220,7 +220,8 @@ public:
     // afterSilence: la voz no sonaba. gap: s desde la sílaba anterior (las notas rápidas la acortan). amount: 0..1
     // followsClosed: la boca ya está cerrada por otra consonante (la n de «can-ta», la s de «sta»): de una a otra, sin pasar por la vocal
     // isBetweenVowels: la b, la d y la g de «lobo», «nada» y «lago», que no llegan a cerrar
-    void start (int newConsonant, bool afterSilence, double gap, double newAmount, bool followsClosed = false, bool isBetweenVowels = false)
+    void start (int newConsonant, bool afterSilence, double gap, double newAmount, bool followsClosed = false, bool isBetweenVowels = false,
+                const Timing* ownTiming = nullptr)
     {
         constexpr double unhurried = 0.25, fastest = 0.55;
         voiceBefore = followsClosed ? voiceGain (0.0) : 1.0;
@@ -233,7 +234,7 @@ public:
         reach = mix (hurriedReach, 1.0, (speed - fastest) / (1.0 - fastest));
         isSoft = isBetweenVowels && ! afterSilence && isVoicedStop (newConsonant);
         isCoda = false;
-        const auto& timing = timingOf (consonant);
+        timing = ownTiming != nullptr ? *ownTiming : timingOf (consonant);
         release = speed * (isFresh ? timing.onset : timing.closure);
         opensAt = release;
         approach = isFresh ? 0.0 : 0.022 * speed;
@@ -244,9 +245,10 @@ public:
     }
 
     // Consonante final: se cierra y ya no se abre, la nota se apaga en ella. newSpeed: por debajo de 1, más corta
-    void startCoda (int newConsonant, double newAmount, double newSpeed = 1.0)
+    void startCoda (int newConsonant, double newAmount, double newSpeed = 1.0, const Timing* ownTiming = nullptr)
     {
         consonant = newConsonant;
+        timing = ownTiming != nullptr ? *ownTiming : timingOf (consonant);
         isFresh = false;
         isCoda = true;
         isLinked = false;
@@ -266,7 +268,6 @@ public:
     // La final se abre en la vocal que sigue: «lumen est» se canta «lume-nest»
     void openCoda()
     {
-        const auto& timing = timingOf (consonant);
         isCoda = false;
         opensAt = age + 0.010;
         end = opensAt + timing.voiceDelay + *std::max_element (std::begin (timing.move), std::end (timing.move));
@@ -288,6 +289,32 @@ public:
         if (age > end + noiseTail)
             stop();
     }
+
+    // Para los modelos que cantan los fonemas (DdspPhones.h): dónde está la consonante dentro de ahead s
+    struct Phase
+    {
+        bool isBefore = false, isClosed = false; // aún en la vocal anterior; en la consonante
+        double progress = 0.0;                   // parte de la consonante que ha pasado
+        double untilOpen = 0.0, sinceOpen = 0.0; // s
+    };
+
+    Phase phaseAt (double ahead) const
+    {
+        const auto time = age + ahead;
+        const auto closes = startsClosed() ? 0.0 : approach;
+        const auto length = isCoda ? speed * timing.closure : opensAt - closes; // una final no se abre: se queda en su último tramo
+        Phase phase;
+        phase.isBefore = time < closes;
+        phase.isClosed = ! phase.isBefore && time < opensAt;
+        phase.progress = (time - closes) / std::max (1.0e-6, length);
+        phase.untilOpen = opensAt - time;
+        phase.sinceOpen = time - opensAt;
+        return phase;
+    }
+
+    double secondsLeft() const { return release - age; } // hasta la suelta
+    double share() const { return amount; }
+    bool isSoftened() const { return isSoft; }
 
     //==========================================================================
     // Armónicos dentro de ahead s: harmonics pasa de la vocal a la vocal articulada
@@ -434,7 +461,7 @@ public:
         const auto since = time - release;
         if (since < 0.0)
             return 0.0;
-        const auto voiceDelay = timingOf (consonant).voiceDelay;
+        const auto voiceDelay = timing.voiceDelay;
         const auto aspiration = breath * noiseBreath * smoothstep (since / 0.004) * smoothstep ((voiceDelay + 0.012 - since) / 0.012);
         return aspiration + burst * noiseLevel * std::min (1.0, since / 0.0004) * Math::expP (-since / 0.004);
     }
@@ -487,7 +514,6 @@ private:
 
     Formants formantsAt (double time, const Formants& vowel, const Formants& onset) const
     {
-        const auto& timing = timingOf (consonant);
         const auto into = startsClosed() ? 1.0 : smoothstep (time / approach);
         Formants result {};
         for (size_t n = 0; n < result.size(); ++n)
@@ -619,7 +645,7 @@ private:
     double stopGate (double time) const // p, t, k, ch: silencio hasta la voz
     {
         if (time >= opensAt && ! isCoda)
-            return smoothstep ((time - opensAt - timingOf (consonant).voiceDelay + 0.003) / 0.014);
+            return smoothstep ((time - opensAt - timing.voiceDelay + 0.003) / 0.014);
         return startsClosed() ? 0.0 : 1.0 - smoothstep ((time - 0.6 * approach) / 0.012);
     }
 
@@ -703,6 +729,7 @@ private:
 
     //==========================================================================
     int consonant = none;
+    Timing timing {};
     bool isFresh = true, isCoda = false, noiseBuilt = false;
     bool isLinked = false;                       // empieza cerrada, desde otra consonante
     double age = 0.0, release = 0.0, approach = 0.0, end = 0.0; // s

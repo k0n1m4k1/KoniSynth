@@ -488,10 +488,16 @@ public:
         juce::StringArray problems;
         const auto precision = ddspModelPrecision();
         int found = 0;
-        for (const auto pass : { precision, 1 - precision })
-            for (const auto& f : files)
-                if (const auto error = Ddsp::Reader::load (f, *bank, pass, &found); error.isNotEmpty())
-                    problems.addIfNotAlreadyThere (f.getFileName() + " " + error);
+        const auto readAll = [&] (const juce::String& version)
+        {
+            for (const auto pass : { precision, 1 - precision })
+                for (const auto& f : files)
+                    if (const auto error = Ddsp::Reader::load (f, *bank, pass, &found, version); error.isNotEmpty())
+                        problems.addIfNotAlreadyThere (f.getFileName() + " " + error);
+        };
+        if (const auto chosen = ddspModelVersion(); chosen.isNotEmpty())
+            readAll (chosen); // primero la versión elegida con Load...
+        readAll ({});                 // y lo que ella no traiga, de las demás
         ddspFound = found; ddspWanted = precision;
         auto status = problems.joinIntoString ("; ");
         if (status.isEmpty() && ! bank->any()) status = "No model files (.safetensors) in " + folder.getFullPathName();
@@ -504,12 +510,15 @@ public:
     int ddspPrecision() const { return ddspWanted.load(); }
     int ddspVariants() const { return ddspFound.load(); }
     void setDdspPrecision (int precision) { setDdspModelPrecision (precision); rebuildDdsp(); }
-    // Load...: ese fichero manda, así que fija también su variante
+    // Load...: ese fichero manda, así que fija también su variante y su versión
     void chooseDdspFile (const juce::File& file)
     {
         Ddsp::Bank probe; int found = 0;
         Ddsp::Reader::load (file, probe, -1, &found);
         if (found == 1 || found == 2) setDdspModelPrecision (found - 1);
+        for (const auto& family : probe.family)
+            if (family != nullptr)
+                setDdspModelVersion (family->version);
         if (file.isAChildOf (ddspModelFolder())) rebuildDdsp(); else setDdspFolder (file.getParentDirectory());
     }
     // Auto Harmony desde el panel: el cantante part (0 S - 3 B) lleva la nota; part < 0, lo suelta
