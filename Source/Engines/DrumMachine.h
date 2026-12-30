@@ -1520,6 +1520,38 @@ private:
     };
     static constexpr double ghostFadeS = 0.008; // rampa del fantasma: 8 ms (medio ciclo del BD de 58 Hz: sin escalón)
 
+    // Mini Pops 7: el güiro y la quijada son trenes de pulsos filtrados. Velocidades y duraciones estimadas [E]
+    struct PulseTrain
+    {
+        double startRate; // pulsos por segundo al empezar
+        double slowdown;  // parte de esa velocidad que ha perdido al acabar
+        double seconds;   // duración con Decay al centro
+
+        double rateAt (double time, double length, double tune) const
+        {
+            return startRate * (1.0 - slowdown * time / length) * tune;
+        }
+
+        // Instante en que el contador completa su primer periodo: la integral de rateAt vale 1. El disparo empieza ahí.
+        // Contando desde cero, el primer pulso salía 41 ms (quijada) y 15 ms (güiro) después de la tecla. Con Tune y
+        // Decay al mínimo caería tras el final del tren: se adelanta, para que suene al menos ese pulso
+        double firstPulse (double length, double tune) const
+        {
+            const auto rate = startRate * tune;
+            const auto braking = 2.0 * slowdown / (length * rate);
+            const auto time = 2.0 / (rate * (1.0 + std::sqrt (std::max (0.0, 1.0 - braking))));
+            return std::min (time, 0.9 * length);
+        }
+    };
+    static constexpr PulseTrain guiroTrain { 65.0, 0.0, 0.15 };
+    static constexpr PulseTrain quijadaTrain { 25.0, 0.5, 0.4 };
+
+    static void startAtFirstPulse (Voice& v, const PulseTrain& train)
+    {
+        v.t = train.firstPulse (train.seconds * v.settings.decay, v.settings.tune);
+        v.phase[0] = 1.0;
+    }
+
     // Senoide amortiguada: frecuencia f (con curva de tono), T = tiempo hasta 1/10
     static double ring (Voice& v, int k, double f, double decayT, double sr)
     {
@@ -1626,8 +1658,14 @@ private:
             case DrumVoice::CY1MP:
             case DrumVoice::CY2MP: f[0].set (2, 5600.0, 2.0, sr); break;
             case DrumVoice::TAMP:  f[0].set (0, 4600.0, 3.0, sr); f[1].set (2, 3000.0, 0.7, sr); break;
-            case DrumVoice::GUMP:  f[0].set (0, 4100.0, 3.0, sr); break;
-            case DrumVoice::QUMP:  f[0].set (0, 2700.0, 4.0, sr); break;
+            case DrumVoice::GUMP:
+                f[0].set (0, 4100.0, 3.0, sr);
+                startAtFirstPulse (v, guiroTrain);
+                break;
+            case DrumVoice::QUMP:
+                f[0].set (0, 2700.0, 4.0, sr);
+                startAtFirstPulse (v, quijadaTrain);
+                break;
             // TR-909 (constantes en Tr909). v0: tensión inicial de la envolvente principal según el código de acento
             case DrumVoice::BD909:
             {
@@ -1907,12 +1945,11 @@ private:
             case DrumVoice::GUMP:
             case DrumVoice::QUMP:
             {
-                // Trenes de pulsos filtrados: güiro con puerta (65 pulsos/s durante 150 ms) y quijada que se frena
-                // (de 25 pulsos/s, sonajero de 400 ms). Velocidades y duraciones estimadas
+                // El güiro va con puerta, a nivel fijo; la quijada se frena y se apaga
                 const auto guiro = id == DrumVoice::GUMP;
-                const auto len = (guiro ? 0.15 : 0.4) * dc;
-                const auto rate = (guiro ? 65.0 : 25.0 * (1.0 - 0.5 * t / len)) * tu;
-                v.phase[0] += rate / sr;
+                const auto& train = guiro ? guiroTrain : quijadaTrain;
+                const auto len = train.seconds * dc;
+                v.phase[0] += train.rateAt (t, len, tu) / sr;
                 const auto pulse = v.phase[0] >= 1.0 ? 1.0 : 0.0;
                 if (v.phase[0] >= 1.0) v.phase[0] -= 1.0;
                 const auto env = guiro ? 1.0 : decay (t, len);

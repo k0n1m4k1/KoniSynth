@@ -15,7 +15,7 @@ c = Checker('salidas separadas')
 DEVELOPMENT_ROMS = os.path.join(ROOT, 'development-roms')
 NUM_OUTPUTS = 12
 SPACING = 0.15        # segundos entre golpes
-START_TOLERANCE = 0.05  # la quijada de la Mini Pops 7 es un tren de pulsos: el primero llega a los 41 ms (medido)
+START_TOLERANCE = 0.02
 SOUNDING = 1e-4       # nivel a partir del cual una pista suena
 MAX_DIFFERENCE = -90  # dB respecto al pico de la mezcla: solo redondeo
 
