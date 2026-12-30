@@ -4,13 +4,14 @@
 #pragma once
 
 //==============================================================================
-// Los tres tableros del DDSP Neural Network en el mismo sitio. Existen los tres a la vez, para que el Reset del módulo y MIDI Learn
+// Los cuatro tableros del DDSP Neural Network en el mismo sitio. Existen todos a la vez, para que el Reset del módulo y MIDI Learn
 // alcancen todos sus mandos; solo se ve, y solo se refresca, el elegido
 class DdspBoards : public juce::Component
 {
 public:
     DdspBoards (std::shared_ptr<DdspUi::PanelState> panelState, const DdspUi::Actions& actions)
-        : boards { DdspUi::makeModelBoard (panelState, actions), DdspUi::makeArtBoard (panelState, actions), DdspUi::makePitchBoard (panelState, actions) }
+        : boards { DdspUi::makeModelBoard (panelState, actions), DdspUi::makeArtBoard (panelState, actions), DdspUi::makePitchBoard (panelState, actions),
+                   DdspUi::makeLyricsBoard (panelState) }
     {
         for (auto& board : boards)
             addChildComponent (*board);
@@ -41,7 +42,7 @@ public:
     }
 
 private:
-    std::array<std::unique_ptr<DdspUi::Board>, 3> boards;
+    std::array<std::unique_ptr<DdspUi::Board>, 4> boards; // en el orden de DdspTabs::Page
 };
 
 //==============================================================================
@@ -55,23 +56,23 @@ public:
     {
         hideFrame();
         addAndMakeVisible (module);
-        for (const auto* name : { "Model, Voice", "Articulation, Tone", "Pitch, Loudness, Ensemble" }) // tras el módulo: por encima
-        {
-            const auto index = (int) tabs.size();
-            auto& tab = tabs.emplace_back (std::make_unique<Tab> (name));
-            tab->setTooltip (juce::String (name) + ": click to show its controls. The three tabs play together.");
-            tab->onClick = [this, index] { select (index); };
-            addAndMakeVisible (*tab);
-        }
+        addTab (modelPage, "Model, Voice"); // tras el módulo: por encima
+        addTab (articulationPage, "Articulation, Tone");
+        addTab (lyricsPage, "Lyrics");
+        addTab (pitchPage, "Pitch, Loudness");
         showSelected();
     }
 
     void showSelected() // también al crearse los tableros o cargarse un proyecto
     {
-        const auto chosen = juce::jlimit (0, (int) tabs.size() - 1, (int) state.getProperty (tabProp, 0));
-        for (size_t index = 0; index < tabs.size(); ++index)
-            tabs[index]->setToggleState ((int) index == chosen, juce::dontSendNotification);
-        module.setTitle ("DDSP Neural Network: " + tabs[(size_t) chosen]->getButtonText());
+        const auto chosen = juce::jlimit (0, (int) numPages - 1, (int) state.getProperty (tabProp, (int) modelPage));
+        for (auto& tab : tabs)
+        {
+            const auto isChosen = tab->page == chosen;
+            tab->setToggleState (isChosen, juce::dontSendNotification);
+            if (isChosen)
+                module.setTitle ("DDSP Neural Network: " + tab->getButtonText());
+        }
         if (auto* boards = panel.get())
             boards->show (chosen);
     }
@@ -99,9 +100,14 @@ private:
     static constexpr int columnWidth = 24, frameLeft = 16, longestTab = 190; // px; el marco empieza bajo la columna, como en SourceTabs
     static inline const juce::Identifier tabProp { "ddspTab" };
 
+    // Lo que guarda el proyecto. No es el orden en que se ven: Lyrics llegó después (1.4.0) y va la tercera
+    enum Page { modelPage, articulationPage, pitchPage, lyricsPage, numPages };
+
     struct Tab : juce::Button
     {
-        explicit Tab (const juce::String& name) : juce::Button (name) {}
+        Tab (Page pageToShow, const juce::String& name) : juce::Button (name), page (pageToShow) {}
+
+        const Page page;
 
         void paintButton (juce::Graphics& g, bool isHighlighted, bool) override
         {
@@ -116,9 +122,17 @@ private:
         }
     };
 
-    void select (int index)
+    void addTab (Page page, const juce::String& name)
     {
-        state.setProperty (tabProp, index, nullptr);
+        auto& tab = tabs.emplace_back (std::make_unique<Tab> (page, name));
+        tab->setTooltip (name + ": click to show its controls. The four tabs play together.");
+        tab->onClick = [this, page] { select (page); };
+        addAndMakeVisible (*tab);
+    }
+
+    void select (int page)
+    {
+        state.setProperty (tabProp, page, nullptr);
         showSelected();
     }
 

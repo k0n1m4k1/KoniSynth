@@ -1814,6 +1814,21 @@ static APVTS::ParameterLayout createLayout()
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspConsonant", 1 }, "DDSP Consonant", StringArray { "Off", "Random", "M", "L", "R", "S", "F", "P", "B", "D" }, 0));
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspSolfege", 1 }, "DDSP Solfege", StringArray { "Off", "Do Re Mi", "Tonal Do" }, 0));
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspConsonantAmount", 1 }, "DDSP Consonant Amount", NormalisableRange<float> (0.0f, 1.0f), 1.0f, percent));
+        // Lyrics: el texto y sus correcciones son propiedades del estado (ddspLyricsProp en KoniSynth.cpp)
+        l.add (std::make_unique<AudioParameterBool> (ParameterID { "ddspLyricsOn", 1 }, "DDSP Lyrics", false));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspLyricsLanguage", 1 }, "DDSP Lyrics Pronunciation",
+                                                       StringArray { "Latin", "Classical Latin", "Spanish", "As Written" }, 0));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspLyricsUnit", 1 }, "DDSP Lyrics Each Key Sings",
+                                                       StringArray { "Syllable", "Word", "Phrase" }, 0));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspLyricsSpeed", 1 }, "DDSP Lyrics Speed",
+                                                      skewed (0.5f, 12.0f, 4.0f), 4.0f, unit (" /s", 1)));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspLyricsOrder", 1 }, "DDSP Lyrics Order",
+                                                       StringArray { "In Order", "Random Syllable", "Random Word" }, 0));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspLyricsLegato", 1 }, "DDSP Lyrics Legato Notes",
+                                                       StringArray { "Next", "Hold" }, 0));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspLyricsEnd", 1 }, "DDSP Lyrics At The End",
+                                                       StringArray { "Loop", "Hold", "Stop" }, 0));
+        l.add (std::make_unique<AudioParameterInt> (ParameterID { "ddspLyricsLine", 1 }, "DDSP Lyrics Line", 1, 32, 1));
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspTechA", 1 }, "DDSP Tech A", StringArray { "1", "2", "3", "4", "5", "6" }, 0));
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ddspTechB", 1 }, "DDSP Tech B", StringArray { "1", "2", "3", "4", "5", "6" }, 2));
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ddspTechBlend", 1 }, "DDSP Tech Blend", NormalisableRange<float> (0.0f, 1.0f), 0.0f, percent));

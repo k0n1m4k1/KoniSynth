@@ -5,9 +5,11 @@
 
 #include "DdspModel.h"
 #include "DdspHarmony.h"
-#include "DdspControls.h"
 #include "DdspConsonants.h"
 #include "DdspSolfege.h"
+#include "DdspLyrics.h"
+#include "DdspLyricsReader.h"
+#include "DdspControls.h"
 #include "../Midi/PadHand.h"
 
 //==============================================================================
@@ -33,8 +35,13 @@ struct DdspEngine
     // Cantante arrastrado en el panel (Auto Harmony): 0 = ninguno; si no, (parte + 1) << 8 | nota. El audio lo lee en cada bloque
     std::atomic<int> singRequest { 0 };
 
-    static constexpr int noVowel = -1; // sin Random Vowel ni Solfège: mandan From, To y Morph
+    // Desde el panel o al arrancar el transporte (Lyrics): nada, volver al principio o, desde 0, la sílaba que cantará la próxima tecla
+    static constexpr int noLyricsRequest = -2, rewindLyrics = -1;
+    std::atomic<int> lyricsRequest { noLyricsRequest };
+
+    static constexpr int noVowel = Ddsp::Lyrics::noVowel; // sin Random Vowel, Solfège ni letra: mandan From, To y Morph
     static constexpr int noDegree = -1;
+    static constexpr int noSyllable = -1;
 
     // Lo que dibuja el panel. Lo escribe el hilo de audio sin cerrojos (cada valor por separado: puede mezclar dos tramas)
     struct Monitor
@@ -52,6 +59,7 @@ struct DdspEngine
         std::atomic<int> vowel { noVowel };                    // la de Random Vowel que canta la última nota
         std::atomic<int> consonant { Ddsp::Speech::none };     // la de su última sílaba
         std::atomic<int> degree { noDegree };                  // y, con Solfège, su nombre
+        std::atomic<int> syllable { noSyllable };              // con Lyrics, su lugar en la letra; se queda al callar
         std::atomic<juce::uint32> frames { 0 };
         std::array<std::atomic<float>, 17> activity {};
         // Capas de la última nota: intérprete (posición en el registro, -1 = el Character) y desplazamientos sembrados
@@ -145,13 +153,16 @@ struct DdspEngine
         lastNote = noNote;
     }
 
-    void render (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi, const Params& newParams, const Ddsp::Bank* newBank)
+    void render (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi, const Params& newParams, const Ddsp::Bank* newBank,
+                 const Ddsp::Lyrics::Score* newScore)
     {
         params = &newParams;
         useBank (newBank);
+        useScore (newScore);
         avx2 = simdActive();
         native = nativeMath.load();
         readControls();
+        readLyricsRequest();
         readLead();
         readSinger();
         readPad();
@@ -181,16 +192,44 @@ private:
     static constexpr double chordWindow = 0.05;    // s: las teclas de un acorde no llegan a la vez
     static constexpr int padChannel = 0;           // ninguna tecla suelta la nota del pad
     static constexpr float fullVelocity = 127.0f;
+    static constexpr double groupSeconds = 0.075;  // la primera de dos consonantes (t-ra) o la vocal breve (u-a) [E, de oído]
     using SlotWeights = std::array<float, Ddsp::kSlots>;
     using Style = std::array<float, Ddsp::kStyle>;
 
     // Lo que canta una tecla. La consonante, solo al pulsarla: al volver a una nota o al arrastrar, sigue la vocal
     struct Syllable
     {
-        int vowel = noVowel;                       // de Random Vowel o Solfège
+        int vowel = noVowel;                       // de Random Vowel, Solfège o la letra
         int consonant = Ddsp::Speech::none;
         double gap = 0.0;                          // s desde la sílaba anterior
         int degree = noDegree;                     // de Solfège
+        int coda = Ddsp::Speech::none;             // consonante final, al soltar
+
+        // Solo con Lyrics
+        int second = Ddsp::Speech::none;           // segunda consonante de un grupo
+        int opening = noVowel;                     // vocal breve antes de la suya
+        int glide = noVowel;                       // vocal en que acaba
+        bool isSoft = false;                       // b, d o g entre vocales
+        int place = noSyllable, last = noSyllable; // en la letra: la primera y la última que canta esta tecla
+        bool isNew = false;                        // de una tecla recién pulsada
+        bool isSilent = false;                     // la letra se acabó: la tecla no suena
+    };
+
+    struct Group // lo que falta de un principio de sílaba con dos sonidos
+    {
+        double wait = 0.0; // s
+        int consonant = Ddsp::Speech::none;
+        int vowel = noVowel;
+        bool isPending = false;
+    };
+
+    struct Reading // la letra que una tecla mantenida sigue cantando sola
+    {
+        int place = noSyllable, last = noSyllable;
+        double untilNext = 0.0; // s
+        bool isClosed = false;  // el final de esta sílaba ya se ha cantado
+
+        bool goesOn() const { return place != noSyllable && place < last; }
     };
 
     struct Segment // con una consonante en marcha: armónicos de 5 en 5 ms, no de trama en trama
@@ -226,9 +265,13 @@ private:
         double gainL = 0.70710678, gainR = 0.70710678;
         int performerA = -1, performerB = -1; // filas de emb; -1: el Character
 
-        int vowel = noVowel;             // de Random Vowel o Solfège
+        int vowel = noVowel;             // de Random Vowel, Solfège o la letra
         int consonant = Ddsp::Speech::none;
         int degree = noDegree;           // de Solfège
+        int coda = Ddsp::Speech::none;   // al soltar
+        int glide = noVowel;             // antes de ella
+        Group group;
+        Reading reading;
         bool quickAttack = false;        // con consonante, Attack se acorta
         Ddsp::Speech::Gesture gesture;
         Segment segment;
@@ -343,6 +386,34 @@ private:
         numCues = 0;
     }
 
+    // Letra nueva: lo que suena se queda en su sílaba, porque sus lugares ya no valen
+    void useScore (const Ddsp::Lyrics::Score* newScore)
+    {
+        score = newScore;
+        const auto newId = newScore != nullptr ? newScore->id : 0;
+        if (std::exchange (scoreId, newId) == newId)
+            return;
+        for (auto& i : instances)
+            i.reading = {};
+    }
+
+    void readLyricsRequest()
+    {
+        const auto request = lyricsRequest.exchange (noLyricsRequest);
+        if (request == noLyricsRequest)
+            return;
+        if (request == rewindLyrics)
+            rewindScore();
+        else
+            reader.startAt (request);
+    }
+
+    void rewindScore()
+    {
+        reader.rewind();
+        monitor.syllable = noSyllable;
+    }
+
     // Cambiar de modo con notas sonando las suelta (si no, las de Poly quedarían colgadas en Mono, y las del coro sin nadie que
     // las suelte)
     void readControls()
@@ -350,6 +421,8 @@ private:
         const auto polyModeBefore = controls.polyMode;
         const auto harmonyBefore = controls.harmony();
         controls.read (*params);
+        const auto hasSingers = controls.family == 0 || controls.satb(); // la letra solo la cantan las voces
+        controls.lyrics = controls.lyrics && hasSingers && score != nullptr && ! score->isEmpty();
         if (controls.polyMode == polyModeBefore && controls.harmony() == harmonyBefore)
             return;
         releaseIf ([] (const Instance&) { return true; });
@@ -539,6 +612,11 @@ private:
 
     void moveTo (Instance& i, const Cue& cue)
     {
+        if (cue.syllable.isSilent)
+        {
+            release (i);
+            return;
+        }
         i.key = cue.key;
         articulate (i, cue.syllable, false);
         glideTo (i, targetNote (i));
@@ -750,7 +828,7 @@ private:
         held[(size_t) numHeld] = { key, channel, velocity, true, ++serials };
         ++numHeld;
         monitor.velocity = velocity;
-        nextSyllable();
+        nextSyllable (overlap && controls.slursNotes());
 
         if (controls.harmony())
         {
@@ -866,6 +944,12 @@ private:
 
     void slurTo (const Held& h, bool attack)
     {
+        const auto syllable = syllableOf (h.key);
+        if (syllable.isSilent)
+        {
+            releaseIf ([] (const Instance& i) { return i.isHeldKey(); });
+            return;
+        }
         const auto isLegato = controls.polyMode == DdspControls::legato;
         const auto restarts = isLegato ? controls.slurRestarts : attack;
         for (auto& i : instances)
@@ -874,7 +958,7 @@ private:
                 continue;
             i.key = h.key;
             i.channel = h.channel;
-            articulate (i, syllableOf (h.key), false);
+            articulate (i, syllable, false);
             glideTo (i, targetNote (i));
             if (! restarts)
                 continue;
@@ -974,34 +1058,88 @@ private:
     static double unitPositive (juce::uint64 a, juce::uint64 b) { return 0.5 + 0.5 * unit (a, b); }           // [0, 1)
 
     //==========================================================================
-    // Sílabas: Random Vowel, Consonant y Solfège. Con sus propias claves: apagados, los renders no cambian
+    // Sílabas: Random Vowel, Consonant, Solfège y Lyrics. Con sus propias claves: apagados, los renders no cambian
     void forgetSyllable()
     {
         chosen = {};
         isArticulating = false;
         syllableDraws = 0;
         lastSyllableTime = -chordWindow;
+        rewindScore();
     }
 
-    // Al pulsar. Las teclas de un acorde comparten la sílaba
-    void nextSyllable()
+    // Al pulsar. Las teclas de un acorde comparten la sílaba. isSlurred: la nota continúa la anterior
+    void nextSyllable (bool isSlurred = false)
     {
         isArticulating = true;
         const auto gap = time - lastSyllableTime;
         if (gap < chordWindow)
             return;
-        chosen.gap = gap;
-        chosen.vowel = nextVowel();
-        chosen.consonant = nextConsonant();
+        if (controls.lyrics && controls.legatoHoldsSyllable && isSlurred)
+        {
+            isArticulating = false; // sigue lo que estaba cantando, en otra nota
+            return;
+        }
+        Syllable fresh;
+        if (controls.lyrics)
+        {
+            fresh = nextWritten();
+        }
+        else
+        {
+            fresh.vowel = nextVowel();
+            fresh.consonant = nextConsonant();
+        }
+        fresh.gap = gap;
+        chosen = fresh;
         lastSyllableTime = time;
         ++syllableDraws;
     }
 
     Syllable syllableOf (int key) const
     {
-        auto syllable = controls.solfege == DdspControls::solfegeOff ? chosen : solfegeOf (key);
-        if (! isArticulating)
-            syllable.consonant = Ddsp::Speech::none;
+        const auto singsName = ! controls.lyrics && controls.solfege != DdspControls::solfegeOff;
+        auto syllable = singsName ? solfegeOf (key) : chosen;
+        syllable.isNew = isArticulating;
+        syllable.isSilent = controls.lyrics && chosen.isSilent;
+        if (isArticulating)
+            return syllable;
+        syllable.consonant = syllable.second = Ddsp::Speech::none;
+        syllable.opening = noVowel;
+        syllable.place = syllable.last = noSyllable;
+        return syllable;
+    }
+
+    // La letra: lo que canta la tecla recién pulsada
+    Syllable nextWritten()
+    {
+        constexpr juce::uint64 lyricsStream = 0x4c5952494353; // "LYRICS"
+        const auto draw = [this] (int before, int count) { return drawOther (before, count, lyricsStream); };
+        const auto passage = reader.next (*score, controls.lyricsReader, draw);
+        if (passage.isHeld || passage.isOver)
+        {
+            Syllable vowelOnly;
+            vowelOnly.vowel = score->at (passage.last).vowel;
+            vowelOnly.isSilent = passage.isOver;
+            return vowelOnly;
+        }
+        return writtenAt (passage.first, passage.last);
+    }
+
+    Syllable writtenAt (int place, int last) const // una sílaba de la partitura, y hasta dónde sigue la tecla
+    {
+        const auto& written = score->at (place);
+        Syllable syllable;
+        syllable.vowel = written.vowel;
+        syllable.consonant = written.start;
+        syllable.second = written.second;
+        syllable.opening = written.opening;
+        syllable.glide = written.glide;
+        syllable.isSoft = written.isSoft;
+        syllable.coda = written.coda;
+        syllable.place = place;
+        syllable.last = last;
+        syllable.isNew = true;
         return syllable;
     }
 
@@ -1011,7 +1149,7 @@ private:
         const auto doNote = isTonal ? Ddsp::Solfege::doOf (controls.harmonyKey, controls.harmonyMinor) : 0;
         const auto degree = Ddsp::Solfege::degreeOf (key, doNote);
         const auto& name = Ddsp::Solfege::nameOf (degree);
-        return { name.vowel, name.consonant, chosen.gap, degree };
+        return { name.vowel, name.consonant, chosen.gap, degree, name.coda };
     }
 
     int nextVowel() const
@@ -1031,7 +1169,7 @@ private:
         if (controls.consonant == DdspControls::consonantOff)
             return none;
         if (controls.consonant == DdspControls::consonantRandom)
-            return first + drawOther (chosen.consonant - first, numConsonants - first, consonantStream);
+            return first + drawOther (chosen.consonant - first, numRandomConsonants, consonantStream);
         return first + controls.consonant - DdspControls::firstConsonant;
     }
 
@@ -1046,6 +1184,8 @@ private:
 
     void startNote (int key, int channel, float velocity, bool glide, int givenPart, const Syllable& syllable)
     {
+        if (syllable.isSilent)
+            return;
         auto part = givenPart;
         if (part == noPart && controls.satb())
             part = partFor (key);
@@ -1168,6 +1308,8 @@ private:
         i.count = 0;
         i.quietFrames = 0;
         i.gesture.stop();
+        i.group = {};
+        i.reading = {};
         i.quickAttack = false;
         i.lfoPhase = controls.colourLfoGlobal ? 0.0 : unitPositive (i.seed, 10u);
         i.noteRandom = unitPositive (noteSeed, 11u);
@@ -1424,6 +1566,7 @@ private:
             const auto u = std::min (1.0, (i.offAge + ahead) / controls.fallTime);
             cents -= controls.fall * u * u * (3.0 - 2.0 * u);
         }
+        cents += i.gesture.pitchCents (ahead);
         return glideNote (i, ahead) + params->pitchBend.load() + 0.01 * cents;
     }
 
@@ -1507,6 +1650,8 @@ private:
             monitor.vowel = controls.choosesVowel() ? i.vowel : noVowel;
             monitor.consonant = i.consonant;
             monitor.degree = i.degree;
+            if (i.reading.place != noSyllable)
+                monitor.syllable = i.reading.place;
         }
     }
 
@@ -2004,31 +2149,105 @@ private:
     // Una sílaba nueva en la instancia. afterSilence: la nota empieza; si no, la voz ya sonaba
     void articulate (Instance& i, const Syllable& syllable, bool afterSilence)
     {
-        i.vowel = syllable.vowel;
+        const auto keepsSinging = controls.lyrics && ! syllable.isNew && ! afterSilence; // otra nota para lo que ya canta
+        if (keepsSinging)
+            return;
+        i.vowel = syllable.opening != noVowel ? syllable.opening : syllable.vowel;
         i.degree = syllable.degree;
-        const auto repeatsChord = ! afterSilence && i.gesture.isStarting (chordWindow);
+        i.coda = syllable.coda;
+        i.glide = syllable.glide;
+        const auto repeatsChord = ! afterSilence && ! i.gesture.isClosing() && i.gesture.isStarting (chordWindow);
         if (repeatsChord)
             return;
-        const auto isSpoken = syllable.consonant != Ddsp::Speech::none && controls.consonantAmount > 0.0f && isVoices (*i.family);
-        i.consonant = isSpoken ? syllable.consonant : Ddsp::Speech::none;
-        i.quickAttack = i.quickAttack || isSpoken; // sin consonante nueva, el Attack en marcha no cambia
-        if (! isSpoken)
+        i.reading = { syllable.place, syllable.last, controls.syllableSeconds, false };
+        const auto hasGroup = syllable.opening != noVowel || syllable.second != Ddsp::Speech::none;
+        i.group = { groupSeconds, syllable.second, syllable.vowel, hasGroup };
+        speak (i, syllable.consonant, syllable.gap, afterSilence, i.gesture.isClosing(), syllable.isSoft);
+    }
+
+    bool isSpoken (const Instance& i, int consonant) const { return consonant != Ddsp::Speech::none && controls.consonantAmount > 0.0f && isVoices (*i.family); }
+
+    // Empieza una consonante. followsClosed: la boca sigue cerrada por la anterior. isSoft: b, d o g entre vocales
+    void speak (Instance& i, int consonant, double gap, bool afterSilence, bool followsClosed, bool isSoft = false)
+    {
+        const auto isHeard = isSpoken (i, consonant);
+        i.consonant = isHeard ? consonant : (int) Ddsp::Speech::none;
+        i.quickAttack = i.quickAttack || isHeard; // sin consonante nueva, el Attack en marcha no cambia
+        if (! isHeard)
+        {
+            if (i.gesture.isClosing())
+                i.gesture.openCoda();
             return;
+        }
         constexpr double entryLevel = 0.44; // la voz entra con Attack ya empezado [E]
         if (afterSilence)
             i.attackFrom = entryLevel;
-        i.gesture.start (syllable.consonant, afterSilence, syllable.gap, controls.consonantAmount);
-        i.segment.isReady = false;
+        i.gesture.start (consonant, afterSilence, gap, controls.consonantAmount, followsClosed, isSoft);
+        if (followsClosed)
+            holdSegment (i);
+        else
+            i.segment.isReady = false;
     }
 
-    void closeSyllable (Instance& i) // al soltar: la l de sol
+    static void holdSegment (Instance& i) // el tramo siguiente sale de los armónicos de ahora: sin salto entre dos consonantes
     {
-        const auto coda = i.degree != noDegree ? Ddsp::Solfege::nameOf (i.degree).coda : (int) Ddsp::Speech::none;
-        const auto isSpoken = coda != Ddsp::Speech::none && controls.consonantAmount > 0.0f && isVoices (*i.family);
-        if (! isSpoken || i.gesture.isActive()) // una nota tan corta que aún está en su consonante acaba sin ella
+        auto& segment = i.segment;
+        if (! segment.isReady)
             return;
-        i.gesture.startCoda (coda, controls.consonantAmount);
+        const auto share = juce::jlimit (0.0, 1.0, (i.position - segment.start) / std::max (1.0e-9, segment.end - segment.start));
+        for (size_t k = 0; k < segment.step.size(); ++k)
+        {
+            segment.amplitude[k] += segment.step[k] * share;
+            segment.step[k] = 0.0;
+        }
+        segment.start = segment.end = i.position;
+    }
+
+    // El final de la sílaba, al soltar o al llegar la siguiente: la l de sol, la u de mau. Falso si aún está en su consonante inicial:
+    // una nota tan corta acaba sin él
+    bool closeSyllable (Instance& i, double speed = 1.0)
+    {
+        if (i.glide != noVowel)
+            i.vowel = i.glide;
+        if (! isSpoken (i, i.coda))
+            return true;
+        const auto isBusy = controls.lyrics ? ! i.gesture.isSettled() || i.gesture.isClosing() : i.gesture.isActive();
+        if (isBusy)
+            return false;
+        i.gesture.startCoda (i.coda, controls.consonantAmount, speed);
         i.segment.isReady = false;
+        return true;
+    }
+
+    void advanceGroup (Instance& i, double seconds) // la r de tra, la a de qua
+    {
+        i.group.wait -= seconds;
+        if (i.group.wait > 0.0)
+            return;
+        i.group.isPending = false;
+        i.vowel = i.group.vowel;
+        if (i.group.consonant == Ddsp::Speech::none || i.released)
+            return;
+        const auto isStillClosed = i.gesture.isActive() && ! i.gesture.isReleased();
+        speak (i, i.group.consonant, groupSeconds, false, isStillClosed);
+    }
+
+    // Una palabra o una frase con la tecla mantenida: cada sílaba se cierra a tiempo y da paso a la siguiente. La última se queda
+    void advanceReading (Instance& i, double seconds)
+    {
+        constexpr double glideSeconds = 0.09, longestShare = 0.45; // lo que ocupa el final, como mucho, de la sílaba [E]
+        auto& reading = i.reading;
+        reading.untilNext -= seconds;
+        const auto codaSeconds = i.coda != Ddsp::Speech::none ? Ddsp::Speech::Gesture::codaLength (i.coda) : 0.0;
+        const auto wanted = std::max (codaSeconds, i.glide != noVowel ? glideSeconds : 0.0);
+        const auto available = std::min (wanted, longestShare * controls.syllableSeconds);
+        if (! reading.isClosed && wanted > 0.0 && reading.untilNext <= available)
+            reading.isClosed = closeSyllable (i, available / wanted);
+        if (reading.untilNext > 0.0)
+            return;
+        auto syllable = writtenAt (reading.place + 1, reading.last);
+        syllable.gap = controls.syllableSeconds;
+        articulate (i, syllable, false);
     }
 
     double tractScale (const Instance& i) const // Formant también lo cambia
@@ -2097,7 +2316,10 @@ private:
         Ddsp::fir (avx2, i.burstFilter.data(), taps, input, burst);
         Ddsp::fir (avx2, i.breathFilter.data(), taps, input, aspiration);
         for (int k = 0; k < n; ++k)
-            block.consonant[k] = (float) i.gesture.noiseSample (burst[k], aspiration[k], k / rate);
+        {
+            const auto pulse = i.gesture.noisePulse (0.5 * block.twiceCosine[k]);
+            block.consonant[k] = (float) (pulse * i.gesture.noiseSample (burst[k], aspiration[k], k / rate));
+        }
     }
 
     // Bandas (dB en función de Hz) -> FIR. Devuelve el RMS del ruido blanco uniforme al pasar por él
@@ -2155,7 +2377,7 @@ private:
         }
     }
 
-    void advanceClocks (Instance& i, int n, bool startsCycle) const
+    void advanceClocks (Instance& i, int n, bool startsCycle)
     {
         constexpr double jitterSpeed = 188.5; // rad/s: 30 Hz
         const auto seconds = n / rate;
@@ -2168,6 +2390,10 @@ private:
             i.ramp = 0.0;
         if (i.gesture.isActive())
             i.gesture.advance (seconds);
+        if (i.group.isPending)
+            advanceGroup (i, seconds);
+        if (i.reading.goesOn() && ! i.released && ! i.fast)
+            advanceReading (i, seconds);
         if (startsCycle)
             i.jitterTarget = i.nextRandom(); // valor nuevo por ciclo, suavizado
         i.jitter += (i.jitterTarget - i.jitter) * std::min (1.0, jitterSpeed * seconds);
@@ -2220,6 +2446,9 @@ private:
     bool isArticulating = false;                // mientras se atiende esa tecla
     juce::uint64 syllableDraws = 0;
     double lastSyllableTime = -chordWindow;
+    const Ddsp::Lyrics::Score* score = nullptr; // la letra; vale lo que dura el bloque
+    juce::uint64 scoreId = 0;
+    Ddsp::Lyrics::Reader reader;
     std::vector<float> cosines, filterNow;
 
     std::array<Held, 128> held {};

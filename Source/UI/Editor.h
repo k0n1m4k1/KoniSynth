@@ -694,7 +694,7 @@ public:
         // el cuerpo de ~469 px de alto en el rack, 469 x 1600 / 505 = 1486 -> 1490 px de ancho mínimo; se estira al ancho visible
         mmSection.withCombo (s, "mmModel").withBody (minimoogPanel, 0, 1490);
         minimoogPanel.make = [this] { return std::make_unique<MinimoogPanel> (koni); };
-        // DDSP Neural Network: un módulo de 2U con sus tres tableros en pestañas a su izquierda (UI/DdspTabs.h)
+        // DDSP Neural Network: un módulo de 2U con sus cuatro tableros en pestañas a su izquierda (UI/DdspTabs.h)
         ddspSection.withBody (ddspPanel, 0, 1530).withResetSource ([] { return DdspUi::extraIds(); });
         ddspSection.bodyFlush = true;
         ddspPanel.make = [this] { return std::make_unique<DdspBoards> (ddspUi(), ddspActions()); };

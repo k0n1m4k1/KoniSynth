@@ -171,6 +171,14 @@ struct Params
         ddspAutoReg = get ("ddspAutoReg"); ddspRegBlend = get ("ddspRegBlend"); ddspRangeGuard = get ("ddspRangeGuard"); ddspColorFrom = get ("ddspColorFrom");
         ddspColorTo = get ("ddspColorTo"); ddspColorMorph = get ("ddspColorMorph"); ddspColorModSrc = get ("ddspColorModSrc"); ddspColorModDepth = get ("ddspColorModDepth");
         ddspColorModRate = get ("ddspColorModRate"); ddspColorLfoMode = get ("ddspColorLfoMode"); ddspColorSlew = get ("ddspColorSlew"); ddspColorKeyTrack = get ("ddspColorKeyTrack"); ddspRandomVowel = get ("ddspRandomVowel"); ddspConsonant = get ("ddspConsonant"); ddspConsonantAmount = get ("ddspConsonantAmount"); ddspSolfege = get ("ddspSolfege");
+        ddspLyricsOn = get ("ddspLyricsOn");
+        ddspLyricsLanguage = get ("ddspLyricsLanguage");
+        ddspLyricsUnit = get ("ddspLyricsUnit");
+        ddspLyricsSpeed = get ("ddspLyricsSpeed");
+        ddspLyricsOrder = get ("ddspLyricsOrder");
+        ddspLyricsLegato = get ("ddspLyricsLegato");
+        ddspLyricsEnd = get ("ddspLyricsEnd");
+        ddspLyricsLine = get ("ddspLyricsLine");
         ddspTechA = get ("ddspTechA"); ddspTechB = get ("ddspTechB"); ddspTechBlend = get ("ddspTechBlend"); ddspEffort = get ("ddspEffort");
         ddspVelEffort = get ("ddspVelEffort"); ddspOnsetTech = get ("ddspOnsetTech"); ddspOnsetTime = get ("ddspOnsetTime"); ddspReleaseTech = get ("ddspReleaseTech");
         ddspAtEffort = get ("ddspAtEffort"); ddspGlideMode = get ("ddspGlideMode"); ddspGlide = get ("ddspGlide"); ddspScoop = get ("ddspScoop");
@@ -385,6 +393,8 @@ struct Params
                            *breakPoint {}, *leftDepth {}, *rightDepth {}, *leftCurve {}, *rightCurve {};
     };
     std::array<FmOp, 6> fmOp {}; // índice 0 = OP1
+    std::atomic<float> *ddspLyricsOn {}, *ddspLyricsLanguage {}, *ddspLyricsUnit {}, *ddspLyricsSpeed {}, *ddspLyricsOrder {},
+                       *ddspLyricsLegato {}, *ddspLyricsEnd {}, *ddspLyricsLine {};
     std::atomic<float> *ddspFamily {}, *ddspRegister {}, *ddspCharacter {}, *ddspRegisterB {}, *ddspAutoReg {}, *ddspRegBlend {},
                        *ddspRangeGuard {}, *ddspColorFrom {}, *ddspColorTo {}, *ddspColorMorph {}, *ddspColorModSrc {}, *ddspColorModDepth {},
                        *ddspColorModRate {}, *ddspColorLfoMode {}, *ddspColorSlew {}, *ddspColorKeyTrack {}, *ddspRandomVowel {}, *ddspConsonant {}, *ddspConsonantAmount {}, *ddspSolfege {}, *ddspTechA {}, *ddspTechB {},

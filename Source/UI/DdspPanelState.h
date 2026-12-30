@@ -130,6 +130,10 @@ struct PanelState : private juce::Timer
     std::array<float, 30> noteHistory {}, levelHistory {}; // nota y dB de lo que suena, a 15 Hz
     std::vector<View*> views;
 
+    // Letra publicada (copia: la original se libera al cambiarla) y la sílaba que se edita
+    Ddsp::Lyrics::Score lyrics;
+    int selectedSyllable = 0;
+
     //==========================================================================
     // Parámetros
     float value (std::string_view id) const { return values[indexOf (id)]->load(); }
@@ -332,9 +336,43 @@ struct PanelState : private juce::Timer
     float morphAt (double seconds) const { return clamp01 (value ("ddspColorMorph") + value ("ddspColorModDepth") * morphSource (seconds)); }
     float morphNow() const { return isPlaying() ? liveMonitor().morph.load() : morphAt (0.0); }
 
-    // Random Vowel y Solfège eligen la vocal de cada tecla: la que suena; sin notas, o apagados, noVowel
-    bool isSolfege() const { return choice ("ddspSolfege") != DdspControls::solfegeOff && familyIndex() == voicesFamily; }
-    bool isVowelPerKey() const { return isSolfege() || (isOn ("ddspRandomVowel") && familyIndex() == voicesFamily); }
+    // Lyrics: canta la letra escrita, si la hay
+    bool isLyrics() const { return isOn ("ddspLyricsOn") && ! lyrics.isEmpty() && familyIndex() == voicesFamily; }
+
+    int sungSyllable() const // la última cantada, también después de callar
+    {
+        const auto syllable = liveMonitor().syllable.load();
+        return isLyrics() && juce::isPositiveAndBelow (syllable, lyrics.size()) ? syllable : DdspEngine::noSyllable;
+    }
+
+    const Ddsp::Lyrics::Syllable* editedSyllable() const // nula sin letra
+    {
+        return juce::isPositiveAndBelow (selectedSyllable, lyrics.size()) ? &lyrics.at (selectedSyllable) : nullptr;
+    }
+
+    void selectSyllable (int index)
+    {
+        selectedSyllable = index;
+        hotChanged = true; // todas las vistas, en el siguiente refresco
+    }
+
+    void saveSyllable (const Ddsp::Lyrics::Syllable& edited) // la corrección de la elegida
+    {
+        auto edits = savedEdits();
+        edits.set (selectedSyllable, lyrics.written[(size_t) selectedSyllable], edited);
+        saveEdits (edits);
+    }
+
+    void restoreSyllable() // la elegida, como se escribió
+    {
+        auto edits = savedEdits();
+        edits.remove (selectedSyllable);
+        saveEdits (edits);
+    }
+
+    // Random Vowel, Solfège y la letra eligen la vocal de cada tecla: la que suena; sin notas, o apagados, noVowel
+    bool isSolfege() const { return ! isLyrics() && choice ("ddspSolfege") != DdspControls::solfegeOff && familyIndex() == voicesFamily; }
+    bool isVowelPerKey() const { return isLyrics() || isSolfege() || (isOn ("ddspRandomVowel") && familyIndex() == voicesFamily); }
     int sungVowel() const { return isVowelPerKey() && isPlaying() ? liveMonitor().vowel.load() : DdspEngine::noVowel; }
 
     juce::String sungName() const // do, re, mi...; vacío sin notas o sin Solfège
@@ -423,9 +461,18 @@ private:
             add ({ "ddspRegisterB" }, [] (const PanelState& state) { return state.isAutoRegister() || state.value ("ddspRegBlend") == 0.0f; });
             add ({ "ddspRegBlend" }, [] (const PanelState& state) { return state.isAutoRegister() || state.blendObstacle().isNotEmpty(); });
 
-            add ({ "ddspSolfege" }, [] (const PanelState& state) { return ! state.hasVoices(); });
-            add ({ "ddspRandomVowel", "ddspConsonant" }, [] (const PanelState& state) { return ! state.hasVoices() || state.isSolfege(); });
-            add ({ "ddspConsonantAmount" }, [] (const PanelState& state) { return ! state.hasVoices() || (state.choice ("ddspConsonant") == DdspControls::consonantOff && ! state.isSolfege()); });
+            add ({ "ddspLyricsOn", "ddspLyricsLanguage" }, [] (const PanelState& state) { return ! state.hasVoices(); });
+            add ({ "ddspLyricsUnit", "ddspLyricsOrder", "ddspLyricsLine" }, [] (const PanelState& state) { return ! state.isLyrics(); });
+            add ({ "ddspLyricsSpeed" }, [] (const PanelState& state) { return ! state.isLyrics() || state.choice ("ddspLyricsUnit") == Ddsp::Lyrics::unitSyllable; });
+            add ({ "ddspLyricsEnd" }, [] (const PanelState& state) { return ! state.isLyrics() || state.choice ("ddspLyricsOrder") != Ddsp::Lyrics::inOrder; });
+            add ({ "ddspLyricsLegato" }, [] (const PanelState& state)
+            {
+                const auto neverSlurs = state.choice ("ddspPolyMode") == DdspControls::poly && ! state.isAutoHarmony();
+                return ! state.isLyrics() || neverSlurs;
+            });
+            add ({ "ddspSolfege" }, [] (const PanelState& state) { return ! state.hasVoices() || state.isLyrics(); });
+            add ({ "ddspRandomVowel", "ddspConsonant" }, [] (const PanelState& state) { return ! state.hasVoices() || state.isSolfege() || state.isLyrics(); });
+            add ({ "ddspConsonantAmount" }, [] (const PanelState& state) { return ! state.hasVoices() || (state.choice ("ddspConsonant") == DdspControls::consonantOff && ! state.isSolfege() && ! state.isLyrics()); });
             add ({ "ddspColorFrom", "ddspColorMorph", "ddspColorModSrc" }, [] (const PanelState& state) { return state.isVowelPerKey(); });
             add ({ "ddspColorTo" }, [] (const PanelState& state)
             {
@@ -492,6 +539,27 @@ private:
             return false;
         readFamilies();
         return true;
+    }
+
+    Ddsp::Lyrics::Edits savedEdits() const
+    {
+        return Ddsp::Lyrics::Edits::fromText (koni.apvts.state.getProperty (KoniSynthProcessor::ddspLyricsEditsProp).toString());
+    }
+
+    void saveEdits (const Ddsp::Lyrics::Edits& edits) { koni.apvts.state.setProperty (KoniSynthProcessor::ddspLyricsEditsProp, edits.toText(), nullptr); }
+
+    bool readLyricsIfChanged()
+    {
+        auto changed = false;
+        koni.ddspLyricsSlot.withCurrent ([this, &changed] (const Ddsp::Lyrics::Score* published)
+        {
+            changed = published != nullptr && published->id != lyrics.id;
+            if (changed)
+                lyrics = *published;
+        });
+        if (changed)
+            selectedSyllable = juce::jlimit (0, std::max (0, lyrics.size() - 1), selectedSyllable);
+        return changed;
     }
 
     bool haveSettingsChanged() // desde la última vez: algún parámetro o la opción Math
