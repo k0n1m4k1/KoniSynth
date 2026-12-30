@@ -3,8 +3,8 @@
 #pragma once
 
 //==============================================================================
-// Franja sobre un pad X/Y: la lectura y, a la derecha, las teclas de sus opciones con su LED y el tiempo de Transition. Fuera del
-// pad, para que no estorben a la mano
+// Franja sobre un pad X/Y: la lectura y, a la derecha, las teclas de sus opciones con su LED y el tiempo de Transition.
+// Fuera del pad, para que no estorben a la mano. No es una pantalla: su fondo y su texto siguen al skin (claro en Modern)
 class PadStrip : public juce::Component
 {
 public:
@@ -77,12 +77,12 @@ public:
     void paint (juce::Graphics& g) override
     {
         g.fillAll (Skin::c (0xff1b1f24));
-        g.setColour (juce::Colours::white.withAlpha (0.18f));
+        g.setColour (Skin::white().withAlpha (0.18f));
         g.fillRect (getLocalBounds().removeFromBottom (1));
         auto textArea = getLocalBounds().reduced (gap, 0);
         if (timeSlider.isVisible())
             textArea.setRight (timeSlider.getX() - gap);
-        g.setColour (juce::Colours::white.withAlpha (0.85f));
+        g.setColour (Skin::white().withAlpha (0.85f));
         g.setFont (juce::FontOptions (12.0f));
         g.drawText (reading, textArea, juce::Justification::centredLeft, true);
     }
@@ -99,10 +99,10 @@ private:
             constexpr float ledDiameter = 7.0f, ledRoom = 18.0f;
             const auto isLit = getToggleState();
             auto area = getLocalBounds().toFloat();
-            g.fillAll (juce::Colours::white.withAlpha (isHighlighted ? 0.18f : 0.10f));
+            g.fillAll (Skin::white().withAlpha (isHighlighted ? 0.18f : 0.10f));
             g.setColour (juce::Colour (isLit ? 0xffff3b2f : 0xff4a1d1a)); // rojo: función encendida, en todos los skins
             g.fillEllipse (area.removeFromLeft (ledRoom).withSizeKeepingCentre (ledDiameter, ledDiameter));
-            g.setColour (juce::Colours::white.withAlpha (isLit ? 0.95f : 0.6f));
+            g.setColour (Skin::white().withAlpha (isLit ? 0.95f : 0.7f));
             g.setFont (juce::FontOptions (12.0f));
             g.drawText (getName(), area, juce::Justification::centredLeft, false);
         }
