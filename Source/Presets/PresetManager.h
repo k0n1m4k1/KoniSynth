@@ -60,12 +60,14 @@ public:
             case 2: add ("Chip"); break;                                     // Casio VL-1
             case 5:                                                          // Drum Machine: según el kit
             {
-                // Índices de drumModel (Layout.h): 4 DMX, 7 TR-707 y 8 TR-727, todo muestras; 6 TR-909, platillos de ROM
+                // Índices de drumModel (Layout.h): 4 DMX, 8 TR-707 y 9 TR-727, todo muestras; 6 SDS-V y 7 TR-909,
+                // charles y platillos de ROM
                 const auto kit = index ("drumModel");
-                const auto isAllSamples = kit == 4 || kit >= 7;
+                const auto isAllSamples = kit == 4 || kit >= 8;
+                const auto hasSampledCymbals = kit == 6 || kit == 7;
                 if (! isAllSamples)
                     add ("Analog");
-                if (isAllSamples || kit == 6)
+                if (isAllSamples || hasSampledCymbals)
                     add ("Sample");
                 break;
             }
@@ -159,7 +161,9 @@ public:
     // a 7 (glottalFromFormat27)
     // 29 (posterior a la 1.3.0): la Oberheim DMX (1981) en drumModel, en su orden (índice 4): del TR-606 en adelante, +1
     // (drumModelFromFormat28)
-    static constexpr int formatVersion = 29;
+    // 30 (1.4.0): el Simmons SDS-V (1981) en drumModel, en su orden (índice 6): del TR-909 en adelante, +1
+    // (drumModelFromFormat29)
+    static constexpr int formatVersion = 30;
     static int glottalFromFormat27 (int index) { return index >= 6 ? index + 1 : index; }
     // Feedback del formato 26 (ganancia x, tope 1) -> ley actual 27,6·audioTaper(x') (Synth.h): x' = log81(1 + 80·x/27,6)
     static float feedbackFromFormat26 (float x) { return x > 0.0f ? (float) (std::log1p (80.0 * x / 27.6) / std::log (81.0)) : 0.0f; }
@@ -179,6 +183,7 @@ public:
     static int drumModelFromFormat23 (int index) { return index >= 5 ? index + 1 : index; }    // 5 = TR-727 -> 6
     static int drumModelFromFormat24 (int index) { return index >= 1 ? index + 1 : index; }    // 1 = CR-78 -> 2
     static int drumModelFromFormat28 (int index) { return index >= 4 ? index + 1 : index; }    // 4 = TR-606 -> 5
+    static int drumModelFromFormat29 (int index) { return index >= 6 ? index + 1 : index; }    // 6 = TR-909 -> 7
     static int modSourceFromFormat14 (int index) { return index >= 12 ? index + 2 : index; }
     // Formato 15 -> 16 (1.1.0): destinos de la matriz en su orden lógico, con Osc 1 Pitch (Dsp/ModMatrix.h)
     static int modDestinationFromFormat15 (int index)
@@ -1072,6 +1077,10 @@ private:
         if (from < 29)
             if (const auto it = real.find ("drumModel"); it != real.end())
                 it->second = (float) drumModelFromFormat28 (juce::roundToInt (it->second));
+        // 29 -> 30: el SDS-V delante del TR-909 en drumModel
+        if (from < 30)
+            if (const auto it = real.find ("drumModel"); it != real.end())
+                it->second = (float) drumModelFromFormat29 (juce::roundToInt (it->second));
         if (from < 2) // 1 -> 2: presets anteriores a "engine": thereminOn = 1 -> engine = Theremin
             if (real.count ("engine") == 0 && real.count ("thereminOn") != 0)
                 real["engine"] = real["thereminOn"] > 0.5f ? 1.0f : 0.0f;

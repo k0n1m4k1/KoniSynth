@@ -2234,7 +2234,7 @@ private:
 // Tabla de kits. Índice interno (el que usan slotVoice, gmVoice y el Omnichord, que toca el kit 1): los tres primeros
 // conservan el de siempre; los nuevos van detrás. El parámetro drumModel los ordena por año (kitFromModel)
 enum DrumKitId { kit808 = 0, kitCR78 = 1, kitMiniPops7 = 2, kit606 = 3, kit909 = 4, kit727 = 5, kit707 = 6, kitPaia = 7,
-                 kitDmx = 8, numDrumKits = 9 };
+                 kitDmx = 8, kitSdsv = 9, numDrumKits = 10 };
 // Los dos de la misma plataforma (memoria, secuenciador, LCD y ROM): TR-727 y TR-707
 static constexpr bool isTr7x7 (int kit) { return kit == kit727 || kit == kit707; }
 
@@ -2271,17 +2271,19 @@ static const DrumKitInfo& drumKitInfo (int kit)
         // acento son un solo carril: los elige la fuerza del paso
         { "DMX",         1981, lanes ({ S::BD, S::SD, S::CH, S::OH, S::LT, S::MT, S::HT, S::RD, S::CY, S::TB, S::RS, S::MA,
                                         S::CP }), false },
+        // SDS-V: sus siete módulos. El charles lleva dos carriles (el pedal) y la caja otro para el rim shot
+        { "SDS-V",       1981, lanes ({ S::BD, S::SD, S::RS, S::CH, S::OH, S::LT, S::MT, S::HT, S::CY }), false },
     };
     return table[juce::jlimit (0, numDrumKits - 1, kit)];
 }
 
-// Parámetro drumModel (9 kits por año: Mini Pops 7, PAiA 3750, CR-78, TR-808, DMX, TR-606, TR-909, TR-707, TR-727; el 707
-// antes que el 727: salió primero, RESEARCH.md §1; la PAiA, 1977, antes que el CR-78, 1978; la DMX y el TR-606 son los dos
-// de 1981: la DMX delante) -> kit interno
+// Parámetro drumModel (10 kits por año: Mini Pops 7, PAiA 3750, CR-78, TR-808, DMX, TR-606, SDS-V, TR-909, TR-707,
+// TR-727; el 707 antes que el 727: salió primero, RESEARCH.md §1; la PAiA, 1977, antes que el CR-78, 1978; la DMX, el
+// TR-606 y el SDS-V son los tres de 1981) -> kit interno
 static int kitFromModel (float value)
 {
-    static constexpr int map[numDrumKits] { kitMiniPops7, kitPaia, kitCR78, kit808, kitDmx, kit606, kit909, kit707,
-                                            kit727 };
+    static constexpr int map[numDrumKits] { kitMiniPops7, kitPaia, kitCR78, kit808, kitDmx, kit606, kitSdsv, kit909,
+                                            kit707, kit727 };
     return map[juce::jlimit (0, numDrumKits - 1, (int) value)];
 }
 // El parámetro drumKit de la 1.1.0 y anteriores (3 kits por año: Mini Pops 7, CR-78, TR-808) tiene los índices 0-2 de
@@ -2512,11 +2514,82 @@ static int dmxKeyVoice (int note, int noteMap)
     }
 }
 
+//==============================================================================
+// Voces del Simmons SDS-V (Engines/Sdsv.h), detrás de las de la DMX. Las siete primeras, en el orden de sus módulos,
+// con el charles cerrado en el sitio del charles
+namespace SdsvVoice
+{
+enum Id
+{
+    first = dmxAccentClickVoice + 1,
+    bass = first,
+    snare,
+    highTom,
+    mediumTom,
+    lowTom,
+    closedHihat,
+    cymbal,
+    openHihat,
+    rimShot,
+    bell,
+    pedal // pisarlo suena por sí solo
+};
+}
+
+// Pads del SDS-V: número de módulo. Con specialZone sumado, el aro de la caja o la campana del platillo
+namespace SdsvPads
+{
+static constexpr int specialZone = 8;
+}
+
+static int sdsvLaneVoice (DrumSlot slot)
+{
+    using S = DrumSlot;
+    switch (slot)
+    {
+        case S::AB:
+        case S::BD: return SdsvVoice::bass;
+        case S::ES:
+        case S::SD: return SdsvVoice::snare;
+        case S::RS: return SdsvVoice::rimShot;
+        case S::CH: return SdsvVoice::closedHihat;
+        case S::OH: return SdsvVoice::openHihat;
+        case S::LT: return SdsvVoice::lowTom;
+        case S::MT: return SdsvVoice::mediumTom;
+        case S::HT: return SdsvVoice::highTom;
+        case S::RD:
+        case S::CY: return SdsvVoice::cymbal;
+        default:    return -1;
+    }
+}
+
+// Tecla -> voz: notas GM (el aparato no tiene MIDI)
+static int sdsvKeyVoice (int note)
+{
+    switch (note)
+    {
+        case 35: case 36: return SdsvVoice::bass;
+        case 37:          return SdsvVoice::rimShot;
+        case 38: case 40: return SdsvVoice::snare;
+        case 41: case 43: return SdsvVoice::lowTom;
+        case 45: case 47: return SdsvVoice::mediumTom;
+        case 48: case 50: return SdsvVoice::highTom;
+        case 42:          return SdsvVoice::closedHihat;
+        case 44:          return SdsvVoice::pedal;
+        case 46:          return SdsvVoice::openHihat;
+        case 53:          return SdsvVoice::bell;
+        case 49: case 51: case 52: case 55: case 57: case 59: return SdsvVoice::cymbal;
+        default:          return -1;
+    }
+}
+
 // Instrumento de patrón -> voz de cada kit (-1: el kit no lo tiene)
 static int slotVoice (int kit, DrumSlot slot)
 {
     if (kit == kitDmx)
         return dmxLaneVoice (slot);
+    if (kit == kitSdsv)
+        return sdsvLaneVoice (slot);
     using V = DrumVoice;
     static constexpr V none = V::count;
     constexpr auto numLanes = (size_t) DrumSlot::Bass;
@@ -2690,6 +2763,8 @@ static int gmVoice (int kit, int note, int map727 = 0)
     using V = DrumVoice;
     if (kit == kitDmx)
         return dmxKeyVoice (note, map727);
+    if (kit == kitSdsv)
+        return sdsvKeyVoice (note);
     if (! drumKitInfo (kit).legacy) // kits nuevos: tecla -> carril (su mapa) -> voz
     {
         const auto lane = kitKeyLane (kit, note, map727);
@@ -2756,13 +2831,20 @@ struct DrumMachine
         kit.prepare (sr);
         dmx.prepare (sr);
         dmxPlayer.prepare (sr);
+        sdsv.prepare (sr);
         reset();
     }
-    void reseed (juce::int64 seed) { kit.reseed (seed); }
+    void reseed (juce::int64 seed)
+    {
+        kit.reseed (seed);
+        sdsv.reseed ((juce::uint64) seed);
+    }
     void reset()
     {
         silence();
         dmxTouched.store (0);
+        for (auto& touch : sdsvTouched)
+            touch.store (0);
         dmxPlayer.stop();
         clock.restart();
         paia.restartClock();
@@ -2794,6 +2876,19 @@ struct DrumMachine
     DataSlot<Tr727Roms> rom707;
     // DMX: sus 15 EPROM de sonido (KoniSynth::rebuildDmxRoms)
     DataSlot<Dmx::Roms> romDmx;
+    // SDS-V: las EPROM de su charles y su platillo (KoniSynth::rebuildSdsvRoms)
+    DataSlot<Sdsv::Roms> romSdsv;
+
+    // Golpe en un pad del SDS-V (cualquier hilo): suena al empezar el bloque siguiente. pad: SdsvPads; velocity: 1-127
+    void touchSdsvPad (int pad, int velocity)
+    {
+        const auto module = pad % SdsvPads::specialZone;
+        const auto zone = pad / SdsvPads::specialZone;
+        if (juce::isPositiveAndBelow (module, (int) Sdsv::numModules))
+            sdsvTouched[(size_t) module].store (zone << 7 | juce::jlimit (1, 127, velocity));
+    }
+    // Módulos con su LED «trigger» encendido, un bit cada uno
+    juce::uint32 sdsvLitModules() const noexcept { return sdsvLit.load (std::memory_order_relaxed); }
 
     // Teclas de instrumento del panel de la DMX (hilo de mensajes): suenan al empezar el bloque siguiente.
     // voice: tarjeta * 3 + variación
@@ -2861,6 +2956,9 @@ struct DrumMachine
             strikeTouchedDmxKeys (dmxRoms, touchedDmxKeys);
         if (dmxBeep.exchange (false) && isDmx)
             dmx.beep();
+        const auto isSdsv = kitIndex == kitSdsv;
+        const auto* sdsvRoms = romSdsv.current.load (std::memory_order_acquire);
+        updateSdsv (p, sdsvRoms, isSdsv);
         DrumKit::Settings s;
         s.tune = std::exp2 (p.drumTune->load() / 12.0);
         s.decay = std::exp2 (2.0 * p.drumDecay->load()); // -1..1 -> ×0,25..×4
@@ -2980,6 +3078,11 @@ struct DrumMachine
                     dmx.strike (dmxRoms, voice - firstDmxVoice, level);
                 return;
             }
+            if (isSdsv)
+            {
+                strikeSdsv (sdsvRoms, voice, level);
+                return;
+            }
             auto vs = s;
             if (tr909)
             {
@@ -3071,6 +3174,8 @@ struct DrumMachine
             const auto isAccent = vel >= 1.0f;
             if (isDmx)
                 return { sample, dmxVoiceForStrength (voice, vel), 1.0f };
+            if (isSdsv)
+                return { sample, voice, vel }; // la fuerza del disparo: 1 = acento
             if (tr606)
                 return { sample, voice, level606For (voice, vel, isAccent) };
             if (tr909)
@@ -4072,6 +4177,12 @@ struct DrumMachine
                         }
                         const auto vel = m.getFloatVelocity();
                         const auto accented = m.getVelocity() >= 100;
+                        if (isSdsv)
+                        {
+                            const auto fixedForce = accented ? 1.0f : 0.75f;
+                            fire (voice, continuousVelocity ? vel : fixedForce);
+                            continue;
+                        }
                         // TR-909 con Velocity: la ley MIDI del aparato, código = tabla[v >> 1] >> 1 (Tr909::midiCode)
                         const auto romVoice = voice >= (int) DrumVoice::CH909 && voice <= (int) DrumVoice::RD909;
                         const auto level = tr909 ? (continuousVelocity ? (float) (romVoice ? Tr909::midiCodeLin (m.getVelocity())
@@ -4112,7 +4223,7 @@ struct DrumMachine
             }
             if (separateOutputs != nullptr)
             {
-                writeSeparate (out, i, is78 ? fadeGain78 : 1.0f, dmxRoms);
+                writeSeparate (out, i, is78 ? fadeGain78 : 1.0f, dmxRoms, sdsvRoms);
                 continue;
             }
             if (is78 && fadeGain78 < 1.0f)
@@ -4121,8 +4232,11 @@ struct DrumMachine
                 out.addSample (ch, i, y);
             if (dmx.isActive()) // también tras cambiar de kit: lo que sonaba acaba
                 addDmxSample (out, i, dmxRoms);
+            if (sdsv.isActive())
+                addSdsvSample (out, i, sdsvRoms);
         }
         dmxPlaying.store (dmx.playingVoices(), std::memory_order_relaxed);
+        sdsvLit.store (sdsv.litModules(), std::memory_order_relaxed);
         // Luz que recorre los pasos: posición entre las que suenan (un compás de 12 pasos usa los LED 1-12, como la TR-808
         // con PRE-SCALE de tresillo). Parado sin patrón o con el transporte del host detenido
         if (m808Running) // 808: el LED es el paso dentro del compás (la cara lo reparte en 1st / 2nd PART)
@@ -4171,6 +4285,7 @@ struct DrumMachine
     {
         kit.reset();
         dmx.reset();
+        sdsv.silence();
     }
 
     static Dmx::Controls dmxControls (const Params& p)
@@ -4195,8 +4310,85 @@ struct DrumMachine
                 dmx.strike (roms, voice, 1.0);
     }
 
+    static Sdsv::Controls sdsvControls (const Params& p)
+    {
+        Sdsv::Controls controls;
+        for (int module = 0; module < Sdsv::numModules; ++module)
+        {
+            const auto& pointers = p.sdsv[(size_t) module];
+            const auto memory = juce::roundToInt (pointers.memory->load());
+            controls.knobs[(size_t) module] = sdsvKnobs (pointers, module, memory);
+            controls.sensitivity[(size_t) module] = pointers.sensitivity->load();
+            controls.volume[(size_t) module] = pointers.volume->load();
+        }
+        controls.output = p.sdsvOutput->load() > 0.5f ? Sdsv::Output::stereo : Sdsv::Output::mix;
+        return controls;
+    }
+
+    // Mandos de la memoria elegida. La primera es la de fábrica, fija
+    static Sdsv::Knobs sdsvKnobs (const Params::SdsvModule& pointers, int module, int memory)
+    {
+        if (memory < SdsvParams::firstEditableMemory)
+            return Sdsv::startingKnobs (module, 0);
+        std::array<float, SdsvParams::numKnobs> values {};
+        for (size_t knob = 0; knob < values.size(); ++knob)
+            values[knob] = pointers.knobs[(size_t) (memory - SdsvParams::firstEditableMemory)][knob]->load();
+        return SdsvParams::fromArray (values);
+    }
+
+    // Una vez por bloque: mandos, pedal y golpes en los pads. Tras cambiar de kit, lo que sonaba acaba con sus mandos
+    void updateSdsv (const Params& p, const Sdsv::Roms* roms, bool isSelected)
+    {
+        if (isSelected || sdsv.isActive())
+            sdsv.setControls (sdsvControls (p));
+        const auto wasPedalClosed = std::exchange (isSdsvPedalClosed, p.sdsvPedal->load() < 0.5f);
+        if (isSelected && isSdsvPedalClosed && ! wasPedalClosed)
+            sdsv.pressPedal (roms);
+        if (isSelected && ! isSdsvPedalClosed && wasPedalClosed)
+            sdsv.releasePedal();
+        for (int module = 0; module < Sdsv::numModules; ++module)
+            if (const auto touch = sdsvTouched[(size_t) module].exchange (0); touch != 0 && isSelected)
+                strikeSdsvPad (roms, module, (touch & 127) / 127.0, touch >> 7 != 0);
+    }
+
+    void strikeSdsvPad (const Sdsv::Roms* roms, int module, double force, bool isSpecialZone)
+    {
+        if (isSpecialZone && module == Sdsv::snare)
+        {
+            sdsv.strikeRim();
+            return;
+        }
+        if (isSpecialZone && module == Sdsv::cymbal)
+        {
+            sdsv.strikeBell (roms, force, Sdsv::Input::pad);
+            return;
+        }
+        if (module == Sdsv::hihat)
+            sdsv.setPedal (isSdsvPedalClosed); // una nota pudo dejarlo de otra forma
+        sdsv.strike (roms, module, force, Sdsv::Input::pad);
+    }
+
+    // Golpe de una nota o de un ritmo: entra por la toma de secuenciador, sin pasar por los mandos sens
+    void strikeSdsv (const Sdsv::Roms* roms, int voice, double force)
+    {
+        constexpr auto input = Sdsv::Input::sequencer;
+        switch (voice)
+        {
+            case SdsvVoice::closedHihat:
+            case SdsvVoice::openHihat:
+                sdsv.setPedal (voice == SdsvVoice::closedHihat);
+                sdsv.strike (roms, Sdsv::hihat, force, input);
+                break;
+            case SdsvVoice::rimShot: sdsv.strikeRim(); break;
+            case SdsvVoice::bell:    sdsv.strikeBell (roms, force, input); break;
+            case SdsvVoice::pedal:   sdsv.pressPedal (roms); break;
+            default:                 sdsv.strike (roms, voice - SdsvVoice::first, force, input); break;
+        }
+    }
+
     // Una muestra a sus pistas. Las que tienen la pista cerrada en el DAW van a la mezcla. fade: el FADE del CR-78
-    void writeSeparate (juce::AudioBuffer<float>& out, int index, float fade, const Dmx::Roms* roms)
+    void writeSeparate (juce::AudioBuffer<float>& out, int index, float fade, const Dmx::Roms* roms,
+                        const Sdsv::Roms* sdsvRoms)
     {
         DrumOutputs::Samples outputs;
         kit.renderSeparate (outputs);
@@ -4211,6 +4403,12 @@ struct DrumMachine
                 auto& output = outputs[(size_t) DrumOutputs::dmxOutputs[part]];
                 output.left += sample.left;
                 output.right += sample.right;
+            });
+        if (sdsv.isActive())
+            sdsv.renderParts (sdsvRoms, [&outputs] (size_t module, Sdsv::StereoSample sample)
+            {
+                outputs[module].left += sdsvTrim * sample.left;
+                outputs[module].right += sdsvTrim * sample.right;
             });
 
         DrumOutputs::Sample mix;
@@ -4240,7 +4438,23 @@ struct DrumMachine
         right[index] += (float) sample.right;
     }
 
-    // La DMX es el único kit con panorama. En una salida mono, la suma del aparato
+    void addSdsvSample (juce::AudioBuffer<float>& out, int index, const Sdsv::Roms* roms)
+    {
+        const auto mix = sdsv.render (roms);
+        addStereo (out.getWritePointer (0), out.getNumChannels() > 1 ? out.getWritePointer (1) : nullptr, index,
+                   { sdsvTrim * mix.left, sdsvTrim * mix.right });
+    }
+
+    // Nivel fijo del kit (no es del aparato), para igualar su golpe con el de la TR-808 como en los demás: +0,1 dB medidos
+    // en bombo, caja y toms (Tests/test_sdsv.py)
+    static constexpr double sdsvTrim = 0.5;
+    Sdsv::Machine sdsv;
+    // Golpe pendiente en cada pad: zona << 7 | velocidad; 0 = ninguno
+    std::array<std::atomic<int>, Sdsv::numModules> sdsvTouched {};
+    std::atomic<juce::uint32> sdsvLit { 0 };
+    bool isSdsvPedalClosed = true; // el del panel, que obedecen los pads
+
+    // En una salida mono, la suma del aparato
     void addDmxSample (juce::AudioBuffer<float>& out, int index, const Dmx::Roms* roms)
     {
         const auto mix = dmx.render (roms);

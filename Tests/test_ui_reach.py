@@ -29,6 +29,10 @@ for m in re.finditer(r'for \(const auto\* pre : \{ ([^}]*) \}\s*\{', lay):
     for p in re.findall(r'"(\w+)"', m.group(1)):
         for suf in re.findall(r'ParameterID \{ id \+ "(\w+)"', lay[m.end():i]):
             ids.add(p + suf)
+# SDS-V: sus ids salen de Params/SdsvParams.h y el panel los pide con las mismas funciones que Layout.h
+SDSV_IDS = ('knobId', 'memoryId', 'sensitivityId', 'volumeId', 'outputId', 'pedalId')
+unreached = [name for name in SDSV_IDS if 'SdsvParams::' + name in lay and 'SdsvParams::' + name not in ui]
+c.check(not unreached, 'parámetros del SDS-V con control en la UI %s' % ' '.join(unreached))
 dynamic_ok = {'macro%d' % k for k in range(1, 9)}  # la UI los crea con PerfMacros::paramId (m)
 # Los ponen PLAY/STOP y las cifras del panel de la DMX, a través de su consola (DmxHost::select, KoniSynth.cpp)
 dynamic_ok |= {'dmxSequence', 'dmxSong'}
@@ -89,6 +93,6 @@ def unnamed_keys(file_name):
     return found
 
 
-unnamed = unnamed_keys('DrumKitPanel.h') + unnamed_keys('DmxFace.h')
+unnamed = unnamed_keys('DrumKitPanel.h') + unnamed_keys('DmxFace.h') + unnamed_keys('SdsvFace.h')
 c.check(not unnamed, 'pulsadores de los kits sin MIDI Learn: %d %s' % (len(unnamed), ' '.join(unnamed)))
 sys.exit(c.summary())

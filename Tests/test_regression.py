@@ -20,7 +20,7 @@ CASES = {
 NOTES = ['60:0.05:0.6:100', '64:0.1:0.5:90', '67:0.15:0.4:80']
 
 # Cajas de ritmos sin ROM (valor de drumModel). La TR-808 ya va en 'drums'
-DRUM_KITS = {'minipops': 0, 'paia': 1, 'cr78': 2, 'tr808keys': 3, 'tr606': 5, 'tr909': 6}
+DRUM_KITS = {'minipops': 0, 'paia': 1, 'cr78': 2, 'tr808keys': 3, 'tr606': 5, 'tr909': 7}
 # Teclas GM: bombo, caja, tom, charles cerrado y abierto, plato, cencerro y conga, sueltas y con un redisparo del bombo
 DRUM_NOTES = ['36:0.02:0.1:100', '38:0.15:0.1:90', '45:0.28:0.1:100', '42:0.40:0.05:80', '46:0.50:0.1:100',
               '49:0.62:0.1:110', '56:0.75:0.1:100', '64:0.86:0.1:100', '36:0.96:0.1:127', '36:1.02:0.1:100']

@@ -146,6 +146,19 @@ struct Params
         dmxMix = get ("dmxMix");
         dmxInterp = get ("dmxInterp");
         dmxNoteMap = get ("dmxNoteMap");
+        for (int module = 0; module < Sdsv::numModules; ++module)
+        {
+            auto& pointers = sdsv[(size_t) module];
+            pointers.memory = get (SdsvParams::memoryId (module));
+            pointers.sensitivity = get (SdsvParams::sensitivityId (module));
+            pointers.volume = get (SdsvParams::volumeId (module));
+            for (int row = 0; row < SdsvParams::numEditableMemories; ++row)
+                for (int knob = 0; knob < SdsvParams::numKnobs; ++knob)
+                    pointers.knobs[(size_t) row][(size_t) knob] =
+                        get (SdsvParams::knobId (module, SdsvParams::firstEditableMemory + row, knob));
+        }
+        sdsvOutput = get (SdsvParams::outputId);
+        sdsvPedal = get (SdsvParams::pedalId);
         { int d = 0; for (const auto* id : { "paiaWbSustain", "paiaClaveSustain", "paiaTomSustain", "paiaCongaSustain", "paiaBassSustain", "paiaSnareNoise" }) paiaTrim[(size_t) d++] = get (id); }
         { int d = 0; for (const auto* id : { "d606BdLevel", "d606SdLevel", "d606TomLevel", "d606CyLevel", "d606HatLevel" }) d606Level[(size_t) d++] = get (id); }
         { int d = 0; for (const auto* id : { "d909BdTune", "d909BdLevel", "d909BdAttack", "d909BdDecay", "d909SdTune", "d909SdLevel", "d909SdTone", "d909SdSnappy", "d909LtTune", "d909LtLevel", "d909LtDecay", "d909MtTune", "d909MtLevel", "d909MtDecay", "d909HtTune", "d909HtLevel", "d909HtDecay", "d909RsLevel", "d909HcLevel", "d909HhLevel", "d909ChDecay", "d909OhDecay", "d909CrLevel", "d909CrTune", "d909RdLevel", "d909RdTune" }) d909[(size_t) d++] = get (id); }
@@ -453,6 +466,17 @@ struct Params
     std::atomic<float>* dmxMix = nullptr;           // DMX: 0 estéreo, 1 mono
     std::atomic<float>* dmxInterp = nullptr;        // DMX: 0 Hold, 1 Smooth
     std::atomic<float>* dmxNoteMap = nullptr;       // DMX: 0 GM, 1 las 24 teclas del panel (36-59)
+    // SDS-V: lo de cada módulo. knobs: las memorias 2, 3 y 4 del panel, con sus mandos en el orden de Sdsv::Knobs
+    struct SdsvModule
+    {
+        std::atomic<float>* memory = nullptr;       // 0 fábrica, 1-3 las ajustables
+        std::atomic<float>* sensitivity = nullptr;
+        std::atomic<float>* volume = nullptr;
+        std::array<std::array<std::atomic<float>*, SdsvParams::numKnobs>, SdsvParams::numEditableMemories> knobs {};
+    };
+    std::array<SdsvModule, Sdsv::numModules> sdsv {};
+    std::atomic<float>* sdsvOutput = nullptr;       // SDS-V: 0 mezcla, 1 estéreo
+    std::atomic<float>* sdsvPedal = nullptr;        // SDS-V: pedal del charles, 0 cerrado, 1 abierto
     std::array<std::atomic<float>*, 10> d707Level {}; // TR-707: BD, SD, LT, MT, HT, RIM/COW, HCP/TAMB, HH, CRASH, RIDE (canales 0-4, 6, 7, 5, 8, 9)
     std::atomic<float>* d707Interp = nullptr;          // TR-707: 0 Hold, 1 Smooth
     std::atomic<float>* d707NoteMap = nullptr;         // TR-707: 0 = Setting A (GM), 1 = Setting B (36-50)

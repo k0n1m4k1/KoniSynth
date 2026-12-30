@@ -64,7 +64,8 @@ ENGINES = ['KoniSynth', 'Theremin', 'Casio VL-1', 'Stylophone', 'Omnichord', 'Ya
            'ANS', 'Mega Drive', 'SNES', 'N64', 'OPL (AdLib / Sound Blaster)', 'Roland MT-32', 'Gravis UltraSound',
            'Minimoog Model D']
 KITS = ['Korg Mini Pops 7 (1966)', 'PAiA 3750 Drum Set (1977)', 'Roland CR-78 (1978)', 'Roland TR-808 (1980)',
-        'Oberheim DMX (1981)', 'Roland TR-606 (1981)', 'Roland TR-909 (1983)', 'Roland TR-707 (1985)', 'Roland TR-727 (1985)']
+        'Oberheim DMX (1981)', 'Roland TR-606 (1981)', 'Simmons SDS-V (1981)', 'Roland TR-909 (1983)',
+        'Roland TR-707 (1985)', 'Roland TR-727 (1985)']
 GM_DRUMS = [36, 38, 42, 46, 45, 50, 39, 49]   # BD SD CH OH LT HT CP CY (mapa GM)
 LATIN = [60, 61, 62, 63, 65, 66, 67, 69]      # set del 727: bongós, congas, timbales, agogó, cabasa (DrumMachine.h)
 PAIA = [35, 36, 38, 45, 63, 75, 76]           # PAiA 3750: ACCENT BASS, BASS, SNARE, TOM, CONGA, CLAVE, WOOD BLOCK (sus 7 voces)

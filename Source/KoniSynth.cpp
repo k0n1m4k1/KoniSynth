@@ -18,6 +18,8 @@ using APVTS = juce::AudioProcessorValueTreeState;
 
 #include "Dsp/ModMatrix.h"
 #include "Midi/GeneralMidi.h" // nombres de los programas GM (motor Gravis, reproductor MIDI)
+#include "Engines/Sdsv.h"     // antes de los parámetros: de él salen los valores de partida de sus mandos
+#include "Params/SdsvParams.h"
 #include "Params/Layout.h"
 
 #include "Params/Help.h"
@@ -608,6 +610,41 @@ public:
         return count;
     }
     bool wantsDmxRoms() const { return (int) params.engine->load() == 5 && getDrumKit() == kitDmx; }
+
+    // Simmons SDS-V: las EPROM de su charles y su platillo, de su carpeta. Sin ellas callan esos dos módulos
+    void rebuildSdsvRoms()
+    {
+        const juce::ScopedLock loadLock (engineLoadLock);
+        sdsvRomsBuilt = true;
+        juce::String report;
+        drumMachine.romSdsv.replace (Sdsv::Roms::load (sdsvRomFolder(), report));
+        const juce::ScopedLock sl (sampleInfoLock);
+        sdsvRomStatus = report;
+    }
+    void setSdsvFolder (const juce::File& folder)
+    {
+        setSdsvRomFolder (folder);
+        rebuildSdsvRoms();
+    }
+    juce::String getSdsvRomStatus() const
+    {
+        const juce::ScopedLock sl (sampleInfoLock);
+        return sdsvRomStatus;
+    }
+    bool hasSdsvChip (int module) const
+    {
+        auto isLoaded = false;
+        const auto readChip = [&isLoaded, module] (const Sdsv::Roms* roms)
+        {
+            isLoaded = roms != nullptr && roms->chipOf (module) != nullptr;
+        };
+        drumMachine.romSdsv.withCurrent (readChip);
+        return isLoaded;
+    }
+    int sdsvRomCount() const { return (hasSdsvChip (Sdsv::hihat) ? 1 : 0) + (hasSdsvChip (Sdsv::cymbal) ? 1 : 0); }
+    bool wantsSdsvRoms() const { return (int) params.engine->load() == 5 && getDrumKit() == kitSdsv; }
+    juce::uint32 sdsvLitModules() const { return drumMachine.sdsvLitModules(); }
+
     // Salidas separadas de la Drum Machine (Engines/DrumOutputs.h). Es de la instancia, como la calidad del ladder: va
     // en el proyecto y los presets no la cambian. Hace falta aunque el DAW ya abra y cierre cada salida: algunos las abren
     // todas, y con ellas abiertas la batería desaparecería de la mezcla. Hilo de mensajes
@@ -984,6 +1021,8 @@ public:
             rebuildTr707Roms();
         if (wantsDmxRoms() && ! dmxRomsBuilt) // DMX, igual
             rebuildDmxRoms();
+        if (wantsSdsvRoms() && ! sdsvRomsBuilt) // SDS-V, igual
+            rebuildSdsvRoms();
         if ((int) params.engine->load() == 16 && ! fm1Tried) // FM-1: el firmware, la primera vez (también sin editor)
             startFm1();
         updateAnsScore(); // la partitura existe antes del primer bloque (no espera al temporizador)
@@ -2315,6 +2354,7 @@ public:
         drumMachine.rom727.blocksDone.fetch_add (1, std::memory_order_release);
         drumMachine.rom707.blocksDone.fetch_add (1, std::memory_order_release);
         drumMachine.romDmx.blocksDone.fetch_add (1, std::memory_order_release);
+        drumMachine.romSdsv.blocksDone.fetch_add (1, std::memory_order_release);
         drumMachine.dmxMemory.blocksDone.fetch_add (1, std::memory_order_release);
         dx7ProgramSlot.blocksDone.fetch_add (1, std::memory_order_release);
     }
@@ -2458,6 +2498,8 @@ public:
             xml->setAttribute (tr707Attribute, 1);     // drumModel con el TR-707 en el 5 (el 727, en el 6); sin la marca, 727 = 5
             xml->setAttribute (paiaAttribute, 1);      // drumModel con la PAiA 3750 en el 1; sin la marca, un índice menos desde el 1
             xml->setAttribute (dmxAttribute, 1);       // drumModel con la DMX en el 4; sin la marca, un índice menos desde el 4
+            // drumModel con el SDS-V en el 6; sin la marca, un índice menos desde el 6
+            xml->setAttribute (sdsvAttribute, 1);
             xml->setAttribute (format27Attribute, 1);  // ancho propio de Osc 2 y Feedback con la ley del preamplificador (formato 27)
         xml->setAttribute (glottalAttribute, 1);   // tablas con Glottal (LF) en el 6; sin la marca, User File era el 6
             // Melodía grabada del VL-1: con el proyecto, como la que mantienen las pilas del aparato; no en los presets
@@ -2498,6 +2540,7 @@ public:
     static constexpr const char* tr707Attribute = "drumModel707";
     static constexpr const char* paiaAttribute = "drumModelPaia";
     static constexpr const char* dmxAttribute = "drumModelDmx";
+    static constexpr const char* sdsvAttribute = "drumModelSdsv";
     static constexpr const char* vl1MelodyAttribute = "vl1Melody";
     static constexpr const char* dmxProtectAttribute = "dmxProtect";
     static constexpr const char* format27Attribute = "osc2PwFeedback";
@@ -2590,6 +2633,8 @@ public:
             drumMachine.paia.touch (sound.number, isDown);
         else if (sound.kind == LearnButtons::Sound::Kind::dmxDrum && isDown)
             drumMachine.touchDmxKey (sound.number);
+        else if (sound.kind == LearnButtons::Sound::Kind::sdsvPad && isDown)
+            drumMachine.touchSdsvPad (sound.number, sound.velocity);
     }
 
     // Pulsa o suelta lo asignado a una tecla del teclado numérico (UI/NumpadKeys.h; hilo de mensajes)
@@ -2990,6 +3035,14 @@ public:
                         model->setAttribute ("value", PresetManager::drumModelFromFormat28 (oldIndex));
                     }
                 xml->removeAttribute (dmxAttribute);
+                // Anteriores al SDS-V en drumModel: del TR-909 en adelante, +1
+                if (xml->getIntAttribute (sdsvAttribute, 0) != 1)
+                    if (auto* model = xml->getChildByAttribute ("id", "drumModel"))
+                    {
+                        const auto oldIndex = juce::roundToInt (model->getDoubleAttribute ("value"));
+                        model->setAttribute ("value", PresetManager::drumModelFromFormat29 (oldIndex));
+                    }
+                xml->removeAttribute (sdsvAttribute);
                 // Estados anteriores al formato 27: Osc 2 usaba pulseWidth (se copia a osc2PulseWidth) y el Feedback tenía la ley
                 // de ganancia lineal (la misma ganancia en pequeña señal con la ley actual; PresetManager::migrateFormat26)
                 if (xml->getIntAttribute (format27Attribute, 0) != 1)
@@ -4097,6 +4150,8 @@ private:
     juce::String tr707RomStatus; // protegido por sampleInfoLock
     bool dmxRomsBuilt = false;   // ídem, DMX
     juce::String dmxRomStatus;   // protegido por sampleInfoLock
+    bool sdsvRomsBuilt = false;  // ídem, SDS-V
+    juce::String sdsvRomStatus;  // protegido por sampleInfoLock
     double mt32Rate = 0.0;
     // rebuildMt32, rebuildGus y startFm1: los llaman prepareToPlay (algunos hosts lo hacen fuera del hilo de mensajes) y el
     // temporizador; como updateConsoleSources con consoleSourcesLock, no deben solaparse
@@ -4388,6 +4443,7 @@ private:
         drumMachine.rom727.collect();
         drumMachine.rom707.collect();
         drumMachine.romDmx.collect();
+        drumMachine.romSdsv.collect();
         drumMachine.dmxMemory.collect();
         if (wantsDmxRoms())
             dmxConsole.poll();
@@ -4424,6 +4480,8 @@ private:
             rebuildTr707Roms(); // y las del TR-707
         if (wantsDmxRoms() && ! dmxRomsBuilt)
             rebuildDmxRoms(); // y las de la DMX
+        if (wantsSdsvRoms() && ! sdsvRomsBuilt)
+            rebuildSdsvRoms(); // y las del SDS-V
         if ((int) params.engine->load() == 16)
         {
             if (! fm1Tried)

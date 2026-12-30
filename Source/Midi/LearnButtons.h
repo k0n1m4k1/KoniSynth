@@ -16,10 +16,10 @@ public:
     // hilo de audio, en su muestra, sin esperar a la interfaz (30 Hz, hasta 33 ms). none: lo atiende el panel
     struct Sound
     {
-        enum class Kind { none = 0, note, dmxDrum, paiaPad };
+        enum class Kind { none = 0, note, dmxDrum, paiaPad, sdsvPad };
         Kind kind = Kind::none;
-        int number = 0;   // nota del canal 10, voz de la DMX o pad de la PAiA
-        int velocity = 0; // 1-127, solo en las notas
+        int number = 0;   // nota del canal 10, voz de la DMX, pad de la PAiA o pad del SDS-V
+        int velocity = 0; // 1-127, en las notas y en los pads del SDS-V
 
         int packed() const { return ((int) kind << 16) | (velocity << 8) | number; }
         static Sound unpacked (int code) { return { (Kind) (code >> 16), code & 127, (code >> 8) & 127 }; }
@@ -138,7 +138,7 @@ private:
     static int kitOf (const juce::String& id)
     {
         static const juce::StringArray kits { "Mini Pops 7", "PAiA", "CR-78", "TR-808", "DMX",
-                                              "TR-606", "TR-909", "TR-707", "TR-727" };
+                                              "TR-606", "SDS-V", "TR-909", "TR-707", "TR-727" };
         return kits.indexOf (id.upToFirstOccurrenceOf ("/", false, false));
     }
 

@@ -93,7 +93,7 @@ static juce::String paramHelp (const juce::String& id)
                     "Theremin: XY pad. Casio VL-1: monophonic + rhythm box. Dubreq Stylophone: monophonic, 20 keys. "
                     "Suzuki Omnichord: chords + strum plate + rhythm.\n"
                     "Drum Machine: Korg Mini Pops 7, PAiA 3750, Roland CR-78, TR-808, Oberheim DMX, Roland TR-606, "
-                    "TR-909, TR-707 and TR-727.\n"
+                    "Simmons SDS-V, Roland TR-909, TR-707 and TR-727.\n"
                     "Yamaha DX7 (FM 6-Op): six-operator FM. Nintendo 8-Bit: NES / Famicom and Game Boy sound chips. "
                     "Polivoks: Soviet duophonic synth. ANS: photoelectronic synthesizer, 720 sine tones drawn on a "
                     "glass plate.\n"
@@ -557,11 +557,11 @@ static juce::String paramHelp (const juce::String& id)
                      "Old projects and presets take their kit from it when they load." },
         { "drumModel", "Which drum machine you play, by year.\n"
                        "Korg Mini Pops 7 (1966), PAiA 3750 Programmable Drum Set (1977), Roland CR-78 (1978), TR-808 "
-                       "(1980), Oberheim DMX (1981), Roland TR-606 (1981), TR-909 (1983), TR-707 (1985) or "
-                       "TR-727 (1985).\n"
+                       "(1980), Oberheim DMX (1981), Roland TR-606 (1981), Simmons SDS-V (1981), Roland TR-909 "
+                       "(1983), TR-707 (1985) or TR-727 (1985).\n"
                        "Mini Pops 7, PAiA 3750, CR-78, TR-808 and TR-606 are synthesized from their circuits. The "
-                       "TR-909 too, except its hi-hats and cymbals. The DMX, TR-707 and TR-727 play their sound ROMs, "
-                       "which you provide (without them they are silent).\n"
+                       "TR-909 and the SDS-V too, except their hi-hats and cymbals. The DMX, TR-707 and TR-727 play "
+                       "their sound ROMs. You provide the ROMs: without them those sounds are silent.\n"
                        "Keys follow the General MIDI drum map (C2 kick, D2 snare, F#2 closed hat, A#2 open hat...)." },
         { "drumPattern", "Rhythm Library: plays a KoniSynth rhythm with the selected kit, without writing anything in "
                          "the memory of the drum machine (its own patterns are on its panel).\n"
@@ -2458,6 +2458,8 @@ static juce::String paramHelp (const juce::String& id)
     const auto it = help.find (id);
     if (it != help.end())
         return juce::String::fromUTF8 (it->second);
+    if (id.startsWith ("sdsv"))
+        return SdsvParams::help (id);
     // Pasos del secuenciador (stepNote1..32, stepOn1..32, stepTie1..32)
     // Operadores FM: fm<N><campo>
     if (id.startsWith ("fm") && id.length() > 3 && juce::CharacterFunctions::isDigit (id[2]))

@@ -4,8 +4,9 @@
 
 //==============================================================================
 // Cada instrumento puede ir a una salida propia del plugin, para tener una pista del DAW por instrumento. El reparto es el
-// de los conectores del aparato: 11 en la TR-808, 10 en la TR-909, la TR-707 y la TR-727, y una por tarjeta en la DMX. Las
-// cajas que solo tienen una salida (Mini Pops 7, PAiA 3750, CR-78 y TR-606) se reparten por instrumentos.
+// de los conectores del aparato: 11 en la TR-808, 10 en la TR-909, la TR-707 y la TR-727, una por tarjeta en la DMX y una
+// por módulo en el SDS-V, en su orden. Las cajas que solo tienen una salida (Mini Pops 7, PAiA 3750, CR-78 y TR-606) se
+// reparten por instrumentos.
 //
 // No es del aparato en esas cuatro, y en ninguna es lo que se oye en su mezcla: es una opción, apagada por defecto
 namespace DrumOutputs

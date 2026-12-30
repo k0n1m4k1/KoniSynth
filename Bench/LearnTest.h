@@ -13,7 +13,7 @@ using Sound = LearnButtons::Sound;
 
 constexpr float drumMachineEngine = 5.0f;
 constexpr float modelTr808 = 3.0f;
-constexpr float modelTr909 = 6.0f;
+constexpr float modelTr909 = 7.0f;
 
 // MidiLearn sin el plugin: hace de procesador, con un interruptor y una perilla como parámetros
 struct Rig

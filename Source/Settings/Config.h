@@ -169,6 +169,18 @@ static juce::File dmxRomFolder()
 
 static void setDmxRomFolder (const juce::File& folder) { setConfigText ("dmxRoms", folder.getFullPathName()); }
 
+// Igual para el Simmons SDS-V (clave sdsvRoms, ROMs/SDS-V, KONI_SDSV_ROMS): las EPROM del charles y del platillo, de
+// 4 KiB. Sin ellas, solo callan esos dos módulos
+static juce::File sdsvRomFolder()
+{
+    if (const auto env = juce::SystemStats::getEnvironmentVariable ("KONI_SDSV_ROMS", {}); env.isNotEmpty())
+        return juce::File (env);
+    auto config = openConfig();
+    return chosenOr (config != nullptr ? config->getValue ("sdsvRoms") : juce::String(), "SDS-V");
+}
+
+static void setSdsvRomFolder (const juce::File& folder) { setConfigText ("sdsvRoms", folder.getFullPathName()); }
+
 // Carpeta de firmwares del M-VAVE FM-1: una subcarpeta por firmware con sus versiones (.fwsc), p. ej. M-VAVE/FM-1_015.fwsc o
 // GHOULBOX/ghoulbox-2.4.fwsc. La elegida (clave fm1Firmware) o ROMs/FM-1. KONI_FM1_FIRMWARE (pruebas y KoniBench) la sustituye
 // sin tocar el ajuste del usuario. KoniSynth no incluye ningún firmware: los aporta el usuario

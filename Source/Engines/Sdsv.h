@@ -1027,6 +1027,14 @@ public:
         gains = targets;
     }
 
+    // Lo mismo sin cortar lo que suena: los módulos que suenan siguen como estaban. Al arrancar o repetir el DAW
+    void reseed (juce::uint64 seed)
+    {
+        for (size_t i = 0; i < voices.size(); ++i)
+            if (! voices[i].isActive())
+                voices[i].reset (KoniRandom::key (seed, (juce::uint64) i));
+    }
+
     void silence()
     {
         for (auto& voice : voices)

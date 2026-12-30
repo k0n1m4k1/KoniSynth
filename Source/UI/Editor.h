@@ -1254,40 +1254,62 @@ private:
     {
         const auto kit = koni.getDrumKit();
         if (kit == kitDmx)
-            dmxRomMenu (target);
+            showRomMenu (target, dmxRoms());
+        else if (kit == kitSdsv)
+            showRomMenu (target, sdsvRoms());
         else if (isTr7x7 (kit))
             tr727RomMenu (target);
         else
             tr909RomMenu (target);
     }
 
-    // DMX: sus 15 EPROM de sonido. La carpeta es global, como las de los demás kits
-    void dmxRomMenu (juce::Component* target)
+    // Carpeta de ROM de un kit que solo se elige, se abre y se relee. Es global, para todas las instancias
+    struct RomFolder
+    {
+        juce::String status;
+        juce::String title; // del selector de carpeta
+        juce::File folder;
+        void (KoniSynthProcessor::*use) (const juce::File&);
+        void (KoniSynthProcessor::*rescan)();
+    };
+
+    RomFolder dmxRoms() const
+    {
+        return { koni.getDmxRomStatus(), "DMX ROM folder (15 EPROM images of 4 KB)", dmxRomFolder(),
+                 &KoniSynthProcessor::setDmxFolder, &KoniSynthProcessor::rebuildDmxRoms };
+    }
+
+    RomFolder sdsvRoms() const
+    {
+        return { koni.getSdsvRomStatus(), "SDS-V ROM folder (hihat.bin and cymbal.bin, 4 KB each)", sdsvRomFolder(),
+                 &KoniSynthProcessor::setSdsvFolder, &KoniSynthProcessor::rebuildSdsvRoms };
+    }
+
+    void showRomMenu (juce::Component* target, const RomFolder& roms)
     {
         juce::PopupMenu menu;
-        const auto status = koni.getDmxRomStatus();
-        menu.addSectionHeader (status.isEmpty() ? juce::String ("Not read yet") : status);
-        menu.addItem ("Choose ROM folder...", [this] { chooseDmxRomFolder(); });
-        const auto openFolder = []
+        menu.addSectionHeader (roms.status.isEmpty() ? juce::String ("Not read yet") : roms.status);
+        menu.addItem ("Choose ROM folder...", [this, roms] { chooseRomFolder (roms); });
+        const auto openFolder = [folder = roms.folder]
         {
-            const auto folder = dmxRomFolder();
             folder.createDirectory();
             folder.startAsProcess();
         };
         menu.addItem ("Open ROM folder", openFolder);
-        menu.addItem ("Rescan", [this] { koni.rebuildDmxRoms(); });
+        menu.addItem ("Rescan", [this, roms] { (koni.*roms.rescan)(); });
         menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target != nullptr ? target : &drumSection));
     }
 
-    void chooseDmxRomFolder()
+    void chooseRomFolder (const RomFolder& roms)
     {
         const auto openFolder = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories;
-        const auto useFolder = [safe = SafePointer<KoniSynthEditor> (this)] (const juce::FileChooser& chooser)
+        const SafePointer<KoniSynthEditor> safe (this);
+        const auto useFolder = [safe, use = roms.use] (const juce::FileChooser& chooser)
         {
             if (safe != nullptr && chooser.getResult() != juce::File())
-                safe->koni.setDmxFolder (chooser.getResult());
+                (safe->koni.*use) (chooser.getResult());
         };
-        fileChooser = std::make_unique<juce::FileChooser> ("DMX ROM folder (15 EPROM images of 4 KB)", dmxRomFolder());
+        fileChooser = std::make_unique<juce::FileChooser> (roms.title, roms.folder);
         fileChooser->launchAsync (openFolder, useFolder);
     }
 

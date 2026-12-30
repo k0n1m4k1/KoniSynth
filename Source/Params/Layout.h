@@ -522,9 +522,15 @@ static APVTS::ParameterLayout createLayout()
     // por el hash de su ID (JUCE_FORCE_USE_LEGACY_PARAM_IDS = 0). El TR-707 (2026-12-12) va en su orden, antes del 727 (índice
     // 5; el 727 pasa al 6): los presets se migran (PresetManager, formato 24) y los estados guardados (KoniSynth.cpp,
     // drumModelVersion); una automatización grabada del selector cambia de significado. La DMX (2026-12-29) entra igual, en
-    // el índice 4: del TR-606 en adelante, uno más (formato 29 de los presets y atributo drumModelDmx de los estados)
+    // el índice 4: del TR-606 en adelante, uno más (formato 29 de los presets y atributo drumModelDmx de los estados).
+    // El Simmons SDS-V (2026-12-30), en el índice 6: del TR-909 en adelante, uno más (formato 30 y atributo drumModelSdsv)
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "drumModel", 1 }, "Drum Kit",
-                                                   StringArray { "Korg Mini Pops 7 (1966)", "PAiA 3750 Drum Set (1977)", "Roland CR-78 (1978)", "Roland TR-808 (1980)", "Oberheim DMX (1981)", "Roland TR-606 (1981)", "Roland TR-909 (1983)", "Roland TR-707 (1985)", "Roland TR-727 (1985)" }, 3)); // DrumMachine.h kitFromModel
+                                                   StringArray { "Korg Mini Pops 7 (1966)", "PAiA 3750 Drum Set (1977)",
+                                                                 "Roland CR-78 (1978)", "Roland TR-808 (1980)",
+                                                                 "Oberheim DMX (1981)", "Roland TR-606 (1981)",
+                                                                 "Simmons SDS-V (1981)", "Roland TR-909 (1983)",
+                                                                 "Roland TR-707 (1985)", "Roland TR-727 (1985)" },
+                                                   3)); // DrumMachine.h kitFromModel
     {
         StringArray patterns { "Off" };
         for (const auto& r : rhythmLibrary()) patterns.add (r.name);
@@ -698,6 +704,30 @@ static APVTS::ParameterLayout createLayout()
                                                    StringArray { "Hold", "Smooth" }, 0));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "dmxNoteMap", 1 }, "DMX Keys",
                                                    StringArray { "GM drum map", "24 keys (36-59)" }, 0));
+    // Simmons SDS-V (Params/SdsvParams.h): por cada módulo, la memoria elegida, los seis mandos de las memorias 2, 3 y 4,
+    // y sus dos mandos del mezclador
+    for (int module = 0; module < Sdsv::numModules; ++module)
+    {
+        const auto addKnob = [&l, &percent] (const String& id, const String& name, float start)
+        {
+            l.add (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name,
+                                                          NormalisableRange<float> (0.0f, 1.0f), start, percent));
+        };
+        const auto name = SdsvParams::shownModule (module);
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { SdsvParams::memoryId (module), 1 },
+                                                       name + " Memory",
+                                                       StringArray { "1 (factory)", "2", "3", "4" }, 0));
+        for (int memory = SdsvParams::firstEditableMemory; memory < SdsvParams::numMemories; ++memory)
+            for (int knob = 0; knob < SdsvParams::numKnobs; ++knob)
+                addKnob (SdsvParams::knobId (module, memory, knob), SdsvParams::shownKnob (module, memory, knob),
+                         SdsvParams::knobDefault (module, memory, knob));
+        addKnob (SdsvParams::sensitivityId (module), name + " Sens", SdsvParams::defaultSensitivity);
+        addKnob (SdsvParams::volumeId (module), name + " Vol", SdsvParams::defaultVolume);
+    }
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { SdsvParams::outputId, 1 }, "SDS-V Output",
+                                                   StringArray { "Mix", "Stereo" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { SdsvParams::pedalId, 1 }, "SDS-V Hi-Hat Pedal",
+                                                   StringArray { "Closed", "Open" }, 0));
     // PAiA 3750: los trimmers internos de sustain (R7, R15, R23, R31, R39; giro hacia la flecha = más sustain) y el del ruido
     // del SNARE (R48), MANUAL-NOTES.md §2.3. Por defecto, la posición de la unidad del vídeo de referencia (Paia3750::Osc)
     for (const auto& [id, name, def] : std::initializer_list<std::tuple<const char*, const char*, float>> {

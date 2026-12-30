@@ -1,9 +1,9 @@
 # KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
-# Salidas separadas de la Drum Machine (Engines/DrumOutputs.h), en los nueve kits:
+# Salidas separadas de la Drum Machine (Engines/DrumOutputs.h), en los diez kits:
 # - apagadas, no llega nada a las pistas aunque el DAW las tenga abiertas;
 # - encendidas, cada instrumento sale por la suya, la mezcla queda vacía y todas juntas suman lo mismo que la mezcla;
 # - encendidas y con las pistas cerradas, todo sigue en la mezcla.
-# Las ROM son las reconstruidas de development-roms. Las de la TR-909, que no están, son un seno
+# Las ROM son las reconstruidas de development-roms. Las de la TR-909 y el SDS-V son un seno
 import os
 import tempfile
 
@@ -31,18 +31,19 @@ KITS = {
                    (42, 11)]),
     'DMX': (4, [(36 + 3 * column, column + 1) for column in range(8)]),
     'TR-606': (5, [(36, 1), (38, 2), (41, 3), (48, 4), (49, 5), (46, 6), (42, 7)]),
-    'TR-909': (6, [(36, 1), (38, 2), (41, 3), (45, 4), (48, 5), (37, 6), (39, 7), (42, 8), (49, 9), (51, 10)]),
-    'TR-707': (7, [(36, 1), (38, 2), (41, 3), (45, 4), (48, 5), (37, 6), (39, 7), (42, 8), (49, 9), (51, 10)]),
-    'TR-727': (8, [(60, 1), (62, 2), (64, 3), (65, 4), (66, 5), (67, 6), (69, 7), (71, 8), (73, 9), (74, 10)]),
+    'SDS-V': (6, [(36, 1), (38, 2), (50, 3), (47, 4), (41, 5), (42, 6), (49, 7)]),
+    'TR-909': (7, [(36, 1), (38, 2), (41, 3), (45, 4), (48, 5), (37, 6), (39, 7), (42, 8), (49, 9), (51, 10)]),
+    'TR-707': (8, [(36, 1), (38, 2), (41, 3), (45, 4), (48, 5), (37, 6), (39, 7), (42, 8), (49, 9), (51, 10)]),
+    'TR-727': (9, [(60, 1), (62, 2), (64, 3), (65, 4), (66, 5), (67, 6), (69, 7), (71, 8), (73, 9), (74, 10)]),
 }
 
 
-def write_909_roms():
-    """Tres ROM de 32 KiB con un seno: el motor las reconoce por el tamaño y el nombre."""
+def write_sine_roms(chips, size):
+    """Una ROM con un seno por cada nombre: el motor las reconoce por el tamaño y el nombre."""
     folder = tempfile.mkdtemp()
-    angles = 2 * np.pi * np.arange(32768) / 32
+    angles = 2 * np.pi * np.arange(size) / 32
     data = bytes(np.round(127.5 + 100 * np.sin(angles)).astype(np.uint8))
-    for chip in ('c42', 'c43', 'c44'):
+    for chip in chips:
         with open(os.path.join(folder, chip + '.bin'), 'wb') as rom:
             rom.write(data)
     return folder
@@ -113,7 +114,8 @@ def check_kit(kit, model, hits):
 os.environ['KONI_DMX_ROMS'] = os.path.join(DEVELOPMENT_ROMS, 'DMX')
 os.environ['KONI_TR707_ROMS'] = os.path.join(DEVELOPMENT_ROMS, 'TR-707')
 os.environ['KONI_TR727_ROMS'] = os.path.join(DEVELOPMENT_ROMS, 'TR-727')
-os.environ['KONI_TR909_ROMS'] = write_909_roms()
+os.environ['KONI_TR909_ROMS'] = write_sine_roms(('c42', 'c43', 'c44'), 32768)
+os.environ['KONI_SDSV_ROMS'] = write_sine_roms(('hihat', 'cymbal'), 4096)
 
 for kit_name, (drum_model, kit_hits) in KITS.items():
     check_kit(kit_name, drum_model, kit_hits)

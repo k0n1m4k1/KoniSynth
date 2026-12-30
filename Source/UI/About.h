@@ -413,7 +413,8 @@ private:
                 "Casio|VL-Tone", "Dubreq|Stylophone", "Suzuki|Omnichord", "Polivoks",
                 "Nintendo|Famicom|NES|Super Nintendo|SNES|Super Famicom|Game Boy|Nintendo 64", "Sega|Mega Drive|Genesis",
                 "Sony", "Konami", "Ricoh", "Gravis|UltraSound", "Sound Blaster", "AdLib", "M-VAVE", "Moog|Minimoog",
-                "Sequential|Prophet-5", "Oberheim", "Buchla", "RCA", "Fender|Bassman|Twin Reverb", "Marshall|JCM800",
+                "Sequential|Prophet-5", "Oberheim", "Simmons|SDS-V", "Buchla", "RCA",
+                "Fender|Bassman|Twin Reverb", "Marshall|JCM800",
                 "Mesa/Boogie", "Soldano|SLO-100", "Vox", "Hohner|Clavinet", "Leslie", "EMT", "Teletronix|LA-2A",
                 "Universal Audio|1176", "Solid State Logic|SSL", "Neve", "Arturia|KeyLab", "M-Audio|Oxygen", "Serum" };
             juce::StringArray parts;
