@@ -346,6 +346,19 @@ struct Params
     std::atomic<float> pitchBend { 0.0f }, modWheel { 0.0f };
     std::atomic<float> padBend { 0.0f }; // desvío continuo del pad de KEYS, en semitonos (Midi/PadHand.h)
     float bendSemitones() const { return pitchBend.load() + padBend.load(); }
+    // Dedos de un panel táctil (Midi/TouchHands.h): lo que suma cada canal MIDI a sus notas en el Synth, en semitonos y
+    // en ganancia. En reposo, 0 y 1. Los escribe el hilo de audio al empezar el bloque, el mismo que los lee
+    std::array<float, 16> touchBend {};
+    std::array<float, 16> touchGain { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f,
+                                      1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
+    struct ThereminTouch // el último dedo apoyado, sobre el pad del Theremin (0..1)
+    {
+        bool isDown = false;
+        float x = 0.0f, y = 0.0f;
+        bool snaps = false;
+        int scaleMask = 0; // escala de Snap; 0, todas las notas
+    };
+    ThereminTouch thereminTouch;
     // Calidad del ladder del Synth aplicada (0 Classic 1x, 1 Balanced 2x + ADAA, 2 High Quality 4x). No es un parámetro: la
     // escribe el hilo de audio solo cuando no suena ninguna voz del Synth (todas las voces usan siempre el mismo modo)
     std::atomic<int> ladderQuality { 0 };

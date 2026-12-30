@@ -66,6 +66,7 @@ juce_add_plugin(KoniSynth
 
 target_sources(KoniSynth PRIVATE Source/KoniSynth.cpp Source/SimdAvx2.cpp
     Source/WinMaximiseFix.cpp # Windows: ventana maximizada con la barra de tareas a la izquierda o arriba (en otros sistemas, vacío)
+    Source/TouchpadReader.cpp # toques de un panel táctil por Raw Input (Windows; en otros sistemas, sin lector)
     Source/ThirdParty/NukedOPLL/opll.c # Nuked-OPLL, GPL-2.0+ (YM2413 / VRC7)
     Source/ThirdParty/TDA8425_emu/TDA8425_emu.c Source/ThirdParty/YM7128B_emu/YM7128B_emu.c # AdLib Gold (A. Zoppi, BSD-2-Clause)
     Source/ThirdParty/MTS-ESP/libMTSClient.cpp # cliente MTS-ESP (ODDSound), 0BSD: carga LIBMTS.dll solo si está instalada
@@ -179,6 +180,10 @@ target_link_libraries(KoniSynth
     PUBLIC  juce::juce_recommended_config_flags
             juce::juce_recommended_lto_flags
             juce::juce_recommended_warning_flags)
+
+if(WIN32)
+    target_link_libraries(KoniSynth PRIVATE hid) # descriptores HID de Source/TouchpadReader.cpp
+endif()
 
 # Banco de medida: carga el VST3 compilado y mide processBlock (ver Bench/KoniBench.cpp)
 juce_add_console_app(KoniBench PRODUCT_NAME "KoniBench")

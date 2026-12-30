@@ -25,9 +25,11 @@ public:
     std::function<void (double seconds)> onTimeChange;
     std::function<void (const juce::MouseEvent&)> onMenu;
 
-    juce::Button& addKey (const juce::String& name, int width, const juce::String& tooltip, std::function<void()> press) // de derecha a izquierda
+    // De derecha a izquierda. alwaysShown: también en las baterías
+    juce::Button& addKey (const juce::String& name, int width, const juce::String& tooltip, std::function<void()> press,
+                          bool alwaysShown = false)
     {
-        auto& key = keys.emplace_back (std::make_unique<Key> (name, width));
+        auto& key = keys.emplace_back (std::make_unique<Key> (name, width, alwaysShown));
         key->setTooltip (tooltip);
         key->onClick = std::move (press);
         addAndMakeVisible (*key);
@@ -41,11 +43,13 @@ public:
         timeSlider.setAlpha (isUsed ? 1.0f : 0.5f);
     }
 
-    void showKeys (bool shouldShow) // sin ellas, la franja solo lleva la lectura
+    void showPitchKeys (bool shouldShow) // las opciones de la altura: en las baterías no la hay
     {
         timeSlider.setVisible (shouldShow);
         for (auto& key : keys)
-            key->setVisible (shouldShow);
+            key->setVisible (shouldShow || key->alwaysShown);
+        resized();
+        repaint();
     }
 
     void setReading (const juce::String& text)
@@ -68,10 +72,14 @@ public:
         auto row = getLocalBounds().reduced (gap, 4);
         for (auto& key : keys)
         {
+            if (! key->isVisible())
+                continue;
             key->setBounds (row.removeFromRight (key->width));
             row.removeFromRight (gap);
         }
-        timeSlider.setBounds (row.removeFromRight (timeWidth));
+        if (timeSlider.isVisible())
+            timeSlider.setBounds (row.removeFromRight (timeWidth));
+        readingArea = row.withTrimmedRight (gap).withY (0).withHeight (getHeight());
     }
 
     void paint (juce::Graphics& g) override
@@ -79,12 +87,9 @@ public:
         g.fillAll (Skin::c (0xff1b1f24));
         g.setColour (Skin::white().withAlpha (0.18f));
         g.fillRect (getLocalBounds().removeFromBottom (1));
-        auto textArea = getLocalBounds().reduced (gap, 0);
-        if (timeSlider.isVisible())
-            textArea.setRight (timeSlider.getX() - gap);
         g.setColour (Skin::white().withAlpha (0.85f));
         g.setFont (juce::FontOptions (12.0f));
-        g.drawText (reading, textArea, juce::Justification::centredLeft, true);
+        g.drawText (reading, readingArea, juce::Justification::centredLeft, true);
     }
 
 private:
@@ -92,7 +97,10 @@ private:
 
     struct Key : juce::Button
     {
-        Key (const juce::String& name, int widthToUse) : juce::Button (name), width (widthToUse) {}
+        Key (const juce::String& name, int widthToUse, bool isAlwaysShown)
+            : juce::Button (name), width (widthToUse), alwaysShown (isAlwaysShown)
+        {
+        }
 
         void paintButton (juce::Graphics& g, bool isHighlighted, bool) override
         {
@@ -108,9 +116,11 @@ private:
         }
 
         const int width; // px
+        const bool alwaysShown;
     };
 
     std::vector<std::unique_ptr<Key>> keys;
     juce::Slider timeSlider;
     juce::String reading;
+    juce::Rectangle<int> readingArea; // lo que dejan libre las teclas
 };

@@ -262,7 +262,8 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         startSample (note);
         startString (juce::MidiMessage::getMidiNoteInHertz (note) * KoniTuning::ratio (note));
         bendSmoothed = params.pitchBend.load();
-        padSmoothed = params.padBend.load();
+        padSmoothed = params.padBend.load() + touchBend();
+        touchGainSmoothed = touchGain();
         modSmoothed  = params.modWheel.load() * params.modWheelDepth->load();
         cutoffKnob = cutoffKnobTarget = params.cutoff->load(); // la nota nueva empieza en el Cutoff actual, sin rampa
         filter.reset();
@@ -462,7 +463,8 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
         const auto glideMs = params.glide->load();
         const auto glideCoef = glideMs > 0.0f ? std::exp (-1.0f / (0.001f * glideMs * (float) sampleRate)) : 0.0f;
         bendTarget  = params.pitchBend.load();
-        padTarget   = params.padBend.load();
+        padTarget   = params.padBend.load() + touchBend();
+        const auto touchGainTarget = touchGain();
         modTarget   = params.modWheel.load() * params.modWheelDepth->load();
         wheelTarget = params.modWheel.load();
         const auto mpe = params.mpeOn->load() > 0.5f;
@@ -748,7 +750,9 @@ struct SynthVoice : KoniVoice // Engines/VoiceManager.h
             }
             if (level != levelTarget) // solo tras un redisparo con otra velocity (polo de 5 ms, como la rueda)
                 level += controlCoef * (levelTarget - level);
-            auto amp  = level * ampEnvValue;
+            if (touchGainSmoothed != touchGainTarget) // en reposo, 1: la salida no cambia ni un bit
+                touchGainSmoothed += controlCoef * (touchGainTarget - touchGainSmoothed);
+            auto amp  = level * ampEnvValue * touchGainSmoothed;
             float lfoOctaves = 0.0f, lfoValue = 0.0f;
             if (noiseEnvActive)
                 advanceNoiseEnv(); // aunque Noise esté a 0: la matriz puede subir su nivel a mitad de nota
@@ -4122,6 +4126,11 @@ private:
     const WavetableSlot& osc3WavetableSlot;
     double wtPhase = 0.0;
     float padTarget = 0.0f, padSmoothed = 0.0f; // pad de KEYS (semitonos)
+    // Panel táctil: lo que suma el dedo que toca el canal de esta nota (Params::touchBend y touchGain)
+    size_t touchIndex() const { return (size_t) juce::jlimit (0, 15, getPlayingChannel() - 1); }
+    float touchBend() const { return params.touchBend[touchIndex()]; }
+    float touchGain() const { return params.touchGain[touchIndex()]; }
+    float touchGainSmoothed = 1.0f;
     float bendTarget = 0.0f, modTarget = 0.0f, bendSmoothed = 0.0f, modSmoothed = 0.0f, controlCoef = 1.0f;
     float cutoffKnob = 1000.0f, cutoffKnobTarget = 1000.0f; // Cutoff (Hz) suavizado por muestra y su valor del bloque
     float glideSemis = 0.0f, pitchEnvValue = 0.0f;

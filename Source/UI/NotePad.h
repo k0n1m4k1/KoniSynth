@@ -12,7 +12,8 @@
 // Aquí solo se escriben los parámetros: los hace sonar el hilo de audio (Midi/PadHand.h, o el propio motor en el DDSP), así que
 // un mando MIDI o el DAW tocan igual que el ratón.
 // Donde cada tecla es un sonido distinto (baterías) no hay altura que deslizar: X recorre los sonidos, una franja por tecla, e
-// Y es la fuerza del golpe
+// Y es la fuerza del golpe. Un panel táctil toca ahí
+// zonas (UI/TouchpadPanel.h)
 class NotePad : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
 {
 public:
@@ -34,6 +35,8 @@ public:
         release();
     }
 
+    PadControls& getControls() { return controls; }
+
     void paint (juce::Graphics& g) override
     {
         const Skin::ScreenScope screenScope; // el pad es una pantalla: sus colores, también en el skin claro
@@ -51,6 +54,7 @@ public:
         }
         paintCursor (g);
         paintHint (g);
+        controls.paintFingers (g, padArea());
     }
 
     void resized() override { controls.resized(); }
@@ -59,7 +63,9 @@ public:
     {
         if (scene.keysPickSounds)
         {
-            if (! e.mods.isPopupMenu())
+            if (e.mods.isPopupMenu())
+                showDrumMenu();
+            else
                 strikeAt (e.position);
             return;
         }
@@ -227,6 +233,17 @@ private:
         return { start, start + span };
     }
 
+    void showDrumMenu()
+    {
+        juce::PopupMenu menu;
+        menu.addItem ("Touchpad...", [safe = juce::Component::SafePointer<NotePad> (this)]
+        {
+            if (safe != nullptr)
+                safe->controls.openTouchpad();
+        });
+        menu.showMenuAsync ({});
+    }
+
     float stripWidth() const { return (float) getWidth() / (float) (scene.highNote - scene.lowNote + 1); }
 
     void strikeAt (juce::Point<float> position)
@@ -368,7 +385,7 @@ private:
             return;
         auto hint = "Click & drag: X = pitch, Y = " + controls.getVertical().name().toLowerCase() + ". Right-click: options";
         if (scene.keysPickSounds)
-            hint = "Click & drag: X = sounds, Y = force";
+            hint = "Click & drag: X = sounds, Y = force. TOUCHPAD: play with your fingers";
         if (scene.isSilent)
             hint = "No model loaded for this family: the pad is silent";
         g.setFont (textFont());
@@ -383,7 +400,7 @@ private:
         if (latest == scene)
             return;
         scene = std::move (latest);
-        controls.showKeys (! scene.keysPickSounds);
+        controls.showPitchKeys (! scene.keysPickSounds);
         controls.setReading (readingText());
         repaint();
     }

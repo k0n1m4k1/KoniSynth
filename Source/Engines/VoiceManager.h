@@ -35,6 +35,7 @@ struct KoniVoice
 
     int getCurrentlyPlayingNote() const noexcept { return currentlyPlayingNote; }
     bool isPlayingChannel (int midiChannel) const noexcept { return currentPlayingMidiChannel == midiChannel; }
+    int getPlayingChannel() const noexcept { return currentPlayingMidiChannel; } // 1..16; 0 sin nota
     bool isVoiceActive() const noexcept { return currentlyPlayingNote >= 0; }
     double getSampleRate() const noexcept { return currentSampleRate; }
     bool isKeyDown() const noexcept { return keyIsDown; }

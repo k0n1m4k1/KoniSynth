@@ -150,6 +150,7 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "Midi/Controllers/ArturiaKeyLab88Mk3.h"
 
 #include "Midi/PadHand.h"
+#include "Midi/TouchHands.h" // dedos de un panel táctil sobre el pad X/Y
 #include "Midi/Arpeggiator.h"
 
 #include "Midi/StepSequencer.h"
@@ -1233,6 +1234,54 @@ public:
         params.padBend = padHand.offset();
     }
 
+    // Dedos de un panel táctil sobre el pad X/Y (Midi/TouchHands.h): sus notas se añaden a las del bloque. El Theremin,
+    // de una sola voz, lee él mismo el último dedo; en las baterías tocan zonas (Midi/TouchpadDrums.h)
+    void playTouchHands (juce::MidiBuffer& midi)
+    {
+        constexpr int thereminIndex = 1;
+        const auto snaps = touchSnaps.load (std::memory_order_relaxed);
+        auto scaleMask = 0; // todas las notas
+        if ((int) params.scaleMode->load() != ScaleQuantizer::off)
+            scaleMask = ScaleQuantizer::absoluteMask ((int) params.scaleType->load(), (int) params.scaleRoot->load());
+        const auto isTheremin = (int) params.engine->load() == thereminIndex;
+        const auto newest = isTheremin ? touchFingers.newest() : TouchFingers::Finger {};
+        params.thereminTouch = { newest.isDown, newest.x, newest.y, snaps, scaleMask };
+
+        for (const auto metadata : midi)
+            if (const auto message = metadata.getMessage(); message.isNoteOn())
+                touchHands.rest (message.getChannel());
+
+        TouchHands::Input input;
+        input.range = PadHand::Range::fromOctaves ((int) params.padLow->load(), (int) params.padHigh->load());
+        input.scaleMask = scaleMask;
+        input.snapsToNotes = snaps;
+        input.slides = voicesFollowChannels();
+        input.isActive = ! isTheremin && ! keysPickSounds();
+        touchHands.advance (touchFingers, input, [&] (const juce::MidiMessage& message)
+        {
+            midi.addEvent (message, 0);
+            keyboardState.processNextMidiEvent (message); // el piano en pantalla la muestra
+        });
+        for (size_t channel = 0; channel < params.touchBend.size(); ++channel)
+        {
+            const auto& voice = touchHands.voiceOf ((int) channel + 1);
+            params.touchBend[channel] = voice.offset;
+            params.touchGain[channel] = voice.gain;
+        }
+    }
+
+    // El Synth con una voz (o un grupo de Unison) por nota: cada una puede seguir a su dedo. El arpegiador, el
+    // secuenciador y Chord Memory hacen notas nuevas, que ya no son de ningún dedo
+    bool voicesFollowChannels() const
+    {
+        constexpr int synthIndex = 0, polyMode = 0, unisonMode = 3;
+        const auto mode = params.activeVoiceMode();
+        const auto hasOwnVoices = mode == polyMode || (mode == unisonMode && params.unisonPoly);
+        const auto isOn = [] (const std::atomic<float>* option) { return option->load() > 0.5f; };
+        const auto makesNotes = isOn (params.arpOn) || isOn (params.seqOn) || isOn (params.chordOn);
+        return (int) params.engine->load() == synthIndex && hasOwnVoices && ! makesNotes;
+    }
+
     void silencePad (const char* levelId) // suelta la nota que mantiene ese pad
     {
         if (auto* level = apvts.getParameter (levelId); level->getValue() > 0.0f)
@@ -1523,6 +1572,7 @@ public:
         }
         else
             keyboardState.processNextMidiBuffer (midi, 0, numSamples, true); // mezcla las notas del teclado en pantalla
+        playTouchHands (midi);
         playPadHand (midi, numSamples, noteOns() > 0);
         if (agentInControl)
         {
@@ -3701,6 +3751,10 @@ public:
     // los motores (controlador, asignaciones, pantalla y .mid), para dibujarlas
     std::array<std::atomic<int>, MidiLearn::wheelCount> screenWheel { -1, -1 };
     PadHand padHand;         // altura y nivel del pad X/Y (UI/NotePad.h)
+    TouchFingers touchFingers;            // los dedos del panel táctil sobre él (UI/TouchpadPlayer.h)
+    TouchHands touchHands;                // y las notas que tocan
+    std::atomic<bool> touchSnaps { false }; // con SNAP, de nota en nota
+    const void* touchpadOwner = nullptr;  // el pad que recibe el panel táctil; solo del hilo de mensajes
     int padEngine = -1;        // el motor del último bloque; -1, ninguno aún
     const char* soundingPad = nullptr; // el nivel del pad que sonaba en él; nulo, ninguno
     int padWheel = 8192;       // último pitch bend mandado por sendPadBend
@@ -3859,6 +3913,7 @@ private:
         silencePad ("padY");
         silencePad ("thereminVolume");
         padHand.reset();
+        touchHands.forgetNotes();
         allVoicesOff();
         keyboardState.allNotesOff (0); // suelta también las teclas pulsadas en pantalla
         agentSession.revokeRequested.store (true); // PANIC también cierra la sesión del agente (AgentSession::tick)
@@ -5066,6 +5121,7 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/PanelSwitch.h"    // interruptor deslizante de los paneles de Theremin y Stylophone
 #include "UI/CommonControls.h" // qué controles comunes no actúan en cada motor (ScaleBar, PlayDock)
 #include "UI/ScaleBar.h"
+#include "UI/TouchpadPlayer.h" // panel táctil sobre los pads X/Y
 #include "UI/PadControls.h" // opciones y menú comunes a los pads X/Y
 #include "UI/ThereminPad.h"
 #include "UI/ThereminPanel.h"  // panel del motor Theremin con la estética del aparato (tras ModViews: LfoView)
@@ -5102,6 +5158,10 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/SettingsPanel.h"
 #include "UI/ControllerSetupPanel.h"
 #include "UI/MidiMappingsPanel.h"
+#include "UI/DrumSounds.h"     // golpes de cada kit con su nota (tras RhythmEditor: nombres de los carriles)
+#include "UI/TouchpadDeviceBox.h" // elegir el panel táctil
+#include "UI/TouchpadPanel.h"     // sus zonas en las baterías
+#include "UI/TouchpadAreaPanel.h" // y su área en los demás motores
 #include "UI/NotePad.h" // pad X/Y de KEYS (tras ScaleBar: la escala que marca)
 
 #include "UI/AgentCard.h"

@@ -29,6 +29,8 @@ public:
         setMouseCursor (juce::MouseCursor::CrosshairCursor);
     }
 
+    PadControls& getControls() { return controls; }
+
     void paint (juce::Graphics& g) override
     {
         const Skin::ScreenScope screenScope; // pantalla o aparato: sus colores, también en el skin claro
@@ -89,6 +91,7 @@ public:
         }
 
         controls.paintMarks (g, r);
+        controls.paintFingers (g, r);
 
         if (! held && volumeValue <= 0.0f)
         {

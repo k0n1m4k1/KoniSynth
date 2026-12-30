@@ -496,6 +496,7 @@ public:
         // parámetro que el Drift de Oscillator. El pad va dentro, abajo y a todo el ancho: una sola pieza. FLOAT (franja de la
         // tapa derecha) abre además una copia en su ventana (padMode 2); la del panel sigue tocando
         thereminPanel.setPad (pad);
+        connectTouchpad (pad);
         for (auto* b : { &thereminPanel.floatButton, &styloPanel.floatButton })
             b->onClick = [this] // al cerrar, vuelve al modo de antes (Docked u Hidden)
             {
@@ -1962,8 +1963,32 @@ private:
     std::unique_ptr<juce::Component> makeKeysPad (int forEngine)
     {
         if (forEngine == 1)
-            return std::make_unique<ThereminPad> (koni.apvts);
-        return std::make_unique<NotePad> (koni);
+            return withTouchpad (std::make_unique<ThereminPad> (koni.apvts));
+        return withTouchpad (std::make_unique<NotePad> (koni));
+    }
+
+    // Los pads X/Y no conocen el editor: aquí se les da cómo abrir el diálogo del panel táctil
+    template <typename Pad>
+    void connectTouchpad (Pad& xyPad)
+    {
+        xyPad.getControls().onTouchpad = [this, &xyPad] { openTouchpadPanel (xyPad); };
+    }
+
+    template <typename Pad>
+    std::unique_ptr<juce::Component> withTouchpad (std::unique_ptr<Pad> xyPad)
+    {
+        connectTouchpad (*xyPad);
+        return xyPad;
+    }
+
+    void openTouchpadPanel (juce::Component& xyPad) // en las baterías, zonas; en lo demás, el área del pad que recorre
+    {
+        if (CommonControls::keysPickSounds (koni.apvts))
+            openPanel ("Touchpad drum pads", std::make_unique<TouchpadDrumPanel> (koni),
+                       TouchpadDrumPanel::preferredWidth, TouchpadDrumPanel::preferredHeight);
+        else
+            openPanel ("Touchpad on the pad", std::make_unique<TouchpadAreaPanel> (koni, xyPad),
+                       TouchpadAreaPanel::preferredWidth, TouchpadAreaPanel::preferredHeight);
     }
 
     // El pad de KEYS es el del motor elegido: se rehace al cambiar de motor o al pasar a la ventana de KEYS, y se quita al volver
@@ -2019,7 +2044,7 @@ private:
         if (wanted < 0)
             return;
         std::unique_ptr<juce::Component> body;
-        if (wanted == 1) body = std::make_unique<ThereminPad> (koni.apvts);
+        if (wanted == 1) body = withTouchpad (std::make_unique<ThereminPad> (koni.apvts));
         else             body = std::make_unique<StylophonePad> (koni);
         floatingPad = std::make_unique<SurfaceWindow> (wanted == 1 ? "KoniSynth Theremin" : "KoniSynth Stylophone", std::move (body),
                                                        wanted == 1 ? 900 : 1000, wanted == 1 ? 300 : 160,

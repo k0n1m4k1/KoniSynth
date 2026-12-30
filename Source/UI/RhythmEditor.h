@@ -172,9 +172,6 @@ public:
             setCell (lane, step, paintValue);
     }
 
-private:
-    struct Lane { DrumSlot slot; juce::String name; };
-
     static juce::String drumLaneName (int s)
     {
         static const char* names[] = { "Bass Drum", "Snare", "Rim Shot", "Hand Clap", "Closed Hat", "Open Hat", "Cymbal", "Cowbell",
@@ -230,6 +227,9 @@ private:
         }
         return drumLaneName (s);
     }
+
+private:
+    struct Lane { DrumSlot slot; juce::String name; };
 
     // Filas de la rejilla. Caja de ritmos: los carriles del kit elegido (los instrumentos del aparato, drumKitInfo), con el
     // nombre de lo que suena en él; Omnichord: los de sus cinco voces (BD, SD, CL, HH, CY) y su bajo. En los dos, además, todo carril que el

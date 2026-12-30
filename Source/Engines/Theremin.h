@@ -112,6 +112,7 @@ struct Theremin
             // Fuente: el pad (parámetros) o las notas MIDI, la última que se haya usado
             auto x = p.thereminPitch->load(), vol = p.thereminVolume->load();
             if (x != lastPadPitch || vol != lastPadVolume) { midiOwns = false; lastPadPitch = x; lastPadVolume = vol; }
+            followTouch (p, physical, range, x, vol);
             if (midiOwns)
             {
                 vol = numHeld > 0 ? midiVelocity : 0.0f;
@@ -134,6 +135,48 @@ struct Theremin
     }
 
 private:
+    // Un dedo en el panel táctil manda sobre el pad y sobre las notas. Al levantarlo el tono se queda donde estaba
+    // mientras el volumen cae, hasta que se toque de otra forma
+    void followTouch (const Params& p, bool physical, double range, float& x, float& vol)
+    {
+        const auto& touch = p.thereminTouch;
+        if (touch.isDown)
+        {
+            touchOwns = true;
+            midiOwns = false;
+            touchX = touch.snaps ? nearestNotePosition (touch.x, touch.scaleMask, physical, range, p) : touch.x;
+        }
+        else if (midiOwns || vol > 0.0f)
+        {
+            touchOwns = false;
+        }
+        if (! touchOwns)
+            return;
+        x = touchX;
+        vol = touch.isDown ? touch.y : 0.0f;
+    }
+
+    // Snap: la posición (0..1) de la nota más cercana al dedo, como en el pad (UI/ThereminPad.h)
+    float nearestNotePosition (float hand, int scaleMask, bool physical, double range, const Params& p)
+    {
+        constexpr int lowestPhysicalNote = 24; // en Physical se puede bajar de C3
+        const auto lock = (double) p.thereminLock->load();
+        const auto topNote = lowNote + (int) std::floor (12.0 * range);
+        auto best = -1.0f;
+        for (int note = physical ? lowestPhysicalNote : lowNote; note <= topNote; ++note)
+        {
+            if (scaleMask != 0 && ((scaleMask >> (note % 12)) & 1) == 0)
+                continue;
+            const auto hz = 440.0 * std::exp2 ((note - 69) / 12.0);
+            const auto position = physical ? (double) field.xForBeat (std::sqrt (hz * hz + lock * lock))
+                                           : (note - lowNote) / (12.0 * range);
+            const auto candidate = (float) juce::jlimit (0.0, 1.0, position);
+            if (best < 0.0f || std::abs (candidate - hand) < std::abs (best - hand))
+                best = candidate;
+        }
+        return best < 0.0f ? hand : best;
+    }
+
     void handleMidi (const juce::MidiMessage& m)
     {
         if (m.isNoteOn())
@@ -304,4 +347,6 @@ private:
     int numHeld = 0;
     float midiVelocity = 0.0f, lastPadPitch = -1.0f, lastPadVolume = -1.0f;
     bool midiOwns = false;
+    bool touchOwns = false; // el tono es del último dedo del panel táctil
+    float touchX = 0.0f;
 };

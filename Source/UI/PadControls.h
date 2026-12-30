@@ -35,13 +35,18 @@ public:
                                  whileAlive ([this] { togglePath(); }))),
           transitionKey (strip.addKey ("TRANSITION", 96, "Transition: with Snap or Hold, the note glides to the point you click. Default: off.",
                                        whileAlive ([this] { toggleTransition(); }))),
+          touchpadKey (strip.addKey ("TOUCHPAD", 84,
+                                     "Play this pad with your fingers on a precision touchpad. Lit: a touchpad is "
+                                     "chosen. Default: off.",
+                                     [this] { openTouchpad(); }, true)),
+          touchpad (processor),
           range (std::move (pitchRange)), changed (std::move (onChange))
     {
         strip.onTimeChange = [this] (double seconds) { options.setTravelTime (seconds); };
         strip.onMenu = [this] (const juce::MouseEvent& click) { showMenu (click); };
         pad.addAndMakeVisible (strip);
         showOptions();
-        startTimerHz (idleRate);
+        startTimerHz (restingRate());
     }
 
     // Destruido a medio gesto o de camino: no deja el gesto abierto. Si se cierra el editor, la nota llega ya a su destino; si ha
@@ -57,7 +62,23 @@ public:
     }
 
     void resized() { strip.setBounds (pad.getLocalBounds().removeFromTop (stripHeight)); }
-    void showKeys (bool shouldShow) { strip.showKeys (shouldShow); }
+    void showPitchKeys (bool shouldShow) { strip.showPitchKeys (shouldShow); }
+
+    //==========================================================================
+    // Panel táctil (UI/TouchpadPlayer.h): sus dedos tocan el pad que esté a la vista
+    std::function<void()> onTouchpad; // abre su diálogo, que depende del motor
+
+    void openTouchpad()
+    {
+        if (onTouchpad)
+            onTouchpad();
+    }
+
+    void paintFingers (juce::Graphics& g, juce::Rectangle<float> area) const
+    {
+        if (touchpad.isPlayingFingers())
+            paintTouchFingers (g, koni.touchFingers, area);
+    }
 
     void setReading (const juce::String& text) // la lectura de la franja; mientras aprende un joystick, sus instrucciones
     {
@@ -153,11 +174,13 @@ public:
         addMidiLearnItems (menu, koni.midiLearn, pitch.getParameterIndex(), "Pitch (X)");
         addMidiLearnItems (menu, koni.midiLearn, vertical.learnTarget(), vertical.name() + " (Y)");
         menu.addItem ("MIDI Learn joystick (X, then Y)", whileAlive ([this] { joystick.start(); }));
+        menu.addSeparator();
+        menu.addItem ("Touchpad...", whileAlive ([this] { openTouchpad(); }));
         menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (juce::Rectangle<int> (1, 1).withPosition (click.getScreenPosition())));
     }
 
 private:
-    static constexpr int idleRate = 10, travelRate = 60; // Hz
+    static constexpr int idleRate = 10, touchpadRate = 30, travelRate = 60; // Hz
 
     //==========================================================================
     // Menú
@@ -360,7 +383,7 @@ private:
     void stopTravel()
     {
         isTravelling = false;
-        startTimerHz (idleRate);
+        startTimerHz (restingRate());
     }
 
     //==========================================================================
@@ -419,8 +442,23 @@ private:
         changed();
     }
 
+    int restingRate() const { return touchpad.isConnected() ? touchpadRate : idleRate; } // para ver los dedos
+
+    bool followTouchpad() // true si hay dedos que dibujar, o si se acaba de ir el último
+    {
+        touchpad.update (pad.isShowing(), CommonControls::keysPickSounds (koni.apvts));
+        koni.touchSnaps = isSnapOn();
+        touchpadKey.setToggleState (touchpad.isConnected(), juce::dontSendNotification);
+        if (! isTravelling && getTimerInterval() != 1000 / restingRate())
+            startTimerHz (restingRate()); // se acaba de elegir o de quitar
+        const auto hasFingers = touchpad.isPlayingFingers() && koni.touchFingers.newest().isDown;
+        return std::exchange (hadFingers, hasFingers) || hasFingers;
+    }
+
     void timerCallback() override
     {
+        if (followTouchpad())
+            changed();
         path.turnOffIfSilenced (isSounding(), held);
         const auto hasNewPrompt = joystick.advance();
         const auto handMoves = isTravelling;
@@ -440,7 +478,9 @@ private:
     PadPath path;
     PadJoystick joystick;
     PadStrip strip;
-    juce::Button &snapKey, &holdKey, &pathKey, &transitionKey; // de la franja: tras ella
+    juce::Button &snapKey, &holdKey, &pathKey, &transitionKey, &touchpadKey; // de la franja: tras ella
+    TouchpadPlayer touchpad;
+    bool hadFingers = false;
     juce::String reading;
 
     GlidingAxis across, up; // la mano: X e Y
