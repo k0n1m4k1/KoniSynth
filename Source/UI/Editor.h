@@ -704,7 +704,7 @@ public:
         // Bass Station Rack: igual (UI/BassStationPanel.h)
         bassStationSection.withBody (bassStationPanel, 0, 1450);
         bassStationPanel.make = [this] { return std::make_unique<BassStationPanel> (koni); };
-        // DDSP Neural Network: un módulo de 2U con sus tres tableros en pestañas a su izquierda (UI/DdspTabs.h)
+        // DDSP Neural Network: un módulo de 2U con sus cuatro tableros en pestañas a su izquierda (UI/DdspTabs.h)
         ddspSection.withBody (ddspPanel, 0, 1530).withResetSource ([] { return DdspUi::extraIds(); });
         ddspSection.bodyFlush = true;
         ddspPanel.make = [this] { return std::make_unique<DdspBoards> (ddspUi(), ddspActions()); };

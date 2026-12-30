@@ -219,7 +219,8 @@ inline void PanelState::refresh (bool force)
     ++ticks;
     const auto familiesChanged = readFamiliesIfChanged();
     const auto settingsChanged = haveSettingsChanged();
-    auto changed = force || familiesChanged || settingsChanged;
+    const auto lyricsChanged = readLyricsIfChanged();
+    auto changed = force || familiesChanged || settingsChanged || lyricsChanged;
     needsTestNote = needsTestNote || changed;
 
     const auto isShowing = std::any_of (views.begin(), views.end(), [] (const View* view) { return view->isShowing(); });

@@ -140,10 +140,14 @@ struct KeyRow : Control, juce::SettableTooltipClient
         WheelGate::enable (*this);
     }
 
+    // Una fila que reúne dos parámetros (Sing: solfeo y letra) dice cuál está elegida y qué hace cada una
+    std::function<int()> chosenKey;
+    std::function<void (int)> chooseKey;
+
     void refresh() override
     {
         Control::refresh();
-        const Shown latest { state->value (id), state->familiesStamp, state->familyIndex() };
+        const Shown latest { state->value (id), state->familiesStamp, state->familyIndex(), chosenKey ? chosenKey() : none };
         if (std::exchange (shown, latest) != latest)
             repaint();
     }
@@ -168,7 +172,12 @@ struct KeyRow : Control, juce::SettableTooltipClient
     {
         if (e.mods.isPopupMenu())
             return;
-        if (const auto clicked = optionAt (e.position / scale); clicked != none)
+        const auto clicked = optionAt (e.position / scale);
+        if (clicked == none)
+            return;
+        if (chooseKey)
+            chooseKey (clicked);
+        else
             state->choose (id, options()[(size_t) clicked].value);
     }
 
@@ -191,7 +200,7 @@ private:
     struct Shown
     {
         float value = -1.0f;
-        int familiesStamp = -1, family = -1;
+        int familiesStamp = -1, family = -1, key = none;
         bool operator== (const Shown&) const = default;
     };
 
@@ -220,6 +229,8 @@ private:
 
     bool isChosen (const std::vector<Option>& list, int index) const // un valor por encima de la última (otra familia) cae en ella
     {
+        if (chosenKey)
+            return chosenKey() == index;
         const auto current = state->value (id);
         const auto value = list[(size_t) index].value;
         const auto isLast = index == (int) list.size() - 1;

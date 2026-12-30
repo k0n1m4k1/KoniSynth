@@ -215,7 +215,8 @@ public:
         };
         perfMacros.attach (apvts);
         undoHistory.attach (*this, apvts, { PerfMacros::mapProp, PerfMacros::namesProp, chipMacrosProp, mdMacrosProp, snesMacrosProp,
-                                            "presetName", "presetFactory", "dx7Voice", "dx7Bank", "fm1Firmware", ansUserProp });
+                                            "presetName", "presetFactory", "dx7Voice", "dx7Bank", "fm1Firmware", ansUserProp,
+                                            ddspLyricsProp, ddspLyricsEditsProp });
         presetManager.onBulkChange = [this] (bool begin) { if (begin) undoHistory.beginGroup(); else undoHistory.endGroup(); };
 
         migrateLegacyConfig(); // .txt de ajustes de versiones anteriores -> config.settings (Settings/Config.h)
@@ -519,6 +520,15 @@ public:
     bool isDdspNative() const { return ddspEngine.nativeMath.load(); }
     void setDdspNative (bool native) { apvts.state.setProperty (ddspMathProp, native ? 1 : 0, nullptr); ddspEngine.nativeMath = native; }
     DataSlot<Ddsp::Bank> ddspSlot; // la UI lo lee con withCurrent
+
+    // Letra de las voces (Engines/DdspLyrics.h): el texto y las sílabas corregidas a mano, con el proyecto y los presets
+    static constexpr const char* ddspLyricsProp = "ddspLyrics";
+    static constexpr const char* ddspLyricsEditsProp = "ddspLyricsEdits";
+    DataSlot<Ddsp::Lyrics::Score> ddspLyricsSlot; // la UI la lee con withCurrent
+
+    void singDdspFrom (int syllable) { ddspEngine.lyricsRequest = syllable; } // la próxima tecla, desde esa sílaba
+    void rewindDdspLyrics() { ddspEngine.lyricsRequest = DdspEngine::rewindLyrics; } // cualquier hilo
+
     // Nota de prueba del panel, en un motor suyo (hilo de mensajes): lo que sale de la red con los parámetros actuales
     void previewDdsp (DdspEngine& e, const Ddsp::Bank* bank, int key, float vel) const { e.preview (params, bank, key, vel); }
 
@@ -1057,6 +1067,7 @@ public:
         updateAnsScore(); // la partitura existe antes del primer bloque (no espera al temporizador)
         updateBuiltInWavetable();
         updateMacros();
+        updateDdspLyrics();
         perfMacros.update();
         flanger.prepare (sampleRate);
         freqShifter.prepare (sampleRate);
@@ -1639,6 +1650,10 @@ public:
                     host.playing = pos->getIsPlaying();
                     if (const auto ts = pos->getTimeInSamples()) hostSamples = *ts;
                 }
+            const auto isRolling = host.playing || sessionTransport.isPlaying();
+            if (isRolling && ! wasRolling)
+                rewindDdspLyrics(); // al arrancar, la letra desde el principio
+            wasRolling = isRolling;
             params.tempoBpm = host.bpm.value_or ((double) params.arpBpm->load());
             // Ritmos de los motores emulados (VL-1, Omnichord, Drum Machine): con Sync siguen al host si da BPM y PPQ
             // (StepClock / VL1); si no, su reloj propio, y el display enseña ese tempo
@@ -1857,7 +1872,7 @@ public:
                 allVoicesOff();
                 ddspEngine.reset();
             }
-            ddspEngine.render (buffer, midi, params, ddspSlot.current.load());
+            ddspEngine.render (buffer, midi, params, ddspSlot.current.load(), ddspLyricsSlot.current.load());
         }
         else if (aelitaOn)
         {
@@ -2488,6 +2503,7 @@ public:
         mt32Engine.slot.blocksDone.fetch_add (1, std::memory_order_release);
         gusEngine.slot.blocksDone.fetch_add (1, std::memory_order_release);
         ddspSlot.blocksDone.fetch_add (1, std::memory_order_release);
+        ddspLyricsSlot.blocksDone.fetch_add (1, std::memory_order_release);
         drumMachine.rom909.blocksDone.fetch_add (1, std::memory_order_release);
         drumMachine.rom727.blocksDone.fetch_add (1, std::memory_order_release);
         drumMachine.rom707.blocksDone.fetch_add (1, std::memory_order_release);
@@ -4349,6 +4365,9 @@ private:
     AnsSlot ansSlot;
     MacroSlot chipMacroSlot, mdMacroSlot, snesMacroSlot;
     std::array<juce::int64, 3> macroHash { -1, -1, -1 };
+    juce::String ddspLyricsSource;     // de lo que salió la letra publicada
+    juce::uint64 ddspLyricsCount = 0;  // letras publicadas
+    bool wasRolling = false;           // hilo de audio: el host o el transporte propio, en el bloque anterior
     int ansShown = -1;
     juce::int64 ansUserHash = 0;
     std::atomic<int> ansVersion { 0 };
@@ -4648,6 +4667,7 @@ private:
         if ((int) params.engine->load() == 18 && ! ddspBuilt)
             rebuildDdsp(); // y los modelos, con el DDSP elegido
         ddspSlot.collect();
+        ddspLyricsSlot.collect();
         if (wantsTr909Roms() && ! tr909RomsBuilt)
             rebuildTr909Roms(); // y las ROM del TR-909, con ese kit elegido
         if (wantsTr727Roms() && ! tr727RomsBuilt)
@@ -4686,6 +4706,7 @@ private:
             fm1Tried = false;
         }
         updateMacros();
+        updateDdspLyrics();
         perfMacros.update();
         updateBuiltInWavetable();
         refreshFxOrder(); // un preset cargado puede traer otro orden de la cadena de efectos
@@ -4832,6 +4853,21 @@ private:
                 loaded = table;
             }
         }
+    }
+
+    // Letra del DDSP: se vuelve a leer cuando cambian el texto, las correcciones o la pronunciación. Hilo de mensajes o prepare
+    void updateDdspLyrics()
+    {
+        const auto text = apvts.state.getProperty (ddspLyricsProp).toString();
+        const auto edits = apvts.state.getProperty (ddspLyricsEditsProp).toString();
+        const auto language = juce::roundToInt (params.ddspLyricsLanguage->load());
+        const auto source = juce::String (language) + "\n" + edits + "\n" + text;
+        if (source == ddspLyricsSource)
+            return;
+        ddspLyricsSource = source;
+        auto score = Ddsp::Lyrics::ScoreWriter::write (text, language, edits);
+        score->id = ++ddspLyricsCount;
+        ddspLyricsSlot.replace (std::move (score));
     }
 
     // Macros por frame (Dsp/FrameMacro.h): texto en las propiedades de estado "chipMacros", "mdMacros" y "snesMacros"; se
@@ -5197,7 +5233,7 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/AlisaPanel.h"      // panel del motor Alisa: una cara por modelo, 1377 y 1387
 #include "UI/BassStationPanel.h" // panel del Novation Bass Station Rack
 #include "UI/DdspPanel.h"       // panel del motor DDSP Neural Network (maqueta User/UI/DDSP-ML v3_C)
-#include "UI/DdspTabs.h"        // sus tres tableros en un módulo con pestañas (tras SourceTabs: paintFolderTab)
+#include "UI/DdspTabs.h"        // sus cuatro tableros en un módulo con pestañas (tras SourceTabs: paintFolderTab)
 #include "UI/Mt32Panel.h"       // panel del motor Roland MT-32 con el frontal del aparato (tras Displays: Mt32Lcd, y ChipPanel)
 #include "UI/OplBoardPanel.h"   // panel del motor OPL: la placa de cada modelo (tras ChipPanel: ChipButton, RackSurface)
 #include "UI/GusPanel.h"        // panel del motor Gravis UltraSound: la tarjeta (tras Displays: GusDisplay)

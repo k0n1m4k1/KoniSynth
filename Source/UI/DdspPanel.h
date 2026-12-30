@@ -6,6 +6,7 @@
 #include "DdspVoiceViews.h"
 #include "DdspArticulationViews.h"
 #include "DdspToneViews.h"
+#include "DdspLyricsViews.h"
 #include "DdspPitchViews.h"
 #include "DdspLoudnessViews.h"
 #include "DdspEnsembleViews.h"
@@ -13,7 +14,7 @@
 #include "DdspDialogs.h"
 
 //==============================================================================
-// Panel del DDSP Neural Network (motor 18): sus tres tableros, en las coordenadas de la maqueta. Cada sección dibuja lo que hacen
+// Panel del DDSP Neural Network (motor 18): sus cuatro tableros, en las coordenadas de la maqueta. Cada sección dibuja lo que hacen
 // sus mandos; los rombos se arrastran. Espectro, vectores, activaciones y capas son los del motor (Monitor); lo que es un dibujo
 // sin medida detrás lo dice ("illustrative")
 namespace DdspUi
@@ -217,6 +218,100 @@ inline std::unique_ptr<Board> makeArtBoard (std::shared_ptr<PanelState> state, c
     addTechniqueControls (*board, actions);
     addToneSection (*board);
     addVoicesSection (*board);
+    return board;
+}
+
+//==============================================================================
+// Lyrics: el texto, sus sílabas y la elegida
+inline void paintLyricsBoard (Pen& pen)
+{
+    pen.section (35, 3, 470, 464, "Lyrics");
+    pen.text (45, 376, "PRONUNCIATION", Face::tiny, labelText);
+    paintCaptions (pen, 45, 426, 15, { "One line = one phrase.   -  splits a word (um-ras).   _  holds the vowel one more note.",
+                                       "Loose syllables work too: mau, pum, con, leb. Saved with the project and the preset." });
+
+    pen.section (511, 3, 660, 464, "Syllables");
+    pen.text (521, 309, "EACH KEY SINGS", Face::tiny, labelText);
+    pen.text (799, 309, "LEGATO NOTES", Face::tiny, labelText);
+    pen.text (521, 358, "ORDER", Face::tiny, labelText);
+    pen.text (799, 358, "AT THE END", Face::tiny, labelText);
+    paintCaptions (pen, 521, 412, 15, { "Word, Phrase: hold the key and it sings them whole, at Speed; the last vowel stays until you release.",
+                                        "Rnd: another syllable or word of Line, never the same twice in a row. The notes of a chord share the syllable.",
+                                        "Click a syllable to edit it, double-click to sing from there. Dashed: sung with the nearest sounds." });
+
+    pen.section (1177, 3, 418, 464, "Edit Syllable");
+    pen.text (1187, 175, "START", Face::tiny, labelText);
+    pen.text (1187, 221, "SECOND LETTER (tra, qua)", Face::tiny, labelText);
+    pen.text (1419, 221, "VOWEL", Face::tiny, labelText);
+    pen.text (1187, 267, "END, ON RELEASE", Face::tiny, labelText);
+    paintCaptions (pen, 1275, 372, 15, { "Amount: how marked all the consonants are.", "Y is the sound of yo and llama, J of jota, G of gato,", "Z of zapato. N + I: the ny of canyon." });
+}
+
+inline void addSingRow (Board& board, PanelState& state) // Do Re Mi y la letra se excluyen: una fila para los dos parámetros
+{
+    constexpr int lyricsKey = 3; // tras las tres opciones de ddspSolfege
+    auto& row = board.keyRow ("ddspLyricsOn", { 45, 31, 450, 28 }, { { "Off", "" }, { "Do Re Mi", "" }, { "Tonal Do", "" }, { "Lyrics", "" } });
+    row.chosenKey = [&state] { return state.isOn ("ddspLyricsOn") ? lyricsKey : state.choice ("ddspSolfege"); };
+    row.chooseKey = [&state] (int key)
+    {
+        auto& history = state.koni.undoHistory;
+        const auto singsLyrics = key == lyricsKey;
+        history.beginGroup(); // los dos parámetros, un solo paso
+        state.choose ("ddspLyricsOn", singsLyrics ? 1.0f : 0.0f);
+        state.choose ("ddspSolfege", singsLyrics ? 0.0f : (float) key);
+        history.endGroup();
+    };
+}
+
+inline void addTextSection (Board& board, PanelState& state)
+{
+    addSingRow (board, state);
+    auto& editor = board.component (std::make_unique<LyricsEditor> (state.koni), { 45, 67, 450, 292 });
+    board.keyRow ("ddspLyricsLanguage", { 45, 382, 320, 26 }, { { "Latin", "" }, { "Classical", "" }, { "Spanish", "" }, { "As written", "" } });
+    board.button ("Example text", 375, 383, 120, "Replace the text with an example in Latin. Undo brings yours back.", [&editor] { editor.write (lyricsExample); });
+}
+
+inline void addSyllablesSection (Board& board, PanelState& state)
+{
+    board.view ({ 861, 6, 300, 18 }, onChange, onPlate, paintLyricsSummary);
+    board.view ({ 521, 31, 640, 262 }, live, onScreen, [flow = std::make_shared<SyllableFlow>()] (PanelState& panel, Pen& pen, View& view, float width, float height)
+    {
+        flow->paint (panel, pen, view, width, height);
+    });
+    board.keyRow ("ddspLyricsUnit", { 521, 314, 270, 26 }, { { "Syllable", "" }, { "Word", "" }, { "Phrase", "" } });
+    board.keyRow ("ddspLyricsLegato", { 799, 314, 150, 26 }, { { "Next", "" }, { "Hold", "" } });
+    board.keyRow ("ddspLyricsOrder", { 521, 363, 270, 26 }, { { "In order", "" }, { "Rnd syllable", "" }, { "Rnd word", "" } });
+    board.keyRow ("ddspLyricsEnd", { 799, 363, 150, 26 }, { { "Loop", "" }, { "Hold", "" }, { "Stop", "" } });
+    board.button ("Rewind", 955, 364, 58, "The next key sings the first syllable of Line. Starting the transport does it too.", [&state] { state.koni.rewindDdspLyrics(); });
+    board.dials (Dial::Kind::normal, { { "ddspLyricsLine", 1052, 350, "Line" }, { "ddspLyricsSpeed", 1130, 350, "Speed" } });
+}
+
+inline void addLetterRow (Board& board, juce::Rectangle<float> area, LetterRow letters)
+{
+    const auto row = std::make_shared<const LetterRow> (std::move (letters));
+    board.view (area, onChange, onPlate, [row] (PanelState& state, Pen& pen, View& view, float width, float height) { row->paint (state, pen, view, width, height); });
+}
+
+inline void addEditSection (Board& board, PanelState& state)
+{
+    board.view ({ 1335, 6, 250, 18 }, onChange, onPlate, paintSelectedName);
+    board.view ({ 1187, 31, 398, 128 }, onChange, onScreen, paintSyllableShape);
+    addLetterRow (board, { 1187, 180, 398, 26 }, startRow());
+    addLetterRow (board, { 1187, 226, 222, 26 }, secondRow());
+    addLetterRow (board, { 1419, 226, 166, 26 }, vowelRow());
+    addLetterRow (board, { 1187, 272, 398, 26 }, endRow());
+    board.button ("Back to the written text", 1187, 308, 180, "Forget the changes made by hand to this syllable.", [&state] { state.restoreSyllable(); });
+    board.view ({ 1380, 306, 205, 30 }, onChange, onPlate, paintNearNote);
+    board.dial ("ddspConsonantAmount", 1225, 386, "Amount");
+}
+
+inline std::unique_ptr<Board> makeLyricsBoard (std::shared_ptr<PanelState> state)
+{
+    auto board = makeRackBoard (state);
+    board->paintBackground = paintLyricsBoard;
+    addTextSection (*board, *state);
+    addSyllablesSection (*board, *state);
+    addEditSection (*board, *state);
     return board;
 }
 

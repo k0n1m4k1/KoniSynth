@@ -539,10 +539,12 @@ public:
     // y la memoria del FM-1 ("fm1Memory", Base64: lo que su firmware guardó con SAVE; Engines/Fm1.h)
     // y el acorde aprendido de Chord Memory ("chordLearned": intervalos separados por comas; Midi/ChordMemory.h)
     // y las asignaciones de MIDI learn del preset ("midiMap": "param=src;...", KoniSynthProcessor::syncPresetLearn)
-    static const std::array<const char*, 13>& textProperties()
+    // y la letra de las voces del DDSP con sus correcciones (Engines/DdspLyrics.h)
+    static const std::array<const char*, 15>& textProperties()
     {
-        static const std::array<const char*, 13> list { "chipMacros", "mdMacros", "snesMacros", "perfMacros", "perfMacroNames", "dx7Voice", "fxOrder",
-                                                        "modalRecipe", "dx7Bank", "fm1Firmware", "fm1Memory", "chordLearned", "midiMap" };
+        static const std::array<const char*, 15> list { "chipMacros", "mdMacros", "snesMacros", "perfMacros", "perfMacroNames", "dx7Voice", "fxOrder",
+                                                        "modalRecipe", "dx7Bank", "fm1Firmware", "fm1Memory", "chordLearned", "midiMap",
+                                                        "ddspLyrics", "ddspLyricsEdits" };
         return list;
     }
 

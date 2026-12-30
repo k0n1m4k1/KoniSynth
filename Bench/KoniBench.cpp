@@ -30,6 +30,9 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include <thread>
 #include "../Source/SimdUnison.h"
 #include "../Source/Engines/DdspModel.h" // ddsptest: decodificador DDSP contra una referencia (sin el plugin)
+#include "../Source/Engines/DdspConsonants.h"
+#include "../Source/Engines/DdspLyrics.h" // lyricstest: la letra del DDSP (sin el plugin)
+#include "../Source/Engines/DdspLyricsReader.h"
 #include "../Source/Agent/AudioTap.h" // taptest: reloj de la captura del agente con lectores concurrentes (sin el plugin)
 #include "../Source/Dsp/StepClock.h"
 #include "../Source/Engines/PaiaSequencer.h" // paiatest: secuenciador de la PAiA 3750 (sin el plugin)
@@ -501,6 +504,140 @@ int render (juce::AudioPluginInstance& plugin, int argc, char** argv)
     if (editorSeconds > 0.0)
         return showEditor (plugin, editorSeconds);
     return 0;
+}
+
+// lyricstest: la letra del DDSP sin el plugin. Texto -> sílabas en las cuatro pronunciaciones, correcciones y orden de lectura
+juce::String syllablesOf (const Ddsp::Lyrics::Score& score) // "in|tra|ui|mus", con "/" entre palabras
+{
+    juce::String names;
+    for (int index = 0; index < score.size(); ++index)
+    {
+        if (index > 0)
+            names += score.at (index).word == score.at (index - 1).word ? "|" : "/";
+        names += Ddsp::Lyrics::nameOf (score.at (index));
+    }
+    return names;
+}
+
+// Lo que cantan numKeys teclas seguidas: sílabas sin separar, y un espacio entre teclas. El sorteo es una cuenta fija
+juce::String keysOf (const Ddsp::Lyrics::Score& score, const Ddsp::Lyrics::ReaderSettings& settings, int numKeys)
+{
+    Ddsp::Lyrics::Reader reader;
+    juce::Random random (1);
+    const auto drawOther = [&random] (int before, int count)
+    {
+        const auto excludes = before >= 0 && before < count;
+        const auto picked = random.nextInt (excludes ? count - 1 : count);
+        return excludes && picked >= before ? picked + 1 : picked;
+    };
+    juce::StringArray keys;
+    for (int key = 0; key < numKeys; ++key)
+    {
+        const auto passage = reader.next (score, settings, drawOther);
+        juce::String sung;
+        if (passage.isHeld)
+            sung = "held";
+        else if (passage.isOver)
+            sung = "over";
+        else
+            for (int index = passage.first; index <= passage.last; ++index)
+                sung += Ddsp::Lyrics::nameOf (score.at (index));
+        keys.add (sung);
+    }
+    return keys.joinIntoString (" ");
+}
+
+int lyricsTest()
+{
+    using namespace Ddsp::Lyrics;
+    int fails = 0;
+    const auto check = [&fails] (const juce::String& got, const juce::String& wanted, const char* what)
+    {
+        const auto isRight = got == wanted;
+        std::printf ("%s  %s: %s%s\n", isRight ? "OK   " : "FALLO", what, got.toRawUTF8(), isRight ? "" : (" (esperado " + wanted + ")").toRawUTF8());
+        fails += isRight ? 0 : 1;
+    };
+    const auto split = [] (const char* text, int language) { return syllablesOf (*ScoreWriter::write (juce::String::fromUTF8 (text), language, {})); };
+
+    // Latín: la V es una u breve; «um-ras» se parte a mano
+    check (split ("intravimus limen lumen", churchLatin), "in|tra|ui|mus/li|men/lu|men", "Limen");
+    check (split ("salva me, pacem meum", churchLatin), "sal|ua/me/pa|chem/me|um", "V, c suave y -eum");
+    check (split ("redemptio _ _ salva", churchLatin), "rre|dem|ti|o|_|_/sal|ua", "alargar");
+    check (split ("lumen _", churchLatin), "lu|me|_n", "alargar se lleva el final");
+    check (split ("qua laus agnus hic", churchLatin), "kua/laus/a|nius/ik", "qu, au, gn, h");
+    check (split ("per um-ras", churchLatin), "per/um|ras", "partir a mano");
+    check (split ("est stella", churchLatin), "es/stel|la", "grupo inicial st");
+    check (split ("caeli coelum c\xc3\xa6li", churchLatin), "che|li/che|lum/che|li", "ae, oe y æ");
+    check (split ("po\xc3\xab" "ta f\xc5\x93" "dus", churchLatin), "po|e|ta/fe|dus", "la diéresis separa; œ");
+    check (split ("sanguis lingua exiguus", churchLatin), "san|guis/lin|gua/ek|si|gu|us", "gu ante vocal");
+    check (split ("Iubilate eius quia filiorum pii", churchLatin), "iu|bi|la|te/e|ius/kui|a/fi|li|o|rum/pi|i", "i consonante");
+    check (split ("alleluia Maria", churchLatin), "al|le|lu|ia/ma|ri|a", "i entre vocales y tras consonante");
+    // Latín clásico
+    check (split ("Cicero caeli coepit", classicalLatin), "ki|ke|ro/kae|li/koe|pit", "c dura, ae y oe");
+    check (split ("regina agnomen sanguis", classicalLatin), "rre|gi|na/ag|no|men/san|guis", "g dura y gn");
+    check (split ("po\xc3\xab" "ta c\xc3\xa6li", classicalLatin), "po|e|ta/kae|li", "ë no es æ");
+    check (split ("Volvo Gaius philosophia", classicalLatin), "uol|uo/ga|ius/pi|lo|so|pi|a", "v, i y ph");
+    // Español de Castilla
+    check (split ("jota gente gato guerra", spanish), "jo|ta/jen|te/ga|to/ge|rra", "j, g y gu");
+    check (split ("yo llama calle rey", spanish), "yo/ya|ma/ka|ye/rrei", "y, ll");
+    check (split ("zapato cielo maza", spanish), "za|pa|to/zie|lo/ma|za", "z y c suave");
+    check (split ("ma\xc3\xb1" "ana ni\xc3\xb1o", spanish), "ma|nia|na/ni|nio", "ñ");
+    check (split ("d\xc3\xad" "a tierra agua prueba", spanish), "di|a/tie|rra/a|gua/pru|e|ba", "diptongos e hiatos");
+    check (split ("mau, pum, con, leb", spanish), "mau/pum/kon/leb", "sílabas sueltas");
+    check (split ("mau, pum, con, leb", churchLatin), "mau/pum/kon/leb", "sílabas sueltas en latín");
+    check (split ("cara rosa honra tres amor", spanish), "ka|ra/rro|sa/on|rra/tres/a|mor", "r suave y fuerte");
+    check (split ("Ky-ri-e En-ri-que", spanish), "ki|ri|e/en|rri|ke", "la r tras un guion");
+    check (split ("rara carro", asWritten), "ra|ra/ka|rro", "como se escribe, rr es la fuerte");
+    const auto softness = [] (const char* words, int language) // una cifra por sílaba: 1, no llega a cerrar
+    {
+        juce::String marks;
+        const auto score = ScoreWriter::write (words, language, {});
+        for (const auto& syllable : score->syllables)
+            marks << (syllable.isSoft ? "1" : "0");
+        return marks;
+    };
+    check (softness ("dedo lobo\nboga", spanish), "010101", "d, b y g entre vocales; duras al empezar la frase");
+    check (softness ("ambos aldea algo", spanish), "0000001", "duras tras m y l, menos la g");
+    check (softness ("domine deus", churchLatin), "00000", "en latín cierran");
+    check (split ("vino zeta", asWritten), "vi|no/ze|ta", "como se escribe");
+    check (split ("  ,;. \n\n 123 ", churchLatin), "", "sin letras");
+
+    // Correcciones: solo valen si en ese lugar sigue la misma sílaba
+    const auto original = ScoreWriter::write ("salva me", churchLatin, {});
+    auto edited = original->written[1];
+    edited.vowel = vowelO;
+    Edits edits;
+    edits.set (1, original->written[1], edited);
+    check (syllablesOf (*ScoreWriter::write ("salva me", churchLatin, edits.toText())), "sal|uo/me", "corregir");
+    check (syllablesOf (*ScoreWriter::write ("lumen me", churchLatin, edits.toText())), "lu|men/me", "la corrección no pasa a otra sílaba");
+
+    // Orden de lectura
+    const auto score = ScoreWriter::write ("limen lumen\nfides pura", churchLatin, {});
+    const auto keys = [&score] (int unit, int order, int ending, int line, int count) { return keysOf (*score, { unit, order, ending, line }, count); };
+    check (keys (unitSyllable, inOrder, endLoop, 1, 9), "li men lu men fi des pu ra li", "una sílaba por tecla, en bucle");
+    check (keys (unitWord, inOrder, endLoop, 1, 5), "limen lumen fides pura limen", "una palabra por tecla");
+    check (keys (unitPhrase, inOrder, endLoop, 1, 3), "limenlumen fidespura limenlumen", "una frase por tecla");
+    check (keys (unitWord, inOrder, endLoop, 2, 3), "fides pura fides", "desde la línea 2");
+    check (keys (unitWord, inOrder, endHold, 2, 3), "fides pura held", "al acabar, la última vocal");
+    check (keys (unitWord, inOrder, endStop, 2, 4), "fides pura over over", "al acabar, silencio");
+    check (keys (unitWord, inOrder, endLoop, 32, 2), "fides pura", "una línea que no existe es la última");
+    check (keys (unitWord, randomWord, endLoop, 1, 4), "limen lumen limen lumen", "al azar nunca repite (dos palabras: se alternan)");
+
+    // Al azar por sílabas: ninguna repetida seguida, todas de su línea
+    const auto drawn = juce::StringArray::fromTokens (keys (unitSyllable, randomSyllable, endLoop, 2, 400), " ", {});
+    int repeats = 0, outsiders = 0;
+    const juce::StringArray secondLine { "fi", "des", "pu", "ra" };
+    for (int index = 0; index < drawn.size(); ++index)
+    {
+        repeats += index > 0 && drawn[index] == drawn[index - 1] ? 1 : 0;
+        outsiders += secondLine.contains (drawn[index]) ? 0 : 1;
+    }
+    check (juce::String (repeats) + " " + juce::String (outsiders), "0 0", "400 al azar: repetidas y de otra línea");
+
+    const auto single = ScoreWriter::write ("mau", churchLatin, {});
+    check (keysOf (*single, { unitSyllable, randomSyllable, endLoop, 1 }, 3), "mau mau mau", "al azar con una sola sílaba");
+    std::printf ("lyricstest: %d fallos\n", fails);
+    return fails == 0 ? 0 : 1;
 }
 
 // undotest: procesador mínimo con 2 parámetros y el mismo UndoHistory del plugin; gestos, propiedad y carga agrupada
@@ -2338,6 +2475,8 @@ int main (int argc, char** argv)
                             juce::File::getCurrentWorkingDirectory().getChildFile (argv[3]));
     if (argc >= 2 && juce::String (argv[1]) == "taptest")
         return tapTest();
+    if (argc >= 2 && juce::String (argv[1]) == "lyricstest")
+        return lyricsTest();
     if (argc >= 2 && juce::String (argv[1]) == "sattest")
         return satTest();
     if (argc >= 4 && juce::String (argv[1]) == "ddsptest")

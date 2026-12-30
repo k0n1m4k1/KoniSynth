@@ -35,6 +35,12 @@ struct DdspControls
     float consonantAmount = 1.0f;
     int solfege = solfegeOff;       // cada nota canta su nombre: manda sobre las dos
 
+    // Letra: manda sobre todo lo anterior
+    bool lyrics = false;
+    Ddsp::Lyrics::ReaderSettings lyricsReader;
+    float syllableSeconds = 0.25f;  // con una palabra o una frase por tecla
+    bool legatoHoldsSyllable = false;
+
     // Técnica vocal y esfuerzo
     int techA = 0, techB = 2;
     float techBlend = 0.0f, onsetTech = 0.0f, onsetTime = 0.12f, releaseTech = 0.0f;
@@ -76,13 +82,15 @@ struct DdspControls
 
     bool layered() const { return ensembleOn && ensembleMode != satbSolo; }
     bool satb() const { return ensembleOn && ensembleMode != unison; }
-    bool choosesVowel() const { return randomVowel || solfege != solfegeOff; }
+    bool choosesVowel() const { return lyrics || randomVowel || solfege != solfegeOff; }
+    bool slursNotes() const { return harmony() || polyMode != poly; } // una nota pisada continúa la anterior
     bool harmony() const { return satb() && partAssign == autoHarmony; }
 
     void read (const Params& p)
     {
         readVoice (p);
         readArticulation (p);
+        readLyrics (p);
         readPitch (p);
         readLoudnessAndTone (p);
         readEnsemble (p);
@@ -138,6 +146,17 @@ private:
         velocityEffort = percent (p.ddspVelEffort);
         touchEffort = percent (p.ddspAtEffort);
         expressionEffort = percent (p.ddspExprEffort);
+    }
+
+    void readLyrics (const Params& p)
+    {
+        lyrics = isOn (p.ddspLyricsOn);
+        lyricsReader.unit = index (p.ddspLyricsUnit);
+        lyricsReader.order = index (p.ddspLyricsOrder);
+        lyricsReader.ending = index (p.ddspLyricsEnd);
+        lyricsReader.line = index (p.ddspLyricsLine);
+        syllableSeconds = 1.0f / number (p.ddspLyricsSpeed);
+        legatoHoldsSyllable = index (p.ddspLyricsLegato) == Ddsp::Lyrics::legatoHold;
     }
 
     void readPitch (const Params& p)

@@ -9,6 +9,13 @@ namespace DdspUi
 {
 inline void paintColourSummary (PanelState& state, Pen& pen, View&, float, float)
 {
+    if (state.isLyrics())
+    {
+        const auto singing = state.sungSyllable();
+        const auto now = singing == DdspEngine::noSyllable ? juce::String ("play a note") : "now " + Ddsp::Lyrics::nameOf (state.lyrics.at (singing));
+        pen.text (0, 16, dotted ("Lyrics ~ " + now), Face::mono, trace);
+        return;
+    }
     if (state.isSolfege())
     {
         const auto name = state.sungName();

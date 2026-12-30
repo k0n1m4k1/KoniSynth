@@ -94,6 +94,9 @@ struct Board : juce::Component, RackSurface, private juce::Timer
         return add (views, std::make_unique<View> (state, refresh, backdrop, std::move (painter)), area);
     }
 
+    template <typename Piece>
+    Piece& component (std::unique_ptr<Piece> piece, juce::Rectangle<float> area) { return add (others, std::move (piece), area); }
+
     //==========================================================================
     void paint (juce::Graphics& g) override
     {
@@ -184,6 +187,7 @@ private:
     std::vector<std::unique_ptr<Control>> controls;
     std::vector<std::unique_ptr<ActionButton>> buttons;
     std::vector<std::unique_ptr<TwoWaySwitch>> switches;
+    std::vector<std::unique_ptr<juce::Component>> others;
     float stretchX = 1.0f, stretchY = 1.0f, scale = 1.0f;
 };
 } // namespace DdspUi
