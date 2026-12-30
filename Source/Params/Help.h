@@ -106,7 +106,9 @@ static juce::String paramHelp (const juce::String& id)
                     "DDSP Neural Network: voices, strings, brass, woodwinds and saxophones from a small neural network, with your own model files.\n"
                     "Aelita: Soviet monophonic synth, three voices on the same note, with a four-octave unison.\n"
                     "Alisa: two Soviet monophonic synths, the 1377 with a wave folder and the 1387 with two "
-                    "oscillators." },
+                    "oscillators.\n"
+                    "Bass Station Rack: Novation's monophonic analogue bass module of the 1990s, two oscillators and "
+                    "a 12 or 24 dB filter." },
         { "pvVoice", "Play one note at a time (Mono) or two (Duo).\n"
                      "Duo: the lowest key goes to VCO2 and the highest to VCO1, as on the original.\n"
                      "With Poly on, this switch has no effect: each voice plays both VCOs on its own note." },
@@ -570,7 +572,8 @@ static juce::String paramHelp (const juce::String& id)
                          "the memory of the drum machine (its own patterns are on its panel).\n"
                          "Off: play the kit from the keys only.\n"
                          "The rhythms are KoniSynth's own, in each style, then the classic TR-909 dance patterns "
-                         "(transcribed from recordings, not factory patterns).\n"
+                         "(transcribed from recordings, not factory patterns), Latin percussion and the 20 factory "
+                         "rhythms of the Mini Pops 7.\n"
                          "User 1-8: your own rhythms, one MIDI file each (drums on channel 10, General MIDI notes) in "
                          "the KoniSynth settings folder, rhythms/Drum Machine/User 1.mid ... User 8.mid. Edit them in "
                          "any sequencer and they reload by themselves. An empty slot plays nothing." },
@@ -2467,6 +2470,8 @@ static juce::String paramHelp (const juce::String& id)
         return AelitaParams::help (id);
     if (id.startsWith ("al"))
         return AlisaParams::help (id);
+    if (id.startsWith ("bs"))
+        return BassStationParams::help (id);
     // Pasos del secuenciador (stepNote1..32, stepOn1..32, stepTie1..32)
     // Operadores FM: fm<N><campo>
     if (id.startsWith ("fm") && id.length() > 3 && juce::CharacterFunctions::isDigit (id[2]))

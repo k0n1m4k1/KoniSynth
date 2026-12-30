@@ -7203,8 +7203,7 @@ struct MiniPopsFace : DkFace
             juce::String tip = juce::String ("Rhythm key: ") + blackRow()[i].name + " (black row) / " + redRow()[i].name + " (red row); the "
                                "row switch at the right chooses. A click latches the rhythm (Pattern); a second latched key plays with "
                                "it (+ Pattern), the Mini Pops trick of holding two keys; a click on a latched key releases it.\n"
-                               "The Mini Pops 7 patterns are not published: the keys play the KoniSynth rhythms of the same name "
-                               "from the Rhythm Library, written in each style.";
+                               "They are the original rhythms, read from the diode matrix of the factory circuit diagram.";
             if (blackIndex == 0) tip << "\n" << blackRow()[i].name << ": " << DkLook::noPattern;
             if (redIndex == 0) tip << "\n" << redRow()[i].name << ": " << DkLook::noPattern;
             auto& k = key (kx + (float) i * kp + kw * 0.5f, 454, kw, 68, keyColour, tip);
@@ -7322,20 +7321,37 @@ private:
     struct Name { const char* name; const char* pattern; };
     static constexpr float kx = 60.0f, kp = 86.0f, kw = 82.0f;
 
-    // Nombres impresos en el aparato ("MERINGUE" incluido) y el patrón de KoniSynth de cada uno ("" = ninguno con ese nombre)
+    // Nombres impresos en el aparato ("MERINGUE" incluido) y su ritmo de fábrica en la biblioteca (miniPopsRhythms)
     static const std::array<Name, 10>& blackRow()
     {
-        static const std::array<Name, 10> list { { { "WALTZ", "Waltz" }, { "SAMBA", "Samba" }, { "MAMBO", "Mambo" }, { "RUMBA", "Rumba" },
-                                                   { "TANGO", "Tango" }, { "BOSSANOVA", "Bossa Nova" }, { "ROCK 1", "Rock 1" },
-                                                   { "ROCK 3", "" }, { "MARCH 2/4", "March" }, { "SWING", "Swing" } } };
+        static const std::array<Name, 10> list { {
+            { "WALTZ", "Mini Pops Waltz" },
+            { "SAMBA", "Mini Pops Samba" },
+            { "MAMBO", "Mini Pops Mambo" },
+            { "RUMBA", "Mini Pops Rumba" },
+            { "TANGO", "Mini Pops Tango" },
+            { "BOSSANOVA", "Mini Pops Bossa Nova" },
+            { "ROCK 1", "Mini Pops Rock 1" },
+            { "ROCK 3", "Mini Pops Rock 3" },
+            { "MARCH 2/4", "Mini Pops March 2/4" },
+            { "SWING", "Mini Pops Swing" },
+        } };
         return list;
     }
     static const std::array<Name, 10>& redRow()
     {
-        static const std::array<Name, 10> list { { { "JAZZ WALTZ", "Jazz Waltz" }, { "MERINGUE", "Merengue" }, { "CHA CHA", "Cha-Cha" },
-                                                   { "BEGUINE", "Beguine" }, { "HABANERA", "Habanera" }, { "SLOW ROCK", "Slow Rock" },
-                                                   { "ROCK 2", "Rock 2" }, { "ROCK 4", "Rock 4" }, { "MARCH 6/8", "March 6/8" },
-                                                   { "LATIN SWING", "Latin Swing" } } };
+        static const std::array<Name, 10> list { {
+            { "JAZZ WALTZ", "Mini Pops Jazz Waltz" },
+            { "MERINGUE", "Mini Pops Meringue" },
+            { "CHA CHA", "Mini Pops Cha Cha" },
+            { "BEGUINE", "Mini Pops Beguine" },
+            { "HABANERA", "Mini Pops Habanera" },
+            { "SLOW ROCK", "Mini Pops Slow Rock" },
+            { "ROCK 2", "Mini Pops Rock 2" },
+            { "ROCK 4", "Mini Pops Rock 4" },
+            { "MARCH 6/8", "Mini Pops March 6/8" },
+            { "LATIN SWING", "Mini Pops Latin Swing" },
+        } };
         return list;
     }
 
@@ -7716,16 +7732,26 @@ struct DkSoftware : juce::Component
             if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (apvts.getParameter (id)))
                 box->addItemList (choice->choices, 1); // los items deben existir antes del attachment
             box->alphabetical = true;
-            // Origen de cada ritmo de la Rhythm Library (RhythmPatterns.h rhythmLibrary: propios, clásicos del 909, latinos;
-            // detrás, User 1-8): ninguno es un ritmo de fábrica de un aparato, que van en las teclas de su panel
-            box->itemGroup = [] (int i)
+            // Origen de cada ritmo de la Rhythm Library (RhythmPatterns.h rhythmLibrary: propios, clásicos del 909, latinos y
+            // los de fábrica de la Mini Pops 7; detrás, User 1-8). Los de fábrica de los demás aparatos van en su panel
+            box->itemGroup = [] (int item)
             {
-                const auto own = (int) drumPatterns().size(), classics = (int) tr909Classics().size(), lib = (int) rhythmLibrary().size();
-                return i <= 0 ? -1 : i <= own ? 0 : i <= own + classics ? 1 : i <= lib ? 2 : 3;
+                if (item <= 0)
+                    return -1;
+                const std::array<size_t, 4> groupSizes { drumPatterns().size(), tr909Classics().size(),
+                                                         latinPercussion().size(), miniPopsRhythms().size() };
+                auto lastOfGroup = 0;
+                for (size_t group = 0; group < groupSizes.size(); ++group)
+                {
+                    lastOfGroup += (int) groupSizes[group];
+                    if (item <= lastOfGroup)
+                        return (int) group;
+                }
+                return (int) groupSizes.size(); // User 1-8
             };
             box->groupNames = { "KoniSynth rhythms (own patterns, not from a drum machine)",
                                 "TR-909 dance classics (transcribed from recordings)", "Latin percussion (KoniSynth, for the TR-727 set)",
-                                "User rhythms" };
+                                "Korg Mini Pops 7 factory rhythms (read from its diode matrix)", "User rhythms" };
             box->setTooltip (paramTooltip (apvts, id));
             addAndMakeVisible (*box);
             menus.push_back (std::make_unique<ParamMenu> (apvts, id, *box));
@@ -8347,11 +8373,9 @@ public:
 
     void resized() override
     {
-        // Lateral: ancho fijo en px de diseño escalado con el alto (no crece en anchura); la cara, el resto. La
-        // proporción depende del kit: por eso se aplica aquí y no en la sección
+        // Lateral: ancho fijo en px de diseño escalado con el alto (no crece en anchura); la cara, el resto
         constexpr float faceGap = 8.0f;
-        const auto kitWidth = DkSoftware::auxW + faceGap + face().designW;
-        auto area = PanelProportions::fit (getLocalBounds(), kitWidth / designH);
+        auto area = PanelProportions::fit (getLocalBounds(), PanelProportions::maximized);
         const auto s = (float) area.getHeight() / designH;
         software.setBounds (area.removeFromLeft (juce::jmin (getWidth() / 3, juce::roundToInt (DkSoftware::auxW * s))));
         area.removeFromLeft (juce::roundToInt (faceGap * s));

@@ -50,12 +50,12 @@ for name, args in (('Drum Machine, patrón 5', ['--param=engine=5', '--param=dru
     c.check(before > 1e-3 and stopped == 0 and again > 1e-3,
             '%-28s antes %6.1f dBFS; parado %6.1f dBFS hasta la nota; con ella %6.1f dBFS' % (name, db(before), db(stopped), db(again)))
 
-# Otro ritmo tras el panic: vuelve en el bloque del CC (CC aprendido: drumPattern 67 opciones, 20/127 -> 10; omniRhythm 21,
-# 40/127 -> 6). El mismo ritmo (10/127 -> 5, ya elegido): sigue parado
+# Otro ritmo tras el panic: vuelve en el bloque del CC (CC aprendido: drumPattern 87 opciones, 20/127 -> 14; omniRhythm 21,
+# 40/127 -> 6). El mismo ritmo (7/127 -> 5, ya elegido): sigue parado
 CHANGE = int(2.0 * FS)
 for name, args, cc in (('Drum Machine, otro ritmo', ['--param=engine=5', '--param=drumPattern=5', '--learn=21:drumPattern'], 20),
                        ('Omnichord, otro ritmo', ['--param=engine=4', '--param=omniRhythm=1', '--learn=21:omniRhythm'], 40),
-                       ('Drum Machine, mismo ritmo', ['--param=engine=5', '--param=drumPattern=5', '--learn=21:drumPattern'], 10)):
+                       ('Drum Machine, mismo ritmo', ['--param=engine=5', '--param=drumPattern=5', '--learn=21:drumPattern'], 7)):
     x = peak(args, 3.2, ['cc:1.0:120:0:1', 'cc:2.0:21:%d:1' % cc])
     change_block = (CHANGE // BS) * BS
     stopped, again = x[START + BS:change_block].max(), x[change_block:].max()

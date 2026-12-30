@@ -25,6 +25,8 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "Params/AelitaParams.h"
 #include "Engines/Alisa.h"    // ídem
 #include "Params/AlisaParams.h"
+#include "Engines/BassStation.h" // ídem
+#include "Params/BassStationParams.h"
 #include "Params/Layout.h"
 
 #include "Params/Help.h"
@@ -116,6 +118,7 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "Midi/SplitAtEvents.h"   // reparto del bloque entre sus mensajes MIDI: Aelita y Alisa
 #include "Engines/AelitaEngine.h" // Aelita (motor 19): parámetros y MIDI de Engines/Aelita.h
 #include "Engines/AlisaEngine.h"  // Alisa 1377 y 1387 (motor 20): parámetros y MIDI de Engines/Alisa.h
+#include "Engines/BassStationEngine.h" // Novation Bass Station Rack (motor 21): ídem de Engines/BassStation.h
 
 #include "Engines/Ans.h"
 
@@ -958,6 +961,7 @@ public:
     }
     float getWheelMod() const { return params.modWheel.load(); }
     float getAlisaLampGlow() const { return alisa.lampGlow(); } // piloto del modulador, de 0 a 1
+    bool isBassStationLfoLit() const { return bassStation.isLfoLit(); } // piloto SPEED
 
     // Hilo de audio: tras el render del motor, antes de los efectos (la cola de un eco no enciende el LED de la consola)
     void markEngineSound (const juce::AudioBuffer<float>& b)
@@ -1019,6 +1023,7 @@ public:
         minimoog.prepare (sampleRate);
         aelita.prepare (sampleRate);
         alisa.prepare (sampleRate);
+        bassStation.prepare (sampleRate);
         ddspEngine.prepare (sampleRate);
         ansEngine.prepare (sampleRate);
         easterEgg.prepare (sampleRate);
@@ -1722,6 +1727,7 @@ public:
         const auto ddspOn = engine == 18;
         const auto aelitaOn = engine == 19;
         const auto alisaOn = engine == 20;
+        const auto bassStationOn = engine == 21;
         if (thereminOn)
         {
             if (! thereminWasOn)
@@ -1871,6 +1877,15 @@ public:
             }
             alisa.render (buffer, midi, params);
         }
+        else if (bassStationOn)
+        {
+            if (! bassStationWasOn)
+            {
+                allVoicesOff();
+                bassStation.reset();
+            }
+            bassStation.render (buffer, midi, params, inputMono.data()); // la entrada, a EXTERNAL AUDIO INPUT
+        }
         else if (n64On)
         {
             if (! n64WasOn)
@@ -2008,6 +2023,7 @@ public:
         ddspWasOn = ddspOn;
         aelitaWasOn = aelitaOn;
         alisaWasOn = alisaOn;
+        bassStationWasOn = bassStationOn;
 
         // Captura "engine" del agente: la salida del motor con sus efectos propios, antes de todo lo añadido (Agent/AudioTap.h)
         if (auto* tap = agentTapActive.load (std::memory_order_acquire))
@@ -2622,6 +2638,8 @@ public:
             xml->setAttribute (dmxAttribute, 1);       // drumModel con la DMX en el 4; sin la marca, un índice menos desde el 4
             // drumModel con el SDS-V en el 6; sin la marca, un índice menos desde el 6
             xml->setAttribute (sdsvAttribute, 1);
+            // Los 20 ritmos de la Mini Pops 7 tras los latinos; sin la marca, User 1 = 59
+            xml->setAttribute (rhythms78Attribute, 1);
             xml->setAttribute (format27Attribute, 1);  // ancho propio de Osc 2 y Feedback con la ley del preamplificador (formato 27)
         xml->setAttribute (glottalAttribute, 1);   // tablas con Glottal (LF) en el 6; sin la marca, User File era el 6
             // Melodía grabada del VL-1: con el proyecto, como la que mantienen las pilas del aparato; no en los presets
@@ -2659,6 +2677,7 @@ public:
     static constexpr const char* rhythms33Attribute = "rhythms33";
     static constexpr const char* rhythms46Attribute = "rhythms46";
     static constexpr const char* rhythms58Attribute = "rhythms58";
+    static constexpr const char* rhythms78Attribute = "rhythms78";
     static constexpr const char* tr707Attribute = "drumModel707";
     static constexpr const char* paiaAttribute = "drumModelPaia";
     static constexpr const char* dmxAttribute = "drumModelDmx";
@@ -3142,6 +3161,15 @@ public:
                         if (auto* m = xml->getChildByAttribute ("id", id))
                             m->setAttribute ("value", PresetManager::drumPatternFromFormat22 (juce::roundToInt (m->getDoubleAttribute ("value"))));
                 xml->removeAttribute (rhythms58Attribute);
+                // Anteriores a los ritmos de la Mini Pops 7 en la lista: User 1-8 suben 20
+                if (xml->getIntAttribute (rhythms78Attribute, 0) != 1)
+                    for (const auto* id : { "drumPattern", "drumPattern2" })
+                        if (auto* pattern = xml->getChildByAttribute ("id", id))
+                        {
+                            const auto oldIndex = juce::roundToInt (pattern->getDoubleAttribute ("value"));
+                            pattern->setAttribute ("value", PresetManager::drumPatternFromFormat30 (oldIndex));
+                        }
+                xml->removeAttribute (rhythms78Attribute);
                 if (xml->getIntAttribute (tr707Attribute, 0) != 1) // anteriores al TR-707 en drumModel: el 727 pasa de 5 a 6
                     if (auto* m = xml->getChildByAttribute ("id", "drumModel"))
                         m->setAttribute ("value", PresetManager::drumModelFromFormat23 (juce::roundToInt (m->getDoubleAttribute ("value"))));
@@ -3503,6 +3531,7 @@ private:
             polivoks.reseed (seedFor (4)); ansEngine.reseed (seedFor (5)); arp.reseed (seedFor (6)); minimoog.reseed (seedFor (10)); ddspEngine.reseed (seedFor (11));
             aelita.reseed (seedFor (12));
             alisa.reseed (seedFor (13));
+            bassStation.reseed (seedFor (14));
             media.reseed (seedFor (7)); underwater.reseed (seedFor (8)); omnichord.reseed (seedFor (9));
             for (int i = 0; i < synth.getNumVoices(); ++i)
                 if (auto* v = dynamic_cast<SynthVoice*> (synth.getVoice (i))) v->reseed (seedFor (100u + (juce::uint64) i));
@@ -3960,6 +3989,7 @@ private:
         minimoog.reset(); ddspEngine.reset();
         aelita.reset();
         alisa.reset();
+        bassStation.reset();
         ansEngine.reset();
         ansEngine.stopHold();
         mdEngine.reset();
@@ -4267,6 +4297,8 @@ private:
     bool aelitaWasOn = false;
     AlisaEngine alisa;
     bool alisaWasOn = false;
+    BassStationEngine bassStation;
+    bool bassStationWasOn = false;
     DdspEngine ddspEngine;
     bool pvWasOn = false;
     AnsEngine ansEngine;
@@ -5163,6 +5195,7 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/DevicePanel.h"     // base de los paneles de la Aelita y la Alisa (tras Vl1Panel: VlLook)
 #include "UI/AelitaPanel.h"     // panel del motor Aelita con la disposición del aparato
 #include "UI/AlisaPanel.h"      // panel del motor Alisa: una cara por modelo, 1377 y 1387
+#include "UI/BassStationPanel.h" // panel del Novation Bass Station Rack
 #include "UI/DdspPanel.h"       // panel del motor DDSP Neural Network (maqueta User/UI/DDSP-ML v3_C)
 #include "UI/DdspTabs.h"        // sus tres tableros en un módulo con pestañas (tras SourceTabs: paintFolderTab)
 #include "UI/Mt32Panel.h"       // panel del motor Roland MT-32 con el frontal del aparato (tras Displays: Mt32Lcd, y ChipPanel)

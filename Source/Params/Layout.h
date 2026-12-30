@@ -38,7 +38,8 @@ static inline float gainDbFromLinear (float g) noexcept
 // KoniSynth 0 (referencia); Theremin -7 (la mediana era -10,5: suena algo más alto a propósito, su carácter); MT-32 +2
 // (mediana de sus 128 programas +2,2, con las ROM del autor); GUS 0 (mediana de sus programas +0,5, pero un acorde a
 // velocidad 127 ya llega a 0 dBFS) y FM-1 0 (depende del firmware del usuario: de -13,8 a +11 dB entre 30 firmwares)
-static constexpr float engineTrimDb[21] = { 5, -2, -5, 1, -2, -4, 4, 8, -4, 5, -6, -4, 1, -4, 7, 5, 5, 4, 4, -4, 0 };
+static constexpr float engineTrimDb[22] = { 5, -2, -5, 1, -2, -4, 4, 8, -4, 5, -6, -4, 1, -4, 7, 5, 5, 4, 4, -4, 0, -3 };
+// Bass Station (21), medido 2026-12-30: mediana de sus 55 presets (40 de fábrica y 15 propios), -2,9 dB para -18 LUFS
 // Alisa (20), medido 2026-12-30: mediana de 12 sonidos corrientes de los dos modelos, -18,0 LUFS sin corregir
 // Aelita (19), medido 2026-12-30: mediana de las 15 cartas de sonido de su manual, -3,8 dB para -18 LUFS
 // Minimoog (17), medido 2026-12-19: mediana de sus 45 presets de fábrica +3,5 dB para -18 LUFS (ya con los 5 dB comunes) -> 4
@@ -198,7 +199,7 @@ static APVTS::ParameterLayout createLayout()
 
     // Motor de sonido (excluyentes). Sustituye a thereminOn: estados (setStateInformation) y presets de usuario
     // (PresetManager::targetValues) antiguos se migran
-    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "engine", 1 }, "Engine", StringArray { "KoniSynth", "Theremin", "Casio VL-1", "Stylophone", "Omnichord", "Drum Machine", "Yamaha DX7 (FM 6-Op)", "8-Bit/DPCM", "Polivoks", "ANS", "Mega Drive", "SNES", "N64", "OPL (AdLib / Sound Blaster)", "Roland MT-32", "Gravis UltraSound", "M-VAVE FM-1", "Minimoog Model D", "DDSP Neural Network", "Aelita", "Alisa" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "engine", 1 }, "Engine", StringArray { "KoniSynth", "Theremin", "Casio VL-1", "Stylophone", "Omnichord", "Drum Machine", "Yamaha DX7 (FM 6-Op)", "8-Bit/DPCM", "Polivoks", "ANS", "Mega Drive", "SNES", "N64", "OPL (AdLib / Sound Blaster)", "Roland MT-32", "Gravis UltraSound", "M-VAVE FM-1", "Minimoog Model D", "DDSP Neural Network", "Aelita", "Alisa", "Bass Station Rack" }, 0));
 
     // Oscilador + envolvente. Drift: deriva 1/f por voz, común y de Osc 2 (modelo y cifras: Synth.h, comentario de updateDrift)
     // Tri-Saw (triángulo/sierra del Minimoog) y después las mezclas Saw+Pulse, Saw+Tri, Tri+Pulse, Saw+Tri+Pulse (Prophet-5) y
@@ -1859,6 +1860,7 @@ static APVTS::ParameterLayout createLayout()
     }
     AelitaParams::addTo (l); // Aelita (motor 19; Params/AelitaParams.h)
     AlisaParams::addTo (l);  // Alisa 1377 y 1387 (motor 20; Params/AlisaParams.h)
+    BassStationParams::addTo (l); // Novation Bass Station Rack (motor 21; Params/BassStationParams.h)
     // DDSP Neural Network (motor 18; Engines/Ddsp.h). Los rótulos de registro, color y técnica los declara el modelo cargado:
     // aquí son ranuras numeradas
     {

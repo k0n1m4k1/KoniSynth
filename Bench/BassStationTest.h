@@ -326,7 +326,10 @@ inline void checkLevels (Checks& checks)
         checks.closeTo ("sierra abierta, nota 60, dB", decibels (Rig (rate, plainProgram()).hold (60)), -15.6, 0.3);
         checks.closeTo ("pulso, dB", decibels (Rig (rate, pulse).hold (60)), -10.0, 0.3);
         const auto resonantLevel = decibels (Rig (rate, resonant).hold (60));
-        checks.closeTo ("resonancia a tope: los osciladores bajan, dB", resonantLevel, -19.7, 0.5);
+        // El modelo de referencia no llega a 192 kHz. Ahí la banda limitada de los osciladores quita 0,3 dB a la
+        // resonancia, que está en 13,1 kHz, en vez de los 1,1 dB de 96 kHz: suena 0,6 dB más alta [C]
+        const auto expectedLevel = rate > 100000.0 ? -19.1 : -19.7;
+        checks.closeTo ("resonancia a tope: los osciladores bajan, dB", resonantLevel, expectedLevel, 0.5);
         checks.closeTo ("corte 40h, nota 36, dB", decibels (Rig (rate, closed).hold (36)), -17.8, 0.4);
         checks.closeTo ("corte 40h con resonancia a tope, dB", decibels (Rig (rate, whistling).hold (36)), -6.2, 0.5);
     }

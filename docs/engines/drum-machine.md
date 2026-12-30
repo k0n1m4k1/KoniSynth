@@ -17,7 +17,7 @@ The Drum Machine engine plays nine rhythm machines, each with its own front pane
 The analog voices are synthesized, not sampled: frequencies and decay times come from the tuning tables of the service
 notes or from recordings of real units, and the noise filters and envelopes were calculated from the schematics. The
 sampled parts of the originals need ROM dumps that you provide. You can play the kit from the keyboard (General MIDI
-drum map), run one of the 58 rhythms of the Rhythm Library or one of your own 8 user rhythms, or both at once.
+drum map), run one of the 78 rhythms of the Rhythm Library or one of your own 8 user rhythms, or both at once.
 
 As with every emulated engine in KoniSynth, the defaults reproduce the original behaviour, quirks included. Anything that
 makes it "nicer" than the hardware is an option and is off by default.
@@ -67,8 +67,8 @@ recorded on it must be moved to **Drum Kit**.
 | Control | What it does | Range / default |
 |---|---|---|
 | Edit Rhythms... (header) | Opens the rhythm editor for your own rhythms, User 1-8 (see [User rhythms](../user-rhythms.md)). | - |
-| Pattern menu (header) | Pattern played by the machine, from the Rhythm Library. Off: play the kit from the keys only. Factory rhythms listed alphabetically, then User 1-8 (an empty user slot plays nothing). | Off + 58 rhythms + User 1-8 / Off |
-| + Pattern | A second pattern played at the same time, like holding two rhythm buttons on the Mini Pops 7. | Off + 58 rhythms + User 1-8 / Off |
+| Pattern menu (header) | Pattern played by the machine, from the Rhythm Library. Off: play the kit from the keys only. Factory rhythms listed alphabetically, then User 1-8 (an empty user slot plays nothing). | Off + 78 rhythms + User 1-8 / Off |
+| + Pattern | A second pattern played at the same time, like holding two rhythm buttons on the Mini Pops 7. | Off + 78 rhythms + User 1-8 / Off |
 | Tempo | Pattern tempo. With Sync on, it follows the host tempo and position while the host is playing. | 30-300 BPM / 120 BPM |
 | Sync (switch in the header) | On: the rhythm follows the host tempo and position while the host plays. Off: it always runs at its own Tempo. | Off / On / **On** |
 | Free run | With Sync on, the rhythm also plays while the host is stopped, at the host tempo. No effect with Sync off. | Off / On / **Off** |
@@ -80,8 +80,9 @@ Merengue, Habanera, Rock 4, Latin Swing, Jazz Waltz, March 6/8, Hardbass, Techno
 House, then the TR-909 classics: Jack House, Swung Break, Shuffle Clap House, Garage Toms, Offbeat Clap Ride, Deep Rim
 House, Pickup Snare House, Electro Toms, Rim Tom Groove, Swing House, Electro Break, Off-Kick Techno, Open Hat House,
 then the Latin percussion rhythms for the TR-727 set: Salsa 2-3, Son Montuno, Cha-Cha-Cha, Mambo Bell, Bolero, Cumbia,
-Merengue Guira, Batucada, Baiao, Calypso, Afro 6/8, Bossa Percussion. The Rhythm Library belongs to KoniSynth; it is not
-the pattern memory of any machine. The menus grey out the rhythms the chosen kit cannot play: those with less than two
+Merengue Guira, Batucada, Baiao, Calypso, Afro 6/8, Bossa Percussion, then the 20 factory rhythms of the Mini Pops 7
+("Mini Pops Waltz" to "Mini Pops Latin Swing"). The Rhythm Library belongs to KoniSynth; it is not the pattern memory of
+any machine. The menus grey out the rhythms the chosen kit cannot play: those with less than two
 thirds of their hits on instruments the kit has.
 
 Above the knobs, a row of 16 green step lights shows the running step: while a pattern runs, the light moves across the
@@ -202,8 +203,9 @@ TR-727). The other four machines have a single output, and there it is a KoniSyn
 ## Limitations
 
 - The Rhythm Library patterns are KoniSynth's own, written in the conventions of each style. They are **not**
-  transcriptions of the Roland or Korg ROMs (the CR-78 factory rhythms and the TR-707 / TR-727 demo patterns, read from
-  their manual or program ROM, are the exceptions; see their pages).
+  transcriptions of the Roland or Korg rhythms. The exceptions are the Mini Pops 7 rhythms, read from its circuit diagram,
+  and the CR-78 factory rhythms and the TR-707 / TR-727 demo patterns, read from their manual or program ROM (see their
+  pages).
 - DMX, TR-909, TR-707 and TR-727: without your ROM dumps their ROM voices are silent (see What you need).
 - Per-machine limits: on each machine's page.
 

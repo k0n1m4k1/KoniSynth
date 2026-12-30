@@ -17,22 +17,31 @@ public:
         addContours();
         addKnob ("alLevel", "LEVEL", knobAt (outputX, rowA, AlisaLook::evenMarks));
         addButton ("alOutOn", "OUTPUT ON", at (outputX, rowB), onLegend (outputX));
-        addExtras (bandTop, AlisaKnob::Cap::black);
+        addExtras (extrasPlaces(), AlisaKnob::Cap::black);
         refresh();
     }
 
 private:
     //==============================================================================
     // Medidas. Alto, en px de diseño
-    static constexpr float plateTop = 69.0f;
-    static constexpr float plateBottom = 405.0f;
-    static constexpr float upperPlateBottom = 203.0f; // la placa de contornos está partida en dos
-    static constexpr float lowerPlateTop = 208.0f;
-    static constexpr float rowA = 125.0f;
-    static constexpr float rowB = 274.0f;
+    static constexpr float plateTop = 8.0f;
+    static constexpr float plateBottom = 344.0f;
+    static constexpr float upperPlateBottom = 142.0f; // la placa de contornos está partida en dos
+    static constexpr float lowerPlateTop = 147.0f;
+    static constexpr float rowA = 64.0f;
+    static constexpr float rowB = 213.0f;
     static constexpr float captionDrop = 54.0f; // del centro de una perilla a su rótulo
-    static constexpr float titleY = 378.0f;
-    static constexpr float bandTop = 417.0f;
+    static constexpr float titleY = 317.0f;
+    static constexpr float bandTop = 350.0f;
+    static constexpr float bandRow = 388.0f; // la franja es baja: los rótulos van al lado de los mandos
+
+    static ExtrasPlaces extrasPlaces()
+    {
+        constexpr float captionY = bandRow + 4.0f;
+        return { { faceLeft, bandTop, 545.0f, bandBottom - bandTop },
+                 { 235.0f, bandRow }, { 325.0f, bandRow }, { 495.0f, bandRow },
+                 { 172.0f, captionY }, { 363.0f, captionY }, { 427.0f, captionY }, 15.0f };
+    }
 
     // Ancho, en tanto por ciento de las placas
     static constexpr float rateX = 4.4f;
@@ -70,9 +79,6 @@ private:
           AlisaParams::releaseText },
     }};
 
-    static float across (float percent) { return 22.0f + 15.0f * percent; }
-    static Point at (float percent, float y) { return { across (percent), y }; }
-
     //==============================================================================
     // Mandos
 
@@ -96,7 +102,7 @@ private:
         addButton ("alLfoOn", "VIBRATO ON", at (rateX, rowB), onLegend (rateX));
         addButton ("alLfoWave", "VIBRATO WAVE", at (lfoSwitchX, rowB),
                    AlisaLegend::triangleOrSquare (at (lfoSwitchX, rowB + 38.0f), 28.0f));
-        addLamp (at (lfoSwitchX, 203.0f));
+        addLamp (at (lfoSwitchX, 142.0f));
     }
 
     static AlisaPushButton::Legend rangeLegend()
@@ -187,17 +193,13 @@ private:
     void paintDevice (juce::Graphics& g) override
     {
         paintCase (g);
-        paintBrand (g, at (100.0f, 53.0f).translated (-6.0f, 0.0f), "1377");
+        paintBrand (g, { faceRight - 6.0f, bandRow + 14.0f }, "1377");
         paintPlates (g);
         paintSignalPath (g);
         paintKnobCaptions (g);
         paintTitles (g);
-        paintPowerLamp (g, at (102.3f, 205.0f));
-        paintExtras (g, bandTop);
-
-        g.beginTransparencyLayer (connectorAlpha);
-        paintConnectors (g);
-        g.endTransparencyLayer();
+        paintPowerLamp (g, { 600.0f, bandRow });
+        paintExtras (g, extrasPlaces());
     }
 
     static void paintPlate (juce::Graphics& g, float from, float to, float top, float bottom)
@@ -224,11 +226,11 @@ private:
         AlisaLook::polyline (g, { at (octave1X, rowA), at (octave2X, rowA) }, 5.0f);
         AlisaLook::polyline (g, { at (triangleX, rowA), at (harmonicsX, rowA) }, 5.0f);
         AlisaLook::polyline (g, { at (sawX, rowB), at (pulseX, rowB) }, 4.0f);
-        AlisaLook::polyline (g, { at (resonanceX, rowB), at (66.0f, rowB), at (66.0f, rowA), at (87.4f, rowA) }, 5.0f);
+        AlisaLook::polyline (g, { at (resonanceX, rowB), at (66.3f, rowB), at (66.3f, rowA), at (87.4f, rowA) }, 5.0f);
         for (const auto percent : { pulseX, harmonicsX })
             paintUpArrow (g, at (percent, rowB - 24.0f));
         for (const auto percent : { 12.9f, 53.0f, 66.6f, 91.5f })
-            paintRightArrow (g, at (percent, 365.0f));
+            paintRightArrow (g, at (percent, 304.0f));
     }
 
     static void paintUpArrow (juce::Graphics& g, Point foot)
@@ -329,33 +331,10 @@ private:
 
     static void paintTitles (juce::Graphics& g)
     {
-        paintTitle (g, 3.0f, { "VIBRATO GENERATOR", AlisaText::vibratoGenerator }, 12.5f, Anchor::start);
+        paintTitle (g, 1.0f, { "VIBRATO GENERATOR", AlisaText::vibratoGenerator }, 12.5f, Anchor::start);
         paintTitle (g, 17.2f, { "TONE GENERATOR", AlisaText::toneGenerator }, 14.0f, Anchor::start);
         paintTitle (g, 57.8f, { "FILTER", AlisaText::filter }, 14.0f, Anchor::start);
         paintTitle (g, 71.1f, { "CONTOUR", AlisaText::contour }, 14.0f, Anchor::start);
         paintTitle (g, outputX, { "OUTPUT", AlisaText::output }, 14.0f, Anchor::middle);
-    }
-
-    static void paintConnectors (juce::Graphics& g)
-    {
-        constexpr float row = bandTop + 62.0f;
-        constexpr float captionY = bandTop + 98.0f;
-        connectorBox (g, { 22.0f, bandTop, 246.0f, bandBottom - bandTop }, "FRONT EDGE (DRAWN ONLY)");
-        paintDin (g, { 80.0f, row });
-        connectorCaption (g, { 80.0f, captionY }, { "PHONES", AlisaText::phones });
-        g.setColour (juce::Colour (0xff6d675a));
-        g.fillEllipse (circle ({ 190.0f, row }, 6.0f));
-        DeviceDraw::line (g, { 186.0f, row - 4.0f }, { 194.0f, row + 4.0f }, juce::Colour (0xff111111), 1.5f);
-        connectorCaption (g, { 190.0f, captionY }, { "PHONES TRIMMER" });
-
-        connectorBox (g, { rearLeft, bandTop, rearWidth, bandBottom - bandTop }, "REAR (DRAWN ONLY)");
-        paintRoundSwitch (g, { 760.0f, row });
-        connectorCaption (g, { 760.0f, captionY }, { "MAINS SWITCH", AlisaText::power });
-        paintMains (g, { 960.0f, row });
-        connectorCaption (g, { 960.0f, captionY }, { "MAINS 220 V" });
-        paintFuse (g, { 1160.0f, row });
-        connectorCaption (g, { 1160.0f, captionY }, { "FUSE 0.5 A" });
-        paintDin (g, { 1370.0f, row });
-        connectorCaption (g, { 1370.0f, captionY }, { "MAIN OUTPUT" });
     }
 };

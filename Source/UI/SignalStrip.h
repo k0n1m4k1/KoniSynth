@@ -559,6 +559,17 @@ private:
                 chip ("OUTPUT", -1, "alAAttack", "The amplifier with its contour.");
                 break;
             }
+            case 21: // Bass Station: mezcla de los dos osciladores -> filtro -> volumen
+                begin();
+                chip ("OSC 1", -1, "bsOsc1Wave", "Oscillator 1. Mix sets how much of each one sounds.");
+                chip ("OSC 2", -1, "bsOsc2Wave", "Oscillator 2. Mix sets how much of each one sounds.");
+                chip ("EXT", on ("bsExternal") ? 1 : 0, "bsExternal", "The audio input, with Mix towards 0.");
+                end();
+                glyph (arrow);
+                chip ("FILTER", -1, "bsCutoff", "The low-pass filter, moved by the LFO and envelope 2.");
+                glyph (arrow);
+                chip ("AMP", -1, "bsEnv1Attack", "The amplifier with envelope 1.");
+                break;
             case 18: // DDSP: familia -> red (articulación) -> [armónicos || ruido] -> salida
                 chip (text ("ddspFamily"), 1, "ddspFamily", "Family of the loaded model that plays.");
                 glyph (arrow);

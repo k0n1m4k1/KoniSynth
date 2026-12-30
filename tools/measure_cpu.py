@@ -62,7 +62,7 @@ def hits(notes, secs, every=0.5):
 
 ENGINES = ['KoniSynth', 'Theremin', 'Casio VL-1', 'Stylophone', 'Omnichord', 'Yamaha DX7 (FM 6-Op)', '8-Bit/DPCM', 'Polivoks',
            'ANS', 'Mega Drive', 'SNES', 'N64', 'OPL (AdLib / Sound Blaster)', 'Roland MT-32', 'Gravis UltraSound',
-           'Minimoog Model D', 'Aelita', 'Alisa']
+           'Minimoog Model D', 'Aelita', 'Alisa', 'Bass Station Rack']
 KITS = ['Korg Mini Pops 7 (1966)', 'PAiA 3750 Drum Set (1977)', 'Roland CR-78 (1978)', 'Roland TR-808 (1980)',
         'Oberheim DMX (1981)', 'Roland TR-606 (1981)', 'Simmons SDS-V (1981)', 'Roland TR-909 (1983)',
         'Roland TR-707 (1985)', 'Roland TR-727 (1985)']

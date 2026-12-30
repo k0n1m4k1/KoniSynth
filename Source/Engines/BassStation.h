@@ -506,6 +506,9 @@ struct BoardSettings
 {
     int tuningSteps = 0;          // utilidad TUNING, en pasos de 1/32 de semitono: de -256 a 255 [V: 43C5h]
     double beatsPerMinute = 0.0;  // tempo para el LFO con reloj MIDI. 0, sin reloj
+    // Semitonos de más, sin escalones: pad X/Y, panel táctil y microafinación. No está en el aparato; a 0 no cambia
+    // nada
+    double slide = 0.0;
 };
 
 // Placa de control. Nada de esto reserva memoria, bloquea ni hace E/S: se llama desde el hilo de audio, salvo prepare
@@ -664,6 +667,7 @@ public:
     }
 
     void setTuning (int steps)                 { masterTune = 0x200 + juce::jlimit (-256, 255, steps); }
+    void setSlide (int steps)                  { slide = steps; } // pasos de 1/32 de semitono
     void setTempo (double newBeatsPerMinute)   { beatsPerMinute = newBeatsPerMinute; }
     void restartLfoClock()                     { clockTicks = 1.0e9; }
 
@@ -811,6 +815,7 @@ private:
     int breathValue = 0;
     int volume = 0xFF;
     int masterTune = 0x200;
+    int slide = 0;
     double beatsPerMinute = 0.0;
     int bend = 0x200;
     int wheelPitch = 0;
@@ -1286,7 +1291,8 @@ inline void FirmwareLaws::updateCutoff()
 
 inline void FirmwareLaws::updatePitch (int extra)
 {
-    const auto common = bend + masterTune + wheelPitchTerm + touch.pitch + breath.pitch + glideOffset - 0x2000;
+    const auto controllers = bend + wheelPitchTerm + touch.pitch + breath.pitch;
+    const auto common = controllers + masterTune + slide + glideOffset - 0x2000;
     const std::array<int, 2> own { 0x400 + extra, secondOscillatorSteps };
     for (size_t which = 0; which < 2; ++which)
     {
@@ -1560,11 +1566,18 @@ private:
     {
         laws.setTuning (settings.tuningSteps);
         laws.setTempo (settings.beatsPerMinute);
+        // Los pasos enteros van por las leyes; lo que sobra, por el periodo
+        constexpr double stepsPerSemitone = 32.0, stepsPerOctave = 384.0;
+        const auto steps = settings.slide * stepsPerSemitone;
+        const auto wholeSteps = std::floor (steps);
+        laws.setSlide ((int) wholeSteps);
+        nextPeriodRatio = std::exp2 ((wholeSteps - steps) / stepsPerOctave);
     }
 
     void runTick()
     {
         words = laws.tick();
+        periodRatio = nextPeriodRatio; // a la vez que los pasos enteros, que entran en el tick
         frame.level = words.level;
         frame.isPulse = { (program[byteSwitches1] & 0x80) == 0, (program[byteSwitches1] & 0x10) == 0 };
         frame.is12dB = (program[byteSwitches1] & 0x04) != 0;
@@ -1599,7 +1612,7 @@ private:
 
     double periodInSamples (size_t which) const
     {
-        return std::max (shortestPeriod, words.period[which]) * samplesPerCount;
+        return std::max (shortestPeriod, words.period[which]) * samplesPerCount * periodRatio;
     }
 
     // Calcula un tick y refresca todos los canales a la vez; el siguiente llega 4 ms después
@@ -1658,6 +1671,8 @@ private:
 
     FirmwareLaws laws;
     FirmwareLaws::Words words;
+    double periodRatio = 1.0;     // la parte del deslizamiento menor que un paso
+    double nextPeriodRatio = 1.0;
     ControlFrame frame;
     Program program = programFrom ({});
     BoardSettings settings;
@@ -2350,7 +2365,7 @@ public:
         settings = newSettings;
         numVoices = newNumVoices;
         for (auto& rack : racks)
-            rack.board().setSettings (settings.board);
+            applySettingsTo (rack);
     }
 
     // Cambia la placa de una voz; con nullptr vuelve a la de las leyes. No reserva memoria: la placa nueva llega ya
@@ -2361,11 +2376,12 @@ public:
         rack.board().allNotesOff();
         rack.replacement = board;
         rack.isHeld = false;
-        rack.board().setSettings (settings.board);
+        applySettingsTo (rack);
         rack.board().setProgram (program);
     }
 
-    void noteOn (int note, int velocity)
+    // microtuning: semitonos que esa nota se aparta de la afinación temperada
+    void noteOn (int note, int velocity, double microtuning = 0.0)
     {
         if (velocity <= 0)
         {
@@ -2374,6 +2390,7 @@ public:
         }
         if (! settings.isPoly)
         {
+            tuneRack (racks[0], microtuning);
             racks[0].board().noteOn (note, velocity);
             return;
         }
@@ -2383,6 +2400,7 @@ public:
         rack.note = note;
         rack.isHeld = true;
         rack.age = ++noteCounter;
+        tuneRack (rack, microtuning);
         rack.board().noteOn (note, velocity);
     }
 
@@ -2448,6 +2466,11 @@ public:
         }
     }
 
+    bool isSilent() const // todas las colas terminadas
+    {
+        return std::all_of (racks.begin(), racks.end(), [] (const Rack& rack) { return rack.voice.isSilent(); });
+    }
+
     // Para la interfaz
     bool isLfoLedOn() const                     { return newestRack().board().isLfoLedOn(); }
     float envelopeLevel (int which) const       { return newestRack().board().envelopeLevel (which); }
@@ -2461,6 +2484,7 @@ private:
         int note = 0;
         bool isHeld = false;
         juce::uint64 age = 0;
+        double microtuning = 0.0;
 
         ControlBoard& board()
         {
@@ -2476,6 +2500,19 @@ private:
             return lawBoard;
         }
     };
+
+    void applySettingsTo (Rack& rack)
+    {
+        auto board = settings.board;
+        board.slide += rack.microtuning;
+        rack.board().setSettings (board);
+    }
+
+    void tuneRack (Rack& rack, double microtuning)
+    {
+        rack.microtuning = microtuning;
+        applySettingsTo (rack);
+    }
 
     void sendToAll (void (ControlBoard::*setter) (int), int value)
     {

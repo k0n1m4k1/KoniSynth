@@ -41,6 +41,12 @@ The Tone knob of the general controls is hidden with this kit (the original has 
 The Mini Pops 7 has no toms: the tom keys play its bongos. A pattern plays the clap lane on Snare 2 and the maracas lane
 on the quijada.
 
+## Factory rhythms
+
+The ten keys play the 20 original rhythms, read from the diode matrix of the factory circuit diagram. The row switch
+chooses the black or the red name of each key. The same rhythms are in the Pattern menu as "Mini Pops Waltz", "Mini Pops
+Samba" and so on, for this and other kits. The machine has no accents, so every hit has the same level.
+
 ## Combining two patterns
 
 The step counter has 16 positions per bar. Waltz patterns (12 steps, 4 per beat) skip positions 4-5 and 8-9; triplet
@@ -64,7 +70,8 @@ Rhythm"; also "Oxygene VI Rhythm").
   BALANCE.
 - When two patterns are combined, adding their skips together is an assumption (not published).
 - The Oxygene presets use estimated tempos.
-- The patterns are KoniSynth's own; the diode matrix is not transcribed.
+- The rim shot of Bossa Nova and Slow Rock is labelled CB (cowbell) in the diagram. KoniSynth takes it as a misprint,
+  because no other key uses the rim shot circuit.
 
 ## Specifications
 
@@ -105,12 +112,12 @@ Common to every machine (timing, oversampling, tempo): see the [Drum Machine](..
 | Aspect | Checked against | Result |
 |---|---|---|
 | Resonator frequencies | MP-7 over-all circuit diagram (Keio) | Read from the diagram |
+| The 20 factory rhythms | Diode matrix of the same diagram | Read from the diagram; not compared with a recording |
 | Bass drum, snare 1, cymbal 1 decays | Recordings of a Mini Pops 45 (sister circuit) | Measured; cymbal -20 dB at 70 ms, -40 dB at about 530 ms |
 
 **Not emulated, known limits**
 
 - Estimated: the other decays, the 860 / 4600 Hz cowbell assignment, guiro and quijada rates, the fixed QUIJADA / GUIRO
   / TAMBOURINE patterns, BALANCE and slider laws.
-- Patterns are KoniSynth's own; the diode matrix is not transcribed.
 - Not emulated: Tempo Matic and PEDAL.
 - See [Limitations](#limitations) above.

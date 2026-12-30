@@ -9,7 +9,8 @@
 class TouchpadDeviceBox : public juce::Component, private juce::Timer
 {
 public:
-    static constexpr int height = 202;
+    static constexpr int height = 202;     // en columna
+    static constexpr int wideHeight = 130; // con sitio para dos columnas: el aparato y las opciones
 
     std::function<void()> onOrientationChange;
 
@@ -28,12 +29,16 @@ public:
 
     void resized() override
     {
-        constexpr int rowHeight = 26;
+        constexpr int rowHeight = 26, numOptions = 3, narrowestWide = 540, gap = 16;
         auto area = getLocalBounds();
+        const auto isWide = getWidth() >= narrowestWide;
+        auto options = isWide ? area.removeFromRight ((getWidth() - gap) / 2)
+                              : area.removeFromBottom (numOptions * rowHeight);
+        if (isWide)
+            area.removeFromRight (gap);
+        for (auto* option : { &swapAxes, &mirror, &background })
+            option->setBounds (options.removeFromTop (rowHeight));
         deviceMenu.setBounds (area.removeFromTop (rowHeight));
-        background.setBounds (area.removeFromBottom (rowHeight));
-        mirror.setBounds (area.removeFromBottom (rowHeight));
-        swapAxes.setBounds (area.removeFromBottom (rowHeight));
         openSettings.setBounds (area.removeFromBottom (rowHeight));
         deviceStatus.setBounds (area);
     }

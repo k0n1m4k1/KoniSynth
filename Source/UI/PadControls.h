@@ -30,7 +30,8 @@ public:
           joystick (processor.midiLearn, pitch.getParameterIndex(), [this] { return vertical.learnTarget(); }),
           touchpadKey (strip.addKey ("TOUCHPAD", 84,
                                      "Play this pad with your fingers on a precision touchpad. Turning it on turns "
-                                     "Snap, Hold, Path and Transition off. Right-click: its settings. Default: off.",
+                                     "Hold, Path and Transition off; Snap also works with the fingers. Right-click: "
+                                     "its settings. Default: off.",
                                      [this] { toggleTouchpad(); }, true, [this] { openTouchpad(); })),
           snapKey (strip.addKey ("SNAP", 54, "Snap: the pitch goes from note to note, in the scale of the keyboard if one is on. Default: off.",
                                  whileAlive ([this] { options.toggle (PadOptions::snap); }))),
@@ -261,10 +262,11 @@ private:
 
     //==========================================================================
     // Opciones
-    void turnOptionsOff() // al encender el panel táctil: son de la mano del ratón
+    // Al encender el panel táctil: son de la mano del ratón. Snap no, que también redondea a los dedos
+    void turnOptionsOff()
     {
         path.turnOff();
-        for (const auto& option : { PadOptions::snap, PadOptions::hold, PadOptions::transition })
+        for (const auto& option : { PadOptions::hold, PadOptions::transition })
             options.set (option, false);
         silenceUnlessHeld();
     }

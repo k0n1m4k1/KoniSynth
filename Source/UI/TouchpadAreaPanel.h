@@ -130,12 +130,12 @@ private:
 };
 
 //==============================================================================
-// Diálogo del panel táctil en los pads X/Y (tecla TOUCHPAD): el aparato y la parte del pad que recorre. En las
-// baterías, en su lugar, TouchpadDrumPanel
+// Diálogo del panel táctil en los pads X/Y (tecla TOUCHPAD): arriba, a todo el ancho, el pad con la parte que recorre;
+// debajo, el aparato y las opciones en tres columnas. En las baterías, en su lugar, TouchpadDrumPanel
 class TouchpadAreaPanel : public juce::Component
 {
 public:
-    static constexpr int preferredWidth = 960, preferredHeight = 420;
+    static constexpr int preferredWidth = 1400, preferredHeight = 420;
 
     TouchpadAreaPanel (KoniSynthProcessor& processor, juce::Component& pad)
         : state (processor.apvts), area (TouchpadPlayer::savedArea (processor.apvts)),
@@ -163,17 +163,23 @@ public:
 
     void resized() override
     {
-        constexpr int columnWidth = 270, gap = 16, rowHeight = 26;
+        constexpr int gap = 16, rowHeight = 26;
         auto bounds = getLocalBounds();
-        auto column = bounds.removeFromRight (columnWidth);
-        bounds.removeFromRight (gap);
-        const auto wantedHeight = juce::roundToInt ((float) bounds.getWidth() / padShape);
-        view.setBounds (bounds.removeFromTop (juce::jmin (bounds.getHeight(), wantedHeight)));
-        device.setBounds (column.removeFromTop (TouchpadDeviceBox::height));
-        column.removeFromTop (gap);
+
+        // El pad, con su forma: todo el ancho, salvo que no quepa a lo alto
+        const auto room = bounds.getHeight() - gap - TouchpadDeviceBox::wideHeight;
+        const auto viewHeight = juce::jmin (room, juce::roundToInt ((float) bounds.getWidth() / padShape));
+        const auto viewWidth = juce::jmin (bounds.getWidth(), juce::roundToInt ((float) viewHeight * padShape));
+        view.setBounds (bounds.removeFromTop (viewHeight).withSizeKeepingCentre (viewWidth, viewHeight));
+        bounds.removeFromTop (gap);
+
+        auto options = bounds.removeFromTop (TouchpadDeviceBox::wideHeight);
+        auto column = options.removeFromRight ((options.getWidth() - 2 * gap) / 3);
+        options.removeFromRight (gap);
+        device.setBounds (options);
         proportions.setBounds (column.removeFromTop (rowHeight));
         wholePad.setBounds (column.removeFromTop (rowHeight));
-        column.removeFromTop (gap);
+        column.removeFromTop (6);
         help.setBounds (column);
     }
 

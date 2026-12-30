@@ -46,6 +46,13 @@ with open(os.path.join(src, 'Params', 'AlisaParams.h'), encoding='utf-8') as sou
 unreached = sorted(name for name in alisa_ids if '"%s"' % name not in ui)
 c.check(len(alisa_ids) == 49 and not unreached,
         'parámetros de la Alisa con control en la UI: %d %s' % (len(alisa_ids), ' '.join(unreached)))
+# Bass Station: ídem de Params/BassStationParams.h. Los de cada oscilador y cada envolvente se componen con su sufijo
+with open(os.path.join(src, 'Params', 'BassStationParams.h'), encoding='utf-8') as source:
+    bass_station_source = source.read()
+bass_station_ids = set(re.findall(r'add\.\w+ \((?:id \+ )?"(\w+)"', bass_station_source))
+unreached = sorted(name for name in bass_station_ids if '%s"' % name not in ui)
+c.check(len(bass_station_ids) == 40 and not unreached,
+        'parámetros del Bass Station con control en la UI: %d %s' % (len(bass_station_ids), ' '.join(unreached)))
 dynamic_ok = {'macro%d' % k for k in range(1, 9)}  # la UI los crea con PerfMacros::paramId (m)
 # Los ponen PLAY/STOP y las cifras del panel de la DMX, a través de su consola (DmxHost::select, KoniSynth.cpp)
 dynamic_ok |= {'dmxSequence', 'dmxSong'}

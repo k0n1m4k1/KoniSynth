@@ -12,7 +12,7 @@ class AelitaPanel : public DevicePanel
 {
 public:
     explicit AelitaPanel (KoniSynthProcessor& processorToUse)
-        : DevicePanel (processorToUse, { designWidth, designHeight }, caseColour)
+        : DevicePanel (processorToUse, visibleArea, caseColour)
     {
         addTuningPlate();
         addVoicePlate();
@@ -43,6 +43,8 @@ private:
     // Medidas, en px de diseño
     static constexpr float designWidth = 1600.0f;
     static constexpr float designHeight = 512.0f;
+    // De las mejillas solo asoman 7 px: no llevan mandos
+    inline static const juce::Rectangle<float> visibleArea { 20.0f, 4.0f, 1560.0f, 508.0f };
     static constexpr float cheekWidth = 26.0f;
     static constexpr float plateTop = 8.0f;
     static constexpr float frameTop = 42.0f;

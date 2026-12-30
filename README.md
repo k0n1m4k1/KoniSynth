@@ -36,7 +36,7 @@ and **Linux**, and on **macOS** with an **Audio Unit** for Logic Pro: see [macOS
   track, each with its own preset, faster than real time.
 - **Measured, not guessed.** Hardware figures come from datasheets, decaps and reference emulators, cited in the code;
   sounds are checked against recordings and by ear.
-- **624 factory presets**, an AI agent interface (MCP), and no added latency.
+- **738 factory presets**, an AI agent interface (MCP), and no added latency.
 - **Light on the stage.** MinimalDAW shrinks the window to one bar (engine, presets, PANIC) for playing from a MIDI
   controller: one Synth note goes from 24 % of a core with the full window to 4 % ([measured](docs/specifications.md#minimaldaw)).
 
@@ -71,6 +71,9 @@ Each engine opens its own panel, laid out like the original front panel:
 | 8-Bit/DPCM | 2A03 (NTSC/PAL), Famicom with VRC6, Game Boy / Color, with frame macros | [chip-8bit.md](docs/engines/chip-8bit.md) |
 | Polivoks | The Soviet Polivoks synthesizer | [polivoks.md](docs/engines/polivoks.md) |
 | Moog Minimoog Model C/D | The Minimoog from the service manual's schematics: Model D (1970), Model D (1978) and the 1970 Model C prototype; three oscillators, mixer overdrive, transistor ladder, the 44 patch sheets of the reissue's manual and 49 of the 1974 Sound Charts | [minimoog.md](docs/engines/minimoog.md) |
+| Aelita | The Soviet Aelita: three voices, unison in four octaves, strings effect and a 4-pole filter, with the 15 sound charts of its manual | [aelita.md](docs/engines/aelita.md) |
+| Alisa 1377 and 1387 | Two Soviet synthesizers with one name: a wave folder on the 1377, two generators with sync on the 1387 | [alisa.md](docs/engines/alisa.md) |
+| Novation Bass Station Rack | The 1994 analogue bass module: the laws of its firmware and the equations of its circuit, with its 40 factory programs | [bass-station.md](docs/engines/bass-station.md) |
 | ANS | The photoelectronic ANS synthesizer: draw the score | [ans.md](docs/engines/ans.md) |
 | Mega Drive | YM2612 / YM3438 FM + SN76489 PSG + DAC | [mega-drive.md](docs/engines/mega-drive.md) |
 | SNES | S-DSP: BRR samples, Gaussian interpolation, echo with FIR | [snes.md](docs/engines/snes.md) |
@@ -113,7 +116,7 @@ Each engine opens its own panel, laid out like the original front panel:
 - Transport: record the session to WAV, play audio files, import and export MIDI (SysEx too).
 
 **Presets**
-- 624 factory presets, including recreations of well-known instruments from the 1920s to today.
+- 738 factory presets, including recreations of well-known instruments from the 1920s to today.
 - A searchable browser with filters by category and engine, favorites on keys 1-9, export and import of user presets.
 - Every preset says how to play it, and the keyboard greys out the keys outside its range.
 

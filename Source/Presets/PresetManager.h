@@ -56,8 +56,8 @@ public:
                     add ("Sample");
                 if (on ("stringLevel") && index ("stringExcite") != 0) add ("Math");
                 break;
-            // Theremin, Stylophone, Omnichord, Polivoks, Minimoog, Aelita y Alisa
-            case 1: case 3: case 4: case 8: case 17: case 19: case 20:
+            // Theremin, Stylophone, Omnichord, Polivoks, Minimoog, Aelita, Alisa y Bass Station
+            case 1: case 3: case 4: case 8: case 17: case 19: case 20: case 21:
                 add ("Analog");
                 break;
             case 2: add ("Chip"); break;                                     // Casio VL-1
@@ -166,7 +166,9 @@ public:
     // (drumModelFromFormat28)
     // 30 (1.4.0): el Simmons SDS-V (1981) en drumModel, en su orden (índice 6): del TR-909 en adelante, +1
     // (drumModelFromFormat29)
-    static constexpr int formatVersion = 30;
+    // 31 (1.4.0): los 20 ritmos de fábrica de la Mini Pops 7 en la biblioteca, tras los latinos: User 1-8 pasan de 59-66 a
+    // 79-86 (drumPatternFromFormat30)
+    static constexpr int formatVersion = 31;
     static int glottalFromFormat27 (int index) { return index >= 6 ? index + 1 : index; }
     // Feedback del formato 26 (ganancia x, tope 1) -> ley actual 27,6·audioTaper(x') (Synth.h): x' = log81(1 + 80·x/27,6)
     static float feedbackFromFormat26 (float x) { return x > 0.0f ? (float) (std::log1p (80.0 * x / 27.6) / std::log (81.0)) : 0.0f; }
@@ -183,6 +185,7 @@ public:
     static int drumPatternFromFormat20 (int index) { return index > 29 ? index + 4 : index; } // 0 = Off, 1-29 de fábrica
     static int drumPatternFromFormat21 (int index) { return index > 33 ? index + 13 : index; } // 0 = Off, 1-33 de fábrica
     static int drumPatternFromFormat22 (int index) { return index > 46 ? index + 12 : index; } // 0 = Off, 1-46 de la biblioteca
+    static int drumPatternFromFormat30 (int index) { return index > 58 ? index + 20 : index; } // 0 = Off, 1-58 de la biblioteca
     static int drumModelFromFormat23 (int index) { return index >= 5 ? index + 1 : index; }    // 5 = TR-727 -> 6
     static int drumModelFromFormat24 (int index) { return index >= 1 ? index + 1 : index; }    // 1 = CR-78 -> 2
     static int drumModelFromFormat28 (int index) { return index >= 4 ? index + 1 : index; }    // 4 = TR-606 -> 5
@@ -1084,6 +1087,11 @@ private:
         if (from < 30)
             if (const auto it = real.find ("drumModel"); it != real.end())
                 it->second = (float) drumModelFromFormat29 (juce::roundToInt (it->second));
+        // 30 -> 31: los ritmos de la Mini Pops 7 delante de User 1-8
+        if (from < 31)
+            for (const auto* id : { "drumPattern", "drumPattern2" })
+                if (const auto it = real.find (id); it != real.end())
+                    it->second = (float) drumPatternFromFormat30 (juce::roundToInt (it->second));
         if (from < 2) // 1 -> 2: presets anteriores a "engine": thereminOn = 1 -> engine = Theremin
             if (real.count ("engine") == 0 && real.count ("thereminOn") != 0)
                 real["engine"] = real["thereminOn"] > 0.5f ? 1.0f : 0.0f;

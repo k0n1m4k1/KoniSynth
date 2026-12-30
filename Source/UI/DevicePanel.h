@@ -347,9 +347,10 @@ class DevicePanel : public juce::Component, public RackSurface, private juce::Ti
 {
 public:
     // surround: color de lo que sobra a los lados si el módulo es más ancho que el aparato
-    DevicePanel (KoniSynthProcessor& processorToUse, juce::Point<float> newDesignSize, juce::Colour newSurround)
+    // newDesignArea: la parte del dibujo que se ve, en px de diseño
+    DevicePanel (KoniSynthProcessor& processorToUse, juce::Rectangle<float> newDesignArea, juce::Colour newSurround)
         : processor (processorToUse),
-          designSize (newDesignSize),
+          designArea (newDesignArea),
           surround (newSurround)
     {
         startTimerHz (30);
@@ -366,9 +367,8 @@ public:
     // Una sola escala, para que los círculos no se deformen
     void resized() override
     {
-        scale = juce::jmin ((float) getWidth() / designSize.x, (float) getHeight() / designSize.y);
-        origin = { 0.5f * ((float) getWidth() - scale * designSize.x),
-                   0.5f * ((float) getHeight() - scale * designSize.y) };
+        scale = juce::jmin ((float) getWidth() / designArea.getWidth(), (float) getHeight() / designArea.getHeight());
+        origin = getLocalBounds().toFloat().getCentre() - designArea.getCentre() * scale;
         for (auto& item : items)
             item->place (scale, origin);
     }
@@ -421,7 +421,7 @@ private:
             refresh();
     }
 
-    const juce::Point<float> designSize;
+    const juce::Rectangle<float> designArea;
     const juce::Colour surround;
     std::vector<std::unique_ptr<DeviceItem>> items;
     float scale = 1.0f;

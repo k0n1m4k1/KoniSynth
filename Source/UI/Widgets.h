@@ -56,6 +56,7 @@ static juce::String engineDisplayName (int k, const juce::StringArray& choices)
         { 19, juce::String::fromUTF8 ("Aelita (\xd0\x90\xd1\x8d\xd0\xbb\xd0\xb8\xd1\x82\xd0\xb0, 1980s)") },
         // Алиса: la 1377 y la 1387 se anunciaron de 1983 en adelante (User/Alisa, investigación)
         { 20, juce::String::fromUTF8 ("Alisa (\xd0\x90\xd0\xbb\xd0\xb8\xd1\x81\xd0\xb0, 1980s)") },
+        { 21, "Novation Bass Station Rack (1994)" }, // Engines/BassStation.h
         { 18, "DDSP Neural Network (2020)" } }; // año de la técnica: Engel et al., ICLR 2020
     if (const auto it = shown.find (k); it != shown.end())
         return it->second;
@@ -2369,6 +2370,7 @@ struct KoniLookAndFeel : juce::LookAndFeel_V4
         const auto joined = [owner] (const char* side) { return owner != nullptr && owner->getProperties().contains (side); };
         const auto joinTop = joined ("joinTop"), joinBottom = joined ("joinBottom"), joinLeft = joined ("joinLeft"), joinRight = joined ("joinRight");
         auto card = juce::Rectangle<float> ((float) width, (float) height).reduced (1.5f).withTrimmedBottom (3.5f);
+        const auto titleHeight = joined ("tallTitle") ? 25.0f : 19.0f; // alta: lleva controles (Section::withControlsInTitle)
         if (joinTop)    card.setTop (0.0f);
         if (joinBottom) card.setBottom ((float) height);
         if (joinLeft)   card.setLeft (0.0f);
@@ -2430,7 +2432,7 @@ struct KoniLookAndFeel : juce::LookAndFeel_V4
         }
         {
             juce::Graphics::ScopedSaveState state (g);
-            g.reduceClipRegion (card.withHeight (19.0f).toNearestInt());
+            g.reduceClipRegion (card.withHeight (titleHeight).toNearestInt());
             g.setColour (juce::Colours::white.withAlpha (0.035f));
             g.fillPath (cardShape);
         }
@@ -2451,7 +2453,7 @@ struct KoniLookAndFeel : juce::LookAndFeel_V4
         {
             if (joinTop || (cx < card.getCentreX() && joinLeft) || (cx > card.getCentreX() && joinRight))
                 continue; // sin tornillo en el canto unido (ni en la banda de una zona que cuelga de otra)
-            const auto head = juce::Rectangle<float> (7.0f, 7.0f).withCentre ({ cx, card.getY() + 9.5f });
+            const auto head = juce::Rectangle<float> (7.0f, 7.0f).withCentre ({ cx, card.getY() + 0.5f * titleHeight });
             g.setColour (juce::Colours::black.withAlpha (0.45f)); // avellanado: sombra arriba, luz abajo
             g.fillEllipse (head.expanded (1.0f).translated (0.0f, -0.4f));
             g.setColour (juce::Colours::white.withAlpha (0.12f));
@@ -2487,7 +2489,7 @@ struct KoniLookAndFeel : juce::LookAndFeel_V4
         {
             g.setColour (group.findColour (juce::GroupComponent::textColourId).withAlpha (group.isEnabled() ? 0.95f : 0.45f));
             g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
-            g.drawText (text, card.withHeight (19.0f).withTrimmedLeft (19.0f).toNearestInt(), juce::Justification::centredLeft, true);
+            g.drawText (text, card.withHeight (titleHeight).withTrimmedLeft (19.0f).toNearestInt(), juce::Justification::centredLeft, true);
         }
         // Glifo del módulo (Section::withGlyph) en la banda del título, antes del tornillo de la derecha, si cabe tras el título
         if (owner != nullptr && owner->getProperties().contains ("fxGlyph"))
@@ -2923,6 +2925,10 @@ struct SegmentedChoice : juce::Component, juce::SettableTooltipClient
 // panel se queda con la suya, centrado en su módulo; apagado, llena el módulo. Solo en el hilo de mensajes
 struct PanelProportions
 {
+    // Ancho entre alto del hueco con la ventana maximizada en una pantalla de 16:10, medido en capturas: ahí el panel
+    // llena el módulo, y en las demás ventanas conserva esa forma
+    static constexpr float maximized = 3.03f;
+
     static bool areKept() { return kept(); }
 
     static void keep (bool shouldKeep)
@@ -3032,11 +3038,31 @@ struct Section : juce::Component
         layoutNotice();
         notice.toFront (false);
     }
-    void layoutNotice()
+    // Donde acaba el texto del título, con su separación (px)
+    int titleEnd() const
     {
-        const auto x = 19 + juce::roundToInt (juce::GlyphArrangement::getStringWidth (juce::FontOptions (14.0f, juce::Font::bold), group.getText())) + 12;
-        notice.setBounds (x, 2, juce::jlimit (0, juce::jmax (0, getWidth() - x - 20), notice.idealWidth()), 17);
+        const juce::Font font (juce::FontOptions (14.0f, juce::Font::bold));
+        return 19 + juce::roundToInt (juce::GlyphArrangement::getStringWidth (font, group.getText())) + 12;
     }
+
+    // La banda del título, entre su texto y el tornillo derecho
+    juce::Rectangle<int> titleControlsArea() const
+    {
+        constexpr int top = 3, controlHeight = 22, screwWidth = 20;
+        return getLocalBounds().withTrimmedLeft (titleEnd()).withTrimmedRight (screwWidth).withY (top).withHeight (controlHeight);
+    }
+
+    void layoutNotice() { layoutNotice (titleControlsArea()); }
+
+    void layoutNotice (juce::Rectangle<int> freeArea)
+    {
+        constexpr int noticeHeight = 17;
+        const auto width = juce::jlimit (0, juce::jmax (0, freeArea.getWidth()), notice.idealWidth());
+        const auto top = controlsInTitle ? freeArea.getCentreY() - noticeHeight / 2 : 2;
+        notice.setBounds (freeArea.getX(), top, width, noticeHeight);
+    }
+    bool controlsInTitle = false;
+    static constexpr const char* tallTitleProperty = "tallTitle";
     NoticeBar notice;
 
     // Clic derecho en el marco o en un hueco de la sección: "Reset <título> to preset" (o "to defaults" sin preset cargado)
@@ -3225,6 +3251,15 @@ struct Section : juce::Component
         return *this;
     }
 
+    // Los selectores y botones de cabecera van en la banda del título, tras su texto, y no en una fila propia: el cuerpo
+    // gana 20 px de alto. La banda crece para que quepan (KoniLookAndFeel::drawGroupComponentOutline)
+    Section& withControlsInTitle()
+    {
+        controlsInTitle = true;
+        getProperties().set (tallTitleProperty, true);
+        return *this;
+    }
+
     // El cuerpo es un panel de aparato con esa proporción (PanelProportions). El que no encoge sus mandos no baja del
     // ancho mínimo de withBody
     Section& withBodyProportion (float proportion, bool shrinksItsControls = true)
@@ -3355,7 +3390,7 @@ struct Section : juce::Component
         group.setBounds (getLocalBounds());
         layoutNotice();
 
-        auto r = getLocalBounds().reduced (10).withTrimmedTop (10); // 2 px de respiro bajo la línea del título
+        auto r = getLocalBounds().reduced (10).withTrimmedTop (controlsInTitle ? 18 : 10); // 2 px de respiro bajo la línea del título
         // Componente lateral alto (withSideBody, tall): todo el alto de la caja, a 5 px del marco a los lados y abajo y bajo
         // la línea del título; la cabecera y los controles quedan a su derecha
         if (sideBody != nullptr && sideBodyTall)
@@ -3385,7 +3420,7 @@ struct Section : juce::Component
         // Cabecera solo si tiene controles: sin ella, perillas y sliders ganan 28 px de alto
         if (toggle.isVisible() || combo.isVisible() || extraToggle.isVisible() || ! headerButtons.empty() || headerControl != nullptr)
         {
-            auto header = r.removeFromTop (24);
+            auto header = controlsInTitle ? titleControlsArea() : r.removeFromTop (24);
             if (toggle.isVisible()) toggle.setBounds (header.removeFromLeft (60));
             if (headerRight) // interruptor extra y control de cabecera pegados al borde derecho (withHeaderRight)
             {
@@ -3406,7 +3441,10 @@ struct Section : juce::Component
                 headerControl->setBounds (header.removeFromLeft (headerControlWidth).withTrimmedLeft (4));
             }
             if (info.isVisible()) info.setBounds (header.withTrimmedLeft (6));
-            r.removeFromTop (4);
+            if (controlsInTitle)
+                layoutNotice (header.withTrimmedLeft (12)); // el aviso, en lo que queda libre
+            else
+                r.removeFromTop (4);
         }
         if (controlsWidth > 0) // el resto, a la derecha bajo la cabecera, queda libre (panel PATCH del complejo)
             r.setWidth (juce::jmin (r.getWidth(), controlsWidth));
@@ -3771,7 +3809,7 @@ struct Section : juce::Component
     // el Edit... del Vocoder)
     float headerPixels() const
     {
-        auto headerPx = 34.0f;
+        auto headerPx = controlsInTitle ? 34.0f + (float) titleEnd() : 34.0f;
         if (toggle.isVisible())      headerPx += 60.0f;
         if (combo.isVisible())       headerPx += 110.0f;
         if (extraToggle.isVisible()) headerPx += 80.0f;
@@ -3825,7 +3863,12 @@ public:
     Knob* knob (size_t i) { return i < knobs.size() ? knobs[i].get() : nullptr; }
 
     // Título del marco (SourceTabs lo vacía: sus pestañas ocupan la línea del título)
-    void setTitle (const juce::String& text) { group.setText (text); }
+    void setTitle (const juce::String& text)
+    {
+        group.setText (text);
+        if (controlsInTitle)
+            resized(); // los controles van tras el texto
+    }
 
     // Texto de la opción index (desde 0) del desplegable de cabecera, solo en la UI (el parámetro y sus textos no cambian);
     // p. ej. marcar un kit pendiente. Si es la elegida, se pone también el texto visible: changeItemText no lo cambia, y

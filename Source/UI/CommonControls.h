@@ -33,6 +33,7 @@ inline bool singleVoice (APVTS& s)
         case 18: return value (s, "ddspPolyMode") != 0;                              // DDSP: Mono y Legato
         case 19: return value (s, "aePoly") == 0;                                    // Aelita: monofónica salvo con Poly
         case 20: return value (s, "alPoly") == 0;                                    // Alisa: ídem
+        case 21: return value (s, "bsPoly") == 0;                                    // Bass Station: ídem
         default: return false;
     }
 }
@@ -50,7 +51,8 @@ inline bool pitchWheelInert (APVTS& s)
     return e == 5 || (e == 1 && value (s, "thereminModel") == 0);
 }
 
-// Rueda de modulación: la leen Synth, Omnichord (rasgueo), FM 6-Op, Polivoks (PEDAL), MT-32, FM-1 y la Alisa 1387
+// Rueda de modulación: la leen Synth, Omnichord (rasgueo), FM 6-Op, Polivoks (PEDAL), MT-32, FM-1, la Alisa 1387 y el
+// Bass Station
 inline bool modWheelInert (APVTS& s)
 {
     const auto e = value (s, "engine");

@@ -116,6 +116,24 @@ inline void checkShared (Checks& checks)
     checks.isTrue ("con Y en otra cosa, nivel entero", rig.isTouching (0.0f, 1.0f));
 }
 
+// Snap con el desvío común: un dedo que desliza va de semitono en semitono, o por las notas de la escala, sin atacar
+inline void checkSharedSnap (Checks& checks)
+{
+    Rig rig;
+    rig.input.snapsToNotes = true;
+    rig.touch (0, 60.3f, 1.0f);
+    rig.block();
+    checks.isTrue ("con Snap, el dedo empieza en el semitono", rig.count (true) == 1 && rig.isTouching (0.0f, 1.0f));
+    rig.touch (0, 61.6f, 1.0f);
+    rig.block();
+    checks.isTrue ("y al deslizar salta al más cercano", rig.played.empty() && rig.isTouching (2.0f, 1.0f));
+    constexpr int cMajor = 0b101010110101;
+    rig.input.scaleMask = cMajor;
+    rig.touch (0, 63.4f, 1.0f);
+    rig.block();
+    checks.isTrue ("con una escala, a su nota más cercana", rig.played.empty() && rig.isTouching (4.0f, 1.0f));
+}
+
 // Una sola voz: manda el último dedo
 inline void checkLastFinger (Checks& checks)
 {
@@ -195,6 +213,7 @@ inline int run()
     Checks checks;
     checkSliding (checks);
     checkShared (checks);
+    checkSharedSnap (checks);
     checkLastFinger (checks);
     checkPadHand (checks);
     checkEdges (checks);

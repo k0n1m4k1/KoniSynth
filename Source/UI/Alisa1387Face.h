@@ -21,20 +21,28 @@ public:
         addKnob ("alLevel", "LEVEL", knobAt (outputX, rowA));
         addButton ("alOutOn", "OUTPUT ON", at (outputX, rowB), onLegend (outputX, rowB));
         addModulation();
-        addExtras (bandTop, AlisaKnob::Cap::brown);
+        addExtras (extrasPlaces(), AlisaKnob::Cap::brown);
         refresh();
     }
 
 private:
     //==============================================================================
     // Medidas. Alto, en px de diseño
-    static constexpr float frameTop = 59.0f;
-    static constexpr float frameBottom = 349.0f;
-    static constexpr float upperBottom = 199.0f; // de los recuadros de la fila de arriba
-    static constexpr float lowerTop = 207.0f;
-    static constexpr float rowA = 111.0f;
-    static constexpr float rowB = 256.0f;
-    static constexpr float bandTop = 359.0f;
+    static constexpr float frameTop = 8.0f;
+    static constexpr float frameBottom = 298.0f;
+    static constexpr float upperBottom = 148.0f; // de los recuadros de la fila de arriba
+    static constexpr float lowerTop = 156.0f;
+    static constexpr float rowA = 60.0f;
+    static constexpr float rowB = 205.0f;
+    static constexpr float bandTop = 306.0f;
+
+    static ExtrasPlaces extrasPlaces()
+    {
+        constexpr float left = 437.0f, row = 370.0f, captionY = row + 46.0f;
+        return { { left, bandTop, 340.0f, bandBottom - bandTop },
+                 { left + 62.0f, row }, { left + 170.0f, row }, { left + 278.0f, row },
+                 { left + 62.0f, captionY }, { left + 170.0f, captionY }, { left + 278.0f, captionY }, 18.0f };
+    }
 
     // Ancho, en tanto por ciento del marco
     static constexpr float tuneX = 3.8f;
@@ -56,16 +64,14 @@ private:
     static constexpr float outputX = 96.2f;
 
     // Bloque de modulación, en px de diseño
-    static constexpr Point tempoCentre { 80.0f, 403.0f };
-    static constexpr Point lampCentre { 135.0f, 403.0f };
-    static constexpr Point lfoWaveCentre { 200.0f, 385.0f };
-    static constexpr Point destinationCentre { 92.0f, 474.0f };
-    static constexpr float wheelTop = 441.0f;
-    static constexpr float wheelHeight = 64.0f;
-    static constexpr float wheelX = 214.0f;
-
-    static float across (float percent) { return 22.0f + 14.7f * percent; }
-    static Point at (float percent, float y) { return { across (percent), y }; }
+    static constexpr float modulationRight = 427.0f;
+    static constexpr Point tempoCentre { 62.0f, 347.0f };
+    static constexpr Point lampCentre { 115.0f, 347.0f };
+    static constexpr Point lfoWaveCentre { 165.0f, 330.0f };
+    static constexpr Point destinationCentre { 262.0f, 330.0f };
+    static constexpr float wheelTop = 313.0f;
+    static constexpr float wheelHeight = 78.0f;
+    static constexpr float wheelX = 378.0f;
 
     //==============================================================================
     // Mandos
@@ -206,15 +212,15 @@ private:
                 style.size = 9.0f;
                 style.alpha = alpha;
                 style.anchor = Anchor::end;
-                AlisaLook::english (g, { 89.0f, y }, caption.english, style);
+                AlisaLook::english (g, { destinationCentre.x - 3.0f, y }, caption.english, style);
                 style.size = 7.0f;
                 style.anchor = Anchor::start;
-                AlisaLook::russian (g, { 95.0f, y }, caption.russian, style);
+                AlisaLook::russian (g, { destinationCentre.x + 3.0f, y }, caption.russian, style);
             };
         };
         return AlisaLegend::split (destinationCentre.translated (0.0f, 25.0f), { 62.0f, 12.0f },
-                                   words ({ "GENERATOR", AlisaText::generator }, 496.0f),
-                                   words ({ "FILTER", AlisaText::filter }, 509.0f));
+                                   words ({ "GENERATOR", AlisaText::generator }, destinationCentre.y + 22.0f),
+                                   words ({ "FILTER", AlisaText::filter }, destinationCentre.y + 35.0f));
     }
 
     //==============================================================================
@@ -223,7 +229,7 @@ private:
     void paintDevice (juce::Graphics& g) override
     {
         paintCase (g);
-        paintBrand (g, at (100.0f, 50.0f), "1387");
+        paintBrand (g, { faceRight - 4.0f, 380.0f }, "1387");
         paintToneGenerators (g);
         paintMixer (g);
         paintFilter (g);
@@ -231,11 +237,7 @@ private:
         paintSignalContour (g);
         paintOutput (g);
         paintModulation (g);
-        paintExtras (g, bandTop);
-
-        g.beginTransparencyLayer (connectorAlpha);
-        paintConnectors (g);
-        g.endTransparencyLayer();
+        paintExtras (g, extrasPlaces());
     }
 
     static constexpr int noStage = -1;
@@ -306,7 +308,7 @@ private:
     static void paintToneGenerators (juce::Graphics& g)
     {
         // Recuadro en L: el mezclador ocupa su esquina inferior derecha
-        constexpr float notch = 197.0f;
+        constexpr float notch = 146.0f;
         AlisaLook::polyline (g, { at (0.0f, frameTop), at (52.7f, frameTop), at (52.7f, notch), at (34.0f, notch),
                                   at (34.0f, frameBottom), at (0.0f, frameBottom), at (0.0f, frameTop) }, 1.8f);
         boxTitle (g, across (0.0f), across (34.0f), frameBottom, { "TONE GENERATORS", AlisaText::toneGenerators });
@@ -318,13 +320,13 @@ private:
         AlisaLook::waveSymbol (g, at (pwmX, rowA + 42.0f), Wave::modulatedWidth);
         added (g, pwmX, rowA + 60.0f, "PWM");
         under (g, intervalX, rowA + 50.0f, { "INTERVAL", AlisaText::interval });
-        bracket (g, { across (triangleX), across (32.2f) }, 186.0f, 159.0f, { "GENERATOR 1", AlisaText::generator1 },
+        bracket (g, { across (triangleX), across (32.2f) }, 135.0f, 108.0f, { "GENERATOR 1", AlisaText::generator1 },
                  78.0f);
-        bracket (g, { across (syncX), across (wave2X) }, 186.0f, 171.0f, { "GEN 2", AlisaText::generator2 }, 59.0f);
+        bracket (g, { across (syncX), across (wave2X) }, 135.0f, 120.0f, { "GEN 2", AlisaText::generator2 }, 59.0f);
 
         AlisaLook::polyline (g, { at (tuneX, rowB), at (triangleX, rowB) }, thin);
         under (g, tuneX, rowB + 48.0f, { "PORTAMENTO", AlisaText::portamento });
-        bracket (g, { across (subharmonicX), across (pwmX) }, 212.0f, 239.0f, { "REGISTER", AlisaText::registers },
+        bracket (g, { across (subharmonicX), across (pwmX) }, 161.0f, 188.0f, { "REGISTER", AlisaText::registers },
                  78.0f);
     }
 
@@ -376,20 +378,23 @@ private:
         box (g, across (92.4f), frameTop, across (100.0f), frameBottom);
         boxTitle (g, across (92.4f), across (100.0f), frameBottom, { "OUTPUT", AlisaText::output });
         under (g, outputX, rowA + 50.0f, { "LEVEL", AlisaText::level });
-        paintPowerLamp (g, at (103.0f, 199.0f));
-        under (g, 103.0f, 221.0f, { "POWER", AlisaText::power });
+        constexpr Point lamp { 830.0f, 358.0f };
+        paintPowerLamp (g, lamp);
+        AlisaLook::caption (g, lamp.translated (0.0f, 22.0f), { "POWER", AlisaText::power });
     }
 
     static void paintModulation (juce::Graphics& g)
     {
-        box (g, 22.0f, bandTop, 268.0f, bandBottom);
-        boxTitle (g, 22.0f, 268.0f, bandBottom, { "MODULATION", AlisaText::modulation });
+        box (g, faceLeft, bandTop, modulationRight, bandBottom);
+        boxTitle (g, faceLeft, modulationRight, bandBottom, { "MODULATION", AlisaText::modulation });
         AlisaLook::polyline (g, { tempoCentre, lampCentre }, thin);
-        AlisaLook::caption (g, { tempoCentre.x, 447.0f }, { "TEMPO", AlisaText::tempo });
+        AlisaLook::caption (g, { tempoCentre.x, 387.0f }, { "TEMPO", AlisaText::tempo });
 
-        AlisaLook::caption (g, { 170.0f, 461.0f }, { "DEPTH", AlisaText::depth });
-        AlisaLook::polyline (g, { { 160.0f, 476.0f }, { 173.0f, 476.0f }, { 179.0f, 480.0f }, { 173.0f, 484.0f },
-                                  { 160.0f, 484.0f }, { 160.0f, 476.0f } }, 1.3f);
+        const Point depth { wheelX - 40.0f, 326.0f };
+        AlisaLook::caption (g, depth, { "DEPTH", AlisaText::depth });
+        const auto arrow = depth.translated (-10.0f, 50.0f); // hacia la rueda
+        AlisaLook::polyline (g, { arrow, arrow.translated (13.0f, 0.0f), arrow.translated (19.0f, 4.0f),
+                                  arrow.translated (13.0f, 8.0f), arrow.translated (0.0f, 8.0f), arrow }, 1.3f);
         // Escala en cuña impresa a la derecha de la rueda
         const Point corner { wheelX + 18.0f, wheelTop };
         AlisaLook::polyline (g, { corner, corner.translated (14.0f, 0.0f), corner.translated (0.0f, wheelHeight),
@@ -398,47 +403,5 @@ private:
         digits.size = 8.5f;
         AlisaLook::english (g, { wheelX + 40.0f, wheelTop + 4.0f }, "10", digits);
         AlisaLook::english (g, { wheelX + 27.0f, wheelTop + wheelHeight + 2.0f }, "0", digits);
-    }
-
-    // Corchete de los rótulos de la trasera, con las patas hacia abajo y las dos palabras una sobre otra
-    static void rearBracket (juce::Graphics& g, float left, float right, float y, const Caption& words)
-    {
-        constexpr float halfGap = 62.0f;
-        const auto middle = 0.5f * (left + right);
-        AlisaLook::polyline (g, { { left, y + 8.0f }, { left, y }, { middle - halfGap, y } }, 1.3f);
-        AlisaLook::polyline (g, { { middle + halfGap, y }, { right, y }, { right, y + 8.0f } }, 1.3f);
-        connectorCaption (g, { middle, y + 1.0f }, words);
-    }
-
-    static void paintConnectors (juce::Graphics& g)
-    {
-        constexpr float row = bandTop + 98.0f;
-        constexpr float captionY = row + 48.0f;
-        constexpr float bracketY = bandTop + 52.0f;
-        connectorBox (g, { rearLeft, bandTop, rearWidth, bandBottom - bandTop }, "REAR (DRAWN ONLY)");
-
-        rearBracket (g, 690.0f, 960.0f, bracketY, { "MAINS 50 HZ", AlisaText::mains });
-        paintRoundSwitch (g, { 700.0f, row });
-        connectorCaption (g, { 700.0f, captionY }, { "ON", AlisaText::on });
-        paintMains (g, { 805.0f, row });
-        connectorCaption (g, { 805.0f, captionY }, { "220 V", AlisaText::mainsVolts });
-        paintFuse (g, { 900.0f, row });
-        connectorCaption (g, { 900.0f, captionY }, { "0.5 A", AlisaText::fuse });
-        connectorCaption (g, { 965.0f, captionY }, { "SERIAL NO.", AlisaText::serial });
-
-        paintDin (g, { 1040.0f, row });
-        connectorCaption (g, { 1040.0f, captionY }, { "OUTPUT", AlisaText::output });
-        paintDin (g, { 1150.0f, row });
-        connectorCaption (g, { 1150.0f, captionY }, { "GENERATOR", AlisaText::generator });
-
-        rearBracket (g, 1230.0f, 1490.0f, bracketY, { "EXTERNAL START", AlisaText::externalStart });
-        paintDin (g, { 1255.0f, row });
-        connectorCaption (g, { 1255.0f, captionY }, { "OUTPUT", AlisaText::output });
-        paintDin (g, { 1360.0f, row });
-        connectorCaption (g, { 1360.0f, captionY }, { "INPUT", AlisaText::input });
-        paintRoundSwitch (g, { 1465.0f, row });
-        connectorCaption (g, { 1465.0f, captionY }, { "ON", AlisaText::on });
-        paintDin (g, { 1537.0f, row }, 15.0f);
-        connectorCaption (g, { 1537.0f, captionY }, { "PHONES", AlisaText::phones });
     }
 };

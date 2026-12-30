@@ -57,7 +57,7 @@ KoniSynth is a synthesizer laboratory covering a century of instruments (VST3/CL
 one of its engines: KoniSynth (its own), Theremin, Casio VL-1, Stylophone, Omnichord, Drum Machine, Yamaha DX7 (FM 6-Op), 8-Bit/DPCM
 (NES/Game Boy), Polivoks, ANS, Mega Drive, SNES, N64, OPL (AdLib / Sound Blaster), Roland MT-32 (needs the user's ROMs), Gravis
 UltraSound, M-VAVE FM-1 (needs the user's firmware), Minimoog Model D, DDSP Neural Network (needs its models installed),
-Aelita and Alisa (Soviet analog, 1980s). It values fidelity to the original hardware, quirks included.
+Aelita and Alisa (Soviet analog, 1980s), Novation Bass Station Rack (analog, 1994). It values fidelity to the original hardware, quirks included.
 
 How to work with it:
 - Call `status` first. If it fails, ask the user to enable Agent control in KoniSynth (right-click the title).

@@ -701,6 +701,9 @@ public:
         // 1600 x 548: 469 x 1600 / 548 = 1369 -> 1370 px de ancho mínimo
         alisaSection.withCombo (s, "alModel").withBody (alisaPanel, 0, 1370);
         alisaPanel.make = [this] { return std::make_unique<AlisaPanel> (koni); };
+        // Bass Station Rack: igual (UI/BassStationPanel.h)
+        bassStationSection.withBody (bassStationPanel, 0, 1450);
+        bassStationPanel.make = [this] { return std::make_unique<BassStationPanel> (koni); };
         // DDSP Neural Network: un módulo de 2U con sus tres tableros en pestañas a su izquierda (UI/DdspTabs.h)
         ddspSection.withBody (ddspPanel, 0, 1530).withResetSource ([] { return DdspUi::extraIds(); });
         ddspSection.bodyFlush = true;
@@ -894,7 +897,7 @@ public:
         for (auto* c : std::initializer_list<juce::Component*> { &signalStrip, &waveSection, &filter, &complexSection, &noiseSection, &thereminSection,
                                                                  &vl1Section, &styloSection, &omniSection,
                                                                  &drumSection, &drumPatternSection, &fmSection, &chipSection, &mdSection, &snesSection, &n64Section, &oplSection, &mt32Section, &gusSection, &fm1Section, &pvSection,
-                                                                 &mmSection, &aelitaSection, &alisaSection, &ddspTabs,
+                                                                 &mmSection, &aelitaSection, &alisaSection, &bassStationSection, &ddspTabs,
                                                                  &ansSection, &filterEnvSection, &satSection,
                                                                  &ampEnvSection })
             rows.addChildComponent (*c);
@@ -1012,7 +1015,7 @@ public:
         if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (s.getParameter ("engine")))
         {
             // Synthesizers, por año: Minimoog 1970, VL-1 1979, Aelita 1980, Polivoks 1982, Alisa 1983...
-            const std::pair<const char*, std::vector<int>> groups[] = { { "Synthesizers", { 0, 17, 2, 19, 8, 20, 6, 16 } },
+            const std::pair<const char*, std::vector<int>> groups[] = { { "Synthesizers", { 0, 17, 2, 19, 8, 20, 6, 21, 16 } },
                                                                         { "Instruments", { 1, 9, 3, 4, 5 } },
                                                                         { "Consoles", { 7, 10, 11, 12 } },
                                                                         { "Computers", { 13, 14, 15, 18 } } }; // por año: OPL 1984, MT-32 1987, GUS 1992, DDSP 2020
@@ -1119,7 +1122,8 @@ private:
         static const char* names[] = { "Init", "Etheric Theremin", "VL-1 Piano", "Stylophone", "Omnichord 1981 Strum", "808 Kit",
                                        "DX7 E.Piano 1", "", "Polivoks Scream", "ANS Glissandi", "MD Electric Slap Bass", "SNES Echo Strings", "N64 Big Room Choir",
                                        "OPL2 E.Piano", "MT-32 Piano 1", "GUS Piano", "FM-1 Firmware", "Minimoog Bass",
-                                       "Neural Soprano", "Aelita Original Synthesizer", "Alisa 1377 Foundry Brass" };
+                                       "Neural Soprano", "Aelita Original Synthesizer", "Alisa 1377 Foundry Brass",
+                                       "Bass Station Round Bass" };
         return juce::isPositiveAndBelow (engineIndex, (int) std::size (names)) ? names[engineIndex] : "";
     }
 
@@ -1467,23 +1471,15 @@ private:
 
     void setPanelProportions()
     {
-        // Los que se dibujan en px de diseño
-        vl1Section.withBodyProportion (Vl1Panel::designW / Vl1Panel::designH);
-        chipSection.withBodyProportion (ChipPanel::designW / ChipPanel::designH);
-        mdSection.withBodyProportion (MegaDrivePanel::designW / MegaDrivePanel::designH);
-        snesSection.withBodyProportion (SnesPanel::designW / SnesPanel::designH);
-        n64Section.withBodyProportion (N64Panel::designW / N64Panel::designH);
-        oplSection.withBodyProportion (OplBoardPanel::designW / OplBoardPanel::designH);
-        pvSection.withBodyProportion (PolivoksPanel::designW / PolivoksPanel::designH);
-        mt32Section.withBodyProportion (Mt32Panel::designW / Mt32Panel::designH);
-        gusSection.withBodyProportion (GusPanel::designW / GusPanel::designH);
-        mmSection.withBodyProportion (MinimoogPanel::designW / MinimoogPanel::designH);
-
-        // Los que reparten sus mandos según el hueco: la que tienen con la ventana en su tamaño de partida (unos
-        // 1560 x 625 px, calculado), para que ahí no cambien
-        constexpr float flexibleProportion = 2.5f;
+        for (auto* section : devicePanelSections())
+            section->withBodyProportion (PanelProportions::maximized);
+        // Los que reparten sus mandos según el hueco no los encogen: no bajan de su ancho mínimo
         for (auto* section : { &thereminSection, &styloSection, &omniSection, &fmSection, &ddspSection, &ansSection })
-            section->withBodyProportion (flexibleProportion, false);
+            section->withBodyProportion (PanelProportions::maximized, false);
+
+        for (auto* section : { &thereminSection, &styloSection, &omniSection, &fmSection, &mmSection, &alisaSection,
+                               &fm1Section, &ansSection })
+            section->withControlsInTitle();
     }
 
     void setSkin (int id)
@@ -1660,6 +1656,7 @@ private:
         mmSection.setVisible (engine == 17);
         aelitaSection.setVisible (engine == 19);
         alisaSection.setVisible (engine == 20);
+        bassStationSection.setVisible (engine == 21);
         ddspTabs.setVisible (engine == 18);
         ddspTabs.showSelected();
         // Drum Machine con panel de kit (TR-808, CR-78, Mini Pops 7): su módulo sustituye a Drum Kit y Pattern
@@ -1684,6 +1681,7 @@ private:
             { [this] (bool on) { minimoogPanel.setActive (on); }, engine == 17 },
             { [this] (bool on) { aelitaPanel.setActive (on); }, engine == 19 },
             { [this] (bool on) { alisaPanel.setActive (on); }, engine == 20 },
+            { [this] (bool on) { bassStationPanel.setActive (on); }, engine == 21 },
             { [this] (bool on) { ddspPanel.setActive (on); }, engine == 18 } };
         for (const auto& [set, on] : lazy) if (! on) set (false);
         for (const auto& [set, on] : lazy) if (on) set (true);
@@ -3005,6 +3003,7 @@ private:
             case 18: return { { 1.0f, { &ddspTabs }, 0 } };
             case 19: return { { 1.0f, { &aelitaSection }, 0 } };
             case 20: return { { 1.0f, { &alisaSection }, 0 } };
+            case 21: return { { 1.0f, { &bassStationSection }, 0 } };
             case 15: return { { 1.0f, { &gusSection }, 0 } };
             default: return { { 1.0f, { &ansSection }, 1 } };
         }
@@ -3795,8 +3794,8 @@ private:
             band.removeFromRight (6);
             if (keysPad != nullptr)
             {
-                const auto top = juce::jmax (r.getY(), band.getBottom() - KeysPad::preferredHeight);
-                keysPad->setBounds (padFolded() ? band : band.withTop (top));
+                const auto padTop = juce::jmax (r.getY(), band.getBottom() - KeysPad::preferredHeight);
+                keysPad->setBounds (padFolded() ? band : band.withTop (padTop));
             }
             keyboard.setBounds (band);
             keyboard.setKeyWidth ((float) band.getWidth() / 75.0f); // 128 notas MIDI = 75 teclas blancas: llena el ancho
@@ -4076,6 +4075,11 @@ private:
                 // Alisa: un solo módulo de 2U con el panel del modelo elegido (AlisaPanel)
                 m.push_back ({ { { { &alisaSection }, {}, true } } });
             }
+            else if (engine == 21)
+            {
+                // Bass Station Rack: un solo módulo de 2U con el panel del aparato (BassStationPanel)
+                m.push_back ({ { { { &bassStationSection }, {}, true } } });
+            }
             else if (engine == 9)
             {
                 // ANS: un solo módulo de 2U con la placa (AnsRack), al ancho visible
@@ -4165,7 +4169,8 @@ private:
                                                          || col.top[0] == &oplSection || col.top[0] == &mt32Section
                                                          || col.top[0] == &gusSection || col.top[0] == &ansSection
                                                          || col.top[0] == &drumKitSection || col.top[0] == &mmSection
-                                                         || col.top[0] == &aelitaSection || col.top[0] == &alisaSection))
+                                                         || col.top[0] == &aelitaSection || col.top[0] == &alisaSection
+                                                         || col.top[0] == &bassStationSection))
                     || (col.top.size() == 1 && (col.top[0] == &thereminSection || col.top[0] == &styloSection || col.top[0] == &omniSection)))
                     w = juce::jmax (w, viewWidth - x);
                 const auto colTopH = col.split > 0.0f ? juce::roundToInt ((float) height * col.split) : topH;
@@ -5032,6 +5037,7 @@ private:
     LazyPanel<MinimoogPanel> minimoogPanel;   // ídem con mmSection
     LazyPanel<AelitaPanel> aelitaPanel;       // ídem con aelitaSection
     LazyPanel<AlisaPanel> alisaPanel;         // ídem con alisaSection
+    LazyPanel<BassStationPanel> bassStationPanel; // ídem con bassStationSection
     LazyPanel<DdspBoards> ddspPanel; // ídem con el del DDSP
     std::weak_ptr<DdspUi::PanelState> ddspShared;
     LazyPanel<OplBoardPanel> oplBoardPanel;   // ídem con oplSection
@@ -5068,7 +5074,8 @@ private:
             pvSection { "Polivoks" }, ansSection { "ANS" },
             mdSection { "Sega Mega Drive" }, snesSection { "Nintendo SNES" },
             n64Section { "Nintendo 64" }, oplSection { "Yamaha OPL" }, mt32Section { "Roland MT-32" }, gusSection { "Gravis UltraSound" }, fm1Section { "M-VAVE FM-1" },
-            mmSection { "Minimoog Model D" }, aelitaSection { "Aelita" }, alisaSection { "Alisa" }, ddspSection { "DDSP Neural Network" },
+            mmSection { "Minimoog Model D" }, aelitaSection { "Aelita" }, alisaSection { "Alisa" },
+            bassStationSection { "Novation Bass Station Rack" }, ddspSection { "DDSP Neural Network" },
             flangerSection { "Flanger" }, fshiftSection { "Freq Shifter" }, leslieSection { "Leslie" }, springSection { "Spring Reverb" }, eqSection { "Equalizer" },
             transSection { "Transient" }, deessSection { "De-esser" }, sidechainSection { "Sidechain" }, compSection { "Compressor" }, limiterSection { "Limiter" },
             ampSection { "Amplifier" }, waveSection { "Wave" };

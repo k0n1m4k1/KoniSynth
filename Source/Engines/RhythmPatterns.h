@@ -203,9 +203,67 @@ static const std::vector<RhythmPattern>& latinPercussion()
     return list;
 }
 
+// Los 20 ritmos de fábrica de la Korg Mini Pops 7, leídos en la matriz de diodos de su esquema ("MP-7 over-all circuit
+// diagram": AND CIRCUIT y RHYTHM SELECTOR) y calculados con los saltos de su contador. CP = Snare 2, OH = Cymbal 1,
+// CY = Cymbal 2, LT y HT = bongos, LC = conga (DrumMachine::slotVoice). El aparato no tiene acentos.
+// Estimación: el RS de Bossa Nova y Slow Rock está rotulado CB en el esquema. Se toma por una errata, porque la voz RS tiene
+// su placa y no aparece en ninguna otra tecla. SP1, en Rock 1 y 2, se lee SD1, como en Rock 3 y 4
+static const std::vector<RhythmPattern>& miniPopsRhythms()
+{
+    using S = DrumSlot;
+    static const std::vector<RhythmPattern> list {
+        { "Mini Pops Waltz", 12, 4, { { S::OH, "x..........." }, { S::BD, "x..........." },
+            { S::CP, "....x...x..." } } },
+        { "Mini Pops Samba", 32, 4, { { S::BD, "x.......x.......x.......x......." },
+            { S::LC, "............x...............x..." }, { S::CH, "x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x." },
+            { S::CB, "x...x...x.x...x...x...x...x.x..." } } },
+        { "Mini Pops Mambo", 16, 4, { { S::CH, "x.x.x.x.x.x.x.x." }, { S::LC, "............x.x." },
+            { S::BD, "......x........." }, { S::CB, "x...x...x...x..." } } },
+        { "Mini Pops Rumba", 32, 4, { { S::BD, "x.......x...x...x.......x...x..." },
+            { S::LC, "............x.x.............x.x." }, { S::CH, "x.xxx.x.x.x.x.x.x.xxx.x.x.x.x.x." },
+            { S::LT, "x.....x.x.......x.....x.x......." }, { S::CL, "x.....x.....x.......x...x......." },
+            { S::HT, "....x.....x.........x.....x....." } } },
+        { "Mini Pops Tango", 16, 4, { { S::CH, "x...x...x...x..." }, { S::BD, "x...x...x...x..." },
+            { S::OH, "..............x." }, { S::CP, "..............x." } } },
+        { "Mini Pops Bossa Nova", 32, 4, { { S::BD, "x.....x.x.....x.x.....x.x.....x." },
+            { S::CH, "x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x." }, { S::RS, "x.....x.....x.......x.....x....." } } },
+        { "Mini Pops Rock 1", 16, 4, { { S::CH, "x.x.x.x.x.x.x.x." }, { S::BD, "x.....x.x.....x." },
+            { S::SD, "....x.......x..." } } },
+        { "Mini Pops Rock 3", 16, 4, { { S::BD, "x.....x.x.x...x." }, { S::CH, "x.x.x.x.x.x.x.x." },
+            { S::SD, "....x.......x..." }, { S::CP, "x......xxx..x..." } } },
+        { "Mini Pops March 2/4", 12, 3, { { S::BD, "x.....x....." }, { S::CP, "...x.....x.." } } },
+        { "Mini Pops Swing", 16, 4, { { S::BD, "x...x...x...x..." }, { S::CY, "x...x..xx...x..x" },
+            { S::CP, "....x.......x..." } } },
+        { "Mini Pops Jazz Waltz", 12, 4, { { S::OH, "x..........." }, { S::BD, "x..........." },
+            { S::CP, "..x.x...x..." } } },
+        { "Mini Pops Meringue", 32, 4, { { S::BD, "x.....x.x.......x.....x.x......." },
+            { S::LC, "............x...............x..." }, { S::CH, "x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x." },
+            { S::CB, "x.....x.x.......x.x...x.x......." } } },
+        { "Mini Pops Cha Cha", 32, 4, { { S::CH, "x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x." },
+            { S::LC, "............x.x.............x.x." }, { S::BD, "......x...............x........." },
+            { S::CB, "x...x...x.x.x...x.x.x...x.x.x..." } } },
+        { "Mini Pops Beguine", 16, 4, { { S::BD, "x.......x...x..." }, { S::LC, "............x.x." },
+            { S::CH, "x.x...x.x.x.x.x." }, { S::LT, "x.......x...x..." }, { S::OH, "..x............." },
+            { S::HT, "..x...x...x...x." } } },
+        { "Mini Pops Habanera", 16, 4, { { S::CH, "x.....x.x...x..." }, { S::BD, "x.....x.x...x..." },
+            { S::OH, "x..............." } } },
+        { "Mini Pops Slow Rock", 12, 3, { { S::BD, "x....xx....x" }, { S::CH, "xxxxxxxxxxxx" },
+            { S::RS, "...x.....x.." } } },
+        { "Mini Pops Rock 2", 16, 4, { { S::CH, "x.x.x.x.x.x.x.x." }, { S::BD, "x.....x.x.....x." },
+            { S::SD, "....x.....x....." } } },
+        { "Mini Pops Rock 4", 16, 4, { { S::BD, "x.......x...x.x." }, { S::CH, "x.x.x.x.x.x.x.x." },
+            { S::SD, "....x.....x....." }, { S::CP, "x......xx...x.x." } } },
+        { "Mini Pops March 6/8", 12, 3, { { S::BD, "x..x..x..x.." }, { S::CY, "x.xx.xx.xx.x" } } },
+        { "Mini Pops Latin Swing", 16, 4, { { S::BD, "x.......x...x..." }, { S::LC, "............x..x" },
+            { S::CY, "x...x..xx...x..x" }, { S::HT, "....x..........." } } },
+    };
+    return list;
+}
+
 // Biblioteca de ritmos (Rhythm Library, desplegables drumPattern / drumPattern2): los de KoniSynth, detrás los clásicos
-// del 909 y los latinos del set del 727. El desplegable solo ofrece los que el kit elegido puede tocar (rhythmFitsKit). No es la memoria de ningún aparato. Solo se añade al final (antes de User 1-8, que van tras esta lista): si
-// cambia, migrar los índices (PresetManager drumPatternFrom...)
+// del 909, los latinos del set del 727 y los de fábrica de la Mini Pops 7. El desplegable solo ofrece los que el kit
+// elegido puede tocar (rhythmFitsKit). No es la memoria de ningún aparato. Solo se añade al final (antes de User 1-8, que
+// van tras esta lista): si cambia, migrar los índices (PresetManager drumPatternFrom...)
 [[maybe_unused]] static const std::vector<RhythmPattern>& rhythmLibrary()
 {
     static const std::vector<RhythmPattern> list = []
@@ -214,6 +272,8 @@ static const std::vector<RhythmPattern>& latinPercussion()
         for (const auto& r : tr909Classics())
             all.push_back (r);
         for (const auto& r : latinPercussion())
+            all.push_back (r);
+        for (const auto& r : miniPopsRhythms())
             all.push_back (r);
         return all;
     }();
