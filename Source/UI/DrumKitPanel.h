@@ -161,6 +161,23 @@ struct DkControl : juce::Component, public juce::SettableTooltipClient
         return *this;
     }
 
+    // Pulsador o palanca que se puede asignar a un pad, un pedal o una tecla del teclado numérico. label: su rótulo en
+    // el panel. Con el kit forma el id que se guarda (LearnButtons): cambiarlo rompe las asignaciones hechas
+    DkControl& named (const juce::String& label)
+    {
+        learned = std::make_unique<LearnedButton> (koni.midiLearn, kitName, label);
+        return *this;
+    }
+
+    // Pulsador que toca un instrumento. sound: lo que sonaría ahora (vacío si la pulsación haría otra cosa); suena sin
+    // esperar a la interfaz. played: lo que enseña el panel cuando ya ha sonado
+    DkControl& plays (std::function<LearnButtons::Sound()> sound, std::function<void()> played = {})
+    {
+        soundNow = std::move (sound);
+        onPlayed = std::move (played);
+        return *this;
+    }
+
     // MIDI Learn de un mando sin parámetro (MidiLearn::Panel): clic derecho = MIDI Learn / Clear MIDI; el valor que llega lo
     // aplica refresh (30 Hz). Lo pendiente de antes de crear el mando se descarta
     DkControl& learnable (int panelK)
@@ -228,13 +245,7 @@ struct DkControl : juce::Component, public juce::SettableTooltipClient
         if (panelTarget >= 0 && setIndexFn) // valor del CC asignado: 0-127 repartido entre las posiciones
             if (const auto cc = koni.midiLearn.takePanel (panelTarget); cc >= 0)
                 setIdx (juce::roundToInt ((float) cc * (float) (positionsCount() - 1) / 127.0f), false);
-        // Tecla con MIDI Learn (el pedal del aparato): pulsa al pasar el CC a >= 64, como un pedal de sostenido
-        if (panelTarget >= 0 && learnPress)
-            if (const auto cc = koni.midiLearn.takePanel (panelTarget); cc >= 0)
-            {
-                if (cc >= 64 && ! pedalDown) learnPress();
-                pedalDown = cc >= 64;
-            }
+        pollLearned();
         const auto v = param != nullptr ? param->getValue() : 0.0f;
         auto modified = false;
         if (param != nullptr)
@@ -266,19 +277,17 @@ struct DkControl : juce::Component, public juce::SettableTooltipClient
             m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this));
             return;
         }
+        if (e.mods.isPopupMenu() && learned != nullptr && ! inert)
+        {
+            learned->showMenu (*this);
+            return;
+        }
         if (e.mods.isPopupMenu() || ! interactive())
             return; // el menú contextual lo abre ParamMenu
         dragged = false;
-        if (kind == Kind::key)
+        if (kind == Kind::key || kind == Kind::lever)
         {
-            pressed = true;
-            if (onPress) onPress (e);
-            repaint();
-            return;
-        }
-        if (kind == Kind::lever) // un clic pasa a la posición siguiente
-        {
-            setIdx ((currentIndex() + 1) % positionsCount(), false);
+            press (e.mods);
             return;
         }
         dragStartIndex = currentIndex();
@@ -313,9 +322,7 @@ struct DkControl : juce::Component, public juce::SettableTooltipClient
     {
         if (kind == Kind::key)
         {
-            if (pressed && onRelease) onRelease();
-            pressed = false;
-            repaint();
+            release();
             return;
         }
         if (gesture && param != nullptr)
@@ -357,8 +364,7 @@ struct DkControl : juce::Component, public juce::SettableTooltipClient
     std::function<bool (int)> positionEnabled; // conmutador: posiciones sin efecto, rótulo atenuado
     std::function<bool()> dimmed;              // atenuado según el estado (tecla de un ritmo que no existe)
     int panelTarget = -1;                      // MidiLearn::Panel del mando sin parámetro; -1 = sin MIDI Learn
-    std::function<void()> learnPress;          // tecla con MIDI Learn: lo que hace al pisar el pedal (CC >= 64)
-    bool pedalDown = false;
+    juce::String kitName;                      // el de su cara (DkFace::make); con el rótulo, el id de named
 
     // Geometría en px de diseño; la cara pone la escala s y el centro (coordenadas locales)
     float s = 1.0f;
@@ -385,14 +391,63 @@ struct DkControl : juce::Component, public juce::SettableTooltipClient
     bool shadow = false; // sombra sobre el panel en reposo (808)
     juce::String caption, caption2;
     std::function<bool()> lit, down;
-    std::function<void (const juce::MouseEvent&)> onPress;
+    std::function<void (juce::ModifierKeys)> onPress;
     std::function<void()> onRelease;
     // Palanca
     bool horizontal = false;
     juce::Colour slot { 0xff1d1d1d }, thumb { 0xffe8e8e2 };
 
 private:
-    bool learningNow() const { return panelTarget >= 0 && koni.midiLearn.learning.load() == MidiLearn::panelBase + panelTarget; }
+    bool learningNow() const
+    {
+        if (learned != nullptr && learned->isLearning())
+            return true;
+        return panelTarget >= 0 && koni.midiLearn.learning.load() == MidiLearn::panelBase + panelTarget;
+    }
+
+    // Pulsar una tecla, o pasar una palanca a la posición siguiente
+    void press (juce::ModifierKeys mods)
+    {
+        if (kind == Kind::lever)
+        {
+            setIdx ((currentIndex() + 1) % positionsCount(), false);
+            return;
+        }
+        pressed = true;
+        if (onPress)
+            onPress (mods);
+        repaint();
+    }
+
+    void release()
+    {
+        if (pressed && onRelease)
+            onRelease();
+        pressed = false;
+        repaint();
+    }
+
+    // Lo que llega desde un pad, un pedal o el teclado numérico (30 Hz). Un golpe corto pulsa y suelta entre dos
+    // lecturas: se suelta en la siguiente, para que la tecla se vea hundida
+    void pollLearned()
+    {
+        if (learned == nullptr || inert)
+            return;
+        learned->publish (soundNow ? soundNow() : LearnButtons::Sound {});
+        if (std::exchange (isReleasePending, false))
+            release();
+        const auto events = learned->takeEvents();
+        for (int i = 0; i < events.presses; ++i)
+            press (juce::ModifierKeys::getCurrentModifiers().withoutMouseButtons());
+        if (events.played > 0)
+        {
+            pressed = true;
+            if (onPlayed)
+                onPlayed();
+            repaint();
+        }
+        isReleasePending = events.releases > 0;
+    }
 
     // Semiextensión del cuerpo del mando (px de diseño), para el punto de preset
     juce::Point<float> extent() const
@@ -657,6 +712,10 @@ private:
     }
 
     std::unique_ptr<ParamMenu> menu;
+    std::unique_ptr<LearnedButton> learned;
+    std::function<LearnButtons::Sound()> soundNow;
+    std::function<void()> onPlayed;
+    bool isReleasePending = false;
     Knob::Bubble bubble;
     bool hovered = false, gesture = false, dragged = false, pressed = false, dotShown = false;
     float dragStartValue = 0.0f;
@@ -2031,11 +2090,35 @@ struct DkModel
         return sel;
     }
 
+    // Nota del instrumento elegido; -1 si es el acento, que solo no suena. TR-808: la del sonido que elige el
+    // conmutador de la pista (tom o conga, RS o claves, palmada o maracas)
+    int tapNote() const
+    {
+        if (accentLane)
+            return -1;
+        return UserRhythms::gmNote (kit808Shown() ? tapSlot808 (lane, Tr808Switches::from (switches808())) : lane);
+    }
+
+    // Una nota suelta a nivel normal (velocidad 89: el motor acentúa desde 100)
+    static LearnButtons::Sound normalNote (int note)
+    {
+        if (note < 0)
+            return {};
+        return { LearnButtons::Sound::Kind::note, note, 89 };
+    }
+
+    // TAP de la 808: toca el instrumento, salvo si pide un fill-in o lo escribe en el paso que suena
+    LearnButtons::Sound tapSound808() const
+    {
+        const auto isWriting = mode808 <= 1 && running808() && memoryShown();
+        if (isWriting || tapIsFill808())
+            return {};
+        return normalNote (tapNote());
+    }
+
     void tap (bool on)
     {
-        if (accentLane) return;
-        // TR-808: TAP toca el sonido que elige el conmutador de la pista (tom o conga, RS o claves, palmada o maracas)
-        const auto note = UserRhythms::gmNote (kit808Shown() ? tapSlot808 (lane, Tr808Switches::from (switches808())) : lane);
+        const auto note = tapNote();
         if (note < 0) return;
         if (on) koni.keyboardState.noteOn (10, note, 0.7f);
         else koni.keyboardState.noteOff (10, note, 0.0f);
@@ -2582,16 +2665,43 @@ struct DkModel
     // / sin acento; las dos a la vez (Mayúsculas + clic en la 13 o la 14), charles abierto a volumen normal. 15 crash, 16
     // ride. Va por el teclado en pantalla, canal 10, con las notas del mapa MIDI del 909 (DrumMachine.h kitKeyLane):
     // velocidad 127 = acento, 89 = normal (el motor acentúa desde 100)
-    void manualPlay909 (int i, bool both)
+    static LearnButtons::Sound manualNote909 (int i, bool both)
     {
         static constexpr int notes[16] { 36, 36, 38, 38, 41, 41, 45, 45, 48, 48, 37, 39, 42, 42, 49, 51 };
         static constexpr bool accent[16] { true, false, true, false, true, false, true, false, true, false,
                                            false, false, true, false, false, false };
+        constexpr int openHat = 46;
+        if (both && (i == 12 || i == 13))
+            return normalNote (openHat);
+        auto sound = normalNote (notes[i]);
+        if (accent[i])
+            sound.velocity = 127;
+        return sound;
+    }
+
+    // Lo que tocaría la tecla i ahora mismo; vacío si haría otra cosa (key909)
+    LearnButtons::Sound soundOfKey909 (int i) const
+    {
+        const auto isManualPlay = mode909 == 1 && ! select909 && hold909 == 0 && ! copy909 && ! shift909;
+        return isManualPlay ? manualNote909 (i, false) : LearnButtons::Sound {};
+    }
+
+    void manualPlay909 (int i, bool both)
+    {
         i = juce::jlimit (0, 15, i);
-        const auto open = both && (i == 12 || i == 13);
-        const auto note = open ? 46 : notes[i];
-        koni.keyboardState.noteOn (10, note, open || ! accent[i] ? 0.7f : 1.0f);
-        koni.keyboardState.noteOff (10, note, 0.0f); // voces de un golpe: la nota no se mantiene
+        playOnce (manualNote909 (i, both));
+        lightManualKey909 (i, both && (i == 12 || i == 13));
+    }
+
+    // Voces de un golpe: la nota no se mantiene
+    void playOnce (const LearnButtons::Sound& sound)
+    {
+        koni.playFromKeyboard (sound, true);
+        koni.playFromKeyboard (sound, false);
+    }
+
+    void lightManualKey909 (int i, bool open)
+    {
         // El LED de la tecla se enciende al pulsarla (en el aparato, mientras se mantiene; con un clic, 150 ms [E])
         manualKey909 = i;
         manualOpen909 = open;
@@ -3788,7 +3898,7 @@ public:
     }
     // La tecla toca su sonido (TRACK PLAY y TAP WRITE): por el teclado en pantalla, canal 10, con la nota del mapa elegido
     // (KEYS & NOTES; DrumMachine.h kitKeyLane) a nivel normal (velocidad 89; el motor acentúa desde 100)
-    void manualPlay727 (int i)
+    LearnButtons::Sound manualNote727 (int i)
     {
         static constexpr int notesA[16] { 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 71, 72, 73, 74 };
         static constexpr int notesB[16] { 35, 36, 38, 40, 41, 45, 48, 37, 56, 39, 54, 42, 42, 46, 49, 51 };
@@ -3797,8 +3907,24 @@ public:
         i = juce::jlimit (0, 15, i);
         const auto mapB = param808 (id727 ("NoteMap")) == 1;
         const auto note = is707Shown() ? (mapB ? notes707B[i] : notesB[i]) : mapB ? notesB[i] : notesA[i];
-        koni.keyboardState.noteOn (10, note, 0.7f);
-        koni.keyboardState.noteOff (10, note, 0.0f); // voces de un golpe: la nota no se mantiene
+        return normalNote (note);
+    }
+
+    // Lo que tocaría la tecla i ahora mismo; vacío si haría otra cosa (key727)
+    LearnButtons::Sound soundOfKey727 (int i)
+    {
+        const auto isManualPlay = mode727 == 3 && ! shift727 && ! select727 && hold727 == 0;
+        return isManualPlay ? manualNote727 (i) : LearnButtons::Sound {};
+    }
+
+    void manualPlay727 (int i)
+    {
+        playOnce (manualNote727 (i));
+        lightManualKey727 (juce::jlimit (0, 15, i));
+    }
+
+    void lightManualKey727 (int i)
+    {
         manualKey727 = i;
         manualUntil727 = juce::Time::getMillisecondCounter() + 150;
     }
@@ -4096,8 +4222,13 @@ struct DkSteps : juce::Component, public juce::SettableTooltipClient
 {
     enum class Style { keys808, strip78, counterMp, keys606, keys909 };
 
-    DkSteps (DkModel& m, Style st) : model (m), style (st)
+    DkSteps (DkModel& m, Style st, const juce::String& kitName) : model (m), style (st)
     {
+        const juce::String label (style == Style::strip78 ? "STEP " : "KEY ");
+        const auto numButtons = style == Style::counterMp ? 0 : 16; // el contador solo se mira
+        learnedKeys.reserve ((size_t) numButtons);
+        for (int i = 0; i < numButtons; ++i)
+            learnedKeys.emplace_back (model.koni.midiLearn, kitName, label + juce::String (i + 1));
         if (style == Style::keys909)
             setTooltip ("Step keys. TRACK PLAY (Manual Play, OM p. 7): a click plays the instrument of the key: odd keys of BD, SD and "
                         "the toms with accent, even keys without; 13 / 14 closed hi-hat with / without accent, Shift-click on 13 or 14 "
@@ -4149,10 +4280,16 @@ struct DkSteps : juce::Component, public juce::SettableTooltipClient
         else if (style == Style::keys909) paintKeys909 (g);
         else if (style == Style::strip78) paintStrip (g);
         else paintCounter (g);
+        if (const auto i = learningKey(); i >= 0) // esperando una fuente: marco ámbar, como el resto de mandos
+        {
+            g.setColour (Skin::c (0xffffb000));
+            g.drawRoundedRectangle (keyArea (i), 3.0f, 2.0f);
+        }
     }
 
     void refresh()
     {
+        pollLearned();
         const auto part = model.shownPart (style == Style::keys808);
         auto lit = 0;
         if (style == Style::keys808)
@@ -4163,10 +4300,10 @@ struct DkSteps : juce::Component, public juce::SettableTooltipClient
         if (style == Style::keys909) // LED de patrón: vivo en los 16 bits bajos, tenue en los altos
             for (int i = 0; i < 16; ++i)
                 if (const auto l = model.keyLed909 (i); l > 0) lit |= 1 << (i + (l == 1 ? 16 : 0));
-        const std::array<int, 10> now { model.version, model.led, part, (int) model.lane,
+        const std::array<int, 11> now { model.version, model.led, part, (int) model.lane,
                                         (model.accentLane ? 1 : 0) + (model.select909 ? 2 : 0) + (model.flam909 ? 4 : 0)
                                             + (model.writing909() ? 8 : 0), model.mode808,
-                                        model.numSteps(), (int) model.skips(), lit, model.firstPart() };
+                                        model.numSteps(), (int) model.skips(), lit, model.firstPart(), learningKey() };
         if (now != shown)
         {
             shown = now;
@@ -4176,21 +4313,30 @@ struct DkSteps : juce::Component, public juce::SettableTooltipClient
 
     void mouseDown (const juce::MouseEvent& e) override
     {
-        if (style == Style::counterMp || e.mods.isPopupMenu())
-            return;
         const auto i = keyAt (e.position);
-        if (i < 0)
+        if (i < 0 || learnedKeys.empty())
             return;
-        pressedKey = i; // hundida hasta soltar (mouseUp)
+        if (e.mods.isPopupMenu())
+            learnedKeys[(size_t) i].showMenu (*this);
+        else
+            pressKey (i, e.mods);
+    }
+
+    void mouseUp (const juce::MouseEvent&) override { releaseKey(); }
+
+private:
+    void pressKey (int i, juce::ModifierKeys mods)
+    {
+        pressedKey = i; // hundida hasta soltar
         repaint();
         if (style == Style::keys606)
         {
-            model.key606 (i, e.mods.isShiftDown());
+            model.key606 (i, mods.isShiftDown());
             return;
         }
         if (style == Style::keys909)
         {
-            model.key909 (i, e.mods.isShiftDown(), e.mods.isCtrlDown() || e.mods.isCommandDown());
+            model.key909 (i, mods.isShiftDown(), mods.isCtrlDown() || mods.isCommandDown());
             return;
         }
         if (style == Style::keys808)
@@ -4221,23 +4367,54 @@ struct DkSteps : juce::Component, public juce::SettableTooltipClient
         }
         const auto step = model.stepFor (i, part);
         if (step >= 0)
-            model.toggleStep (step, e.mods.isShiftDown());
+            model.toggleStep (step, mods.isShiftDown());
         else if (style == Style::keys808 && model.memory && model.notify)
             model.notify ("Beyond the pattern length", "This key is past the length of the part. To lengthen it: CLEAR, then the key "
                           "of the last step (STEP NO.). In 2nd PART this adds a second part of up to 16 steps.");
     }
 
-    void mouseUp (const juce::MouseEvent&) override
+    void releaseKey()
     {
-        if (pressedKey >= 0)
+        if (pressedKey < 0)
+            return;
+        pressedKey = -1;
+        repaint();
+    }
+
+    // Lo que llega desde un pad, un pedal o el teclado numérico, como DkControl::pollLearned
+    void pollLearned()
+    {
+        if (std::exchange (isReleasePending, false))
+            releaseKey();
+        for (int i = 0; i < (int) learnedKeys.size(); ++i)
         {
-            pressedKey = -1;
-            repaint();
+            auto& key = learnedKeys[(size_t) i];
+            key.publish (style == Style::keys909 ? model.soundOfKey909 (i) : LearnButtons::Sound {});
+            const auto events = key.takeEvents();
+            for (int n = 0; n < events.presses; ++n)
+                pressKey (i, juce::ModifierKeys::getCurrentModifiers().withoutMouseButtons());
+            if (events.played > 0)
+            {
+                pressedKey = i;
+                model.lightManualKey909 (i, false);
+                repaint();
+            }
+            isReleasePending = isReleasePending || events.releases > 0;
         }
     }
 
-private:
-    int pressedKey = -1; // tecla bajo el ratón pulsado (808, 606, 909): se dibuja hundida
+    // Tecla que espera una fuente; -1 ninguna
+    int learningKey() const
+    {
+        for (size_t i = 0; i < learnedKeys.size(); ++i)
+            if (learnedKeys[i].isLearning())
+                return (int) i;
+        return -1;
+    }
+
+    std::vector<LearnedButton> learnedKeys; // las 16, por orden; vacío en el contador
+    bool isReleasePending = false;
+    int pressedKey = -1; // tecla pulsada (808, 606, 909): se dibuja hundida
     static constexpr float kp808 = 49.4f, kw808 = 40.0f, pitch78 = 10.5f, cell78 = 8.0f;
     // 606 (maqueta tr606 v2, gen_mockup.py): teclas cada 53,5 px; el componente empieza medio paso antes de la primera.
     // LED a 8 px del borde de arriba, tecla de 18 x 44 desde 20 px
@@ -4254,16 +4431,22 @@ private:
         return juce::Rectangle<float> (kw909 * s, kh909 * s).withCentre ({ (kp909 * 0.5f + (float) i * kp909) * sx, (2.0f + kh909 * 0.5f) * sy });
     }
 
+    juce::Rectangle<float> keyArea (int i) const
+    {
+        switch (style)
+        {
+            case Style::keys909: return key909 (i);
+            case Style::keys808: return r ((float) i * kp808, 16.0f, kw808, 58.0f);
+            case Style::keys606: return r (kx606 + (float) i * kp606 - 14.0f, 0.0f, 28.0f, 68.0f);
+            default:             return r ((float) i * pitch78 - 1.0f, 0.0f, pitch78, 12.0f);
+        }
+    }
+
     int keyAt (juce::Point<float> p) const
     {
         for (int i = 0; i < 16; ++i)
-        {
-            const auto area = style == Style::keys909 ? key909 (i)
-                            : style == Style::keys808 ? r ((float) i * kp808, 16.0f, kw808, 58.0f)
-                            : style == Style::keys606 ? r (kx606 + (float) i * kp606 - 14.0f, 0.0f, 28.0f, 68.0f)
-                                                      : r ((float) i * pitch78 - 1.0f, 0.0f, pitch78, 12.0f);
-            if (area.contains (p)) return i;
-        }
+            if (keyArea (i).contains (p))
+                return i;
         return -1;
     }
 
@@ -4444,7 +4627,7 @@ private:
 
     DkModel& model;
     Style style;
-    std::array<int, 10> shown { -9, -9, -9, -9, -9, -9, -9, -9, -9, -9 };
+    std::array<int, 11> shown { -9, -9, -9, -9, -9, -9, -9, -9, -9, -9, -9 };
 };
 
 //==============================================================================
@@ -4452,7 +4635,7 @@ private:
 // ancho (sx) y a lo alto (sy); el tamaño de mandos y letras, con la menor (s), para que no se deformen (como PolivoksPanel)
 struct DkFace : juce::Component
 {
-    DkFace (DkModel& m, float width) : model (m), designW (width) {}
+    DkFace (DkModel& m, float width, const char* kit) : model (m), designW (width), kitName (kit) {}
     static constexpr float designH = 500.0f;
 
     void resized() override
@@ -4490,6 +4673,7 @@ struct DkFace : juce::Component
 
     DkModel& model;
     const float designW;
+    const juce::String kitName; // como en LearnButtons::kitOf: va en el id de sus pulsadores
 
 protected:
     using K = DkControl::Kind;
@@ -4546,7 +4730,9 @@ protected:
     }
     DkControl& make (K kind, const juce::String& id, const juce::String& name, const juce::String& tip, float x, float y, float halfW, float halfH)
     {
-        return add (std::make_unique<DkControl> (model.koni, id, kind, name, tip), x, y, halfW, halfH);
+        auto control = std::make_unique<DkControl> (model.koni, id, kind, name, tip);
+        control->kitName = kitName;
+        return add (std::move (control), x, y, halfW, halfH);
     }
     DkControl& knob (const juce::String& id, float x, float y, float radius, const juce::String& name, const juce::String& tip = {})
     {
@@ -4588,7 +4774,7 @@ protected:
     }
     DkSteps& addSteps (DkSteps::Style st, float x, float y, float w, float h)
     {
-        auto steps = std::make_unique<DkSteps> (model, st);
+        auto steps = std::make_unique<DkSteps> (model, st, kitName);
         auto& ref = *steps;
         addAndMakeVisible (ref);
         stepRows.emplace_back (std::move (steps), juce::Rectangle<float> (x, y, w, h));
@@ -4614,7 +4800,7 @@ namespace Tr808Look
 
 struct Tr808Face : DkFace
 {
-    explicit Tr808Face (DkModel& m) : DkFace (m, 1120.0f)
+    explicit Tr808Face (DkModel& m) : DkFace (m, 1120.0f, "TR-808")
     {
         using namespace Tr808Look;
         const auto dimTip = [] (const juce::String& t) { return t + ": not used in software."; };
@@ -4679,7 +4865,8 @@ struct Tr808Face : DkFace
                             "PRE-SCALE grid on the pattern without erasing it (PRE-SCALE SET) and lights; the next step key sets the "
                             "length of that part (STEP NO.). Press again to cancel. A and B always share grid and length.");
         stepNo.lit = [this] { return model.stepNo808; };
-        stepNo.onPress = [this] (const juce::MouseEvent&)
+        stepNo.named ("CLEAR");
+        stepNo.onPress = [this] (juce::ModifierKeys)
         {
             if (model.mode808 == 4) { model.confirmClearTrack808(); return; } // TRACK CLEAR
             if (! model.memoryShown())
@@ -4701,7 +4888,8 @@ struct Tr808Face : DkFace
         };
         auto& trackClear = key (190, 144, 60, 10, juce::Colours::transparentBlack, "TRACK CLEAR: in COMPOSE, clears the rhythm track "
                                 "chosen with INSTRUMENT/TRACK (the same as the CLEAR key in COMPOSE).");
-        trackClear.onPress = [this] (const juce::MouseEvent&)
+        trackClear.named ("TRACK CLEAR");
+        trackClear.onPress = [this] (juce::ModifierKeys)
         {
             if (model.mode808 == 4) model.confirmClearTrack808();
             else if (model.notify) model.notify ("TRACK CLEAR", "Turn the mode to COMPOSE and choose the track with INSTRUMENT/TRACK.");
@@ -4773,8 +4961,8 @@ struct Tr808Face : DkFace
         start.caption2 = "STOP";
         start.captionPx = 10.0f;
         start.frame = yellowEdge;
-        start.onPress = [this] (const juce::MouseEvent&) { model.startStop(); };
-        start.learnable (MidiLearn::panel808Start).learnPress = [this] { model.startStop(); }; // pedal START/STOP (OM p. 8)
+        start.named ("START"); // en el aparato, también el pedal START/STOP (OM p. 8)
+        start.onPress = [this] (juce::ModifierKeys) { model.startStop(); };
         auto& preScale = lever (192, by + 46, 12, 48, false, 4, "PRE-SCALE (UI only, as on the 808: it acts when CLEAR is pressed, in CLEAR mode or in 1st / 2nd PART): "
                                 "1 = 3 steps per beat (eighth triplets), 2 = 6 (sixteenth triplets), 3 = 4 (sixteenths), 4 = 8 "
                                 "(thirty-seconds). Default: 3.");
@@ -4791,7 +4979,9 @@ struct Tr808Face : DkFace
                          "programming). Otherwise it plays the selected instrument.");
         tap.caption = "TAP";
         tap.frame = yellowEdge;
-        tap.onPress = [this] (const juce::MouseEvent&)
+        tap.plays ([this] { return model.tapSound808(); });
+        tap.named ("TAP");
+        tap.onPress = [this] (juce::ModifierKeys)
         {
             if (model.tapIsFill808()) { model.tap808(); return; }
             model.tap (true);
@@ -4985,7 +5175,7 @@ namespace Tr606Look
 
 struct Tr606Face : DkFace
 {
-    explicit Tr606Face (DkModel& m) : DkFace (m, 1200.0f)
+    explicit Tr606Face (DkModel& m) : DkFace (m, 1200.0f, "TR-606")
     {
         using namespace Tr606Look;
         const auto silver = [] (DkControl& c)
@@ -5053,11 +5243,13 @@ struct Tr606Face : DkFace
                                "FUNCTION, shows the D.C. bar. TRACK WRITE running: marks the bar that WRITE/NEXT writes next as the "
                                "D.C. bar (the track starts again after it).");
         clear.lit = [this] { return model.clear606 || model.pendingMark606 == 2; };
-        clear.onPress = [this] (const juce::MouseEvent&) { model.pressClear606(); };
+        clear.named ("CLEAR");
+        clear.onPress = [this] (juce::ModifierKeys) { model.pressClear606(); };
         auto& run = bandKey (77, by + 158, 86, 52, "RUN/STOP: starts and stops the rhythm. PATTERN modes and TRACK WRITE: the chosen "
                              "pattern or chain (TRACK WRITE starts with the pattern of the bar shown, if it has one). TRACK PLAY: the "
                              "track from the bar shown. With Sync on, the host transport also starts and stops it.");
-        run.onPress = [this] (const juce::MouseEvent&) { model.runStop606(); };
+        run.named ("RUN");
+        run.onPress = [this] (juce::ModifierKeys) { model.runStop606(); };
         auto& scale = lever (167, by + 50, 14, 80, false, 4, "SCALE (UI only, as on the 606): steps per quarter note. 1 = 4 "
                              "(sixteenths), 2 = 8 (thirty-seconds), 3 = 3 (eighth triplets), 4 = 6 (sixteenth triplets). It is "
                              "stored in the pattern when FUNCTION is pressed in PATTERN WRITE while running. Default: 1.");
@@ -5071,19 +5263,22 @@ struct Tr606Face : DkFace
                                   "1, 5), DEL / INS delete or insert the bar (TRACK WRITE), PATTERN GROUP / CLEAR show the D.S. / "
                                   "D.C. bar. Press again to finish.");
         function.lit = [this] { return model.function606; };
-        function.onPress = [this] (const juce::MouseEvent&) { model.pressFunction606(); };
+        function.named ("FUNCTION");
+        function.onPress = [this] (juce::ModifierKeys) { model.pressFunction606(); };
         addSteps (DkSteps::Style::keys606, 214.25f, by + 96, 16.0f * 53.5f, 70);
         auto& group = bandKey (rx + 57, by + 76, 42, 20, "PATTERN GROUP (segno). Stopped: group I or II of the 16 SELECTOR keys. "
                                "TRACK WRITE running: marks the bar that WRITE/NEXT writes next as the D.S. bar. TRACK PLAY: the "
                                "group comes from the track. After FUNCTION in the TRACK modes: shows the D.S. bar.");
         group.lit = [this] { return model.pendingMark606 == 1; };
-        group.onPress = [this] (const juce::MouseEvent&) { model.pressGroup606(); };
+        group.named ("PATTERN GROUP");
+        group.onPress = [this] (juce::ModifierKeys) { model.pressGroup606(); };
         auto& tap = bandKey (rx + 57, by + 152, 82, 48, "WRITE/NEXT (D.S. / TAP / STEP RESET). PATTERN WRITE running: writes the "
                              "selected instrument on the running step (TAP). PATTERN PLAY running: back to the first step of the "
                              "pattern (STEP RESET). TRACK modes stopped: next bar. TRACK WRITE running: writes the pattern or chain "
                              "that plays in the bar shown and goes on to the next. TRACK PLAY running: jumps to the D.S. bar at the "
                              "end of the bar.");
-        tap.onPress = [this] (const juce::MouseEvent&) { model.pressTap606(); };
+        tap.named ("WRITE/NEXT");
+        tap.onPress = [this] (juce::ModifierKeys) { model.pressTap606(); };
     }
 
     void paint (juce::Graphics& g) override
@@ -5348,7 +5543,7 @@ namespace Tr909Look
 
 struct Tr909Face : DkFace
 {
-    explicit Tr909Face (DkModel& m) : DkFace (m, 1204.0f)
+    explicit Tr909Face (DkModel& m) : DkFace (m, 1204.0f, "TR-909")
     {
         using namespace Tr909Look;
         const auto look = [] (DkControl& c) -> DkControl&
@@ -5394,11 +5589,13 @@ struct Tr909Face : DkFace
         auto& start = key (X (50.52f), Y (178.90f), bigW, bigH, ivory, "START: plays the selected pattern (PATTERN PLAY) or track "
                            "(TRACK PLAY) from its beginning. Running, it does nothing.");
         start.frame = hole;
-        start.onPress = [this] (const juce::MouseEvent&) { model.startKey909(); };
+        start.named ("START");
+        start.onPress = [this] (juce::ModifierKeys) { model.startKey909(); };
         auto& stop = key (X (75.60f), Y (178.94f), bigW, bigH, ivory, "STOP/CONT: stops; pressed again, it continues from where it "
                           "stopped.");
         stop.frame = hole;
-        stop.onPress = [this] (const juce::MouseEvent&) { model.stopCont909(); };
+        stop.named ("STOP/CONT");
+        stop.onPress = [this] (juce::ModifierKeys) { model.stopCont909(); };
 
         // Teclas pequeñas: las dibuja paint (con su LED); aquí, una zona transparente con el tooltip y, si actúa, la pulsación
         const juce::String later = " Not active yet: it comes with the next steps of the 909 sequencer (pattern and track write).";
@@ -5410,40 +5607,47 @@ struct Tr909Face : DkFace
                     "ENTER writes it in the measure on the display and goes to the next. FWD / BACK move along the measures; "
                     "SHIFT + number + ENTER goes to a measure; SHIFT + DEL / INS / COPY edit them; AVAILABLE MEAS shows the "
                     "measures left of the bank's 896. START plays the chosen pattern while you write.")
-                .onPress = [this, n] (const juce::MouseEvent& e) { model.track909Key (n, e.mods.isShiftDown()); };
+                .named ("TRACK " + juce::String (n))
+                .onPress = [this, n] (juce::ModifierKeys mods) { model.track909Key (n, mods.isShiftDown()); };
         for (int gk = 0; gk < 3; ++gk)
             zone (247.41f + 12.0f * (float) gk, 173.61f, 24, 24, "PATTERN PLAY group " + juce::String (gk + 1) + ": the step keys then "
                   "choose one of its 16 patterns (click the first and Ctrl + click the last to play a block of them in turn). "
                   "SHIFT + this key: PATTERN WRITE of the group (its LED blinks). Stopped, a step key chooses the pattern to write "
                   "(CLEAR + key clears it); START plays it alone, over and over, and the step keys write the selected "
                   "instrument. During COPY, the group of the source pattern.")
-                .onPress = [this, gk] (const juce::MouseEvent& e) { model.group909Key (gk, e.mods.isShiftDown()); };
+                .named ("PATTERN GROUP " + juce::String (gk + 1))
+                .onPress = [this, gk] (juce::ModifierKeys mods) { model.group909Key (gk, mods.isShiftDown()); };
         zone (283.41f, 173.61f, 24, 24, juce::String ("EXT INST (with SHIFT, in pattern write: external instruments over MIDI).") + later).makeInert();
         zone (301.33f, 173.61f, 24, 24, "TEMPO (click: held until the next key): in TRACK PLAY, MEAS/TEMPO shows the tempo instead of "
                                         "the measure. Tempo memory: TEMPO, then ENTER stores the tempo in the selected track; TEMPO, "
                                         "then a TRACK key selects that track at its stored tempo (the TEMPO knob changes it again). "
                                         "SHIFT + TEMPO, in PATTERN WRITE stopped: STEP write mode (its LED lights in pattern write).")
-            .onPress = [this] (const juce::MouseEvent& e) { model.tempo909Key (e.mods.isShiftDown()); };
+            .named ("TEMPO")
+            .onPress = [this] (juce::ModifierKeys mods) { model.tempo909Key (mods.isShiftDown()); };
         zone (313.33f, 173.61f, 24, 24, "BACK: in TRACK WRITE, the previous measure. SHIFT + BACK, in PATTERN WRITE stopped: TAP write "
                                         "mode (its LED lights instead of TEMPO). Then START, and the step keys write their instrument "
                                         "in real time at the nearest step: the left key of BD, SD, a tom or the closed hi-hat with "
                                         "accent, the right one without (Shift + click on 13 or 14: open hi-hat). CYCLE/GUIDE plays a "
                                         "rim shot on every beat; CLEAR + a key erases that instrument. TOTAL ACCENT is written in "
                                         "step mode only.")
-            .onPress = [this] (const juce::MouseEvent& e) { model.back909Key (e.mods.isShiftDown()); };
+            .named ("BACK")
+            .onPress = [this] (juce::ModifierKeys mods) { model.back909Key (mods.isShiftDown()); };
         zone (325.33f, 173.61f, 24, 24, "FWD: in TRACK WRITE, the next measure (up to the one after the last, where bars are added); "
                                         "the pattern of that measure is selected and its key lights. SHIFT + this key: BANK I (its "
                                         "LED lights).")
-            .onPress = [this] (const juce::MouseEvent& e) { model.bank909Key (0, e.mods.isShiftDown()); };
+            .named ("FWD")
+            .onPress = [this] (juce::ModifierKeys mods) { model.bank909Key (0, mods.isShiftDown()); };
         zone (337.33f, 173.61f, 24, 24, "AVAILABLE MEAS: in TRACK WRITE, the display shows how many of the bank's 896 measures are "
                                         "left (held on the TR-909; here until the next click). SHIFT + this key: BANK II (its LED "
                                         "lights).")
-            .onPress = [this] (const juce::MouseEvent& e) { model.bank909Key (1, e.mods.isShiftDown()); };
+            .named ("AVAILABLE MEAS")
+            .onPress = [this] (juce::ModifierKeys mods) { model.bank909Key (1, mods.isShiftDown()); };
         zone (351.24f, 173.61f, 24, 24, "CYCLE: in TRACK PLAY, the track starts again at its end (LED lit); click again to stop at "
                                         "the end. GUIDE: in TAP WRITE, a rim shot on every beat, louder on the first of the bar "
                                         "(not written). SHIFT + this key: LAST MEAS, in TRACK WRITE the last measure as the number "
                                         "(ENTER goes to it; after SHIFT + DEL, deletes up to the end).")
-            .onPress = [this] (const juce::MouseEvent& e) { model.cycle909Key (e.mods.isShiftDown()); };
+            .named ("CYCLE")
+            .onPress = [this] (juce::ModifierKeys mods) { model.cycle909Key (mods.isShiftDown()); };
         zone (363.24f, 173.61f, 24, 24, "TAPE SYNC (SHIFT: TEMPO MODE, internal / MIDI / DIN sync). No use in software: KoniSynth "
                                         "follows the host tempo and transport with Sync.").makeInert();
         auto& enter = zone (386.15f, 178.63f, bigW + 6.0f, bigH + 6.0f, "CARTRIDGE/ENTER. INSTRUMENT SELECT, then ENTER: the step keys "
@@ -5454,7 +5658,8 @@ struct Tr909Face : DkFace
                             "with SHIFT it ends a measure number or SHIFT + DEL (number or LAST MEAS), INS, COPY (first, ENTER, "
                             "last, ENTER). The display shows 0 when the bank's memory is full. The M-64C cartridge has no use in "
                             "software.");
-        enter.onPress = [this] (const juce::MouseEvent&) { model.enter909(); };
+        enter.named ("ENTER");
+        enter.onPress = [this] (juce::ModifierKeys) { model.enter909(); };
 
         // Botones de función: en el aparato se mantienen pulsados con la tecla; con el ratón quedan a la espera de la tecla
         const juce::String held = " On the TR-909 you hold it while pressing the key; here a click arms it (lit) until the key, "
@@ -5462,24 +5667,29 @@ struct Tr909Face : DkFace
         zone (45.65f, 206.89f, 24, 24, "LAST STEP + step key: length of the pattern being written, 1-16 steps (PATTERN WRITE, "
                                        "running). The key of the last step lights while it waits. Steps cut off are lost (the "
                                        "original keeps them in its memory)." + held)
-            .onPress = [this] (const juce::MouseEvent&) { model.holdKey909 (1); };
+            .named ("LAST STEP")
+            .onPress = [this] (juce::ModifierKeys) { model.holdKey909 (1); };
         zone (60.69f, 206.89f, 24, 24, "SCALE (PATTERN WRITE, running): 16th notes -> 32nd notes -> 8th triplets -> 16th triplets, "
                                        "with the last step at 16, 16, 12 and 12. The LED by the note bars shows the scale.")
-            .onPress = [this] (const juce::MouseEvent&) { model.scaleKey909(); };
+            .named ("SCALE")
+            .onPress = [this] (juce::ModifierKeys) { model.scaleKey909(); };
         zone (45.65f, 224.94f, 24, 24, "SHUFFLE/FLAM (PATTERN WRITE, running): the keys of its two values light (shuffle 1-7, flam "
                                        "9-16); then key 1-7 sets the shuffle (1 = none, 7 = most; 16th and 32nd scales only) and "
                                        "key 9-16 the flam interval (longer towards 16)." + held)
-            .onPress = [this] (const juce::MouseEvent&) { model.holdKey909 (2); };
+            .named ("SHUFFLE/FLAM")
+            .onPress = [this] (juce::ModifierKeys) { model.holdKey909 (2); };
         zone (60.69f, 224.94f, 24, 24, "CLEAR + step key (PATTERN WRITE, stopped): clears that pattern (every instrument, TOTAL "
                                        "ACCENT, length, scale, shuffle and flam) at once, as on the TR-909, and selects it. In TAP "
                                        "WRITE, running: CLEAR + an instrument's key erases it (the left key its accented hits, the "
                                        "right key the normal ones)." + held)
-            .onPress = [this] (const juce::MouseEvent&) { model.holdKey909 (3); };
+            .named ("CLEAR")
+            .onPress = [this] (juce::ModifierKeys) { model.holdKey909 (3); };
         auto& instSelect = zone (45.65f, 243.00f, 24, 24, "INSTRUMENT SELECT: its LED lights; the next step key chooses the instrument "
                              "that the keys write (the boxes under the keys), ENTER chooses TOTAL ACCENT. Shift + click on one of "
                              "the two keys of BD, SD or a tom: flam write (both keys at once on the original); on key 13 or 14: "
                              "open hi-hat. Click again to cancel.");
-        instSelect.onPress = [this] (const juce::MouseEvent&) { model.select909 = ! model.select909; };
+        instSelect.named ("INSTRUMENT SELECT");
+        instSelect.onPress = [this] (juce::ModifierKeys) { model.select909 = ! model.select909; };
         zone (60.69f, 243.00f, 24, 24, "SHIFT: second functions (orange boxes, and the white legends 0-9, COPY, INS, DEL, SAVE, "
                                        "VERIFY, LOAD under the keys). With the mouse it stays on until the next key (lit); "
                                        "Shift + click on a key does the same. SHIFT + PATTERN 1-3: PATTERN WRITE; SHIFT + TRACK "
@@ -5487,7 +5697,8 @@ struct Tr909Face : DkFace
                                        "MEAS: BANK I / II. In PATTERN WRITE, SHIFT + key 11 (COPY: then BANK, PATTERN and a step "
                                        "key choose the source, and ENTER copies it over the selected pattern). In the TRACK modes, "
                                        "keys 1-9, 0 type a measure number for ENTER; in TRACK WRITE, keys 11-13 COPY, INS and DEL.")
-            .onPress = [this] (const juce::MouseEvent&) { model.shift909 = ! model.shift909; model.recall909 = 0; };
+            .named ("SHIFT")
+            .onPress = [this] (juce::ModifierKeys) { model.shift909 = ! model.shift909; model.recall909 = 0; };
 
         addSteps (DkSteps::Style::keys909, X (82.28f) - DkSteps::kp909 * 0.5f, Y (242.85f) - DkSteps::kh909 * 0.5f - 2.0f,
                   16.0f * DkSteps::kp909, DkSteps::kh909 + 4.0f);
@@ -5896,7 +6107,8 @@ struct Tr727Face : DkFace
     juce::Colour accentBox() const { return is707 ? Tr727Look::orangeBox : Tr727Look::blueBox; }
     const char* modelName() const { return is707 ? "TR-707" : "TR-727"; }
 
-    explicit Tr727Face (DkModel& m, bool model707 = false) : DkFace (m, Tr727Look::faceWidth), is707 (model707)
+    explicit Tr727Face (DkModel& m, bool model707 = false)
+        : DkFace (m, Tr727Look::faceWidth, model707 ? "TR-707" : "TR-727"), is707 (model707)
     {
         using namespace Tr727Look;
         // Deslizadores: AC y los diez canales (ley lineal, DrumMachine.h Tr727; arriba = máximo), VOLUME aparte
@@ -5936,16 +6148,23 @@ struct Tr727Face : DkFace
                                "they are not found, then how many. Click: choose their folder, open it or rescan it. The M-64C "
                                "memory cartridge itself has no use in software.");
         slotZone.frame = juce::Colours::transparentBlack;
-        slotZone.onPress = [this, &slotZone] (const juce::MouseEvent&) { if (onRomMenu) onRomMenu (slotZone); };
+        // sin asignar: abre un menú, no es un pulsador del aparato
+        slotZone.onPress = [this, &slotZone] (juce::ModifierKeys)
+        {
+            if (onRomMenu)
+                onRomMenu (slotZone);
+        };
 
         // START y STOP/CONT: el patrón elegido o la pista de la memoria (OM p. 13, 18, 23)
         const auto bigW = 70.0f * 0.6532f, bigH = 54.0f;
         zone (232, 806, bigW, bigH, "START: plays the selected pattern of the " + unit + " memory from its first step, or in TRACK PLAY "
                                     "the selected track from bar 1. Running, it does nothing.")
-            .onPress = [this] (const juce::MouseEvent&) { model.startKey727(); };
+            .named ("START")
+            .onPress = [this] (juce::ModifierKeys) { model.startKey727(); };
         zone (232, 661, bigW, bigH, "STOP/CONT: stops; pressed again, it continues from where it stopped. In TRACK PLAY, after "
                                     "SHIFT + bar number + ENTER, it plays from that bar. A track stops at its end.")
-            .onPress = [this] (const juce::MouseEvent&) { model.stopCont727(); };
+            .named ("STOP/CONT")
+            .onPress = [this] (juce::ModifierKeys) { model.stopCont727(); };
 
         // Teclas que en el aparato se mantienen pulsadas con otra: un clic las arma (encendidas) hasta la tecla siguiente
         const juce::String held = " On the " + unit + " you hold it while pressing the other key; here a click arms it (lit) until "
@@ -5955,59 +6174,70 @@ struct Tr727Face : DkFace
                                     "type a bar number (1-9, 0) and ENTER goes to that bar; keys 11-13 are COPY, INS and DEL "
                                     "(ENTER finishes them). MIDI CH, SYNC MODE, SAVE / VERIFY / LOAD (tape) and CARTRIDGE have no "
                                     "use in software. SHIFT stays armed until ENTER or another click.")
-            .onPress = [this] (const juce::MouseEvent&) { model.shiftKey727(); };
+            .named ("SHIFT")
+            .onPress = [this] (juce::ModifierKeys) { model.shiftKey727(); };
         zone (424, 647, 30.0f, 26.0f, "PATTERN CLEAR (STEP / TAP WRITE): then a step key selects that pattern of the group and "
                                       "erases it. TAP WRITE running: then a step key erases that sound ("
                                       + juce::String (is707 ? "Hand Clap with Tambourine, Crash with Ride" : "Cabasa with Maracas, Quijada with Star Chime")
                                       + "). TRACK WRITE: CLEAR, then the PATTERN GROUP key of a track "
                                       "(TRACK NUMBER), clears that track." + held)
-            .onPress = [this] (const juce::MouseEvent&) { model.holdKey727 (1); };
+            .named ("PATTERN CLEAR")
+            .onPress = [this] (juce::ModifierKeys) { model.holdKey727 (1); };
         zone (481, 647, 30.0f, 26.0f, "SCALE (STEP WRITE): the scale LED moves one line up and wraps to the bottom: 16th notes "
                                       "-> 32nd notes -> 8th-note triplets -> 16th-note triplets (triplets: last step 12). TRACK "
                                       "modes: BACK, the previous bar.")
-            .onPress = [this] (const juce::MouseEvent&) { model.scaleKey727(); };
+            .named ("SCALE")
+            .onPress = [this] (juce::ModifierKeys) { model.scaleKey727(); };
         zone (539, 647, 30.0f, 26.0f, "LAST STEP (STEP / TAP WRITE): then a step key sets the pattern length, 1-16 (its LED lights "
                                       "while it waits). TRACK modes: FWD, the next bar." + held)
-            .onPress = [this] (const juce::MouseEvent&) { model.holdKey727 (2); };
+            .named ("LAST STEP")
+            .onPress = [this] (juce::ModifierKeys) { model.holdKey727 (2); };
         zone (596, 647, 30.0f, 26.0f, "INSTRUMENT/GUIDE. STEP WRITE: then a step key chooses the sound the step keys write (the "
                                       "boxes under the keys); the same " + juce::String (is707 ? "snare or tom" : "conga or timbale")
                                       + " key again: flam write of that sound; then ENTER: the ACCENT row (none -> weak -> strong). "
                                       "TAP WRITE: the guide (" + juce::String (is707 ? "Rim Shot" : "Hi Agogo") + " on every quarter note, not recorded) on / off. TRACK modes: LAST MEAS, the bar after the "
                                       "last one (to add bars); with DEL, the last bar." + held)
-            .onPress = [this] (const juce::MouseEvent&) { model.selectKey727(); };
+            .named ("INSTRUMENT")
+            .onPress = [this] (juce::ModifierKeys) { model.selectKey727(); };
         zone (690, 647, 30.0f, 26.0f, "SHUFFLE/FLAM (STEP WRITE): its keys light; then key 1-5 sets the shuffle (1 = none, 5 = "
                                       "most) and key 9-13 the flam interval (longer towards 13). TAP WRITE: while it is armed, "
                                       "the " + juce::String (is707 ? "snare and tom" : "conga and timbale") + " taps are written with flam (click again to release it)." + held)
-            .onPress = [this] (const juce::MouseEvent&) { model.holdKey727 (3); };
+            .named ("SHUFFLE/FLAM")
+            .onPress = [this] (juce::ModifierKeys) { model.holdKey727 (3); };
         zone (787, 647, 30.0f, 26.0f, "TEMPO/MEAS: the display shows the tempo or the bar number (the TRACK modes start with the "
                                       "bar).")
-            .onPress = [this] (const juce::MouseEvent&) { model.tempoMeasKey727(); };
+            .named ("TEMPO/MEAS")
+            .onPress = [this] (juce::ModifierKeys) { model.tempoMeasKey727(); };
         zone (891, 647, 30.0f, 26.0f, "PLAY TRACK: TRACK PLAY (START plays the selected track from bar 1; the step keys play their "
                                       "sounds). SHIFT + TRACK: TRACK WRITE (choose a pattern with the group and a step key, then "
                                       "ENTER writes it to the bar shown and moves to the next; it works stopped or running). "
                                       "Switching between patterns and tracks stops the rhythm.")
-            .onPress = [this] (const juce::MouseEvent&) { model.trackKey727(); };
+            .named ("PLAY TRACK")
+            .onPress = [this] (juce::ModifierKeys) { model.trackKey727(); };
         zone (949, 647, 30.0f, 26.0f, "PLAY PATTERN: PATTERN PLAY (the step keys choose a pattern of the group; a new one starts at "
                                       "the end of the bar; a pattern in a chain plays the whole chain). SHIFT + PATTERN: STEP "
                                       "WRITE; again: TAP WRITE (also while running). Stopped, a step key chooses the pattern to "
                                       "write; Ctrl-click a later key of the group, then ENTER: chain them (one key + ENTER takes "
                                       "it out of its chain). SHIFT + COPY (key 11), a source key, ENTER: copies it onto the "
                                       "selected pattern.")
-            .onPress = [this] (const juce::MouseEvent&) { model.patternKey727(); };
+            .named ("PLAY PATTERN")
+            .onPress = [this] (juce::ModifierKeys) { model.patternKey727(); };
         for (int k = 0; k < 4; ++k)
         {
             const auto name = juce::String::charToString ((juce::juce_wchar) ('A' + k));
             zone (Tr727Look::groupKeyX (k), 648, 30.0f, 26.0f, "PATTERN GROUP " + name + ": the step keys choose patterns " + name
                                                                 + "1-" + name + "16 (its LED lights). SHIFT: TRACK NUMBER "
                                                                 + Tr727Look::trackName (k) + " (stopped).")
-                .onPress = [this, k] (const juce::MouseEvent&) { model.groupKey727 (k); };
+                .named ("PATTERN GROUP " + name)
+                .onPress = [this, k] (juce::ModifierKeys) { model.groupKey727 (k); };
         }
         zone (1402, 661, bigW, bigH, "ENTER. INSTRUMENT, then ENTER: the ACCENT row. TAP WRITE running: writes an accent where "
                                      "you tap (weak; again on the same step, strong). TRACK WRITE: writes the selected pattern "
                                      "to the bar shown and moves on. After SHIFT + number / COPY / INS / DEL: finishes them. "
                                      "STEP WRITE stopped: chains the keys chosen (Ctrl-click). SHIFT: CARTRIDGE (save / load on "
                                      "the M-64C), no use in software.")
-            .onPress = [this] (const juce::MouseEvent&) { model.enter727(); };
+            .named ("ENTER")
+            .onPress = [this] (juce::ModifierKeys) { model.enter727(); };
         for (int k = 0; k < 16; ++k)
             zone (keyX (k), 984, 68.0f * 0.6532f, 46.0f, "Key " + juce::String (k + 1) + ". PATTERN PLAY and the write modes "
                                                        "stopped: chooses pattern " + juce::String (k + 1) + " of the group (running, "
@@ -6017,7 +6247,13 @@ struct Tr727Face : DkFace
                                                        "writes it on the nearest 16th). After INSTRUMENT, LAST STEP, PATTERN CLEAR "
                                                        "or SHUFFLE/FLAM: their value. With SHIFT: the digit or COPY / INS / DEL of "
                                                        "its " + legendColour + " legend.")
-                .onPress = [this, k] (const juce::MouseEvent& e) { model.key727 (k, e.mods.isCtrlDown() || e.mods.isCommandDown()); };    }
+                .plays ([this, k] { return model.soundOfKey727 (k); }, [this, k] { model.lightManualKey727 (k); })
+                .named ("KEY " + juce::String (k + 1))
+                .onPress = [this, k] (juce::ModifierKeys mods)
+            {
+                model.key727 (k, mods.isCtrlDown() || mods.isCommandDown());
+            };
+    }
 
     void paint (juce::Graphics& g) override
     {
@@ -6459,7 +6695,7 @@ namespace Cr78Look
 
 struct Cr78Face : DkFace
 {
-    explicit Cr78Face (DkModel& m) : DkFace (m, 1130.0f)
+    explicit Cr78Face (DkModel& m) : DkFace (m, 1130.0f, "CR-78")
     {
         using namespace Cr78Look;
         const auto styleRotary = [] (DkControl& c)
@@ -6490,7 +6726,8 @@ struct Cr78Face : DkFace
         fillMode.horizontal = false;
         auto& manualKey = key (114, 401, 60, 50, cream, "MANUAL: with the AUTO / MANUAL switch at MANUAL, the variation (VARIATION) "
                                "plays in the next measure, from its first beat.");
-        manualKey.onPress = [this] (const juce::MouseEvent&) { model.koni.cr78Manual(); };
+        manualKey.named ("MANUAL");
+        manualKey.onPress = [this] (juce::ModifierKeys) { model.koni.cr78Manual(); };
         manualKey.frame = creamEdge;
 
         // Deslizadores: VOLUME = outputGain; BALANCE (drumBalance) y ADD VOICE (cr78Metallic, drumTambourine, drumGuiro)
@@ -6533,7 +6770,8 @@ struct Cr78Face : DkFace
                               "of the rhythm that plays, at once (a factory rhythm asks first: it is copied to a free User slot).");
         clearKey.round = true;
         clearKey.frame = creamEdge;
-        clearKey.onPress = [this] (const juce::MouseEvent&)
+        clearKey.named ("CLEAR");
+        clearKey.onPress = [this] (juce::ModifierKeys)
         {
             if (model.lock78 == 1)
             {
@@ -6550,8 +6788,9 @@ struct Cr78Face : DkFace
                            "plays (ACCENT: the accent of that step), and the beats add up at every repeat. Pedal: MIDI Learn.");
         write.round = true;
         write.frame = creamEdge;
-        write.onPress = [this] (const juce::MouseEvent&) { tapTs1(); };
-        write.learnable (MidiLearn::panel78Write).learnPress = [this] { tapTs1(); };
+        write.plays ([this] { return soundOfTs1(); });
+        write.named ("WRITE");
+        write.onPress = [this] (juce::ModifierKeys) { tapTs1(); };
 
         // PROGRAM RHYTHM I-IV = User 1-4 (las cuatro memorias del CR-78)
         for (int i = 0; i < 4; ++i)
@@ -6560,7 +6799,12 @@ struct Cr78Face : DkFace
                            + ": plays User " + juce::String (i + 1) + " (the CR-78 has 4 rhythm memories; User 5-8 are in the pattern list).");
             k.frame = juce::Colour (0xff8a6d12);
             k.lit = [this, i] { return model.patternParam (0) == model.userIndex (i); };
-            k.onPress = [this, i] (const juce::MouseEvent&) { holdIfStopped(); model.pickPattern (model.userIndex (i), false); };
+            k.named ("PROGRAM " + juce::String (i + 1));
+            k.onPress = [this, i] (juce::ModifierKeys)
+            {
+                holdIfStopped();
+                model.pickPattern (model.userIndex (i), false);
+            };
         }
 
         // ACCENT = drumAccent (0 % = un acento suena como un paso normal: el OFF del CR-78); TEMPO = drumTempo
@@ -6591,7 +6835,8 @@ struct Cr78Face : DkFace
             k.downDarken = 0.45f;
             k.downRing = juce::Colour (0xffe8281e);
             k.down = [this, id] { return DkLook::choice (model.koni.apvts, id.toRawUTF8()) > 0; };
-            k.onPress = [this, id] (const juce::MouseEvent&)
+            // sin asignar: es un parámetro, y ParamMenu ya pone su menú
+            k.onPress = [this, id] (juce::ModifierKeys)
             {
                 if (auto* prm = model.koni.apvts.getParameter (id))
                     prm->setValueNotifyingHost (prm->getValue() > 0.5f ? 0.0f : 1.0f);
@@ -6615,8 +6860,8 @@ struct Cr78Face : DkFace
                            "FADE IN / OUT, it fades in or fades out and then stops. With Sync on, the host transport also starts "
                            "and stops it.");
         start.frame = creamEdge;
-        start.onPress = [this] (const juce::MouseEvent&) { model.startStop(); };
-        start.learnable (MidiLearn::panel78Start).learnPress = [this] { model.startStop(); }; // pedal START/STOP
+        start.named ("START"); // en el aparato, también el pedal START/STOP
+        start.onPress = [this] (juce::ModifierKeys) { model.startStop(); };
 
         // Teclas de ritmo (cr78Row1 / cr78Row2, una por fila, como el aparato: OM p. 2); CANCEL = Off de su fila
         for (size_t i = 0; i < row1().size(); ++i)
@@ -6825,21 +7070,21 @@ private:
 
     // TS-1 (OM p. 5, pasos 4-5): PLAY o parado = escucha del instrumento elegido; MEMORY W/D en marcha = escritura en tiempo
     // real en el paso que suena (el LED es el paso del compás: en los ritmos de 32 pasos, + 16 en el 2.º compás)
+    bool isTs1Writing() const { return model.lock78 == 0 && model.koni.is78Running() && model.led >= 0; }
+    LearnButtons::Sound soundOfTs1() const
+    {
+        return isTs1Writing() ? LearnButtons::Sound {} : DkModel::normalNote (model.tapNote());
+    }
     void tapTs1()
     {
-        if (model.lock78 == 0 && model.koni.is78Running() && model.led >= 0)
+        if (isTs1Writing())
         {
             const auto& v = model.views[0];
             const auto second = v.present && v.rhythm.numSteps == 32 && model.playingPart() == 1;
             model.tapWrite (model.led + (second ? 16 : 0));
             return;
         }
-        if (model.accentLane) return; // el acento solo no suena
-        if (const auto note = UserRhythms::gmNote (model.lane); note >= 0)
-        {
-            model.koni.keyboardState.noteOn (10, note, 0.75f);
-            model.koni.keyboardState.noteOff (10, note, 0.0f); // voces de un golpe
-        }
+        model.playOnce (soundOfTs1());
     }
 
     void addRhythmKey (float x, float y, float w, float h, const RhythmKey& k, const char* id, int index)
@@ -6863,7 +7108,12 @@ private:
         const auto value = k.patternA == nullptr ? 0 : index + 1;
         if (value > 0)
             c.lit = [this, id, value] { return DkLook::choice (model.koni.apvts, id) == value; };
-        c.onPress = [this, id, value] (const juce::MouseEvent&) { holdIfStopped(); DkLook::setChoice (model.koni.apvts, id, value); };
+        c.named (value == 0 ? "CANCEL " + juce::String (id).getLastCharacters (1) : keyName (k));
+        c.onPress = [this, id, value] (juce::ModifierKeys)
+        {
+            holdIfStopped();
+            DkLook::setChoice (model.koni.apvts, id, value);
+        };
     }
 
     juce::int64 decor() const override
@@ -6906,7 +7156,7 @@ namespace MpLook
 
 struct MiniPopsFace : DkFace
 {
-    explicit MiniPopsFace (DkModel& m) : DkFace (m, 1200.0f)
+    explicit MiniPopsFace (DkModel& m) : DkFace (m, 1200.0f, "Mini Pops 7")
     {
         using namespace MpLook;
         // Deslizadores con escala 0-5-10: VOLUME = outputGain; QUIJADA, GUIRO, TAMBOURINE (mp*: nivel de las voces fijas) y BALANCE
@@ -6966,7 +7216,8 @@ struct MiniPopsFace : DkFace
                 return (blackIndex > 0 && (a == blackIndex || b == blackIndex)) || (redIndex > 0 && (a == redIndex || b == redIndex));
             };
             k.dimmed = [this, blackIndex, redIndex] { return (model.rowMp == 0 ? blackIndex : redIndex) == 0; };
-            k.onPress = [this, blackIndex, redIndex] (const juce::MouseEvent&)
+            k.named ("RHYTHM " + juce::String (i + 1));
+            k.onPress = [this, blackIndex, redIndex] (juce::ModifierKeys)
             {
                 const auto index = model.rowMp == 0 ? blackIndex : redIndex;
                 if (index > 0)
@@ -6976,7 +7227,8 @@ struct MiniPopsFace : DkFace
         auto& start = key (984, 446, 60, 52, juce::Colour (0xff7f8f99), "START (the legend is read from the photo, uncertain): stops the "
                            "rhythm (both latched keys released) and starts it again with the same rhythms.");
         start.frame = juce::Colour (0xff4a5560);
-        start.onPress = [this] (const juce::MouseEvent&) { model.startStop(); };
+        start.named ("START");
+        start.onPress = [this] (juce::ModifierKeys) { model.startStop(); };
 
         addSteps (DkSteps::Style::counterMp, kx, 374, 10.0f * kp, 24);
     }
@@ -7151,7 +7403,7 @@ namespace PaiaLook
 
 struct PaiaFace : DkFace
 {
-    explicit PaiaFace (DkModel& m) : DkFace (m, 1000.0f)
+    explicit PaiaFace (DkModel& m) : DkFace (m, 1000.0f, "PAiA")
     {
         using namespace PaiaLook;
         // Pads: { columna, fila, rótulo (1 o 2 líneas), índice PaiaSequencer::Pad }
@@ -7195,13 +7447,17 @@ struct PaiaFace : DkFace
             k.captionPx = pd.b != nullptr ? 6.5f : 8.5f;
             k.captionColour = padInk;
             const auto index = pd.index;
-            k.onPress = [this, index] (const juce::MouseEvent&) { model.koni.paiaTouch (index, true); };
+            k.plays ([index] { return LearnButtons::Sound { LearnButtons::Sound::Kind::paiaPad, index }; });
+            k.named (k.caption);
+            k.onPress = [this, index] (juce::ModifierKeys) { model.koni.paiaTouch (index, true); };
             k.onRelease = [this, index] { model.koni.paiaTouch (index, false); };
             if (index == PaiaSequencer::bridge)
                 holdWithShift (k);
             if (index == PaiaSequencer::play)
             {
-                k.onPress = [this] (const juce::MouseEvent&)
+                k.plays ({}); // antes hay que apartar la lista de ritmos: lo hace el panel
+                k.named (k.caption);
+                k.onPress = [this] (juce::ModifierKeys)
                 {
                     model.parkListForPaia();
                     model.koni.paiaTouch (PaiaSequencer::play, true);
@@ -7215,16 +7471,19 @@ struct PaiaFace : DkFace
                              "Without RESET, it edits from the event reached with REST.");
         program.round = true;
         program.frame = juce::Colour (0xff5a0d08);
-        program.onPress = [this] (const juce::MouseEvent&) { model.koni.paiaTouch (PaiaSequencer::program, true); };
+        program.named ("PROGRAM");
+        program.onPress = [this] (juce::ModifierKeys) { model.koni.paiaTouch (PaiaSequencer::program, true); };
         program.onRelease = [this] { model.koni.paiaTouch (PaiaSequencer::program, false); };
 
         // SCORE 1/2 y SAVE (interruptores deslizantes)
         auto& score = lever (scoreX, 400, 22, 50, false, 2, "SCORE 1 / 2: which of the two patterns (each with its own bridge) plays "
                              "and is programmed. It can change while playing.");
         score.bindState (2, [this] { return model.koni.getPaiaScore(); }, [this] (int i) { model.koni.setPaiaScore (i); });
+        score.named ("SCORE");
         auto& save = lever (saveX, 400, 22, 50, false, 2, "SAVE: on (up), the memory is kept with the project, as its battery keeps "
                             "it on the original; off, it is lost when the project is closed, as when the unit is switched off.");
         save.bindState (2, [this] { return model.koni.getPaiaSave() ? 0 : 1; }, [this] (int i) { model.koni.setPaiaSave (i == 0); });
+        save.named ("SAVE");
 
         // TEMPO = drumTempo (en el aparato "off" ... "max", hasta ~11 eventos/s; aquí un evento = una semicorchea del BPM)
         auto& tempo = knob ("drumTempo", tempoX, 398, 22, "Tempo", "TEMPO: the event rate, one event per sixteenth of the BPM (the "
@@ -7320,9 +7579,10 @@ private:
     // pulsado hasta el clic siguiente
     void holdWithShift (DkControl& bridge)
     {
-        bridge.onPress = [this] (const juce::MouseEvent& e)
+        // sin asignar aquí: ya lleva su nombre
+        bridge.onPress = [this] (juce::ModifierKeys mods)
         {
-            bridgeStaysHeld = e.mods.isShiftDown() && ! model.koni.isPaiaHeld (PaiaSequencer::bridge);
+            bridgeStaysHeld = mods.isShiftDown() && ! model.koni.isPaiaHeld (PaiaSequencer::bridge);
             model.koni.paiaTouch (PaiaSequencer::bridge, true);
         };
         bridge.onRelease = [this]

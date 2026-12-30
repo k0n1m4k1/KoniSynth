@@ -20,6 +20,10 @@
 //    (nada elegido). Con un RPN elegido (101/100) el data entry es de los motores (GUS, MT-32): ni se aprende ni se aplica.
 //    Sin (N)RPN elegido, los CC 6, 38 y 96/97 son CC normales (asignaciones antiguas y controladores que los usan así).
 //    Si el aparato nunca manda el LSB (CC 38), el valor es de 7 bits (CC 6 / 127).
+//  - Nota (los pads de un controlador mandan notas, no CC) y tecla del teclado numérico del ordenador (0-9 y el
+//    decimal; las lee UI/NumpadKeys.h): solo para lo que se pulsa (acceptsKeys): acciones, botones del FM-1, pulsadores
+//    de los paneles y parámetros de dos posiciones, que cambian a la otra con cada pulsación. Una nota asignada deja de
+//    sonar por el motor. Un destino puede tener a la vez una fuente MIDI y una tecla numérica: van por separado.
 //
 // Niveles (1.1.0): cada asignación es de un preset, de un motor o de todos (Global); se elige al aprender. Al buscar manda
 // la del preset, luego la del motor actual, luego la global. Las del preset se guardan con él (propiedad "midiMap" del
@@ -38,15 +42,22 @@ struct MidiLearn
     static constexpr int numCc = 120;
 
     enum Level { levelGlobal = 0, levelEngine, levelPreset };
-    enum class Kind { cc = 0, cc14, bend, nrpn };
+    enum class Kind { cc = 0, cc14, bend, nrpn, note, numpad };
+    // Teclas del teclado numérico: 0-9 y el decimal
+    static constexpr int numpadDecimal = 10;
+    static constexpr int numNumpadKeys = 11;
     struct Entry
     {
-        int scope = 0; Kind kind = Kind::cc; int number = 0; int target = -1; // number: CC (MSB si cc14), NRPN; 0 en bend
+        int scope = 0;
+        Kind kind = Kind::cc;
+        int number = 0; // CC (MSB si cc14), NRPN, nota o tecla numérica; 0 en bend
+        int target = -1;
         bool operator== (const Entry& o) const { return scope == o.scope && kind == o.kind && number == o.number && target == o.target; }
     };
 
     MidiLearn()
     {
+        heldNoteTarget.fill (-1);
         for (auto& k : fm1KeyState) k = -1;
         for (auto& v : panelValue) v = -1;
         for (auto& c : nrpnSel) c = -1;
@@ -60,6 +71,41 @@ struct MidiLearn
     static bool isWheel (int target) { return target >= wheelBase && target < wheelBase + wheelCount; }
     static bool isPanel (int target) { return target >= panelBase && target < panelBase + panelCount; }
     static bool isParam (int target) { return target >= 0 && target < actionBase; }
+    static bool isButton (int target) { return target >= buttonBase && target < buttonBase + LearnButtons::capacity; }
+    static bool isNumpad (const Entry& e) { return e.kind == Kind::numpad; }
+
+    // Pulsadores de los paneles de la Drum Machine: destinos buttonBase + número (LearnButtons)
+    static constexpr int buttonBase = (1 << 21) + 1024;
+    LearnButtons buttons;
+    // Lo que toca un pulsador al llegarle una nota o un CC (hilo de audio). Lo instala el procesador
+    std::function<void (const LearnButtons::Sound&, bool isDown)> onSound;
+
+    // Parámetros de dos posiciones, por su índice. Al crear el procesador, antes del audio
+    void setParameters (const juce::Array<juce::AudioProcessorParameter*>& params)
+    {
+        isSwitch.clear();
+        for (const auto* param : params)
+            isSwitch.push_back (param->isBoolean() || param->getNumSteps() == 2);
+    }
+
+    // ¿Se puede pulsar? Entonces admite una nota o una tecla del teclado numérico
+    bool acceptsKeys (int target) const
+    {
+        if (isParam (target))
+            return target < (int) isSwitch.size() && isSwitch[(size_t) target];
+        const auto isFm1Button = isFm1 (target) && target - fm1Base < fm1NumKeys;
+        return isAction (target) || isFm1Button || isButton (target);
+    }
+
+    // Kit de la Drum Machine elegido (parámetro drumModel; lo instala el procesador). Los pulsadores de los demás kits
+    // no actúan: así el mismo pad puede servir para uno en cada kit
+    const std::atomic<float>* drumModelParam = nullptr;
+    bool isKitShown (int button) const
+    {
+        constexpr int drumMachineEngine = 5;
+        return currentEngine() == drumMachineEngine && drumModelParam != nullptr
+               && (int) drumModelParam->load (std::memory_order_relaxed) == buttons.kitOfButton (button);
+    }
 
     // Motor actual: lo lee del parámetro "engine" (lo instala el procesador), así la UI ve el ámbito correcto aunque el
     // audio esté parado
@@ -102,7 +148,10 @@ struct MidiLearn
                 slot.compare_exchange_strong (raw, pack (plain));
                 continue;
             }
-            if (o.target == e.target || sameSource (o, e) || (e.kind == Kind::cc14 && o.kind == Kind::cc && o.number == e.number + 32))
+            const auto isSameControl = o.target == e.target && isNumpad (o) == isNumpad (e);
+            const auto isSourceTaken = sameSource (o, e) && ! areInDifferentKits (o.target, e.target);
+            const auto isLsbOfPair = e.kind == Kind::cc14 && o.kind == Kind::cc && o.number == e.number + 32;
+            if (isSameControl || isSourceTaken || isLsbOfPair)
             {
                 if (! placed) { slot.store (packed); placed = true; }
                 else          slot.store (0);
@@ -125,11 +174,11 @@ struct MidiLearn
         changed (e.scope);
     }
 
-    // Quita todas las fuentes de un destino en un ámbito
+    // Quita las fuentes MIDI de un destino en un ámbito
     void removeTarget (int scope, int target)
     {
         forEachSlot ([&] (std::atomic<juce::uint64>& slot, const Entry& o)
-                     { if (o.scope == scope && o.target == target) slot.store (0); });
+                     { if (o.scope == scope && o.target == target && ! isNumpad (o)) slot.store (0); });
         changed (scope);
     }
 
@@ -164,8 +213,9 @@ struct MidiLearn
         return list;
     }
 
-    // La asignación que manda ahora para un destino (preset > motor actual > global); scope -1 si no hay
-    Entry showing (int target) const
+    // La asignación que manda ahora para un destino (preset > motor actual > global); scope -1 si no hay.
+    // fromNumpad: la del teclado numérico en vez de la MIDI
+    Entry showing (int target, bool fromNumpad = false) const
     {
         Entry best; best.scope = -1;
         int bestRank = 0;
@@ -175,18 +225,22 @@ struct MidiLearn
             if (const auto raw = slots[(size_t) i].load(); raw != 0)
             {
                 const auto o = unpack (raw);
-                if (o.target != target) continue;
-                if (const auto r = rank (o.scope, engine); r > bestRank) { bestRank = r; best = o; }
+                if (o.target != target || isNumpad (o) != fromNumpad) continue;
+                if (const auto r = rankOf (o, engine); r > bestRank) { bestRank = r; best = o; }
             }
         return best;
     }
     int scopeShowing (int target) const { return showing (target).scope; }
 
-    // La asignación de un destino en un ámbito concreto; scope -1 si no hay
+    // La asignación MIDI de un destino en un ámbito concreto; scope -1 si no hay
     Entry find (int scope, int target) const
     {
         Entry found; found.scope = -1;
-        forEachSlotConst ([&] (const Entry& o) { if (o.scope == scope && o.target == target) found = o; });
+        forEachSlotConst ([&] (const Entry& o)
+        {
+            if (o.scope == scope && o.target == target && ! isNumpad (o))
+                found = o;
+        });
         return found;
     }
 
@@ -241,14 +295,20 @@ struct MidiLearn
         return -1;
     }
 
-    // Texto de la fuente que manda ahora ("CC 7", "CC 1+33", "Bend", "NRPN 1234"); vacío si no hay
+    // Texto de las fuentes que mandan ahora ("CC 7", "CC 1+33", "Bend", "NRPN 1234", "Note 36", "Numpad 5"); vacío si
+    // no hay
     juce::String describe (int target) const
     {
-        const auto e = showing (target);
-        if (e.scope < 0)
-            return factoryShowing (target).target >= 0 ? juce::String ("Mod wheel") : juce::String();
-        return sourceText (e);
+        juce::StringArray sources;
+        if (const auto e = showing (target); e.scope >= 0)
+            sources.add (sourceText (e));
+        else if (factoryShowing (target).target >= 0)
+            sources.add ("Mod wheel");
+        if (const auto e = showing (target, true); e.scope >= 0)
+            sources.add (sourceText (e));
+        return sources.joinIntoString (", ");
     }
+    static juce::String numpadText (int key) { return key == numpadDecimal ? juce::String (".") : juce::String (key); }
 
     static juce::String sourceText (const Entry& e)
     {
@@ -258,27 +318,45 @@ struct MidiLearn
             case Kind::cc14: return "CC " + juce::String (e.number) + "+" + juce::String (e.number + 32);
             case Kind::bend: return "Bend";
             case Kind::nrpn: return "NRPN " + juce::String (e.number);
+            case Kind::note:
+            {
+                constexpr int octaveOfMiddleC = 4;
+                const auto name = juce::MidiMessage::getMidiNoteName (e.number, true, true, octaveOfMiddleC);
+                return "Note " + juce::String (e.number) + " (" + name + ")";
+            }
+            case Kind::numpad: return "Numpad " + numpadText (e.number);
         }
         return {};
     }
-    // Corto, para la etiqueta de un mando ("74", "1+33", "PB", "N1234"); vacío si no hay
+    // Corto, para la etiqueta de un mando ("74", "1+33", "PB", "N1234", "n36", "KP5"); vacío si no hay
     juce::String describeShort (int target) const
     {
-        const auto e = showing (target);
-        if (e.scope < 0)
-            return factoryShowing (target).target >= 0 ? juce::String ("MW") : juce::String();
+        juce::StringArray sources;
+        if (const auto e = showing (target); e.scope >= 0)
+            sources.add (shortText (e));
+        else if (factoryShowing (target).target >= 0)
+            sources.add ("MW");
+        if (const auto e = showing (target, true); e.scope >= 0)
+            sources.add (shortText (e));
+        return sources.joinIntoString (" ");
+    }
+    static juce::String shortText (const Entry& e)
+    {
         switch (e.kind)
         {
             case Kind::cc:   return juce::String (e.number);
             case Kind::cc14: return juce::String (e.number) + "+" + juce::String (e.number + 32);
             case Kind::bend: return "PB";
             case Kind::nrpn: return "N" + juce::String (e.number);
+            case Kind::note: return "n" + juce::String (e.number);
+            case Kind::numpad: return "KP" + numpadText (e.number);
         }
         return {};
     }
     static juce::String levelName (int level) { return level == levelPreset ? "Preset" : level == levelEngine ? "Engine" : "Global"; }
 
-    // Fuente como texto estable para guardar ("cc74", "cc1+33", "bend", "nrpn1234") y su lectura (scope y target, de quien llama)
+    // Fuente como texto estable para guardar ("cc74", "cc1+33", "bend", "nrpn1234", "note36", "numpad5", "numpaddot") y
+    // su lectura (scope y target, de quien llama)
     static juce::String sourceId (const Entry& e)
     {
         switch (e.kind)
@@ -287,6 +365,9 @@ struct MidiLearn
             case Kind::cc14: return "cc" + juce::String (e.number) + "+" + juce::String (e.number + 32);
             case Kind::bend: return "bend";
             case Kind::nrpn: return "nrpn" + juce::String (e.number);
+            case Kind::note: return "note" + juce::String (e.number);
+            case Kind::numpad:
+                return e.number == numpadDecimal ? juce::String ("numpaddot") : "numpad" + juce::String (e.number);
         }
         return {};
     }
@@ -300,6 +381,12 @@ struct MidiLearn
             e.kind = Kind::nrpn; e.number = t.substring (4).getIntValue();
             return juce::isPositiveAndBelow (e.number, 16383) ? std::optional<Entry> (e) : std::nullopt;
         }
+        if (t.startsWith ("note"))
+            return numberedSource (Kind::note, t.substring (4), 128);
+        if (t == "numpaddot")
+            return Entry { 0, Kind::numpad, numpadDecimal, -1 };
+        if (t.startsWith ("numpad"))
+            return numberedSource (Kind::numpad, t.substring (6), numpadDecimal);
         if (t.startsWith ("cc"))
         {
             const auto body = t.substring (2);
@@ -314,6 +401,13 @@ struct MidiLearn
         return std::nullopt;
     }
 
+    static std::optional<Entry> numberedSource (Kind kind, const juce::String& digits, int limit)
+    {
+        if (digits.isEmpty() || ! digits.containsOnly ("0123456789") || digits.getIntValue() >= limit)
+            return std::nullopt;
+        return Entry { 0, kind, digits.getIntValue(), -1 };
+    }
+
     // Avisos a quien muestra o guarda: version cambia con cada asignación; presetChanged, si fue en el preset (el procesador
     // lo pasa a la propiedad "midiMap" en el hilo de mensajes)
     std::atomic<int> version { 0 };
@@ -325,6 +419,17 @@ struct MidiLearn
     // ¿El pitch bend está asignado ahora (preset, motor actual o global)? Entonces el procesador quita sus mensajes
     bool bendTaken() const { return bendTarget() >= 0; }
 
+    // ¿Hay que mirar las notas? (alguna está asignada, o se espera una)
+    bool watchesNotes() const
+    {
+        auto found = acceptsKeys (learning.load());
+        forEachSlotConst ([&found] (const Entry& o) { found = found || o.kind == Kind::note; });
+        return found;
+    }
+
+    // Destino de una tecla del teclado numérico; -1 si no tiene (cualquier hilo)
+    int numpadTarget (int key) const { return targetOf (Kind::numpad, key); }
+
     // Aprender: destino y nivel (Level). La UI llama a startLearn; el hilo de audio lo resuelve con el primer mensaje válido
     void startLearn (int target, int level)
     {
@@ -335,12 +440,15 @@ struct MidiLearn
     // m: un mensaje del controlador o del host. globalBend: el procesador dice si un pitch bend es el global (con MPE, el
     // de los canales de nota no es fuente). setValueNotifyingHost desde el hilo de audio es el patrón habitual en JUCE (el
     // wrapper encola el aviso)
-    void handle (const juce::MidiMessage& m, const juce::Array<juce::AudioProcessorParameter*>& params, bool globalBend)
+    // Devuelve true si el mensaje es una nota asignada: ya no suena por el motor
+    bool handle (const juce::MidiMessage& m, const juce::Array<juce::AudioProcessorParameter*>& params, bool globalBend)
     {
+        if (m.isNoteOnOrOff())
+            return handleNote (m, params);
         if (m.isPitchWheel())
         {
             if (! globalBend)
-                return;
+                return false;
             const auto v = m.getPitchWheelValue(); // 0-16383
             msgChannel = m.getChannel();
             // Learn: solo parámetros (y las ruedas) y con la rueda movida >= 25 % (4096 de 8192) desde el centro
@@ -351,10 +459,10 @@ struct MidiLearn
                 setParam (t, (float) v / 16383.0f, params);
             else if (isWheel (t))
                 apply (t, (float) v / 16383.0f, v >> 7, params, true);
-            return;
+            return false;
         }
         if (! m.isController())
-            return;
+            return false;
         const auto c = m.getControllerNumber();
         const auto v = m.getControllerValue();
         const auto ch = (size_t) juce::jlimit (1, 16, m.getChannel()) - 1;
@@ -363,7 +471,7 @@ struct MidiLearn
         {
             if (learning.load() >= 0)
                 rejectedCc.store (c); // la UI avisa; el parámetro sigue esperando un CC válido
-            return;
+            return false;
         }
 
         // (N)RPN: 99/98 eligen un NRPN (127/127, el nulo: nada), 101/100 un RPN (de los motores)
@@ -374,16 +482,19 @@ struct MidiLearn
                                       : (nrpnSel[ch] < 0 ? v : (nrpnSel[ch] & ~127) | v);
                 if (nrpnSel[ch] == 16383) nrpnSel[ch] = -1;
                 rpnSel[ch] = false;
-                return;
+                return false;
             case 101: case 100:
                 rpnSel[ch] = true;
                 nrpnSel[ch] = -1;
-                return;
+                return false;
             case 6: case 38: case 96: case 97:
                 if (rpnSel[ch])
-                    return; // data entry de un RPN: de los motores
+                    return false; // data entry de un RPN: de los motores
                 if (nrpnSel[ch] >= 0)
-                    return handleNrpn (c, v, ch, params);
+                {
+                    handleNrpn (c, v, ch, params);
+                    return false;
+                }
                 break;      // sin (N)RPN elegido: CC normal
             default: break;
         }
@@ -419,10 +530,10 @@ struct MidiLearn
             const auto asMsb = (o.kind == Kind::cc || o.kind == Kind::cc14) && o.number == c;
             const auto asLsb = o.kind == Kind::cc14 && c >= 32 && c < 64 && o.number == c - 32;
             if (! asMsb && ! asLsb) return;
-            if (const auto r = rank (o.scope, engine); r > bestRank) { bestRank = r; best = o; }
+            if (const auto r = rankOf (o, engine); r > bestRank) { bestRank = r; best = o; }
         });
         if (bestRank == 0)
-            return;
+            return false;
         if (best.kind == Kind::cc14 && isParam (best.target))
         {
             const auto base = (size_t) best.number;
@@ -436,11 +547,12 @@ struct MidiLearn
                 pendingPair[base] = -1;
                 setParam (best.target, (float) ((msbValue[ch][base] << 7) | v) / 16383.0f, params);
             }
-            return;
+            return false;
         }
         if (best.kind == Kind::cc14 && best.number != c)
-            return; // LSB de un par asignado a una acción o al FM-1: son de 7 bits, solo el MSB
+            return false; // LSB de un par asignado a una acción o al FM-1: son de 7 bits, solo el MSB
         apply (best.target, (float) v / 127.0f, v, params);
+        return false;
     }
 
     // Al final de los mensajes del bloque: aplica los MSB que no tuvieron LSB y caduca la espera del par recién aprendido
@@ -493,7 +605,7 @@ struct MidiLearn
     // matriz: pulsado mientras el valor >= 64), 16-22 encoders (el valor absoluto se toma como diferencia: kFm1EncSpan clics
     // de 0 a 127), 24 MASTER (0-127 -> ADC 0-1023). El hilo de audio deja lo pendiente; el de mensajes lo manda al aparato
     // (KoniSynthProcessor::pollActions). Se guardan por su id ("fm1:key:N", "fm1:enc:N", "fm1:master")
-    static constexpr int fm1Base = 1 << 21, fm1Count = 25, fm1EncFirst = 16, fm1Master = 24;
+    static constexpr int fm1Base = 1 << 21, fm1Count = 25, fm1NumKeys = 14, fm1EncFirst = 16, fm1Master = 24;
     static constexpr float kFm1EncSpan = 48.0f;
     static juce::String fm1Id (int k)
     {
@@ -549,19 +661,13 @@ struct MidiLearn
     // como diferencia: kPanelEncSpan pasos de 0 a 127). Lo aplica el panel abierto, a 30 Hz: son mandos de edición, sin el
     // panel no tienen efecto; al crearse el panel descarta lo pendiente. Se guardan por su id ("panel:<id>"); solo al final
     enum Panel { panel808Mode = 0, panel808Inst, panel808PreScale, panel78Inst, panel78Lock, panel78Ab, panelMpRow,
-                 panelMt32Select, panel606Mode, panel606Inst, panel606Scale,
-                 // Teclas que en el aparato tienen pedal: START/STOP y TAP (INTRO/FILL IN) de la 808, RUN/STOP del 606,
-                 // START/STOP, VARIATION (MANUAL) y WRITE (TS-1) del CR-78
-                 panel808Start, panel808Tap, panel606Run, panel78Start, panel78Manual, panel78Write,
-                 panelDmxStart, // START de la DMX
-                 panelCount };
+                 panelMt32Select, panel606Mode, panel606Inst, panel606Scale, panelCount };
     static constexpr int panelBase = (1 << 21) + 128;
     static constexpr float kPanelEncSpan = 32.0f;
     static const char* panelId (int k)
     {
         static const char* ids[panelCount] { "808mode", "808inst", "808prescale", "cr78inst", "cr78lock", "cr78ab", "minipopsrow",
-                                             "mt32select", "606mode", "606inst", "606scale", "808start", "808tap", "606run",
-                                             "cr78start", "cr78manual", "cr78write", "dmxstart" };
+                                             "mt32select", "606mode", "606inst", "606scale" };
         return ids[k];
     }
     static int panelFromId (const juce::String& id)
@@ -577,9 +683,7 @@ struct MidiLearn
         static const char* names[panelCount] { "TR-808 PATTERN WRITE", "TR-808 INSTRUMENT-SELECT", "TR-808 PRE-SCALE",
                                                "CR-78 instrument", "CR-78 MEMORY W/D / PLAY / ALL", "CR-78 RHYTHM A / B",
                                                "Mini Pops row", "MT-32 SELECT/VOLUME", "TR-606 MODE", "TR-606 TRACK/INSTRUMENT",
-                                               "TR-606 SCALE", "TR-808 START/STOP", "TR-808 TAP", "TR-606 RUN/STOP",
-                                               "CR-78 START/STOP", "CR-78 VARIATION MANUAL", "CR-78 WRITE (TS-1)",
-                                               "DMX PLAY/STOP" };
+                                               "TR-606 SCALE" };
         return juce::isPositiveAndBelow (k, (int) panelCount) ? juce::String (names[k]) : juce::String ("?");
     }
     int takePanel (int k) { return panelValue[(size_t) k].exchange (-1); }
@@ -614,18 +718,23 @@ struct MidiLearn
     std::atomic<bool> learnFull { false }; // un Learn no cupo (maxSlots asignaciones): lo consume la UI
 
 private:
-    // Ranura: bit 63 ocupada, 56-60 ámbito, 54-55 tipo, 40-53 número, 0-21 destino (parámetro < 2^20, acción 2^20 + k,
+    // Ranura: bit 63 ocupada, 56-60 ámbito, 40-53 número, 36-38 tipo, 0-21 destino (parámetro < 2^20, acción 2^20 + k,
     // FM-1 2^21 + k)
     static juce::uint64 pack (const Entry& e)
     {
-        return (1ull << 63) | ((juce::uint64) (e.scope & 31) << 56) | ((juce::uint64) ((int) e.kind & 3) << 54)
-             | ((juce::uint64) (e.number & 16383) << 40) | (juce::uint64) (e.target & 0x3fffff);
+        return (1ull << 63) | ((juce::uint64) (e.scope & 31) << 56) | ((juce::uint64) (e.number & 16383) << 40)
+             | ((juce::uint64) ((int) e.kind & 7) << 36) | (juce::uint64) (e.target & 0x3fffff);
     }
     static Entry unpack (juce::uint64 raw)
     {
-        return { (int) ((raw >> 56) & 31), (Kind) ((raw >> 54) & 3), (int) ((raw >> 40) & 16383), (int) (raw & 0x3fffff) };
+        Entry e;
+        e.scope = (int) ((raw >> 56) & 31);
+        e.number = (int) ((raw >> 40) & 16383);
+        e.kind = (Kind) ((raw >> 36) & 7);
+        e.target = (int) (raw & 0x3fffff);
+        return e;
     }
-    static bool valid (const Entry& e)
+    bool valid (const Entry& e) const
     {
         if (! juce::isPositiveAndBelow (e.scope, numScopes) || e.target < 0 || e.target >= (1 << 22))
             return false;
@@ -635,8 +744,17 @@ private:
             case Kind::cc14: return juce::isPositiveAndBelow (e.number, 32);
             case Kind::bend: return e.number == 0 && (isParam (e.target) || isWheel (e.target));
             case Kind::nrpn: return juce::isPositiveAndBelow (e.number, 16383);
+            case Kind::note: return juce::isPositiveAndBelow (e.number, 128) && acceptsKeys (e.target);
+            case Kind::numpad: return juce::isPositiveAndBelow (e.number, numNumpadKeys) && acceptsKeys (e.target);
         }
         return false;
+    }
+
+    // Dos pulsadores de kits distintos nunca están a la vez en pantalla: pueden compartir la fuente
+    bool areInDifferentKits (int targetA, int targetB) const
+    {
+        return isButton (targetA) && isButton (targetB)
+               && buttons.kitOfButton (targetA - buttonBase) != buttons.kitOfButton (targetB - buttonBase);
     }
     // Misma fuente: CC y par comparten el número del MSB
     static bool sameSource (const Entry& a, const Entry& b)
@@ -649,6 +767,13 @@ private:
     static int rank (int scope, int engine)
     {
         return scope == scopePreset ? 3 : scope == scopeGlobal ? 1 : scope == engine ? 2 : 0;
+    }
+    // La de una asignación: la de su ámbito, y 0 si es un pulsador de un kit que no se ve
+    int rankOf (const Entry& e, int engine) const
+    {
+        if (isButton (e.target) && ! isKitShown (e.target - buttonBase))
+            return 0;
+        return rank (e.scope, engine);
     }
 
     template <typename F> void forEachSlot (F&& f)
@@ -712,7 +837,7 @@ private:
         {
             const auto uses = ((o.kind == Kind::cc || o.kind == Kind::cc14) && o.number == c)
                            || (o.kind == Kind::cc14 && c >= 32 && c < 64 && o.number == c - 32);
-            taken = taken || (uses && rank (o.scope, engine) > 0);
+            taken = taken || (uses && rankOf (o, engine) > 0);
         });
         return taken;
     }
@@ -722,28 +847,61 @@ private:
     std::array<int, wheelCount> wheelOut { -1, -1 }, wheelChannel { 1, 1 }; // (solo hilo de audio)
     int msgChannel = 1;                                                     // canal del mensaje en curso
 
-    int bendTarget() const
+    // Destino que manda ahora para una fuente; -1 si no hay
+    int targetOf (Kind kind, int number) const
     {
         const auto engine = engineScope (currentEngine());
         int best = -1, bestRank = 0;
         forEachSlotConst ([&] (const Entry& o)
         {
-            if (o.kind == Kind::bend)
-                if (const auto r = rank (o.scope, engine); r > bestRank) { bestRank = r; best = o.target; }
+            if (o.kind != kind || o.number != number)
+                return;
+            if (const auto r = rankOf (o, engine); r > bestRank)
+            {
+                bestRank = r;
+                best = o.target;
+            }
         });
         return best;
     }
+    int bendTarget() const { return targetOf (Kind::bend, 0); }
+    int nrpnTarget (int number) const { return targetOf (Kind::nrpn, number); }
 
-    int nrpnTarget (int number) const
+    // Una nota: si está asignada, pulsa o suelta su destino. La suelta va al que se pulsó, aunque entre medias haya
+    // cambiado el kit o la asignación
+    bool handleNote (const juce::MidiMessage& m, const juce::Array<juce::AudioProcessorParameter*>& params)
     {
-        const auto engine = engineScope (currentEngine());
-        int best = -1, bestRank = 0;
-        forEachSlotConst ([&] (const Entry& o)
+        const auto note = m.getNoteNumber();
+        auto& heldTarget = heldNoteTarget[(size_t) note];
+        if (! m.isNoteOn())
         {
-            if (o.kind == Kind::nrpn && o.number == number)
-                if (const auto r = rank (o.scope, engine); r > bestRank) { bestRank = r; best = o.target; }
-        });
-        return best;
+            const auto released = std::exchange (heldTarget, -1);
+            if (released >= 0)
+                press (released, false, params);
+            return released >= 0;
+        }
+        auto waiting = learning.load();
+        if (const auto target = waiting; acceptsKeys (target) && learning.compare_exchange_strong (waiting, -1))
+            learnAssign ({ 0, Kind::note, note, target });
+        const auto target = targetOf (Kind::note, note);
+        if (target < 0)
+            return false;
+        heldTarget = target;
+        press (target, true, params);
+        return true;
+    }
+
+    // Pulsa o suelta un destino que se puede pulsar
+    void press (int target, bool isDown, const juce::Array<juce::AudioProcessorParameter*>& params)
+    {
+        if (isButton (target))
+            buttons.press (target - buttonBase, isDown, onSound);
+        else if (isFm1 (target))
+            handleFm1 (target - fm1Base, isDown ? 127 : 0);
+        else if (isAction (target) && isDown)
+            actionPending[(size_t) (target - actionBase)].store (true);
+        else if (isParam (target) && isDown && target < params.size())
+            setParam (target, params[target]->getValue() < 0.5f ? 1.0f : 0.0f, params);
     }
 
     void handleNrpn (int c, int v, size_t ch, const juce::Array<juce::AudioProcessorParameter*>& params)
@@ -801,6 +959,14 @@ private:
             handleFm1 (index - fm1Base, raw7);
         else if (isPanel (index))
             handlePanel (index - panelBase, raw7);
+        else if (isButton (index)) // un pad o pedal que manda CC: pulsa al llegar a 64 y suelta por debajo
+        {
+            auto& wasDown = isButtonDown[(size_t) (index - buttonBase)];
+            const auto isDown = raw7 >= 64;
+            if (isDown != wasDown)
+                press (index, isDown, params);
+            wasDown = isDown;
+        }
         else if (isAction (index)) // botón de acción: se dispara al cruzar 64 hacia arriba
         {
             const auto k = (size_t) (index - actionBase);
@@ -812,10 +978,13 @@ private:
             setParam (index, v01, params);
     }
 
+    std::vector<bool> isSwitch; // por índice de parámetro (solo se escribe al crear el procesador)
     std::array<std::atomic<juce::uint64>, maxSlots> slots {};
     std::atomic<int> highWater { 0 }; // ranuras usadas alguna vez: se recorre hasta aquí
 
     // Solo hilo de audio
+    std::array<int, 128> heldNoteTarget; // destino que pulsó cada nota; -1 ninguno
+    std::array<bool, (size_t) LearnButtons::capacity> isButtonDown {}; // último estado por CC
     std::array<std::array<int, 32>, 16> msbValue {};
     std::array<int, 32> pendingPair {}, pendingPairValue {};   // MSB de par a la espera de su LSB (destino, valor 14 bits)
     std::array<int, 16> nrpnSel {}, nrpnMsb {}, pendingNrpnTarget {}, pendingNrpnValue {};

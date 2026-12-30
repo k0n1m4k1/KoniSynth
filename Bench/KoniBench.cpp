@@ -34,6 +34,7 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "../Source/Dsp/StepClock.h"
 #include "../Source/Engines/PaiaSequencer.h" // paiatest: secuenciador de la PAiA 3750 (sin el plugin)
 #include "DmxTest.h" // dmxtest: secuenciador de la Oberheim DMX (sin el plugin)
+#include "LearnTest.h" // learntest: pads y teclado numérico en MIDI Learn (sin el plugin)
 static std::unique_ptr<juce::PropertiesFile> openConfig() { return nullptr; } // la pide Skin.h; skintest no lee ajustes
 #include "../Source/UI/Skin.h" // skintest: las texturas se sueltan antes de descargar el plugin
 #if JUCE_WINDOWS // sin windows.h: sus macros (near, far...) chocan con nombres de este fichero
@@ -2349,6 +2350,11 @@ int main (int argc, char** argv)
         return paiaTest();
     if (argc >= 2 && juce::String (argv[1]) == "dmxtest")
         return DmxTest::run();
+    if (argc >= 2 && juce::String (argv[1]) == "learntest")
+    {
+        juce::ScopedJuceInitialiser_GUI init;
+        return LearnTest::run();
+    }
     if (argc >= 2 && juce::String (argv[1]) == "skintest")
         return skinTest();
     if (argc >= 2 && juce::String (argv[1]) == "monotest")

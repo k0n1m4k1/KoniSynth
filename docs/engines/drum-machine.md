@@ -207,6 +207,21 @@ TR-727). The other four machines have a single output, and there it is a KoniSyn
 - DMX, TR-909, TR-707 and TR-727: without your ROM dumps their ROM voices are silent (see What you need).
 - Per-machine limits: on each machine's page.
 
+## Playing the panel from pads or the numpad
+
+Every button of every machine's panel can be assigned to a pad, a pedal or a button of your MIDI controller, or to a
+key of the computer's numpad (0-9 and the decimal key). Right-click the button and choose *MIDI Learn* or *Numpad key*:
+see [MIDI Learn](../../README.md#midi-learn-and-midi-mappings).
+
+- An assigned note no longer plays its own sound: it presses the button.
+- Each machine keeps its own assignments. The same pad can play BASS 1 on the DMX and START on the TR-909, and only the
+  machine on screen answers.
+- The buttons that play an instrument sound at once, even with the panel closed. The others (START, CLEAR, the step
+  keys while they write) need the panel to be open.
+- Shift and Ctrl held on the computer keyboard act as they do with the mouse.
+- The buttons of the side column (Play/Stop, Protect, Cassette, Separate outs) are not part of the machines and cannot
+  be assigned. To start the pattern, assign the START button of the panel.
+
 ## Specifications
 
 ![TR-808 panel](../images/engines/drum-machine-tr-808.png)
@@ -217,8 +232,7 @@ core; lower is lighter), with the time it takes to compute one block of 256 samp
 Each figure says whether it was measured or calculated; the method and the test computer are in the [Specifications
 overview](../specifications.md).
 
-Each machine has its own page with its measured CPU, memory, voices and fidelity (CPU of the DMX: not
-measured yet). Common to all of them:
+Each machine has its own page with its measured CPU, memory, voices and fidelity. Common to all of them:
 
 | Item | Value | Notes |
 |---|---|---|
@@ -237,7 +251,7 @@ least-squares fit to recordings; estimated = no source.
 | [PAiA 3750 Drum Set (1977)](drum-machine/paia-3750.md) | 0.80 % | 1.26 % | no measurable increase (< 0.1 MiB) |
 | [Roland CR-78 (1978)](drum-machine/cr-78.md) | 0.60 % | 0.76 % | no measurable increase (< 0.1 MiB) |
 | [Roland TR-808 (1980)](drum-machine/tr-808.md) | 0.91 % | 1.79 % | no measurable increase (< 0.1 MiB) |
-| [Oberheim DMX (1981)](drum-machine/dmx.md) | not measured yet | not measured yet | +0.3 MiB |
+| [Oberheim DMX (1981)](drum-machine/dmx.md) | 0.68 % | 1.03 % | +0.3 MiB |
 | [Roland TR-606 (1981)](drum-machine/tr-606.md) | 0.88 % | 1.37 % | no measurable increase (< 0.1 MiB) |
 | [Roland TR-909 (1983)](drum-machine/tr-909.md) | 1.44 % | 4.24 % | +0.3 MiB |
 | [Roland TR-707 (1985)](drum-machine/tr-707.md) | 0.65 % | 0.82 % | +0.4 MiB |

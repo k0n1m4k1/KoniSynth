@@ -61,9 +61,47 @@ static juce::String engineDisplayName (int k, const juce::StringArray& choices)
 // UI: menú contextual de un parámetro (clic derecho sobre su control): MIDI Learn, Clear MIDI, escribir el valor exacto
 // y restablecer el valor por defecto. Se registra como MouseListener del control (perilla, slider, interruptor o
 // selector). paramSource (opcional): el parámetro se decide al abrir el menú (LED de BPM: el reloj del motor activo)
+// Submenú con las 11 teclas del teclado numérico; marcada, la que tiene el destino en ese nivel
+inline juce::PopupMenu numpadKeyMenu (MidiLearn& learn, int target, MidiLearn::Level level)
+{
+    const auto scope = learn.scopeForLevel (level);
+    const auto current = learn.showing (target, true);
+    juce::PopupMenu keys;
+    for (int key = 0; key < MidiLearn::numNumpadKeys; ++key)
+    {
+        const auto isCurrent = current.scope == scope && current.number == key;
+        keys.addItem (MidiLearn::numpadText (key), true, isCurrent, [&learn, target, scope, key]
+        {
+            if (! learn.assign ({ scope, MidiLearn::Kind::numpad, key, target }))
+                learn.learnFull.store (true);
+        });
+    }
+    return keys;
+}
+
+// Asignar y quitar una tecla del teclado numérico, para lo que se pulsa. La tecla deja de hacer lo que hiciera en ese
+// nivel
+inline void addNumpadItems (juce::PopupMenu& menu, MidiLearn& learn, int target, const juce::String& suffix)
+{
+    juce::PopupMenu levels;
+    levels.addSubMenu ("This preset (saved with it)", numpadKeyMenu (learn, target, MidiLearn::levelPreset));
+    levels.addSubMenu ("This engine", numpadKeyMenu (learn, target, MidiLearn::levelEngine));
+    levels.addSubMenu ("All engines (global)", numpadKeyMenu (learn, target, MidiLearn::levelGlobal));
+    menu.addSubMenu ("Numpad key" + suffix, levels);
+    const auto e = learn.showing (target, true);
+    if (e.scope < 0)
+    {
+        menu.addItem ("Clear numpad key" + suffix, false, false, [] {});
+        return;
+    }
+    const auto details = MidiLearn::numpadText (e.number) + ", " + MidiLearn::levelName (MidiLearn::levelOf (e.scope));
+    menu.addItem ("Clear numpad key" + suffix + " (" + details + ")", [&learn, e] { learn.remove (e); });
+}
+
 // Entradas de MIDI learn de un destino (parámetro, acción o mando del FM-1), las mismas en todos los menús: MIDI Learn con
 // el nivel de la asignación (este preset, este motor o todos; al tocar manda la del preset, luego la del motor, luego la
-// global) y Clear MIDI de la que manda ahora. what: qué mando, si el menú tiene varios ("Pitch (X)")
+// global) y Clear MIDI de la que manda ahora. Si se puede pulsar, también las del teclado numérico. what: qué mando, si
+// el menú tiene varios ("Pitch (X)")
 inline void addMidiLearnItems (juce::PopupMenu& menu, MidiLearn& learn, int target, const juce::String& what = {})
 {
     const auto suffix = what.isNotEmpty() ? " " + what : juce::String();
@@ -80,6 +118,8 @@ inline void addMidiLearnItems (juce::PopupMenu& menu, MidiLearn& learn, int targ
         menu.addItem ("MIDI" + suffix + ": Mod wheel (default; MIDI Learn replaces it)", false, false, [] {});
     else
         menu.addItem ("Clear MIDI" + suffix, false, false, [] {});
+    if (learn.acceptsKeys (target))
+        addNumpadItems (menu, learn, target, suffix);
 }
 
 // Botón de acción con MIDI learn (PANIC, REC, STOP, PLAY): clic derecho = MIDI Learn / Clear MIDI, con las mismas

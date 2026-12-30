@@ -184,6 +184,9 @@ public:
     bool isPlaying() const { return hasSelection() && ! host.isHalted(); }
     bool isRecording() const { return player.isRecording.load() && isPlaying(); }
 
+    // RECORD o ERASE, a la espera de la tecla siguiente
+    bool isKeyHeld() const { return heldKey != Held::none; }
+
     bool isLit (Key key) const
     {
         switch (key)

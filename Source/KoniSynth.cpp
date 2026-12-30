@@ -130,6 +130,7 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "Effects/Media.h"
 #include "Effects/EasterEgg.h"
 
+#include "Midi/LearnButtons.h" // pulsadores de los paneles: destinos de MidiLearn
 #include "Midi/MidiLearn.h"
 #include "Midi/Controllers/ControllerProfile.h"
 #include "Midi/Controllers/OxygenProMini.h"
@@ -245,6 +246,9 @@ public:
         agentSession.cancelAgentNotes = [this] { if (agentScheduler != nullptr) agentScheduler->cancel(); };
         tuning.setMtsEnabled (true); // MTS-ESP por defecto: sin maestro (o sin LIBMTS instalada) no cambia nada
         midiLearn.engineParam = apvts.getRawParameterValue ("engine"); // ámbito "este motor" de MIDI learn
+        midiLearn.drumModelParam = apvts.getRawParameterValue ("drumModel");
+        midiLearn.setParameters (getParameters());
+        midiLearn.onSound = [this] (const LearnButtons::Sound& sound, bool isDown) { playFromMidi (sound, isDown); };
         // Asignaciones de fábrica: el PEDAL del Polivoks (motor 8) sigue a la rueda de modulación, su equivalente claro
         midiLearn.addFactory (8, apvts.getParameter ("pvPedal")->getParameterIndex());
         actionPoll.tick = [this] { pollActions(); };
@@ -1314,32 +1318,44 @@ public:
         // como All Notes Off con release (juce_Synthesiser.cpp:278), pero "sound off" del controlador debe silenciar ya, colas
         // de efectos incluidas -> panic completo (processBlock parte el bloque en su posición, así que aquí llega al principio)
         // Ruedas de pitch y modulación (MidiLearn: destinos wheel): lo asignado a una rueda sale como pitch bend o CC 1 en la
-        // muestra de su fuente (wheelScratch); las ruedas de la pantalla (KEYS), al principio del bloque
-        wheelScratch.clear();
+        // muestra de su fuente (learnedScratch); las ruedas de la pantalla (KEYS), al principio del bloque
+        learnedScratch.clear();
         const auto takeWheels = [this] (int pos)
         {
             for (int k = 0; k < MidiLearn::wheelCount; ++k)
             {
                 int ch = 1;
                 if (const auto v = midiLearn.takeWheel (k, ch); v >= 0)
-                    wheelScratch.addEvent (k == MidiLearn::wheelPitch ? juce::MidiMessage::pitchWheel (ch, v)
-                                                                      : juce::MidiMessage::controllerEvent (ch, 1, v), pos);
+                    learnedScratch.addEvent (k == MidiLearn::wheelPitch ? juce::MidiMessage::pitchWheel (ch, v)
+                                                                        : juce::MidiMessage::controllerEvent (ch, 1, v),
+                                             pos);
             }
         };
         if (const auto v = screenWheel[MidiLearn::wheelPitch].exchange (-1); v >= 0)
-            wheelScratch.addEvent (juce::MidiMessage::pitchWheel (1, v), 0);
+            learnedScratch.addEvent (juce::MidiMessage::pitchWheel (1, v), 0);
         if (const auto v = screenWheel[MidiLearn::wheelMod].exchange (-1); v >= 0)
-            wheelScratch.addEvent (juce::MidiMessage::controllerEvent (1, 1, v), 0);
+            learnedScratch.addEvent (juce::MidiMessage::controllerEvent (1, 1, v), 0);
+        // Notas asignadas por MIDI learn (pads): se quitan, para que no toquen además el motor. noteScratch: las demás
+        const auto watchesNotes = midiLearn.watchesNotes();
+        noteScratch.clear();
         for (const auto metadata : midi)
         {
-            if (metadata.numBytes > 3)
-                continue; // (SysEx: sin copiarlo; ni CC 120 ni MIDI learn)
-            const auto message = metadata.getMessage();
-            if (message.isAllSoundOff())
-                panicRequested = true;
-            midiLearn.handle (message, getParameters(), isGlobalBend (message));
-            takeWheels (metadata.samplePosition);
+            auto isTaken = false;
+            if (metadata.numBytes <= 3) // (SysEx: ni CC 120 ni MIDI learn)
+            {
+                const auto message = metadata.getMessage();
+                if (message.isAllSoundOff())
+                    panicRequested = true;
+                learnedSample = metadata.samplePosition;
+                isTaken = midiLearn.handle (message, getParameters(), isGlobalBend (message));
+                takeWheels (metadata.samplePosition);
+            }
+            if (watchesNotes && ! isTaken)
+                noteScratch.addEvent (metadata.data, metadata.numBytes, metadata.samplePosition);
         }
+        if (watchesNotes)
+            midi.swapWith (noteScratch);
+        learnedSample = juce::jmax (0, numSamples - 1);
         midiLearn.endBlock (getParameters()); // MSB de 14 bits sin su LSB en este bloque
         takeWheels (juce::jmax (0, numSamples - 1));
         // Pitch bend del controlador que ya no es la rueda (asignado por MIDI learn a un destino, u otra fuente asignada a la
@@ -1348,7 +1364,7 @@ public:
         // ruedas. Antes del .mid del transporte, cuyos bend y CC 1 siguen sonando
         // (Bend asignado a un destino: se centra. Solo otra fuente en la rueda de pitch: se quita, sin saltos al centro)
         const auto bendCentred = midiLearn.bendTaken(), pitchTaken = midiLearn.pitchTaken(), modTaken = midiLearn.modTaken();
-        bool rewrite = ! wheelScratch.isEmpty();
+        bool rewrite = ! learnedScratch.isEmpty();
         if (! rewrite && (pitchTaken || modTaken))
             for (const auto metadata : midi)
                 if (metadata.numBytes <= 3)
@@ -1373,7 +1389,7 @@ public:
                 }
                 bendScratch.addEvent (metadata.data, metadata.numBytes, metadata.samplePosition);
             }
-            bendScratch.addEvents (wheelScratch, 0, -1, 0); // tras los del controlador en la misma muestra
+            bendScratch.addEvents (learnedScratch, 0, -1, 0); // tras los del controlador en la misma muestra
             midi.swapWith (bendScratch);
         }
         // Transporte: eventos del .mid en reproducción (antes de leer bend, rueda y CC) y notas que deja al parar
@@ -2504,9 +2520,11 @@ public:
             return MidiLearn::wheelId (target - MidiLearn::wheelBase);
         if (MidiLearn::isPanel (target))
             return juce::String ("panel:") + MidiLearn::panelId (target - MidiLearn::panelBase);
+        if (MidiLearn::isButton (target))
+            return "button:" + midiLearn.buttons.idOf (target - MidiLearn::buttonBase);
         return {};
     }
-    int learnTargetFromId (const juce::String& id) const
+    int learnTargetFromId (const juce::String& id)
     {
         if (auto* p = dynamic_cast<juce::RangedAudioParameter*> (apvts.getParameter (id)))
             return p->getParameterIndex();
@@ -2520,6 +2538,11 @@ public:
             return MidiLearn::wheelBase + wk;
         if (const auto pk = MidiLearn::panelFromId (id); pk >= 0)
             return MidiLearn::panelBase + pk;
+        const auto name = id.fromFirstOccurrenceOf (":", false, false);
+        const auto button = id.startsWith ("button:") ? name
+                          : id.startsWith ("panel:") ? LearnButtons::idFromPanel (name) : juce::String();
+        if (const auto index = button.isNotEmpty() ? midiLearn.buttons.indexOf (button) : -1; index >= 0)
+            return MidiLearn::buttonBase + index;
         return -1;
     }
     // Fuente guardada; un número suelto es un CC ("74", "1+33": el cc de antes de 1.1.0 y KoniBench --learn)
@@ -2530,6 +2553,70 @@ public:
             s = "cc" + s;
         return MidiLearn::parseSource (s);
     }
+    //==============================================================================
+    // Pulsadores asignados por MIDI learn (Midi/LearnButtons.h)
+
+    // Desde una nota o un CC, en su muestra (hilo de audio)
+    void playFromMidi (const LearnButtons::Sound& sound, bool isDown)
+    {
+        if (sound.kind != LearnButtons::Sound::Kind::note)
+        {
+            playPanelSound (sound, isDown);
+            return;
+        }
+        constexpr int drumChannel = 10;
+        const auto velocity = (juce::uint8) sound.velocity;
+        learnedScratch.addEvent (isDown ? juce::MidiMessage::noteOn (drumChannel, sound.number, velocity)
+                                        : juce::MidiMessage::noteOff (drumChannel, sound.number),
+                                 learnedSample);
+    }
+
+    // Desde el teclado numérico (hilo de mensajes): suena al empezar el bloque siguiente
+    void playFromKeyboard (const LearnButtons::Sound& sound, bool isDown)
+    {
+        constexpr int drumChannel = 10;
+        if (sound.kind != LearnButtons::Sound::Kind::note)
+            playPanelSound (sound, isDown);
+        else if (isDown)
+            keyboardState.noteOn (drumChannel, sound.number, (float) sound.velocity / 127.0f);
+        else
+            keyboardState.noteOff (drumChannel, sound.number, 0.0f);
+    }
+
+    // Instrumentos que no se tocan con notas: los atiende su secuenciador en el bloque (cualquier hilo)
+    void playPanelSound (const LearnButtons::Sound& sound, bool isDown)
+    {
+        if (sound.kind == LearnButtons::Sound::Kind::paiaPad)
+            drumMachine.paia.touch (sound.number, isDown);
+        else if (sound.kind == LearnButtons::Sound::Kind::dmxDrum && isDown)
+            drumMachine.touchDmxKey (sound.number);
+    }
+
+    // Pulsa o suelta lo asignado a una tecla del teclado numérico (UI/NumpadKeys.h; hilo de mensajes)
+    void pressLearnTarget (int target, bool isDown)
+    {
+        const auto play = [this] (const LearnButtons::Sound& sound, bool isSoundDown)
+        {
+            playFromKeyboard (sound, isSoundDown);
+        };
+        if (MidiLearn::isButton (target))
+            midiLearn.buttons.press (target - MidiLearn::buttonBase, isDown, play);
+        else if (MidiLearn::isFm1 (target))
+            midiLearn.fm1KeyState[(size_t) (target - MidiLearn::fm1Base)].store (isDown ? 1 : 0);
+        else if (MidiLearn::isAction (target) && isDown)
+            midiLearn.actionPending[(size_t) (target - MidiLearn::actionBase)].store (true);
+        else if (MidiLearn::isParam (target) && isDown)
+            toggleParameter (*getParameters()[target]);
+    }
+
+    static void toggleParameter (juce::AudioProcessorParameter& param)
+    {
+        param.beginChangeGesture();
+        param.setValueNotifyingHost (param.getValue() < 0.5f ? 1.0f : 0.0f);
+        param.endChangeGesture();
+    }
+
+    //==============================================================================
     // Asignaciones en orden fijo (ámbito, tipo, número, destino): el mismo estado da los mismos bytes (clap-validator)
     std::vector<MidiLearn::Entry> sortedLearnEntries() const
     {
@@ -3494,7 +3581,11 @@ public:
     // Note-off al cambiar el orden Chord Memory / arpegiador, y el orden del bloque anterior (hilo de audio)
     juce::MidiBuffer orderFlush = [] { juce::MidiBuffer b; b.ensureSize (4096); return b; }();
     juce::MidiBuffer bendScratch = [] { juce::MidiBuffer b; b.ensureSize (4096); return b; }(); // bend asignado por MIDI learn
-    juce::MidiBuffer wheelScratch = [] { juce::MidiBuffer b; b.ensureSize (1024); return b; }(); // lo asignado a las ruedas
+    // Lo que sale de lo asignado por MIDI learn: ruedas y notas de los pulsadores de los paneles
+    juce::MidiBuffer learnedScratch = [] { juce::MidiBuffer b; b.ensureSize (1024); return b; }();
+    // El MIDI del bloque sin las notas asignadas
+    juce::MidiBuffer noteScratch = [] { juce::MidiBuffer b; b.ensureSize (4096); return b; }();
+    int learnedSample = 0; // muestra del mensaje que atiende midiLearn (hilo de audio)
     // Ruedas de pitch y modulación de la pantalla (KEYS, UI/PlayDock.h): screenWheel, el valor a mandar (pitch 0-16383, mod
     // 0-127; -1 nada; el audio lo recoge al principio del bloque); wheelShown, el último bend global y CC 1 que llegaron a
     // los motores (controlador, asignaciones, pantalla y .mid), para dibujarlas
@@ -4808,6 +4899,8 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/Overlay.h" // antes de Widgets: el menú de parámetro abre "Set value..." en un Overlay
 #include "UI/MatrixUi.h" // antes de Widgets: la perilla es destino de las fuentes de la matriz
 #include "UI/Widgets.h"
+#include "UI/LearnedButton.h" // pulsadores asignables de los paneles
+#include "UI/NumpadKeys.h"    // teclas del teclado numérico asignadas
 #include "UI/MissingFrame.h" // borde rojo de los botones de cargar cuando faltan ficheros del usuario
 #include "UI/SourceTabs.h"
 #include "UI/PatchBay.h"

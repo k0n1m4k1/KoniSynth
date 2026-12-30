@@ -856,7 +856,13 @@ public:
 
         refreshSampleInfo();
         startTimerHz (2); // el host puede restaurar un estado con otro sample con el editor abierto
-        ringTimer.tick = [this] { updateRings(); };
+        ringTimer.tick = [this]
+        {
+            updateRings();
+            numpadKeys.releaseStale();
+        };
+        addKeyListener (&numpadKeys);
+        keyboard.addKeyListener (&numpadKeys); // antes que los favoritos 1-9 del teclado en pantalla
         ringTimer.startTimerHz (30);
 
         for (auto* c : { &master, &lfo, &lfoPatchSection, &echo, &ambient, &tube, &eqSection, &crushSection, &phaserSection, &lfo2Section, &formantSection, &chorusSection, &mediaSection, &controllerSection, &flangerSection, &fshiftSection, &leslieSection, &springSection,
@@ -1855,6 +1861,7 @@ private:
                 if (safe != nullptr) juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->setKeyboardMode (0); }); // al cerrar: vuelve abajo
             });
             floatingKeyboard->keys.scaleInfo = [this] { return ScaleBar::info (koni.apvts); };
+            floatingKeyboard->keys.addKeyListener (&numpadKeys);
             keysWindowGrowth = 0;
             floatingKeyboard->bar.enableSurfaceSwitch ([this] (bool padWanted) { setPadInKeys (padWanted); });
             floatingKeyboard->bar.onChanged = [this]
@@ -3336,6 +3343,7 @@ private:
                 blockWindows[b] = std::make_unique<FloatWindow> ("KoniSynth " + juce::String (blocks[b].name), std::move (items),
                                                                  w, h, lookAndFeel,
                                                                  [this, id = blocks[b].foldId] { closeFloat (id); });
+                blockWindows[b]->addKeyListener (&numpadKeys);
             }
             else if (! want && blockWindows[b] != nullptr)
             {
@@ -3374,6 +3382,7 @@ private:
             const auto h = juce::jlimit (300, 1000, (rowsView.getHeight() > 0 ? rowsView.getHeight() : 520) + (engine == 0 ? 38 : 0));
             engineWindow = std::make_unique<FloatWindow> ("KoniSynth ENGINE", std::vector<std::pair<juce::Component*, float>> { { &engineFloatBody, 1.0f } },
                                                           w, h, lookAndFeel, [this] { closeFloat (engineFoldId); });
+            engineWindow->addKeyListener (&numpadKeys);
             if (engineWindowPos.x != 0 || engineWindowPos.y != 0)
                 engineWindow->setTopLeftPosition (engineWindowPos);
             engineWindowSecs = engineSecs;
@@ -4772,6 +4781,7 @@ private:
         ScaleBar bar;
         std::function<void()> closed;
     };
+    NumpadKeys numpadKeys { koni }; // la escuchan el editor y sus ventanas flotantes, que se destruyen antes
     std::unique_ptr<KeyboardWindow> floatingKeyboard;
 
     // Teclado que recibe el teclado del PC (el flotante si está abierto) cuando no tiene el foco; nadie si se está escribiendo

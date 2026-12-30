@@ -42,7 +42,7 @@ are held down on the original. Here they stay pressed until the next key.
 | To | Press |
 |---|---|
 | Choose a sequence | Two digits, or `<` and `>`. While one plays, the new one waits for its end |
-| Play and stop | PLAY/STOP. It can be assigned with MIDI Learn |
+| Play and stop | PLAY/STOP |
 | Record | RECORD, PLAY/STOP, and play the instrument keys or MIDI notes. Each pass adds to the last one |
 | Erase a sequence | ERASE, RECORD |
 | Erase one drum | ERASE and its key. While recording, it erases only the notes you play over |
@@ -117,7 +117,7 @@ The DMX of 1981 has no MIDI, so both maps are KoniSynth's own.
 
 | | |
 |---|---|
-| CPU | Not measured yet |
+| CPU | 0.68 % (pattern playing), 1.03 % (8 voices struck together every 0.5 s) of one core |
 | Latency | 0 samples reported to the DAW; internal 0.32 ms (15.5 samples at 48 kHz) (Hold, default) |
 | Memory | +0.3 MiB |
 | Voices | 24 sounds in 8 channels |
@@ -134,6 +134,8 @@ Common to every machine (timing, oversampling, tempo): see the [Drum Machine](..
 
 | Item | Value | Notes |
 |---|---|---|
+| CPU, pattern playing | 0.68 % (0.65-0.74 %), 36 µs per block | Measured with reconstructed ROMs, Rhythm Library "Rock 1", 120 BPM |
+| CPU, 8 voices struck together every 0.5 s | 1.03 % (0.98-1.04 %), 55 µs per block | Measured with reconstructed ROMs |
 | Latency reported to the DAW | 0 samples | Nothing to compensate |
 | Internal delay | 0.32 ms (15.5 samples at 48 kHz) (Hold, default) | Calculated: band-limited steps for the whole kit |
 | Memory | +0.3 MiB | Measured with reconstructed ROMs, over a kit without ROMs. Calculated: fifteen 4 KiB sound ROMs |

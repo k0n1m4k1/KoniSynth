@@ -57,4 +57,12 @@ taken, _ = render(['Sustain=100%', '--learn=bend:outputGain'] + BEND, 1.0, LONG,
 f0, f1, f2 = peak_hz(plain, fs), peak_hz(bent, fs), peak_hz(taken, fs)
 c.check(f1 < f0 * 0.97, 'sin asignar, el bend dobla el tono (%.1f -> %.1f Hz)' % (f0, f1))
 c.check(abs(f2 / f0 - 1) < 0.005, 'asignado: el tono no se dobla (%.1f Hz frente a %.1f)' % (f2, f0))
+# Nota asignada (los pads de un controlador): dispara la acción y deja de sonar. Do2 (36) a los 0,5 s
+PAD = ['36:0.5:0.2:100']
+free, fs = render(BASE, 1.0, PAD, 'learn_note0.wav')
+c.check(rms(free, fs, 0.6, 0.7) > -40, 'sin asignar, la nota suena (%.1f dB)' % rms(free, fs, 0.6, 0.7))
+muted, _ = render(BASE + ['--learn=note36:action:panic'], 1.0, PAD, 'learn_note1.wav')
+c.check(rms(muted, fs, 0.6, 0.7) < -120, 'asignada, no suena (%.1f dB)' % rms(muted, fs, 0.6, 0.7))
+cut, _ = render(BASE + ['--learn=note36:action:panic'], 1.0, ['60:0:1.0:100'] + PAD, 'learn_note2.wav')
+c.check(rms(cut, fs, 0.6, 0.9) < -120, 'y dispara PANIC: calla la que sonaba (%.1f dB)' % rms(cut, fs, 0.6, 0.9))
 sys.exit(c.summary())

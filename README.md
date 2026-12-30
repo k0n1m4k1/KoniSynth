@@ -103,7 +103,7 @@ Each engine opens its own panel, laid out like the original front panel:
   optional mix of all of them.
 
 **Performance**
-- Arpeggiator, step sequencer (up to 32 steps), chord memory (one-finger chords, learned from your keyboard), 8 macros, MIDI Learn on every knob and on the transport buttons, undo/redo.
+- Arpeggiator, step sequencer (up to 32 steps), chord memory (one-finger chords, learned from your keyboard), 8 macros, MIDI Learn on every knob, on the transport buttons and on every button of the drum machines, numpad keys for live playing, undo/redo.
   The first three live next to the on-screen keyboard (see [Arpeggiator, sequencer and chord memory](#arpeggiator-sequencer-and-chord-memory)).
 - X/Y pad for every engine in place of the piano: continuous pitch and level, with snap, hold, automatic transitions and
   routes of marks ([guide](docs/guides/16-xy-pad.md)).
@@ -300,8 +300,17 @@ wheel or an NRPN control of your controller:
 When several levels map the same control, the preset wins, then the engine, then global. Sources: CC 0-119; 14-bit CC
 pairs (CC 0-31 with CC 32-63, detected when the controller sends both, 16384 steps); the pitch wheel (only for
 parameters and the PITCH and MOD wheels, and it then stops bending; move it at least a quarter of its throw); NRPN
-(CC 99/98 with 6/38 and 96/97). Targets: parameters, the transport and PANIC buttons, and the PITCH and MOD wheels of
-KEYS.
+(CC 99/98 with 6/38 and 96/97). Targets: parameters, the transport and PANIC buttons, the buttons of the Drum Machine
+panels, and the PITCH and MOD wheels of KEYS.
+
+Anything you press (panel buttons, transport, PANIC and two-position switches) also takes these two sources:
+
+- **A note**, so the pads of a controller work: hit the pad while the control is waiting. An assigned note stops
+  playing its own sound. A two-position switch changes with each hit.
+- **A numpad key** of the computer (0-9 and the decimal key): right-click, *Numpad key*, the level and the key. *Clear
+  numpad key* removes it. It works alongside the MIDI assignment of the same control. Num Lock must be on, and in a DAW
+  the KoniSynth window needs the focus.
+
 *MIDI → MIDI Mappings...* lists every assignment: change its level, remove it, or save and load the global and engine
 assignments as MIDI presets (KoniSynth/Presets/MIDI), independent of the sound presets.
 
@@ -352,7 +361,7 @@ generator and the fixes that change the sound.
 | `test_regression.py` | Bit-exact renders of 12 engines with a fixed seed against stored hashes |
 | `test_filters.py` | Filter responses and slopes, ladder self-oscillation, stability and quality modes, Clean Drive |
 | `test_voice.py` | Per-voice saturation, analog VCA, microtuning, plucked string, Osc 2 wavetable and sample, effects order |
-| `test_midi_learn.py` | MIDI Learn of parameters and actions stored in the state: levels (engine, preset over global), 14-bit CC pairs, pitch bend as a source |
+| `test_midi_learn.py` | MIDI Learn of parameters and actions stored in the state: levels (engine, preset over global), 14-bit CC pairs, pitch bend and notes as a source |
 | `test_clap.py` | clap-validator (when `CLAP_VALIDATOR` points to it) |
 | `test_mt32.py` | MT-32 without valid ROMs is silent and safe; with `KONI_MT32_ROMS_REAL` it checks that it sounds |
 | `test_gus.py` | Gravis UltraSound with synthetic patches: patch reader, GF1 pitch, output rate by active voices, vibrato |

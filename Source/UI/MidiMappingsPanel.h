@@ -1,7 +1,7 @@
 // KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Ventana MIDI Mappings (menú MIDI): todas las asignaciones de MIDI learn con su fuente, el mando y el nivel (Global, un
 // motor o el preset actual; se cambia en la propia fila) y Remove. Las que no cuentan ahora (de otro motor, o tapadas por
-// una de nivel más alto para el mismo mando) salen atenuadas.
+// una de nivel más alto para el mismo mando) salen atenuadas. También las teclas del teclado numérico.
 // Debajo, los presets MIDI: ficheros con las asignaciones globales y de motor (las del preset van con el preset de sonido)
 // en la carpeta de presets del usuario, MIDI/<nombre>.xml. Load sustituye las globales y de motor; las del preset se quedan.
 // Se incluye desde KoniSynth.cpp (mismo TU), antes de Editor.h.
@@ -27,7 +27,8 @@ public:
         addAndMakeVisible (table);
 
         help.setText ("Learn: right-click a control > MIDI Learn > this preset, this engine or all engines. When several "
-                      "levels map the same control, the preset wins, then the engine, then global. Dimmed rows don't act now.",
+                      "levels map the same control, the preset wins, then the engine, then global. Buttons and "
+                      "switches also take a pad (its note) or a numpad key. Dimmed rows don't act now.",
                       juce::dontSendNotification);
         help.setJustificationType (juce::Justification::topLeft);
         help.setMinimumHorizontalScale (1.0f);
@@ -106,9 +107,11 @@ private:
 
     void timerCallback() override
     {
-        if (learn.version.load() != shownVersion || learn.currentEngine() != shownEngine)
+        const auto kit = learn.drumModelParam != nullptr ? (int) learn.drumModelParam->load() : 0;
+        if (learn.version.load() != shownVersion || learn.currentEngine() != shownEngine || kit != shownKit)
         {
             shownEngine = learn.currentEngine();
+            shownKit = kit; // los pulsadores de los demás kits salen atenuados
             rebuild();
         }
     }
@@ -121,6 +124,8 @@ private:
             return MidiLearn::wheelName (t - MidiLearn::wheelBase);
         if (MidiLearn::isPanel (t))
             return MidiLearn::panelName (t - MidiLearn::panelBase);
+        if (MidiLearn::isButton (t))
+            return LearnButtons::displayName (learn.buttons.idOf (t - MidiLearn::buttonBase));
         if (MidiLearn::isFm1 (t))
         {
             const auto k = t - MidiLearn::fm1Base;
@@ -138,8 +143,8 @@ private:
         return "Engine: " + engineDisplayName (scope - 1, engineNames); // el nombre del selector de motor (Widgets.h)
     }
 
-    // ¿Actúa ahora? (no es de otro motor y no la tapa otra de nivel más alto para el mismo mando)
-    bool isActive (const MidiLearn::Entry& e) const { return learn.showing (e.target) == e; }
+    // ¿Actúa ahora? (no es de otro motor ni de otro kit, y no la tapa otra de nivel más alto para el mismo mando)
+    bool isActive (const MidiLearn::Entry& e) const { return learn.showing (e.target, MidiLearn::isNumpad (e)) == e; }
 
     int getNumRows() override { return (int) rows.size(); }
 
@@ -321,7 +326,7 @@ private:
     MidiLearn& learn;
     juce::StringArray engineNames;
     std::vector<MidiLearn::Entry> rows;
-    int shownVersion = -1, shownEngine = -1;
+    int shownVersion = -1, shownEngine = -1, shownKit = -1;
     juce::TableListBox table;
     juce::Label help, presetLabel, status;
     juce::TextButton removeAll { "Remove all" }, loadButton { "Load" }, saveButton { "Save As..." }, deleteButton { "Delete" };

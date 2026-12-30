@@ -63,7 +63,7 @@ namespace DmxLook
 
 struct DmxFace : DkFace
 {
-    explicit DmxFace (DkModel& m) : DkFace (m, 1208.0f)
+    explicit DmxFace (DkModel& m) : DkFace (m, 1208.0f, "DMX")
     {
         addMixer();
         addTuning();
@@ -221,10 +221,20 @@ private:
                                    "With RECORD and PLAY running it is recorded. With ERASE it is erased. In STEP it "
                                    "is written on the beat shown.";
                 auto& control = panelKey (columnX (i), keyRows[(size_t) variation], DmxLook::keyCap, tip);
-                control.onPress = [this, voice] (const juce::MouseEvent&) { console().pressDrum (voice); };
+                control.plays ([this, voice] { return soundOfDrum (voice); });
+                control.named (juce::String (column.name) + " " + column.keys[variation]);
+                control.onPress = [this, voice] (juce::ModifierKeys) { console().pressDrum (voice); };
                 control.lit = [this, voice] { return (model.koni.dmxPlayingVoices() >> voice & 1u) != 0; };
             }
         }
+    }
+
+    // Con RECORD o ERASE pulsadas, la tecla de instrumento hace otra cosa: la atiende la consola
+    LearnButtons::Sound soundOfDrum (int voice) const
+    {
+        if (console().isKeyHeld())
+            return {};
+        return { LearnButtons::Sound::Kind::dmxDrum, voice };
     }
 
     // Teclas de función: su sitio, su nombre impreso y qué hacen
@@ -302,11 +312,10 @@ private:
         {
             const auto key = functionKey.key;
             auto& control = panelKey (functionKey.x, functionKey.y, fillOf (key), functionKey.help);
-            control.onPress = [this, key] (const juce::MouseEvent&) { model.pressDmxKey (key); };
+            control.named (functionKey.name); // PLAY/STOP: en el aparato, también su pedal
+            control.onPress = [this, key] (juce::ModifierKeys) { model.pressDmxKey (key); };
             control.lit = [this, key] { return console().isLit (key); };
             control.down = [this, key] { return isHeldDown (key) && console().isLit (key); };
-            if (key == Key::playStop) // el pedal START del aparato
-                control.learnable (MidiLearn::panelDmxStart).learnPress = [this, key] { model.pressDmxKey (key); };
         }
     }
 
@@ -335,14 +344,16 @@ private:
             if (isArrow)
             {
                 const auto key = caption == ">" ? Key::next : Key::previous;
-                control.onPress = [this, key] (const juce::MouseEvent&) { console().press (key); };
+                control.named (caption);
+                control.onPress = [this, key] (juce::ModifierKeys) { console().press (key); };
             }
             else
             {
                 const auto digit = caption.getIntValue();
-                control.onPress = [this, digit] (const juce::MouseEvent& event)
+                control.named (caption);
+                control.onPress = [this, digit] (juce::ModifierKeys mods)
                 {
-                    pressDigit (digit, event.mods.isShiftDown());
+                    pressDigit (digit, mods.isShiftDown());
                 };
             }
         }

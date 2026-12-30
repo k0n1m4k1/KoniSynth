@@ -74,4 +74,21 @@ def multi_combo_chains(text):
 ed = open(os.path.join(src, 'UI', 'Editor.h'), encoding='utf-8').read()
 bad = ['Editor.h:%d' % n for n in multi_combo_chains(ed)]
 c.check(not bad, 'secciones con más de un desplegable: %d%s' % (len(bad), (' (' + ', '.join(bad) + ')') if bad else ''))
+
+
+def unnamed_keys(file_name):
+    """Pulsadores de las caras de la Drum Machine sin nombre (DkControl::named), y por eso sin MIDI Learn. La línea de
+    antes de cada onPress lo nombra o dice por qué no («sin asignar»)."""
+    with open(os.path.join(src, 'UI', file_name), encoding='utf-8') as source:
+        lines = source.read().split('\n')
+    found = []
+    for number, line in enumerate(lines[1:], 2):
+        before = lines[number - 2]
+        if 'onPress = [' in line and 'named (' not in before and 'sin asignar' not in before:
+            found.append('%s:%d' % (file_name, number))
+    return found
+
+
+unnamed = unnamed_keys('DrumKitPanel.h') + unnamed_keys('DmxFace.h')
+c.check(not unnamed, 'pulsadores de los kits sin MIDI Learn: %d %s' % (len(unnamed), ' '.join(unnamed)))
 sys.exit(c.summary())
