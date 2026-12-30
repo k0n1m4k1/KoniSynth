@@ -1,0 +1,33 @@
+TR-909 sound ROMs: RECONSTRUCTED FROM RECORDINGS, not dumped from the chips.
+Hi-hat (c43), crash (c42) and ride (c44) images with the layout and encoding of the originals and content
+taken from recordings of a real unit, so they are an approximation.
+For KoniSynth development and testing only.
+
+Generator: tools/make_909_rom.py (KoniSynth), 2026-12-30
+
+Images (SHA-1):
+  tr909_reconstructed_c43.bin  4267ba58f813d9e9d75fccc501a76d6b080980b1
+  tr909_reconstructed_c42.bin  92f746fd401d9c6dd57476d127c426608fa2eabc
+  tr909_reconstructed_c44.bin  7da39e3751fc1b8f73eb00166eaeac396573897d
+
+Sources (file, sample rate, length, SHA-1):
+  open_hat   HHODA.WAV  44100 Hz  0.517 s  c95aeb3748c4b53218bd9c753229b33c72a798e8
+  closed_hat HHCDA.WAV  44100 Hz  0.145 s  6e1670e3f37269d62c008c79354620e96be6c76b
+  crash      CSHD0.WAV  44100 Hz  1.109 s  28a8773f2a1d4063794caf5b5896eacbce28088c
+  ride       RIDED0.WAV  44100 Hz  1.166 s  34c17e74d543e7628e90759318fe2bd0eaf12849
+
+Recordings:
+  TR-909 Rhythm Composer Samples, Copyright 1995 Rob Roy Recordings, Minneapolis, USA.
+  From the text that comes with them (TR909SET.TXT, April 20 '95):
+
+    I hope you find this set useful.  Please feel free to copy or distribute
+    the set in any way.  Please DO NOT change samples, add samples,
+    delete samples, or modify this text file in any way.  Respect the work.
+    This sample set is FREE.  You may not distribute these samples for
+    profit!!
+
+  The original files are neither included nor altered here. Their sound was converted to the format of the ROM,
+  with the method below, to embed it in these development images. They are free too: not for sale.
+
+Method: see the docstring of tools/make_909_rom.py (envelope removed, polyphase resampling to the voice
+clock, DAC hold compensated, peak 0.98, rounding without dither).
