@@ -1,5 +1,5 @@
 # KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
-# Prueba de slice, mix, score, album, chain por etapas y setup con señales sintéticas de resultado conocido.
+# Prueba de voice (sin sus modelos), slice, mix, score, album, chain por etapas y setup con señales sintéticas de resultado conocido.
 #
 # Sin red: la descarga de modelos se prueba con un fichero local. Las etapas se saltan, y se dice, si no hay KoniBench.
 # Los modelos de IA y los avisos de componentes que faltan se prueban en Agent/KoniSynth-mcp/test_mastering.py.
@@ -24,6 +24,8 @@ sys.path[0] = str(ROOT)
 from mastering.core import paths, setup  # noqa: E402
 from mastering.core.audio import lufs, read, write  # noqa: E402
 from mastering.create import mix, score  # noqa: E402
+from mastering.create import slice as slice_tool  # noqa: E402
+from mastering.process import voice  # noqa: E402
 
 RATE = 48000  # Hz
 results = []
@@ -92,7 +94,52 @@ def read_slices(folder):
     return json.loads((folder / "slices.json").read_text(encoding="utf-8"))["slices"]
 
 
+# ---------- voice: centro y eco ----------
+
+
+def test_keep_centre(folder):
+    """La voz va en el centro (440 Hz) y el coro, solo en el canal izquierdo (1000 Hz)."""
+    middle = slice(RATE, 2 * RATE)
+    lead, one_side = tone(440, 3), tone(1000, 3) * [1, 0]
+    centre = voice.keep_centre(lead + one_side, RATE)[middle, 0]
+    spectrum = np.abs(np.fft.rfft(centre * np.hanning(RATE))) / (RATE / 4)
+    kept, removed = level_db(spectrum[440], 0.25), level_db(spectrum[1000], 0.125)
+    check(abs(kept) < 0.5 and removed < -25, f"voice: centro {kept:+.1f} dB, lado {removed:+.1f} dB")
+
+
+def test_dereverb(folder):
+    """Golpes de ruido con rebotes cada 60 ms: bajan los rebotes y el golpe se queda como estaba."""
+    random = np.random.default_rng(3)
+    dry = np.zeros(8 * RATE)
+    for start in np.arange(0.2, 7, 0.7):
+        first = int(start * RATE)
+        dry[first : first + RATE // 10] = random.standard_normal(RATE // 10) * 0.1
+    wet = dry.copy()
+    bounce = int(0.06 * RATE)
+    for first in range(bounce, len(wet), bounce):
+        part = wet[first : first + bounce]
+        part += 0.6 * wet[first - bounce : first - bounce + len(part)]
+    clean = voice.dereverb(np.repeat(wet[:, None], 2, axis=1), RATE)[:, 0]
+    is_hit = dry != 0
+    tail = level_db(np.std(clean[~is_hit]), np.std(wet[~is_hit]))
+    hit = level_db(np.std(clean[is_hit]), np.std(dry[is_hit]))
+    check(tail < -6 and abs(hit) < 1, f"voice: cola {tail:+.1f} dB, sonido directo {hit:+.1f} dB")
+
+
 # ---------- slice ----------
+
+
+def test_slice_words(folder):
+    words = [(0.0, 0.9, "una"), (1.0, 2.2, "palabra"), (2.4, 3.9, "larga"), (4.0, 5.0, "aquí")]
+    whole = slice_tool.keep_words_whole([(0.0, 1.5), (1.7, 5.0)], words)
+    check(whole == [(0.0, 5.0)], f"slice --words: une lo que parte una palabra {whole}")
+
+    levels = np.ones(1000)
+    levels[int(2.3 / slice_tool.ENVELOPE_HOP)] = 0.1
+    pieces = slice_tool.split_between_words((0.0, 5.0), words, levels, 3.0)
+    cuts = [start for start, _ in pieces[1:]]
+    inside = [cut for cut in cuts for start, end, _ in words if start < cut < end]
+    check(len(cuts) == 1 and abs(cuts[0] - 2.3) < 0.01 and not inside, f"slice --words --longest: corta en {cuts}")
 
 
 def test_slice_phrases(folder):
@@ -318,6 +365,9 @@ def test_setup(folder):
 
 
 TESTS = (
+    test_keep_centre,
+    test_dereverb,
+    test_slice_words,
     test_slice_phrases,
     test_slice_hits,
     test_slice_tempo,

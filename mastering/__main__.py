@@ -14,6 +14,7 @@ TOOLS = {
     "reference": ("analysis.reference", "tonal-balance curve of a folder of reference recordings"),
     "lyrics": ("analysis.lyrics", "transcription and lyric intelligibility"),
     "separate": ("process.separate", "split a recording into drums, bass, other and vocals"),
+    "voice": ("process.voice", "lead vocal of a song, without music, backing vocals, reverb or noise"),
     "restore": ("process.restore", "rebuild missing highs, or remove noise from a voice"),
     "chain": ("process.chain", "master: KoniSynth effects in stages, then gain and limiter"),
     "samples": ("create.samples", "index and search a sample library"),

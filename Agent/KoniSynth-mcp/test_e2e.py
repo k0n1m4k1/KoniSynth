@@ -16,7 +16,7 @@ APP = HERE.parents[1] / "build" / "KoniSynth_artefacts" / "Release" / "Standalon
 K = Path(os.environ["APPDATA"]) / "KoniSynth"
 CFG, SET, AGENT = K / "config.settings", K / "KoniSynth.settings", K / "agent"
 results = []
-MASTERING = ["mastering_status", "mastering_job", "analyze_mix", "build_reference_curve", "master_mix", "separate_stems", "extend_highs", "denoise_voice",
+MASTERING = ["mastering_status", "mastering_job", "analyze_mix", "build_reference_curve", "master_mix", "separate_stems", "extract_voice", "extend_highs", "denoise_voice",
              "transcribe_lyrics", "sketch_music", "index_samples", "find_samples", "melody_stats", "slice_samples", "mix_tracks",
              "write_midi", "build_album"]  # se prueban en test_mastering.py
 

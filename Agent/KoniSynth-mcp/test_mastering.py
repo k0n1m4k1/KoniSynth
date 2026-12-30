@@ -191,6 +191,19 @@ async def test_denoise(bridge, folder, status):
         check(passed, f"denoise_voice {model}: ruido blanco {reduction:+.1f} dB en {result['seconds']} s")
 
 
+async def test_voice(bridge, folder, status):
+    if "deepfilternet3" not in status["ready"].get("denoise_voice", []):
+        print("salto  extract_voice: falta DeepFilterNet3 en este equipo")
+        return
+    source, output = folder / "noise.wav", folder / "lead.wav"
+    result = await bridge.call("extract_voice", source=source, output_wav=output, isolated=True, end=4)
+    seconds = len(read_wav_24(output)) / 2 / SAMPLE_RATE
+    passed = result["files"] == [str(output)] and abs(seconds - 4) < 0.01
+    check(passed, f"extract_voice con una voz ya separada: {seconds:.2f} s en {result['seconds']} s")
+    wrong = folder / "wrong.wav"
+    await bridge.check_error("extract_voice", ["strict, soft or off"], source=source, output_wav=wrong, centre="left")
+
+
 async def test_long_job(bridge, folder, status):
     """Mientras un trabajo largo está en marcha no se admite otro, y se puede cancelar."""
     if "basic" not in status["ready"].get("extend_highs", []):
@@ -226,6 +239,7 @@ async def test_complete_computer(folder):
         await test_composition(bridge, folder)
         await test_samples(bridge, folder)
         await test_denoise(bridge, folder, status)
+        await test_voice(bridge, folder, status)
         await test_long_job(bridge, folder, status)
 
     await Bridge.run({}, run)

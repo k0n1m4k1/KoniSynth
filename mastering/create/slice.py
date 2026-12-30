@@ -2,12 +2,17 @@
 # Corta una grabación en samples. Tres formas: por frases (silencios), por golpes (ataques) o en los tramos que se
 # indiquen (--at).
 #
+# Con --words, los cortes por frases no caen nunca dentro de una palabra: Whisper dice dónde está cada una. Sirve para
+# voces cantadas, en las que una pausa corta puede estar en mitad de una palabra. Con --longest, una frase más larga se
+# parte en la pausa más callada entre dos palabras.
+#
 # Los límites de --at se mueven al punto de menos energía cercano (±70 ms), para no partir una palabra ni un golpe, y
 # todos los trozos llevan fundidos cortos. Con --from-bpm y --bpm cada trozo se estira al tempo nuevo sin cambiar el
 # tono (filtro rubberband de ffmpeg). Junto a los WAV se escribe slices.json, con el inicio, el fin y la duración de
 # cada uno en segundos, que sirve para colocarlos después con mix.
 #
 # Uso: python mastering slice voz.wav carpeta [--mode phrases|hits] [--gap 0.35] [--from-bpm 104 --bpm 122]
+#      python mastering slice voz.wav carpeta --words [--lang es] [--longest 15]
 #      python mastering slice voz.wav carpeta --at "gancho:12.3-14.5,grito:20-20.8" [--exact]
 import argparse
 import json
@@ -30,6 +35,8 @@ FADE_OUT = 0.02
 PHRASE_LEAD = 0.02  # aire antes de una frase, para la consonante inicial
 PHRASE_TAIL = 0.06  # y después, para la cola
 HIT_LEAD = 0.008  # el ataque empieza un poco antes de detectarse
+SHORTEST_PAUSE = 0.04  # segundos entre dos palabras para poder cortar ahí
+LONGEST_HIT = 1.0  # segundos
 PEAK_LEVEL = 10 ** (-1 / 20)  # -1 dBFS
 
 
@@ -54,11 +61,17 @@ def envelope(audio, fs):
 
 def snap(levels, time):
     """Instante de menos energía a menos de SNAP_RADIUS de time."""
-    first = max(0, int((time - SNAP_RADIUS) / ENVELOPE_HOP))
-    last = min(len(levels), int((time + SNAP_RADIUS) / ENVELOPE_HOP) + 1)
+    return quietest(levels, time - SNAP_RADIUS, time + SNAP_RADIUS)[0]
+
+
+def quietest(levels, start, end):
+    """(instante, nivel) del punto de menos energía entre start y end."""
+    first = max(0, int(start / ENVELOPE_HOP))
+    last = min(len(levels), int(end / ENVELOPE_HOP) + 1)
     if first >= last:
-        return time
-    return (first + int(np.argmin(levels[first:last]))) * ENVELOPE_HOP
+        return (start + end) / 2, float("inf")
+    point = first + int(np.argmin(levels[first:last]))
+    return point * ENVELOPE_HOP, float(levels[point])
 
 
 def phrases(levels, gap=0.35, floor=-38.0, shortest=0.15):
@@ -73,6 +86,41 @@ def phrases(levels, gap=0.35, floor=-38.0, shortest=0.15):
     lasts = np.concatenate([sounding[breaks], sounding[-1:]])
     spans = [(first * ENVELOPE_HOP, (last + 1) * ENVELOPE_HOP) for first, last in zip(firsts, lasts)]
     return [(max(0, start - PHRASE_LEAD), end + PHRASE_TAIL) for start, end in spans if end - start > shortest]
+
+
+def keep_words_whole(spans, words):
+    """Alarga los tramos que empiezan o acaban dentro de una palabra (inicio, fin, texto) y une los que se pisan."""
+    whole = []
+    for start, end in spans:
+        for word_start, word_end, _ in words:
+            if word_start < start < word_end:
+                start = max(0, word_start - PHRASE_LEAD)
+            if word_start < end < word_end:
+                end = word_end + PHRASE_TAIL
+        if whole and start < whole[-1][1]:
+            whole[-1] = (whole[-1][0], max(end, whole[-1][1]))
+        else:
+            whole.append((start, end))
+    return whole
+
+
+def split_between_words(span, words, levels, longest):
+    """Parte un tramo de más de longest segundos en la pausa más callada de su mitad central. Si no hay ninguna pausa
+    entre palabras, lo deja entero."""
+    start, end = span
+    if end - start <= longest:
+        return [span]
+    margin = (end - start) / 4
+    pauses = []
+    for (_, pause_start, _), (pause_end, _, _) in zip(words, words[1:]):
+        is_central = start + margin < pause_start and pause_end < end - margin
+        if is_central and pause_end - pause_start >= SHORTEST_PAUSE:
+            pauses.append(quietest(levels, pause_start, pause_end))
+    if not pauses:
+        return [span]
+    cut_time, _ = min(pauses, key=lambda pause: pause[1])
+    first_half = split_between_words((start, cut_time), words, levels, longest)
+    return first_half + split_between_words((cut_time, end), words, levels, longest)
 
 
 def _spectral_flux(audio, fs, window=1024, batch=4000):
@@ -157,6 +205,17 @@ def stretch(audio, fs, tempo):
 # ---------- línea de comandos ----------
 
 
+def _spans_of_whole_words(audio, fs, spans, levels, options):
+    from ..analysis.lyrics import words as find_words
+
+    words = find_words(audio, fs, options.lang)
+    print(f"{len(words)} palabras oídas")
+    spans = keep_words_whole(spans, words)
+    if not options.longest:
+        return spans
+    return [piece for span in spans for piece in split_between_words(span, words, levels, options.longest)]
+
+
 def _choose_pieces(audio, fs, options):
     levels = envelope(audio, fs)
     base_name = os.path.splitext(os.path.basename(options.src))[0]
@@ -164,8 +223,10 @@ def _choose_pieces(audio, fs, options):
         return _parse_pieces(options.at, base_name, levels, options.exact)
     if options.mode == "phrases":
         spans = phrases(levels, options.gap, options.floor)
+        if options.words:
+            spans = _spans_of_whole_words(audio, fs, spans, levels, options)
     else:
-        spans = hits(audio, fs, options.longest)
+        spans = hits(audio, fs, options.longest or LONGEST_HIT)
     last_allowed = options.end if options.end is not None else float("inf")
     inside = [(start, end) for start, end in spans if start >= options.start and end <= last_allowed]
     return [Piece(f"{base_name}_{number:03d}", *span) for number, span in enumerate(inside, start=1)]
@@ -190,7 +251,9 @@ def _parse_options():
     parser.add_argument("--exact", action="store_true", help="--at: do not move the limits")
     parser.add_argument("--gap", type=float, default=0.35, help="phrases: silence that separates two (s)")
     parser.add_argument("--floor", type=float, default=-38.0, help="phrases: level counted as silence (dB)")
-    parser.add_argument("--longest", type=float, default=1.0, help="hits: maximum length (s)")
+    parser.add_argument("--words", action="store_true", help="phrases: never cut inside a word (Whisper)")
+    parser.add_argument("--lang", help="--words: language, e.g. es (default: detected)")
+    parser.add_argument("--longest", type=float, help="maximum length (s). hits: 1 by default. phrases: with --words")
     parser.add_argument("--start", type=float, default=0)
     parser.add_argument("--end", type=float)
     parser.add_argument("--from-bpm", type=float, help="tempo of the recording")
@@ -199,6 +262,10 @@ def _parse_options():
     options = parser.parse_args()
     if bool(options.from_bpm) != bool(options.bpm):
         parser.error("--from-bpm and --bpm go together")
+    if options.words and (options.at or options.mode != "phrases"):
+        parser.error("--words is for --mode phrases")
+    if options.longest and options.mode == "phrases" and not options.words:
+        parser.error("--longest needs --words in --mode phrases")
     return options
 
 

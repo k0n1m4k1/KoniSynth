@@ -55,11 +55,13 @@ TOOLS = {
     "slice": {
         "default": (PYTHON_AUDIO, None),
         "stretch": (PYTHON_AUDIO + ("ffmpeg",), None),
+        "words": (PYTHON_AUDIO + ("faster-whisper", "fw:small"), None),
     },
     "mix": {"default": (PYTHON_AUDIO, None)},
     "score": {"default": (("numpy",), None)},
     "album": {"default": (PYTHON_AUDIO, None)},
     "separate": {"default": (AI_RUNTIME + ("model:htdemucs_v4",), None)},
+    "voice": {"default": (AI_RUNTIME + ("model:htdemucs_v4", "model:deepfilternet3"), None)},
     "sr": {
         "basic": (AI_RUNTIME + ("model:audiosr", "model:audiosr-basic"), INVENTED_HIGHS),
         "speech": (AI_RUNTIME + ("model:audiosr", "model:audiosr-speech"), INVENTED_HIGHS),

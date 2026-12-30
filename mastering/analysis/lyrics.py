@@ -192,12 +192,16 @@ def _transcribe_with_audacity(samples, language, model, device="CPU"):
 # ---------- transcripción ----------
 
 
-def _transcribe_with_faster_whisper(samples, language, model, vad):
+def _faster_whisper(model):
     from faster_whisper import WhisperModel
 
     if model not in _loaded:
         _loaded[model] = WhisperModel(model, device="cpu", compute_type="int8")
-    found, info = _loaded[model].transcribe(
+    return _loaded[model]
+
+
+def _transcribe_with_faster_whisper(samples, language, model, vad):
+    found, info = _faster_whisper(model).transcribe(
         samples.astype("f4"), language=language, beam_size=5, vad_filter=vad, condition_on_previous_text=False
     )
     return [Segment((item.start, item.end, item.text.strip())) for item in found], info.language
@@ -214,6 +218,16 @@ def transcribe(x, fs, lang=None, model="small", vad=False, engine="faster-whispe
     if model == DIARIZATION_MODEL:
         raise ValueError(f"{DIARIZATION_MODEL} solo existe con --engine audacity")
     return _transcribe_with_faster_whisper(samples, lang, model, vad)
+
+
+def words(x, fs, lang=None, model="small"):
+    """[(inicio en s, fin en s, palabra)] de lo que se canta o se dice. Los tiempos son aproximados (±0,1 s)."""
+    mono = x.mean(1) if x.ndim == 2 else x
+    samples = resample(mono, fs, WHISPER_RATE).astype("f4")
+    segments, _ = _faster_whisper(model).transcribe(
+        samples, language=lang, beam_size=5, vad_filter=True, condition_on_previous_text=False, word_timestamps=True
+    )
+    return [(word.start, word.end, word.word.strip()) for segment in segments for word in segment.words]
 
 
 def score(x, fs, text, lang=None, model="small", vad=False, engine="faster-whisper"):

@@ -14,6 +14,7 @@ models, after asking. It does not install programs.
 |---|---|---|---|
 | `analyze`, `reference` | numpy, scipy | ffmpeg (only for formats other than WAV) | - |
 | `slice` | numpy, scipy | ffmpeg with the `rubberband` filter (only to change the tempo) | - |
+| `slice --words` | numpy, scipy, faster-whisper | - | Whisper small (CTranslate2) |
 | `mix`, `album` | numpy, scipy | ffmpeg (as in `analyze`) | - |
 | `score` | numpy | - | - |
 | `chain` | numpy, scipy | KoniBench, KoniSynth VST3 | - |
@@ -22,6 +23,7 @@ models, after asking. It does not install programs.
 | `lyrics` | numpy, scipy, faster-whisper | ffmpeg (same) | Whisper (CTranslate2) |
 | `lyrics --engine audacity` | numpy, scipy | Audacity | Whisper (ggml + OpenVINO encoder) |
 | `lyrics --voice`, `separate` | numpy, scipy | Audacity | HTDemucs v4 |
+| `voice` | numpy, scipy | Audacity | HTDemucs v4 (not with `--isolated`), DeepFilterNet3 (not with `--noise 0`) |
 | `restore sr` | numpy, scipy | Audacity | AudioSR |
 | `restore denoise` | numpy, scipy | Audacity | DeepFilterNet3, DeepFilterNet2 or DenseUNet |
 | `musicgen` | numpy, scipy | Audacity | MusicGen small |
@@ -34,7 +36,7 @@ Python 3.14. Listed in [requirements.txt](requirements.txt).
 |---|---|---|
 | numpy | 2.5.5 | everything except `samples` |
 | scipy | 1.18.1 | filters, resampling, spectra |
-| faster-whisper | 1.2.1 (ctranslate2 4.9.4) | `lyrics` with its default engine only |
+| faster-whisper | 1.2.1 (ctranslate2 4.9.4) | `lyrics` with its default engine, and `slice --words` |
 
 ## Programs
 

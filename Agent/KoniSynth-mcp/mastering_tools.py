@@ -57,6 +57,7 @@ TOOL_NAMES = {
     "score": "write_midi",
     "album": "build_album",
     "separate": "separate_stems",
+    "voice": "extract_voice",
     "sr": "extend_highs",
     "denoise": "denoise_voice",
     "lyrics": "transcribe_lyrics",
@@ -520,6 +521,32 @@ def separate_stems(
     return _run("separate", [*options, "--", *recordings], outputs)
 
 
+def extract_voice(
+    source: str,
+    output_wav: str,
+    isolated: bool = False,
+    centre: str = "strict",
+    dereverb: bool = True,
+    max_noise_reduction_db: float = 25.0,
+    start: float = 0.0,
+    end: float | None = None,
+) -> dict[str, Any]:
+    """Lead vocal of a song, alone and dry: separates the voice, keeps the centre of the stereo image (backing vocals
+    and doubles are usually at the sides), removes reverb and then noise. `isolated`: the source is already a voice alone.
+    `centre`: strict, soft or off. The defaults give the driest voice but can clip short bits of some words: centre soft
+    with max_noise_reduction_db 6 cuts fewer words and leaves more reverb and backing vocals. 0 skips the noise step."""
+    if centre not in ("strict", "soft", "off"):
+        raise ToolError("centre must be strict, soft or off")
+    if not isolated:
+        _require_components("separate")
+    if max_noise_reduction_db > 0:
+        _require_components("denoise", "deepfilternet3")
+    output = _new_file(output_wav, ".wav")
+    options = _time_range(start, end) + _options(centre=centre, noise=max_noise_reduction_db)
+    options += _options(isolated=isolated, no_dereverb=not dereverb)
+    return _run("voice", [*options, "--", _audio_file(source), output], [output])
+
+
 def extend_highs(
     source: str,
     output_wav: str,
@@ -606,16 +633,25 @@ def slice_samples(
     bpm: float | None = None,
     start: float = 0.0,
     end: float | None = None,
+    whole_words: bool = False,
+    language: str = "",
+    longest: float | None = None,
 ) -> dict[str, Any]:
     """Cut a recording into samples (WAV files plus slices.json with their times). `mode`: phrases (split at silences,
     for voices and melodies) or hits (each attack, for drums). `at`: exact pieces instead, list of {name, start, end} in
     seconds. Their limits move to the quietest point within 70 ms, so words and notes are not cut. With `from_bpm` and
-    `bpm` each piece is stretched to the new tempo at the same pitch."""
+    `bpm` each piece is stretched to the new tempo at the same pitch. `whole_words` (phrases): never cut inside a sung
+    or spoken word, found with Whisper in `language`. `longest`: maximum seconds, with hits or whole_words."""
     if mode not in ("phrases", "hits") or bool(from_bpm) != bool(bpm):
         raise ToolError("mode must be phrases or hits, and from_bpm and bpm go together")
+    if whole_words and (at or mode != "phrases"):
+        raise ToolError("whole_words is for mode phrases, without `at`")
     _require_components("slice", "stretch" if bpm else "default")
+    if whole_words:
+        _require_components("slice", "words")
     folder = _output_folder(output_folder)
     options = _time_range(start, end) + _options(mode=mode, from_bpm=from_bpm, bpm=bpm, at=_format_pieces(at or []))
+    options += _options(words=whole_words, lang=language, longest=longest)
     return _run("slice", [*options, "--", _audio_file(source), folder], [str(Path(folder) / "slices.json")])
 
 
@@ -765,6 +801,7 @@ ANNOTATED_TOOLS = (
     (transcribe_lyrics, MAY_DOWNLOAD),
     (master_mix, NEW_FILE),
     (separate_stems, NEW_FILE),
+    (extract_voice, NEW_FILE),
     (extend_highs, NEW_FILE),
     (denoise_voice, NEW_FILE),
     (index_samples, NEW_FILE),

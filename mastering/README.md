@@ -18,10 +18,11 @@ installs the Python packages and downloads AI models, after showing what, how mu
 | | `reference` | Tonal-balance curve (JSON, octave levels only) of a folder of reference recordings |
 | | `lyrics` | Transcribes a sung passage and scores it against the lyrics. `--engine audacity` uses Audacity's Whisper, `--voice` isolates the vocals first |
 | `process/` | `separate` | Splits a mix into drums, bass, other and vocals (HTDemucs v4) and measures the balance. With two files, compares yours with a reference |
+| | `voice` | Lead vocal of a song, alone and dry: `separate`, centre of the stereo image, dereverberation (WPE) and `restore denoise` |
 | | `restore` | `sr`: rebuilds missing highs (AudioSR). `denoise`: removes noise from a voice (`--model` deepfilternet3, deepfilternet2 or denseunet) |
 | | `chain` | Master: KoniSynth effects (EQ, tube, de-esser, compressor, transient, Bass Mono), in stages if needed, then gain and a stereo-linked true-peak limiter |
 | `create/` | `samples` | Index of a sample library by file name, and search |
-| | `slice` | Cuts a recording into samples by phrases, hits or times, and fits them to another tempo |
+| | `slice` | Cuts a recording into samples by phrases, hits or times, and fits them to another tempo. `--words` never cuts inside a word |
 | | `mix` | Places samples and stems on a timeline, with level, pan, fades and ducking |
 | | `score` | Writes a MIDI file from a text score, checking bar lengths, melodies and clashes |
 | | `musicgen` | Sketch from a text prompt, or the continuation of a recording (MusicGen small) |
@@ -39,6 +40,7 @@ python mastering analyze mix.wav [--ref curve.json] [--sections "intro:0,drop:32
 python mastering reference <folder> curve.json
 python mastering lyrics song.wav lyrics.txt --lang es [--start 20 --end 150] [--voice] [--engine audacity]
 python mastering separate reference.wav [mine.wav] [--out folder] [--start 30 --end 60]
+python mastering voice song.wav voice.wav [--centre soft] [--noise 6] [--isolated]
 python mastering restore sr old.wav restored.wav [--cutoff 6000] [--steps 50] [--speech]
 python mastering restore denoise voice.wav clean.wav [--limit 20] [--model deepfilternet2]
 python mastering chain mix.wav master.wav --target -12 [--eq "eqHighOn=1,eqHighFreq=7000,eqHighGain=-2"] [--eq auto --ref curve.json]
@@ -46,6 +48,7 @@ python mastering chain mix.wav master.wav --stage "eqLowCut=30" --stage "compThr
 python mastering samples index <library folder> index.tsv
 python mastering samples find index.tsv kick house [--type Kick] [--inst]
 python mastering slice voice.wav pieces [--mode phrases|hits] [--at "hook:12.3-14.5"] [--from-bpm 104 --bpm 122]
+python mastering slice voice.wav pieces --words [--lang es] [--longest 15]
 python mastering mix plan.json mix.wav
 python mastering score score.json song.mid
 python mastering musicgen "dark cinematic strings, 70 bpm" sketch.wav [--seconds 15] [--seed 1] [--mono] [--continue audio.wav]
@@ -70,6 +73,9 @@ An AI agent can use all of them through the [MCP bridge](../Agent/KoniSynth-mcp/
 - Voice denoising, 14 s of synthetic speech with added noise (measured below 7 kHz): the signal-to-noise ratio rose from 10.8 to 13.4 dB
   with `deepfilternet3`, 13.6 with `deepfilternet2` and 11.6 with `denseunet`. The noise left in the pauses dropped 22, 30 and
   31 dB. No delay in any of them. `denseunet` works at 16 kHz, so its output has nothing above 8 kHz.
+- `voice` trades dryness against whole words. On a pop song with backing vocals (254 words), the defaults left cuts of 40 ms or more in 64
+  words and the chorus vocals at -55 dB. `--centre soft --noise 6` left them in 24 words, with the chorus at -21 dB and more reverb.
+  Backing vocals in the centre stay.
 - `small.en-tdrz` marks where the speaker changes. It did in the Apollo 13 radio exchange (English), and did not with two synthetic voices.
 - Separation is an estimate. Against three of our own mixes with known stems, the drum level was within 0.9 LU and the bass
   within 0.1 LU in two (2.8 LU in the third). Synthetic voices can end up in `other`. For your own music use the real stems.

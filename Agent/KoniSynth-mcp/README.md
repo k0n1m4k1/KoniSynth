@@ -108,10 +108,11 @@ otherwise the bridge's; `KONI_MASTERING_PYTHON` chooses another.
 | `analyze_mix(files, reference_curve, sections)` | Loudness, true peak, tonal balance, harshness, mono low end, width and energy map |
 | `build_reference_curve(folder_path, output_json)` | Average tonal balance of reference recordings the user owns |
 | `master_mix(source, output_wav, target_lufs, eq, stages)` | Tone and dynamics through KoniSynth's effects, in the order of `stages`, then gain and a true-peak limiter |
-| `slice_samples(source, output_folder, mode, at, from_bpm, bpm)` / `mix_tracks(tracks, output_wav, bpm)` | Cut a recording into samples, by phrases, hits or times / place samples and stems on a timeline |
+| `slice_samples(source, output_folder, mode, at, from_bpm, bpm, whole_words)` / `mix_tracks(tracks, output_wav, bpm)` | Cut a recording into samples, by phrases, hits or times / place samples and stems on a timeline |
 | `write_midi(bpm, tracks, output_mid, chords)` | Write an arrangement as a MIDI file, checked bar by bar, ready for `render_stems` |
 | `build_album(title, artist, tracks, output_folder)` | Gapless album tracks, CD image with cue sheet and singles from finished masters |
 | `separate_stems(source, output_folder, compare_with)` | Drums, bass, other and vocals of a recording, measured and optionally written |
+| `extract_voice(source, output_wav, centre, max_noise_reduction_db)` | Lead vocal of a song, without music, backing vocals, reverb or noise |
 | `denoise_voice(source, output_wav, model)` / `extend_highs(source, output_wav)` | Remove noise from a voice / rebuild the missing highs of a recording |
 | `transcribe_lyrics(audio, lyrics_file, model, engine)` | Transcription with times, how much of the lyrics is understood, and speaker changes with `small.en-tdrz` |
 | `sketch_music(prompt, output_wav)` | Short sketch from a text (MusicGen: non-commercial use only) |
@@ -130,6 +131,7 @@ What to ask the agent for, and the tools it chains. Each guide explains the step
 | Know what a song needs | `build_reference_curve` → `analyze_mix` | [analyze-song](../../mastering/skills/analyze-song/SKILL.md) |
 | Study a recording by parts | `separate_stems`, with `compare_with` for your own mix | [separate-stems](../../mastering/skills/separate-stems/SKILL.md) |
 | Make vocal chops or sliced loops | `separate_stems` → `transcribe_lyrics` → `slice_samples` | [make-samples](../../mastering/skills/make-samples/SKILL.md) |
+| Take the lead vocal of a song, in whole phrases | `extract_voice` → `slice_samples` with `whole_words` | [separate-stems](../../mastering/skills/separate-stems/SKILL.md) |
 | Build a beat or a remix | `find_samples` / `slice_samples` → `mix_tracks` | [combine-samples](../../mastering/skills/combine-samples/SKILL.md) |
 | Write an arrangement | `melody_stats` → `write_midi` → `render_stems` → `mix_tracks` | [write-arrangement](../../mastering/skills/write-arrangement/SKILL.md) |
 | Join two sections or two songs | `write_midi` → `render_stems` | [write-bridge](../../mastering/skills/write-bridge/SKILL.md) |

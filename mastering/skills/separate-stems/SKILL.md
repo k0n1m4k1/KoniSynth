@@ -11,6 +11,9 @@ python mastering separate song.wav --out stems [--start 30 --end 60]
 ```
 
 - With the project's own stems, use those: separation is an estimate (drums within 0.9 LU, bass 0.1 to 2.8 LU in our tests).
+- For the lead vocal only: `python mastering voice song.wav voice.wav`. It also removes backing vocals at the sides, reverb and noise.
+  If it clips words, `--centre soft --noise 6`. Then `python mastering slice voice.wav phrases --words --longest 15` cuts it into phrases
+  without splitting words.
 - Listen to the voice alone before building on it. Reverb and backing vocals stay with it. Synthetic voices can end up in `other`.
 - Clean a noisy speaking voice with `python mastering restore denoise vocals.wav clean.wav`. Not for music: it removes what is not voice.
 - `restore sr` rebuilds highs in old or narrow recordings. They are invented, so do not measure or calibrate against them.
