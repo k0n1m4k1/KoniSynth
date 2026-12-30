@@ -8,7 +8,7 @@
 [![Formats](https://img.shields.io/badge/formats-VST3%20%7C%20CLAP%20%7C%20AU%20%7C%20standalone-lightgrey)](#installation)
 [![M8ven Score](https://m8ven.ai/badge/mcp/k0n1m4k1-konisynth-knlbk4?v=1c9d31871080c40a85dd776478b0d476)](https://m8ven.ai/mcp/k0n1m4k1-konisynth-knlbk4?s=readme)
 
-**Version 1.3.0** · by **@k0n1m4k1** 🇪🇸 · GNU AGPLv3
+**Version 1.4.0** · by **@k0n1m4k1** 🇪🇸 · GNU AGPLv3
 
 **[Website](https://konisynth.es)** · **[Manual](https://konisynth.es/manual/)** ·
 **[Download](https://github.com/k0n1m4k1/KoniSynth/releases)** · [Specifications](docs/specifications.md)
