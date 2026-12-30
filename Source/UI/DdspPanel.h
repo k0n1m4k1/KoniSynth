@@ -22,8 +22,6 @@ struct Actions // lo que abre el editor
 {
     std::function<void()> loadModel, locateModels, getModels;
     std::function<void()> editModel, editArticulation, editPitch, editLoudness, editEnsemble;
-    std::function<void()> togglePad;
-    std::function<bool()> isPadOpen;
 };
 
 inline constexpr auto live = View::Refresh::live;
@@ -249,10 +247,6 @@ inline void paintPitchBoard (Pen& pen)
 
 inline void addPitchSection (Board& board, const Actions& actions)
 {
-    // El pad X/Y no cabe en el tablero: va en su ventana
-    board.button ("X/Y Pad...", 369, 23, 100,
-                  "X/Y Pad: open or close a floating pad to play with the mouse or two MIDI controllers. X = pitch, Y = level (down = silent). MIDI Learn for each axis in its "
-                  "right-click menu. Lit while the window is open.", actions.togglePad).isLit = actions.isPadOpen;
     board.editButton (475, 23, { "ddspFall", "ddspFallTime", "ddspOvershoot", "ddspJitter", "ddspVibRateVar", "ddspVibLoud", "ddspWheelVib", "ddspAtVib" }, actions.editPitch);
     board.view ({ 45, 51, 500, 192 }, live, onScreen, paintPitch);
     board.dials (Dial::Kind::normal, { { "ddspScoop", 82, 304, "Scoop" },

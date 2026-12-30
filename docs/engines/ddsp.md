@@ -96,7 +96,6 @@ reset, MIDI Learn and automation. Controls with no effect in the current state a
 | Timbre Follow | 100 %: soft notes also have a soft colour. 0 %: only the volume changes. | 100 % |
 | Ensemble | **Unison**: up to 8 performers per note, each a different one of the register. **SATB**: each note of a chord goes to one of four parts, and each part can be of another family. **SATB + Unison**: both. | off |
 | S, A, T, B | Level of each part (drag up or down). | 0 dB |
-| X/Y Pad... | Opens the [X/Y pad](../guides/16-xy-pad.md) in its own window. | closed |
 
 ![Ensemble section with Auto Harmony in G minor: four singers, one per part](../images/engines/ddsp-ensemble.png)
 

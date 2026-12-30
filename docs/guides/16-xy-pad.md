@@ -10,7 +10,6 @@ starting again.
 |---|---|
 | In place of the piano | The **KEYS / PAD** switch at the right end of the bar under the keyboard. The pad is taller than the piano and floats over the blocks above. The computer keyboard keeps playing. |
 | In its own window | Right-click the **KEYS** tab and choose *Floating window*, with the switch on PAD. |
-| In the DDSP Neural Network | **X/Y Pad...** in its Pitch section also opens it in a window. |
 
 The [Theremin](../engines/theremin.md) keeps its own pad, with its antennas, and has the same options and the same
 menu. On the Drum Machine, and in the Rhythm mode of the MT-32 and the Gravis UltraSound, there is no pitch to slide: the
