@@ -58,6 +58,7 @@ Acknowledgements (reference data, tables and formulas taken from these sources):
 - Casio VL-1 waves, envelope and rhythms: VL1 emulator by PolyValens (github.com/linuxmao-org/VL1-emulator).
 - Yamaha DX7 (FM 6-Op): formulas and algorithm tables from msfa (Apache-2.0, licence below; float re-implementation, not verbatim code); DX7 ROM analysis by Ken Shirriff.
 - Omnichord voicing data: Chordian emulator.
+- Novation Bass Station Rack: circuit values from the Lemus project (machines/bsrack, revision b7b8e5d, AGPL-3.0); the code is our own.
 - TR-808 / CR-78 / Mini Pops 7: Roland service notes and published schematics (Tubbutec, DAFx-14).
 - Spring reverb: Välimäki et al.; frequency shifter all-pass coefficients: Olli Niemitalo.
 - Synth > Math Models Bow, Flute, Brass, Banded and Shaker: algorithms and data (mode tables, instrument constants) of the STK

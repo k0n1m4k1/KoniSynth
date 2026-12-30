@@ -40,6 +40,7 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "AlisaTest.h"  // alisatest: motores de las Alisa 1377 y 1387 (sin el plugin)
 #include "TouchpadTest.h" // touchpadtest: zonas y golpes del panel táctil (sin el plugin)
 #include "TouchHandsTest.h" // touchhandstest: dedos del panel táctil sobre el pad X/Y (sin el plugin)
+#include "BassStationTest.h" // bassstationtest: motor del Bass Station Rack (sin el plugin)
 static std::unique_ptr<juce::PropertiesFile> openConfig() { return nullptr; } // la pide Skin.h; skintest no lee ajustes
 #include "../Source/UI/Skin.h" // skintest: las texturas se sueltan antes de descargar el plugin
 #if JUCE_WINDOWS // sin windows.h: sus macros (near, far...) chocan con nombres de este fichero
@@ -2365,6 +2366,8 @@ int main (int argc, char** argv)
         return AelitaTest::run();
     if (argc >= 2 && juce::String (argv[1]) == "alisatest")
         return AlisaTest::run();
+    if (argc >= 2 && juce::String (argv[1]) == "bassstationtest")
+        return BassStationTest::run();
     if (argc >= 2 && juce::String (argv[1]) == "learntest")
     {
         juce::ScopedJuceInitialiser_GUI init;
