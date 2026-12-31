@@ -1,6 +1,6 @@
 # Drum Machine
 
-The Drum Machine engine plays nine rhythm machines, each with its own front panel and its own page:
+The Drum Machine engine plays ten rhythm machines, each with its own front panel and its own page:
 
 | Machine | Year | Sounds |
 |---|---|---|
@@ -10,6 +10,7 @@ The Drum Machine engine plays nine rhythm machines, each with its own front pane
 | [Roland TR-808](drum-machine/tr-808.md) | 1980 | Analog, 16 sounds, its own pattern memory |
 | [Oberheim DMX](drum-machine/dmx.md) | 1981 | 24 sounds from ROM (your dumps) through 8 analog voice cards |
 | [Roland TR-606](drum-machine/tr-606.md) | 1981 | Analog, 7 voices |
+| [Simmons SDS-V](drum-machine/sds-v.md) | 1981 | 5 analog drum modules + hi-hat and cymbal from EPROM (your dumps) |
 | [Roland TR-909](drum-machine/tr-909.md) | 1983 | 7 analog voices + 4 from ROM (your dumps) |
 | [Roland TR-707](drum-machine/tr-707.md) | 1985 | 15 sounds from ROM (your dumps), pattern and track memory |
 | [Roland TR-727](drum-machine/tr-727.md) | 1985 | 15 Latin percussion sounds from ROM (your dumps), pattern and track memory |
@@ -24,17 +25,18 @@ makes it "nicer" than the hardware is an option and is off by default.
 
 ## What you need
 
-Nothing extra for the Mini Pops 7, PAiA 3750, CR-78, TR-808 and TR-606. The ROM voices need dumps of the original sound
+Nothing extra for the Mini Pops 7, PAiA 3750, CR-78, TR-808, TR-606 and the five drums of the SDS-V. The ROM voices need dumps of the original sound
 ROMs, which KoniSynth does not include:
 
 | Kit | ROMs | Default folder | Without them |
 |---|---|---|---|
 | Oberheim DMX | 15 sound EPROMs, 4 KiB each (listed on [its page](drum-machine/dmx.md#what-you-need)) | `Documents/KoniSynth/ROMs/DMX` | The kit is silent; if some are missing, only their sounds are. |
+| SDS-V | `hihat.bin` and `cymbal.bin`, 4 KiB each | `Documents/KoniSynth/ROMs/SDS-V` | The hi-hat and the cymbal are silent; the analog drums play. |
 | TR-909 | Hi-hat (HN61256P C43, IC69), crash (C42, IC62) and ride (C44, IC54), 32 KiB each | `Documents/KoniSynth/ROMs/TR-909` | Hi-hats and cymbals are silent; the analog voices play. |
 | TR-707 | IC34, IC35, IC19 and IC22 (its own: 15179661-15179664), 32 KiB each; optional: the program ROM (IC13, 16 KiB) for the factory patterns | `Documents/KoniSynth/ROMs/TR-707` | The kit is silent; without IC13 the pattern memory starts empty. TR-727 ROMs in this folder are ignored. |
 | TR-727 | IC34, IC35, IC19 and IC22, 32 KiB each; optional: the OS v1.0 program ROM (IC13, 16 KiB) for the factory patterns | `Documents/KoniSynth/ROMs/TR-727` | The kit is silent; without IC13 the pattern memory starts empty. |
 
-Use **ROMs...** in the engine header to choose another folder; the choice is global for all KoniSynth instances.
+Use **Locate...** in the side panel to choose another folder; the choice is global for all KoniSynth instances.
 
 ## Controls
 
@@ -45,15 +47,15 @@ the panel of the selected machine (described on its page) and a side panel with 
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Kit menu (header) | Drum kit, by year: Korg Mini Pops 7 (1966), PAiA 3750 Drum Set (1977), Roland CR-78 (1978), TR-808 (1980), Oberheim DMX (1981), TR-606 (1981), TR-909 (1983), TR-707 (1985) or TR-727 (1985). Keys follow the General MIDI drum map (the TR-727 also takes its own factory keys). | 9 kits / TR-808 |
-| Velocity (switch) | Off: a MIDI note plays at the normal level, or accented from velocity 100. On: the level follows the velocity, up to the accent level at 127. Not on the PAiA 3750, which has no accent level other than ACCENT BASS. | Off / On / **Off** |
+| KIT | Drum kit, by year: Korg Mini Pops 7 (1966), PAiA 3750 Drum Set (1977), Roland CR-78 (1978), TR-808 (1980), Oberheim DMX (1981), TR-606 (1981), Simmons SDS-V (1981), TR-909 (1983), TR-707 (1985) or TR-727 (1985). Keys follow the General MIDI drum map (the TR-727 also takes its own factory keys). | 10 kits / TR-808 |
+| Velocity <-> Accent | Off: a MIDI note plays at the normal level, or accented from velocity 100. On: the level follows the velocity, up to the accent level at 127. Not on the PAiA 3750, which has no accent level other than ACCENT BASS. | Off / On / **Off** |
 | Tune | Tunes all drums together. | -12 to +12 st / 0 st |
 | Decay | Scales all decay times; x1 is the factory decay of each voice. | x0.25 to x4 / x1.00 |
 | Tone | Brightness. TR-808: bass drum, snare drum and cymbal (its three TONE knobs); CR-78: bass drum only. Not on the Mini Pops 7 (hidden there) or the TR-606. | 0-100 % / 50 % |
 | Snappy | Amount of snare wires (noise) in the snare. | 0-100 % / 50 % |
 | Accent | Level of accented steps and of notes played at full velocity. | 0-100 % / 50 % |
-| Ch 10 (header switch) | Off: notes on any MIDI channel play the drums. On: only channel 10, the General MIDI drum channel, so a multitrack GM song plays just its drum part. Notes follow the General MIDI drum map (35-81). | Off / On / **Off** |
-| Separate outs (side panel) | Sends each instrument to an output of its own, for a track of its own in the DAW: see [Separate outputs](#separate-outputs). | Off / On / **Off** |
+| GM channel 10 | Off: notes on any MIDI channel play the drums. On: only channel 10, the General MIDI drum channel, so a multitrack GM song plays just its drum part. Notes follow the General MIDI drum map (35-81). | Off / On / **Off** |
+| Separate outs | Sends each instrument to an output of its own, for a track of its own in the DAW: see [Separate outputs](#separate-outputs). | Off / On / **Off** |
 
 Controls a machine does not have are dimmed (35 %) and have no effect with that kit: see each machine's page.
 
@@ -66,11 +68,11 @@ recorded on it must be moved to **Drum Kit**.
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Edit Rhythms... (header) | Opens the rhythm editor for your own rhythms, User 1-8 (see [User rhythms](../user-rhythms.md)). | - |
-| Pattern menu (header) | Pattern played by the machine, from the Rhythm Library. Off: play the kit from the keys only. Factory rhythms listed alphabetically, then User 1-8 (an empty user slot plays nothing). | Off + 78 rhythms + User 1-8 / Off |
-| + Pattern | A second pattern played at the same time, like holding two rhythm buttons on the Mini Pops 7. | Off + 78 rhythms + User 1-8 / Off |
+| Edit Rhythms... | Opens the rhythm editor for your own rhythms, User 1-8 (see [User rhythms](../user-rhythms.md)). | - |
+| RHYTHM LIBRARY menu | Rhythm played by the machine. Off: play the kit from the keys only. Factory rhythms listed alphabetically, then User 1-8 (an empty user slot plays nothing). | Off + 78 rhythms + User 1-8 / Off |
+| + menu | A second rhythm played at the same time, like holding two rhythm buttons on the Mini Pops 7. | Off + 78 rhythms + User 1-8 / Off |
 | Tempo | Pattern tempo. With Sync on, it follows the host tempo and position while the host is playing. | 30-300 BPM / 120 BPM |
-| Sync (switch in the header) | On: the rhythm follows the host tempo and position while the host plays. Off: it always runs at its own Tempo. | Off / On / **On** |
+| Sync | On: the rhythm follows the host tempo and position while the host plays. Off: it always runs at its own Tempo. | Off / On / **On** |
 | Free run | With Sync on, the rhythm also plays while the host is stopped, at the host tempo. No effect with Sync off. | Off / On / **Off** |
 | Swing | Delays every second 16th note. 0 = straight; 33 % = triplet feel. | 0-50 % / 0 % |
 
@@ -85,9 +87,7 @@ Merengue Guira, Batucada, Baiao, Calypso, Afro 6/8, Bossa Percussion, then the 2
 any machine. The menus grey out the rhythms the chosen kit cannot play: those with less than two
 thirds of their hits on instruments the kit has.
 
-Above the knobs, a row of 16 green step lights shows the running step: while a pattern runs, the light moves across the
-steps of the measure from left to right; a 12-step measure uses lights 1-12; with no pattern running, all are off. In
-KoniSynth every light that shows activity (running step, tempo, LFO) is green, and red means a function switched on.
+In KoniSynth every light that shows activity (running step, tempo, LFO) is green, and red means a function switched on.
 
 **User rhythms.** User 1-8 are MIDI files (channel 10, General MIDI drum notes, three levels: soft, normal, accent) in
 the KoniSynth settings folder, `rhythms/Drum Machine/User 1.mid` to `User 8.mid`. Draw them with **Edit Rhythms...** (the
@@ -98,7 +98,7 @@ slot number. Folder locations, the editor and the file format: [User rhythms](..
 ### Kit panels
 
 With a kit selected, the engine shows one **Drum Machine** block laid out like the front panel of that machine, with a
-side panel for the software controls. The panel changes as soon as the kit changes (from the kit menu in the header, a
+side panel for the software controls. The panel changes as soon as the kit changes (from the KIT menu, a
 preset or automation). Text on the panels is limited to control labels and the model name. Every control has a tooltip.
 Panel controls are of three kinds:
 
@@ -124,8 +124,8 @@ of user rhythms are saved to the file at once; clearing cannot be undone with Un
 
 ### Running a pattern
 
-1. Pick a kit in the Drum Kit menu.
-2. Pick a pattern in the Pattern menu. It starts at once with its own clock at **Tempo**.
+1. Pick a kit in the KIT menu.
+2. Pick a rhythm in RHYTHM LIBRARY. It starts at once with its own clock at **Tempo**.
 3. In a DAW, start the host transport: the pattern follows the host tempo and position.
 4. Play the keyboard on top; pattern hits and keys share the same voices.
 
@@ -135,7 +135,7 @@ to patterns with 4 steps per beat; triplet patterns ignore it.
 ## Separate outputs
 
 In a DAW, each instrument of the kit can have a track of its own, to mix it or add effects to it there. It works with
-the nine machines. It is off by default, and the standalone app has no other tracks to send to.
+the ten machines. It is off by default, and the standalone app has no other tracks to send to.
 
 1. Load KoniSynth as a multi-output instrument, or open its extra outputs. They are called **Drum 1** to **Drum 12**,
    and they are stereo. How to do it depends on the DAW.
@@ -149,7 +149,7 @@ the nine machines. It is off by default, and the standalone app has no other tra
   by that time.
 
 The instruments are shared out like the output jacks of the machines that have them (TR-808, DMX, TR-909, TR-707 and
-TR-727). The other four machines have a single output, and there it is a KoniSynth extra.
+TR-727). The other five machines have a single output, and there it is a KoniSynth extra.
 
 | Drum | Mini Pops 7 | PAiA 3750 | CR-78 | TR-808 | DMX |
 |---|---|---|---|---|---|
@@ -166,18 +166,18 @@ TR-727). The other four machines have a single output, and there it is a KoniSyn
 | 11 | Guiro | - | Cow bell | Closed hi-hat | - |
 | 12 | Quijada | - | Tambourine, guiro | - | - |
 
-| Drum | TR-606 | TR-909 | TR-707 | TR-727 |
-|---|---|---|---|---|
-| 1 | Bass drum | Bass drum | Bass drums | Bongos |
-| 2 | Snare drum | Snare drum | Snare drums | Hi congas |
-| 3 | Low tom | Low tom | Low tom | Low conga |
-| 4 | Hi tom | Mid tom | Mid tom | Hi timbale |
-| 5 | Cymbal | Hi tom | Hi tom | Low timbale |
-| 6 | Open hi-hat | Rim shot | Rim shot / cowbell | Agogos |
-| 7 | Closed hi-hat | Hand clap | Hand clap / tambourine | Cabasa / maracas |
-| 8 | - | Hi-hats | Hi-hats | Whistle |
-| 9 | - | Crash | Crash | Quijada |
-| 10 | - | Ride | Ride | Star chime |
+| Drum | TR-606 | SDS-V | TR-909 | TR-707 | TR-727 |
+|---|---|---|---|---|---|
+| 1 | Bass drum | Bass | Bass drum | Bass drums | Bongos |
+| 2 | Snare drum | Snare | Snare drum | Snare drums | Hi congas |
+| 3 | Low tom | High tom | Low tom | Low tom | Low conga |
+| 4 | Hi tom | Medium tom | Mid tom | Mid tom | Hi timbale |
+| 5 | Cymbal | Low tom | Hi tom | Hi tom | Low timbale |
+| 6 | Open hi-hat | Hi-hat | Rim shot | Rim shot / cowbell | Agogos |
+| 7 | Closed hi-hat | Cymbal | Hand clap | Hand clap / tambourine | Cabasa / maracas |
+| 8 | - | - | Hi-hats | Hi-hats | Whistle |
+| 9 | - | - | Crash | Crash | Quijada |
+| 10 | - | - | Ride | Ride | Star chime |
 
 ## Factory presets
 
@@ -206,7 +206,7 @@ TR-727). The other four machines have a single output, and there it is a KoniSyn
   transcriptions of the Roland or Korg rhythms. The exceptions are the Mini Pops 7 rhythms, read from its circuit diagram,
   and the CR-78 factory rhythms and the TR-707 / TR-727 demo patterns, read from their manual or program ROM (see their
   pages).
-- DMX, TR-909, TR-707 and TR-727: without your ROM dumps their ROM voices are silent (see What you need).
+- DMX, SDS-V, TR-909, TR-707 and TR-727: without your ROM dumps their ROM voices are silent (see What you need).
 - Per-machine limits: on each machine's page.
 
 ## Playing the panel from pads or the numpad
@@ -255,6 +255,7 @@ least-squares fit to recordings; estimated = no source.
 | [Roland TR-808 (1980)](drum-machine/tr-808.md) | 0.91 % | 1.79 % | no measurable increase (< 0.1 MiB) |
 | [Oberheim DMX (1981)](drum-machine/dmx.md) | 0.68 % | 1.03 % | +0.3 MiB |
 | [Roland TR-606 (1981)](drum-machine/tr-606.md) | 0.88 % | 1.37 % | no measurable increase (< 0.1 MiB) |
+| [Simmons SDS-V (1981)](drum-machine/sds-v.md) | not measured yet | not measured yet | not measured yet |
 | [Roland TR-909 (1983)](drum-machine/tr-909.md) | 1.44 % | 4.24 % | +0.3 MiB |
 | [Roland TR-707 (1985)](drum-machine/tr-707.md) | 0.65 % | 0.82 % | +0.4 MiB |
 | [Roland TR-727 (1985)](drum-machine/tr-727.md) | 0.67 % | 0.75 % | +0.4 MiB |

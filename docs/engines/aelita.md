@@ -72,6 +72,21 @@ The volume knob of the instrument is the common Output Gain of KoniSynth.
 
 ### Recipes
 
+**Clarinet**, one of the sound charts of its manual, step by step:
+1. Only voice 1 On, Volume 10, Register 8', Timbre Square. A square has only odd harmonics, like a clarinet.
+2. Cutoff 9, Resonance 5, Keyboard Control 1 on, so that high notes do not get dull.
+3. Timbre Envelope Depth 3, Timbre Attack 2, Decay 3, Level 6: the sound opens as the breath comes in.
+4. Volume Attack 3, Decay 1, Level 6, Short Decay off.
+
+**Harpsichord**, another chart: the three voices On at 8' with Volume 10, voice 1 Square, voice 2 Pulse, voice 3 Saw. Cutoff 6,
+Resonance 2, Keyboard Control 1 on, Timbre Envelope Depth 3, Timbre Decay 6 and Level 0, Volume Attack 1, Decay 2 and Level 1,
+Short Decay off. The chart adds Tremolo at 9 with LFO Rate 7.5.
+
+**One finger, three notes**: three saws, voices 1 and 2 at 8' and voice 3 at 16'. Tune voice 1 to +3.7 and voice 3 to +5.
+Load **Aelita Original Fourth and Fifth** to hear it.
+
+**Whistle that you play with a knob**: Resonance 10 and Cutoff around 6. The filter sounds by itself, and Cutoff is its pitch.
+
 **String section**: Unison, Strings on, the three volumes up and their On buttons lit, Vibrato on voice 1 with a little
 Vibrato Depth (the Strings effect does not move voice 1), Volume Attack about 4 and Short Decay off.
 
@@ -117,6 +132,8 @@ They are the 15 sound charts of the instrument's own manual.
 - Not modelled: background noise, leakage between voices and the small tuning error of the dividers.
 
 ## Specifications
+
+![Aelita panel](../images/engines/aelita.png)
 
 | Item | Value | Notes |
 |---|---|---|

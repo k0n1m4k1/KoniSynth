@@ -17,14 +17,14 @@
 <meta property="og:site_name" content="KoniSynth">
 <meta property="og:url" content="https://konisynth.es/">
 <meta property="og:title" content="KoniSynth: a century of synthesizers in one free plugin">
-<meta property="og:description" content="A free, open-source synth plugin (VST3, CLAP, AU and standalone) with 19 engines, from the 1920 theremin to the sound chips of 80s and 90s video games. Play the Stylophone, Omnichord, Casio VL-1, DX7 and TR-808 as they really were, or our own Moog-style synth for the cosmic sounds of Vangelis and Jean-Michel Jarre.">
+<meta property="og:description" content="A free, open-source synth plugin (VST3, CLAP, AU and standalone) with 22 engines, from the 1920 theremin to the sound chips of 80s and 90s video games. Play the Stylophone, Omnichord, Casio VL-1, DX7 and TR-808 as they really were, or our own Moog-style synth for the cosmic sounds of Vangelis and Jean-Michel Jarre.">
 <meta property="og:image" content="https://konisynth.es/img/og-image.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="The KoniSynth plugin window with the light Modern skin">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="KoniSynth: a century of synthesizers in one free plugin">
-<meta name="twitter:description" content="A free, open-source synth plugin (VST3, CLAP, AU and standalone) with 19 engines, from the 1920 theremin to the sound chips of 80s and 90s video games. Play the Stylophone, Omnichord, Casio VL-1, DX7 and TR-808 as they really were, or our own Moog-style synth for the cosmic sounds of Vangelis and Jean-Michel Jarre.">
+<meta name="twitter:description" content="A free, open-source synth plugin (VST3, CLAP, AU and standalone) with 22 engines, from the 1920 theremin to the sound chips of 80s and 90s video games. Play the Stylophone, Omnichord, Casio VL-1, DX7 and TR-808 as they really were, or our own Moog-style synth for the cosmic sounds of Vangelis and Jean-Michel Jarre.">
 <meta name="twitter:image" content="https://konisynth.es/img/og-image.jpg">
 <script type="application/ld+json">
 {
@@ -32,7 +32,7 @@
  "@type": "SoftwareApplication",
  "name": "KoniSynth",
  "url": "https://konisynth.es/",
- "description": "A free, open-source synth plugin (VST3, CLAP, AU and standalone) with 19 engines, from the 1920 theremin to the sound chips of 80s and 90s video games. Play the Stylophone, Omnichord, Casio VL-1, DX7 and TR-808 as they really were, or our own Moog-style synth for the cosmic sounds of Vangelis and Jean-Michel Jarre.",
+ "description": "A free, open-source synth plugin (VST3, CLAP, AU and standalone) with 22 engines, from the 1920 theremin to the sound chips of 80s and 90s video games. Play the Stylophone, Omnichord, Casio VL-1, DX7 and TR-808 as they really were, or our own Moog-style synth for the cosmic sounds of Vangelis and Jean-Michel Jarre.",
  "applicationCategory": "MultimediaApplication",
  "applicationSubCategory": "Audio plugin, software synthesizer",
  "operatingSystem": "Windows 10+, Linux x86-64, macOS 11+",
@@ -49,9 +49,9 @@
  "screenshot": "https://konisynth.es/img/window.webp",
  "image": "https://konisynth.es/img/og-image.jpg",
  "featureList": [
-  "19 synthesizer engines",
+  "22 synthesizer engines",
   "Neural voices and instruments (DDSP), computed locally",
-  "9 drum machines with their original front panels",
+  "10 drum machines with their original front panels",
   "614 factory presets",
   "VST3, CLAP, AU and standalone",
   "MIDI Learn and MPE",
@@ -103,8 +103,8 @@
   <div class="shot"><img src="img/window.webp" fetchpriority="high" decoding="async" alt="The KoniSynth window with the Modern skin: oscillator scope, Osc 1 panel, complex oscillator and keyboard" width="1493" height="840"></div>
 
   <div class="stats">
-    <div class="stat"><b>19</b><span>engines</span></div>
-    <div class="stat"><b>9</b><span>drum machines</span></div>
+    <div class="stat"><b>22</b><span>engines</span></div>
+    <div class="stat"><b>10</b><span>drum machines</span></div>
     <div class="stat"><b>614</b><span>factory presets</span></div>
     <div class="stat"><b>0&nbsp;ms</b><span>added latency by default</span></div>
     <div class="stat"><b>&minus;18</b><span>LUFS, one level for every preset</span></div>
@@ -220,19 +220,20 @@
       &minus;20 and &minus;40&nbsp;dB within 25&nbsp;%, spectral centroid within 25&nbsp;%, octave bands within 6&nbsp;dB, pitch within
       25&nbsp;cents. Presets are levelled by loudness to &minus;18&nbsp;LUFS.</p></li>
     <li><b>04</b><h3>Optimise and test</h3><p>CPU, memory and latency are measured per engine, with no added latency by default. An automated
-      suite of 16 test groups checks every build, including bit-exact renders of 12 engines, and the plugin is checked with pluginval at
+      suite of 21 test groups checks every build, including bit-exact renders of 12 engines, and the plugin is checked with pluginval at
       its strictest level and with the CLAP validator.</p></li>
   </ol>
 </section>
 
 <section class="wrap" id="engines">
   <p class="label">Engines</p>
-  <h2>Nineteen engines, one window</h2>
+  <h2>Twenty-two engines, one window</h2>
   <p class="sub">Choose an engine and its own panel opens, laid out like the original front panel. Every control is reachable,
     with a tooltip, MIDI Learn and reset.</p>
+  <h3 class="group" id="synthesizers">Synthesizers</h3>
   <div class="grid">
     <a class="card feature" href="manual/engines/synth.html">
-      <div class="img"><img src="img/synth.webp" width="800" height="280" alt="Synth panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="img"><img src="img/synth.webp" width="800" height="326" alt="Synth panel in KoniSynth" loading="lazy" decoding="async"></div>
       <div class="body">
         <h3>Synth <small>original</small></h3>
         <p>KoniSynth's own polyphonic synthesizer: a Moog-style 4-pole ladder among 14 filters, analog drift with 1/f noise, minBLEP
@@ -240,69 +241,33 @@
         <span class="tag gold">Not an emulation</span>
       </div>
     </a>
-    <a class="card" href="manual/engines/theremin.html">
-      <div class="img"><img src="img/theremin.webp" width="800" height="280" alt="Theremin panel in KoniSynth" loading="lazy" decoding="async"></div>
-      <div class="body"><h3>Theremin <small>1920</small></h3><p>Played from an XY pad: pitch hand and volume hand, with beat oscillators and locking.</p></div>
-    </a>
-    <a class="card" href="manual/engines/ans.html">
-      <div class="img"><img src="img/ans.webp" width="800" height="280" alt="ANS panel in KoniSynth" loading="lazy" decoding="async"></div>
-      <div class="body"><h3>ANS <small>1958</small></h3><p>Murzin's photoelectronic synthesizer: 720 sine tones read from a plate you draw on.</p></div>
-    </a>
-    <a class="card" href="manual/engines/stylophone.html">
-      <div class="img"><img src="img/stylophone.webp" width="800" height="280" alt="Dubreq Stylophone panel in KoniSynth" loading="lazy" decoding="async"></div>
-      <div class="body"><h3>Dubreq Stylophone <small>1968</small></h3><p>The stylus organ with its 20 keys, plus the S-1 and an experimental Gen X-2.</p></div>
-    </a>
     <a class="card" href="manual/engines/minimoog.html">
-      <div class="img"><img src="img/minimoog.webp" width="800" height="280" alt="Moog Minimoog Model D panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="img"><img src="img/minimoog.webp" width="800" height="328" alt="Moog Minimoog Model D panel in KoniSynth" loading="lazy" decoding="async"></div>
       <div class="body"><h3>Moog Minimoog Model D <small>1970</small></h3><p>Three oscillators into the ladder filter, from the service manual&rsquo;s schematics: the 1970 and 1978 boards, the Model C prototype and 93 patch sheets by Moog.</p></div>
     </a>
     <a class="card" href="manual/engines/casio-vl1.html">
-      <div class="img"><img src="img/casio-vl1.webp" width="800" height="280" alt="Casio VL-1 panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="img"><img src="img/casio-vl1.webp" width="800" height="328" alt="Casio VL-1 panel in KoniSynth" loading="lazy" decoding="async"></div>
       <div class="body"><h3>Casio VL-1 <small>1979</small></h3><p>The VL-Tone pocket keyboard, with its calculator display, rhythms and ADSR programming.</p></div>
     </a>
-    <a class="card" href="manual/engines/omnichord.html">
-      <div class="img"><img src="img/omnichord.webp" width="800" height="280" alt="Suzuki Omnichord panel in KoniSynth" loading="lazy" decoding="async"></div>
-      <div class="body"><h3>Suzuki Omnichord <small>1981</small></h3><p>OM-27 and OM-84: chord buttons, the strum plate and the rhythm section.</p></div>
+    <a class="card" href="manual/engines/aelita.html">
+      <div class="img"><img src="img/aelita.webp" width="800" height="328" alt="Aelita engine panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Aelita <small>1980</small></h3><p>The Soviet synthesizer from Murom: three voices, unison in four octaves, a strings effect and the 15 sound charts of its manual.</p></div>
     </a>
     <a class="card" href="manual/engines/polivoks.html">
-      <div class="img"><img src="img/polivoks.webp" width="800" height="280" alt="Formanta Polivoks panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="img"><img src="img/polivoks.webp" width="800" height="328" alt="Formanta Polivoks panel in KoniSynth" loading="lazy" decoding="async"></div>
       <div class="body"><h3>Formanta Polivoks <small>1982</small></h3><p>The Soviet duophonic synthesizer and its untamed filter, at 4x oversampling.</p></div>
     </a>
+    <a class="card" href="manual/engines/alisa.html">
+      <div class="img"><img src="img/alisa.webp" width="800" height="328" alt="Alisa 1377 engine panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Alisa 1377 and 1387 <small>1980s</small></h3><p>Two Soviet synthesizers with one name: a wave folder on the 1377, two generators with sync on the 1387.</p></div>
+    </a>
     <a class="card" href="manual/engines/fm-6op.html">
-      <div class="img"><img src="img/fm-6op.webp" width="800" height="280" alt="Yamaha DX7 panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="img"><img src="img/fm-6op.webp" width="800" height="328" alt="Yamaha DX7 panel in KoniSynth" loading="lazy" decoding="async"></div>
       <div class="body"><h3>Yamaha DX7 <small>1983</small></h3><p>Six-operator FM with the 32 algorithms, and loads your own .syx voice banks.</p></div>
     </a>
-    <a class="card" href="manual/engines/chip-8bit.html">
-      <div class="img"><img src="img/chip-8bit.webp" width="800" height="280" alt="NES, Famicom, Game Boy panel in KoniSynth" loading="lazy" decoding="async"></div>
-      <div class="body"><h3>NES, Famicom, Game Boy <small>1983</small></h3><p>The 8-bit sound chips, NTSC and PAL, VRC6 and DPCM samples, with frame macros.</p></div>
-    </a>
-    <a class="card" href="manual/engines/opl.html">
-      <div class="img"><img src="img/opl.webp" width="800" height="280" alt="Yamaha OPL panel in KoniSynth" loading="lazy" decoding="async"></div>
-      <div class="body"><h3>Yamaha OPL <small>1984</small></h3><p>AdLib and Sound Blaster FM: OPL, OPL2, OPL3, OPLL and the Konami VRC7.</p></div>
-    </a>
-    <a class="card" href="manual/engines/mt32.html">
-      <div class="img"><img src="img/mt32.webp" width="800" height="280" alt="Roland MT-32 panel in KoniSynth" loading="lazy" decoding="async"></div>
-      <div class="body"><h3>Roland MT-32 <small>1987</small></h3><p>LA synthesis through Munt, with the original MIDI cable timing. Bring your own ROMs.</p></div>
-    </a>
-    <a class="card" href="manual/engines/mega-drive.html">
-      <div class="img"><img src="img/mega-drive.webp" width="800" height="280" alt="Sega Mega Drive panel in KoniSynth" loading="lazy" decoding="async"></div>
-      <div class="body"><h3>Sega Mega Drive <small>1988</small></h3><p>The YM2612 FM chip and the SN76489 square waves, ladder effect included.</p></div>
-    </a>
-    <a class="card" href="manual/engines/snes.html">
-      <div class="img"><img src="img/snes.webp" width="800" height="280" alt="Super Nintendo panel in KoniSynth" loading="lazy" decoding="async"></div>
-      <div class="body"><h3>Super Nintendo <small>1990</small></h3><p>SPC700 and S-DSP at 32 kHz: Gaussian interpolation, BRR samples and the echo.</p></div>
-    </a>
-    <a class="card" href="manual/engines/gravis-ultrasound.html">
-      <div class="img"><img src="img/gravis-ultrasound.webp" width="800" height="280" alt="Gravis UltraSound panel in KoniSynth" loading="lazy" decoding="async"></div>
-      <div class="body"><h3>Gravis UltraSound <small>1992</small></h3><p>The GF1 wavetable chip of the PC card, playing your own patch sets.</p></div>
-    </a>
-    <a class="card" href="manual/engines/n64.html">
-      <div class="img"><img src="img/n64.webp" width="800" height="280" alt="Nintendo 64 panel in KoniSynth" loading="lazy" decoding="async"></div>
-      <div class="body"><h3>Nintendo 64 <small>1996</small></h3><p>No sound chip: the RSP microcode mixer and libultra, as the games used them.</p></div>
-    </a>
-    <a class="card" href="manual/engines/ddsp.html">
-      <div class="img"><img src="img/ddsp.webp" width="800" height="280" alt="DDSP Neural Network panel in KoniSynth" loading="lazy" decoding="async"></div>
-      <div class="body"><h3>DDSP Neural Network <small>2020</small></h3><p>A small neural network that sings and plays strings, brass, woodwinds and saxophones live. Bring our free model files.</p></div>
+    <a class="card" href="manual/engines/bass-station.html">
+      <div class="img"><img src="img/bass-station.webp" width="800" height="328" alt="Novation Bass Station Rack engine panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Novation Bass Station Rack <small>1994</small></h3><p>The analogue bass module: the laws of its firmware, the equations of its circuit and its 40 factory programs.</p></div>
     </a>
     <div class="card">
       <div class="img"></div>
@@ -310,11 +275,72 @@
         <span class="tag gold">In progress</span></div>
     </div>
   </div>
+  <h3 class="group" id="instruments">Instruments</h3>
+  <div class="grid">
+    <a class="card" href="manual/engines/theremin.html">
+      <div class="img"><img src="img/theremin.webp" width="800" height="328" alt="Theremin panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Theremin <small>1920</small></h3><p>Played from an XY pad: pitch hand and volume hand, with beat oscillators and locking.</p></div>
+    </a>
+    <a class="card" href="manual/engines/ans.html">
+      <div class="img"><img src="img/ans.webp" width="800" height="280" alt="ANS panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>ANS <small>1958</small></h3><p>Murzin's photoelectronic synthesizer: 720 sine tones read from a plate you draw on.</p></div>
+    </a>
+    <a class="card" href="manual/engines/stylophone.html">
+      <div class="img"><img src="img/stylophone.webp" width="800" height="328" alt="Dubreq Stylophone panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Dubreq Stylophone <small>1968</small></h3><p>The stylus organ with its 20 keys, plus the S-1 and an experimental Gen X-2.</p></div>
+    </a>
+    <a class="card" href="manual/engines/omnichord.html">
+      <div class="img"><img src="img/omnichord.webp" width="800" height="328" alt="Suzuki Omnichord panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Suzuki Omnichord <small>1981</small></h3><p>OM-27 and OM-84: chord buttons, the strum plate and the rhythm section.</p></div>
+    </a>
+    <a class="card" href="manual/engines/drum-machine.html">
+      <div class="img"><img src="img/drum-machine-tr-808.webp" width="800" height="328" alt="Drum Machine engine with the TR-808 panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Drum Machine <small>1966-1985</small></h3><p>Ten rhythm machines, from the Mini Pops 7 to the TR-727, each with its own panel. See them all <b>below</b>.</p></div>
+    </a>
+  </div>
+  <h3 class="group" id="consoles">Consoles</h3>
+  <div class="grid">
+    <a class="card" href="manual/engines/chip-8bit.html">
+      <div class="img"><img src="img/chip-8bit.webp" width="800" height="328" alt="NES, Famicom, Game Boy panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>NES, Famicom, Game Boy <small>1983</small></h3><p>The 8-bit sound chips, NTSC and PAL, VRC6 and DPCM samples, with frame macros.</p></div>
+    </a>
+    <a class="card" href="manual/engines/mega-drive.html">
+      <div class="img"><img src="img/mega-drive.webp" width="800" height="328" alt="Sega Mega Drive panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Sega Mega Drive <small>1988</small></h3><p>The YM2612 FM chip and the SN76489 square waves, ladder effect included.</p></div>
+    </a>
+    <a class="card" href="manual/engines/snes.html">
+      <div class="img"><img src="img/snes.webp" width="800" height="328" alt="Super Nintendo panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Super Nintendo <small>1990</small></h3><p>SPC700 and S-DSP at 32 kHz: Gaussian interpolation, BRR samples and the echo.</p></div>
+    </a>
+    <a class="card" href="manual/engines/n64.html">
+      <div class="img"><img src="img/n64.webp" width="800" height="328" alt="Nintendo 64 panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Nintendo 64 <small>1996</small></h3><p>No sound chip: the RSP microcode mixer and libultra, as the games used them.</p></div>
+    </a>
+  </div>
+  <h3 class="group" id="computers">Computers</h3>
+  <div class="grid">
+    <a class="card" href="manual/engines/opl.html">
+      <div class="img"><img src="img/opl.webp" width="800" height="328" alt="Yamaha OPL panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Yamaha OPL <small>1984</small></h3><p>AdLib and Sound Blaster FM: OPL, OPL2, OPL3, OPLL and the Konami VRC7.</p></div>
+    </a>
+    <a class="card" href="manual/engines/mt32.html">
+      <div class="img"><img src="img/mt32.webp" width="800" height="328" alt="Roland MT-32 panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Roland MT-32 <small>1987</small></h3><p>LA synthesis through Munt, with the original MIDI cable timing. Bring your own ROMs.</p></div>
+    </a>
+    <a class="card" href="manual/engines/gravis-ultrasound.html">
+      <div class="img"><img src="img/gravis-ultrasound.webp" width="800" height="328" alt="Gravis UltraSound panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Gravis UltraSound <small>1992</small></h3><p>The GF1 wavetable chip of the PC card, playing your own patch sets.</p></div>
+    </a>
+    <a class="card" href="manual/engines/ddsp.html">
+      <div class="img"><img src="img/ddsp.webp" width="800" height="328" alt="DDSP Neural Network panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>DDSP Neural Network <small>2020</small></h3><p>A small neural network that sings and plays strings, brass, woodwinds and saxophones live. Bring our free model files.</p></div>
+    </a>
+  </div>
 </section>
 
 <section class="wrap" id="drums">
   <p class="label">Drum Machine engine</p>
-  <h2>Nine rhythm machines, every original control working</h2>
+  <h2>Ten rhythm machines, every original control working</h2>
   <p class="sub">Each kit has its own faithful front panel, its factory rhythms and a side panel to edit patterns. Play it from the
     panel, from MIDI notes, or in sync with your DAW's tempo.</p>
   <div class="grid kits">
@@ -330,6 +356,8 @@
       <div class="body"><h3>Oberheim DMX <small>1981</small></h3></div></a>
     <a class="card" href="manual/engines/drum-machine/tr-606.html"><div class="img"><img src="img/drum-machine-tr-606.webp" width="800" height="328" alt="Roland TR-606 panel in KoniSynth" loading="lazy" decoding="async"></div>
       <div class="body"><h3>Roland TR-606 <small>1981</small></h3></div></a>
+    <a class="card" href="manual/engines/drum-machine/sds-v.html"><div class="img"><img src="img/drum-machine-sds-v.webp" width="800" height="328" alt="Simmons SDS-V panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Simmons SDS-V <small>1981</small></h3></div></a>
     <a class="card" href="manual/engines/drum-machine/tr-909.html"><div class="img"><img src="img/drum-machine-tr-909.webp" width="800" height="328" alt="Roland TR-909 panel in KoniSynth" loading="lazy" decoding="async"></div>
       <div class="body"><h3>Roland TR-909 <small>1983</small></h3></div></a>
     <a class="card" href="manual/engines/drum-machine/tr-707.html"><div class="img"><img src="img/drum-machine-tr-707.webp" width="800" height="328" alt="Roland TR-707 panel in KoniSynth" loading="lazy" decoding="async"></div>
@@ -371,13 +399,10 @@
   <p class="label">Coming next</p>
   <h2>On the workbench</h2>
   <p class="sub">Machines being researched for future engines. Each one goes through the <a href="#principles">same four
-    steps</a> as the nineteen already in KoniSynth, and only ships when it passes all of them.</p>
+    steps</a> as the twenty-two already in KoniSynth, and only ships when it passes all of them.</p>
   <div class="grid kits">
     <div class="card next"><div class="body"><h3>Moog Taurus <small>1975</small></h3><p>The bass pedal synthesizer, Taurus I first.</p><span class="tag gold">Researching</span></div></div>
-    <div class="card next"><div class="body"><h3>Aelita <small>1980</small></h3><p>A Soviet synthesizer built at the Murom radio plant.</p><span class="tag gold">Researching</span></div></div>
     <div class="card next"><div class="body"><h3>Roland TB-303 <small>1981</small></h3><p>The Bass Line, with its sequencer, accent and slide.</p><span class="tag gold">Researching</span></div></div>
-    <div class="card next"><div class="body"><h3>Alisa 1387 <small>1988</small></h3><p>A Soviet melodic synthesizer from the Lyubertsy factory; the Alisa 1377 is documented too.</p><span class="tag gold">Researching</span></div></div>
-    <div class="card next"><div class="body"><h3>Novation Bass Station Rack <small>1994</small></h3><p>The analog-modelled bass module of the nineties.</p><span class="tag gold">Researching</span></div></div>
     <div class="card next more"><div class="body"><h3>And more!</h3><p>Drum machines, sound chips and synthesizers are waiting in the research queue. Ideas and requests are welcome on GitHub.</p><a class="tag gold" href="https://github.com/k0n1m4k1/KoniSynth/issues">Suggest a machine</a></div></div>
   </div>
 </section>

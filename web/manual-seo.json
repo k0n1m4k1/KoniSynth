@@ -59,6 +59,14 @@
   "title": "MinimalDAW: a light window for live playing – KoniSynth",
   "desc": "MinimalDAW is a light KoniSynth window for the stage or a DAW: choose a sound, play it from a MIDI controller and save CPU."
  },
+ "guides/17-daw-production.html": {
+  "title": "Producing in a DAW with KoniSynth: latency, routing, recall",
+  "desc": "KoniSynth in a finished track: reported latency, automation, separate outputs, sidechain, identical bounces, what each project saves and how to save CPU."
+ },
+ "guides/18-precision.html": {
+  "title": "Precision and expression: 14-bit MIDI, MPE and microtuning",
+  "desc": "Fine control of KoniSynth: 14-bit and NRPN knobs, MPE, pressure and breath, Scala and MTS-ESP tuning, and modulation at audio rate."
+ },
  "guides/15-effects.html": {
   "title": "Synth effects guide: reverb, echo, chorus, amp – KoniSynth",
   "desc": "What each synth effect does and which knob to turn first: reverb, echo, chorus, phaser, Leslie, guitar amp, compressor, tape and more, with presets to try."
@@ -106,6 +114,18 @@
  "engines/polivoks.html": {
   "title": "Polivoks plugin, the Soviet synthesizer – KoniSynth",
   "desc": "A free emulation of the Formanta Polivoks (1982), the Soviet duophonic synth: two VCOs, a mixer that overdrives the filter, and two ADSR envelopes."
+ },
+ "engines/aelita.html": {
+  "title": "Aelita plugin, the Soviet synthesizer – KoniSynth",
+  "desc": "A free emulation of the Soviet Aelita synthesizer: three voices, unison in four octaves, a strings effect, a 4-pole filter and its 15 sound charts."
+ },
+ "engines/alisa.html": {
+  "title": "Alisa 1377 and 1387 plugin – KoniSynth",
+  "desc": "A free emulation of two Soviet synthesizers: the Alisa 1377 with its wave folder and the Alisa 1387 with two generators and sync."
+ },
+ "engines/bass-station.html": {
+  "title": "Novation Bass Station Rack plugin – KoniSynth",
+  "desc": "A free emulation of the Novation Bass Station Rack (1994): the laws of its firmware, the equations of its circuit and its 40 factory programs."
  },
  "engines/ans.html": {
   "title": "ANS synthesizer plugin: draw the score – KoniSynth",
@@ -166,6 +186,10 @@
  "engines/drum-machine/tr-606.html": {
   "title": "Roland TR-606 Drumatix plugin – KoniSynth",
   "desc": "A free Roland TR-606 Drumatix (1981) emulation for VST3 and CLAP: seven analog voices with bridged-T resonators and a shared metal oscillator bank."
+ },
+ "engines/drum-machine/sds-v.html": {
+  "title": "Simmons SDS-V plugin, the hexagonal drums – KoniSynth",
+  "desc": "A free Simmons SDS-V (1981) emulation for VST3 and CLAP: five analog drum modules, hi-hat and cymbal from your EPROM dumps, pads and pedal."
  },
  "engines/drum-machine/tr-909.html": {
   "title": "Free Roland TR-909 plugin (VST3, CLAP) – KoniSynth",
@@ -278,6 +302,14 @@
  "specifications.html": {
   "title": "Measured CPU, latency and fidelity – KoniSynth",
   "desc": "The figures of every KoniSynth engine side by side, such as CPU load and latency, and the method used to measure them."
+ },
+ "whats-new.html": {
+  "title": "What is new in KoniSynth 1.4.0",
+  "desc": "The new engines, drum machine, touchpad playing and sung lyrics of KoniSynth 1.4.0, with a link to the page that explains each one."
+ },
+ "touchpad.html": {
+  "title": "Play a synth with your touchpad – KoniSynth",
+  "desc": "Play the KoniSynth X/Y pad with several fingers on a touchpad, or strike the zones of a drum kit, on Windows, macOS and Linux."
  },
  "user-rhythms.html": {
   "title": "Make your own rhythms with MIDI files – KoniSynth",

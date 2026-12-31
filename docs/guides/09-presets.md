@@ -28,13 +28,13 @@ add it to the preset or take it away.
 
   | Tag | When |
   |---|---|
-  | Analog | Analog oscillators or their emulation: Synth with Osc 1, 2 or 3 sounding; Theremin, Stylophone, Omnichord, Polivoks, Minimoog; the Mini Pops, PAiA, CR-78, TR-808, TR-606 and TR-909 kits |
+  | Analog | Analog oscillators or their emulation: Synth with Osc 1, 2 or 3 sounding; Theremin, Stylophone, Omnichord, Polivoks, Minimoog, Aelita, Alisa, Bass Station; the Mini Pops, PAiA, CR-78, TR-808, TR-606, SDS-V and TR-909 kits |
   | FM | FM 6-Op, OPL, M-VAVE FM-1, Mega Drive with FM voices, Synth with Complex on and FM Index above 0 |
   | Chip | Sound chips: Casio VL-1, 8-Bit, the Mega Drive PSG |
-  | Sample | Samples, also from ROM: SNES, N64, Gravis UltraSound, the 8-Bit DPCM voice, the Mega Drive DAC, the TR-909 (cymbals), TR-707 and TR-727, Synth with a sample loaded and sounding |
+  | Sample | Samples, also from ROM: SNES, N64, Gravis UltraSound, the 8-Bit DPCM voice, the Mega Drive DAC, the SDS-V and TR-909 (hi-hats and cymbals), DMX, TR-707 and TR-727, Synth with a sample loaded and sounding |
   | Wavetable | Synth with a wavetable layer sounding |
   | Math | Synth with Math Models sounding |
-  | Additive | ANS |
+  | Additive | ANS, DDSP Neural Network |
   | LA | MT-32 (Linear Arithmetic: a short PCM attack and synthesized partials) |
 
 - **Your own tags**: type one in **New tag** and press **Add** (or Enter). Right-click one of your own tags to
@@ -72,7 +72,7 @@ name (with its year), tags or source (`factory`, `user`). Capitals and accents d
 - `808` finds the presets with a word starting with 808 (for example `808 Kit`);
 - `pad user` finds your own pads.
 
-The counter at the top right shows how many presets match, for example `16 of 614`. **Esc** clears the search; a second
+The counter at the top right shows how many presets match, for example `16 of 738`. **Esc** clears the search; a second
 Esc closes the browser.
 
 ### Filters

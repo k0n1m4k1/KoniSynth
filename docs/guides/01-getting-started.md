@@ -1,8 +1,8 @@
 # Getting started
 
 This guide walks through the KoniSynth window from top to bottom: where things are, how to choose an engine and how to
-play it. The pictures are from the standalone app, maximized; the plugin window is the same without the
-title bar.
+play it. The pictures show the plugin window with the Modern skin; the standalone app is the same,
+with a title bar that has the **Options** button.
 
 ![The whole window](../images/guides/window.png)
 
@@ -31,7 +31,7 @@ and loading the app state and the same main menu (see [Skins and Options](10-ski
 
 ## 2. Choose an engine and play
 
-1. Open the **Engine** menu and pick an instrument, for example **Yamaha DX7**. Its representative preset loads.
+1. Open the **Engine** menu and pick an instrument (there are 22), for example **Yamaha DX7**. Its representative preset loads.
 2. Play notes with a MIDI keyboard, click the on-screen keyboard at the bottom, or use the computer keyboard: the A row
    plays the white keys from C4, the Q row the black keys; Z and X change the octave (see [KEYS](02-keys.md)).
 3. Step through presets with ◀ ▶ next to the preset menu.

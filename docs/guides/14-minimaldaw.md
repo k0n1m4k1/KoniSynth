@@ -15,6 +15,28 @@ presets, the MIDI mappings and every setting are the same as in the full window.
 The window switches at once, without closing. The choice is a global setting: every new KoniSynth window opens in the
 mode you used last, also in other projects.
 
+## In a DAW
+
+With many tracks, the windows can cost more than the sound. Since the mode is global, choose MinimalDAW **once**, and every KoniSynth
+that you open afterwards comes up as a small bar, also in the next project. The DAW still sees all the parameters, so automation,
+macros and controllers go on as before.
+
+Go to the **Full editor** to design a sound, and come back when it is ready. A closed window costs even less: nothing.
+
+## On stage
+
+Prepare the sound in the full window, and play with the bar:
+
+1. **Load the files** that your sounds need: samples, ROMs, firmware, DDSP models.
+2. **Assign your controller** at the level *All engines* or *This engine*, so that it works with every preset: macros to the knobs,
+   volume to a fader and PANIC to a button. See [MIDI Learn](07-midi-learn.md).
+3. **Save your sounds** as presets in a category of their own. In the bar, choose that category:
+   the arrows go through it, within the current engine. For sounds of several engines, use the magnifier.
+4. In the standalone, choose the audio device and the smallest buffer that does not crackle in **Audio/MIDI config...**.
+5. Change to **MinimalDAW mode** and play the whole set once before the concert.
+
+Leave the limiter's Lookahead off: it adds up to 5 ms under your fingers.
+
 ## What the bar has
 
 | Control | What it does |

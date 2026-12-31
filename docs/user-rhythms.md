@@ -2,7 +2,7 @@
 
 Three engines have a bank of **8 user rhythms** next to their factory patterns: **Drum Machine**, **Omnichord** and
 **Casio VL-1**. The slots appear as **User 1** to **User 8** at the end of the engine's rhythm menu. Each slot is a
-standard MIDI file: you draw it in the rhythm editor (**Edit Rhythms...** in the header of the rhythm section) or write it in any
+standard MIDI file: you draw it in the rhythm editor (**Edit Rhythms...**, in the panel of the engine) or write it in any
 sequencer, and KoniSynth plays it with the engine's own sounds and tempo.
 
 A preset or a project stores only which slot is selected (for example *User 3*), not the rhythm itself: the slot plays
@@ -16,7 +16,7 @@ Each engine has its own folder inside the KoniSynth settings folder; the files a
 |---|---|
 | Windows | `%APPDATA%\KoniSynth\rhythms\<engine>\` |
 | Linux | `~/.config/KoniSynth/rhythms/<engine>/` (or `$XDG_CONFIG_HOME/KoniSynth/rhythms/<engine>/` if that variable is set) |
-| macOS (no build yet) | `~/Library/KoniSynth/rhythms/<engine>/` |
+| macOS | `~/Library/KoniSynth/rhythms/<engine>/` |
 
 `<engine>` is `Drum Machine`, `Omnichord` or `Casio VL-1`. The editor's **Open folder** button opens it (and creates it if
 needed).
@@ -45,8 +45,8 @@ shows a line between its two bars.
 - **Right-click** empties a cell; **dragging** paints the value of the first click.
 - Every change is saved to the slot's file 300 ms after the last edit (and when you switch slot or close the editor);
   the status line shows the file path, or how many notes of a loaded file the engine cannot play.
-- While the edited slot is the one playing, its current step is highlighted (on the Drum Machine, only when + Pattern
-  is Off).
+- While the edited slot is the one playing, its current step is highlighted (on the Drum Machine, only when the second
+  rhythm, **+**, is Off).
 
 Lanes per engine:
 
@@ -133,7 +133,7 @@ playable note leaves the slot empty; the editor's status line says why.
 
 ## How each engine plays them
 
-- **Drum Machine:** User 1-8 are in both **Pattern** and **+ Pattern**, after the factory patterns (the menus are
+- **Drum Machine:** User 1-8 are in both menus of **RHYTHM LIBRARY**, in the side panel, after the factory rhythms (the menus are
   alphabetical; the user slots stay at the end, in order). They follow Tempo, Swing (4 steps per beat only), the host
   tempo and the two-pattern combination exactly like the factory patterns.
 - **Omnichord:** User 1-8 are at the end of the **Rhythm** menu; the drums use the Omnichord's own five voices and the bass

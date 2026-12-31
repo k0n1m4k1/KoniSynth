@@ -31,20 +31,24 @@ REPO_URL = 'https://github.com/k0n1m4k1/KoniSynth/blob/main/'
 SITE = 'https://konisynth.es/'
 WEB = os.path.join(ROOT, 'web')
 
-# Orden del selector Engine. (fichero, título en el menú)
-ENGINES = [('synth', 'Synth'), ('theremin', 'Theremin'), ('casio-vl1', 'Casio VL-1'), ('stylophone', 'Stylophone'),
-           ('omnichord', 'Omnichord'), ('drum-machine', 'Drum Machine'), ('fm-6op', 'Yamaha DX7 (FM 6-Op)'),
-           ('chip-8bit', '8-Bit/DPCM'), ('polivoks', 'Polivoks'), ('ans', 'ANS'), ('mega-drive', 'Mega Drive'),
-           ('snes', 'SNES'), ('n64', 'N64'), ('opl', 'OPL (AdLib / Sound Blaster)'), ('mt32', 'Roland MT-32'),
-           ('gravis-ultrasound', 'Gravis UltraSound'), ('minimoog', 'Moog Minimoog Model C/D'),
-           ('aelita', 'Aelita'), ('alisa', 'Alisa 1377 and 1387'),
-           ('bass-station', 'Novation Bass Station Rack'), ('ddsp', 'DDSP Neural Network')]
+# Categorías y orden del selector Engine (fillEngineCombo, Source/UI/Editor.h). (fichero, título en el menú)
+ENGINE_GROUPS = [
+    ('Synthesizers', [('synth', 'Synth'), ('minimoog', 'Moog Minimoog Model C/D'), ('casio-vl1', 'Casio VL-1'),
+                      ('aelita', 'Aelita'), ('polivoks', 'Polivoks'), ('alisa', 'Alisa 1377 and 1387'),
+                      ('fm-6op', 'Yamaha DX7 (FM 6-Op)'), ('bass-station', 'Novation Bass Station Rack')]),
+    ('Instruments', [('theremin', 'Theremin'), ('ans', 'ANS'), ('stylophone', 'Stylophone'), ('omnichord', 'Omnichord'),
+                     ('drum-machine', 'Drum Machine')]),
+    ('Consoles', [('chip-8bit', '8-Bit/DPCM'), ('mega-drive', 'Mega Drive'), ('snes', 'SNES'), ('n64', 'N64')]),
+    ('Computers', [('opl', 'OPL (AdLib / Sound Blaster)'), ('mt32', 'Roland MT-32'),
+                   ('gravis-ultrasound', 'Gravis UltraSound'), ('ddsp', 'DDSP Neural Network')]),
+]
 # Anexos: páginas que cuelgan de un motor sin ser motor
 ANNEXES = {'synth': [('maths', 'Math Models (annex)')]}
 # Máquinas de la Drum Machine (cada una con su .md en docs/engines/drum-machine/): (fichero, título corto)
 MACHINES = [('mini-pops-7', 'Korg Mini Pops 7'), ('paia-3750', 'PAiA 3750'), ('cr-78', 'Roland CR-78'),
             ('tr-808', 'Roland TR-808'), ('dmx', 'Oberheim DMX'), ('tr-606', 'Roland TR-606'),
-            ('tr-909', 'Roland TR-909'), ('tr-707', 'Roland TR-707'), ('tr-727', 'Roland TR-727')]
+            ('sds-v', 'Simmons SDS-V'), ('tr-909', 'Roland TR-909'), ('tr-707', 'Roland TR-707'),
+            ('tr-727', 'Roland TR-727')]
 # Modelos con panel propio: subsecciones "### <título>" del Specifications del motor -> (inicio del título, fichero, corto)
 VARIANTS = {
     'chip-8bit': [('NES NTSC', 'nes-ntsc', 'NES NTSC'), ('NES PAL', 'nes-pal', 'NES PAL'), ('Famicom', 'famicom', 'Famicom'),
@@ -56,8 +60,27 @@ VARIANTS = {
                    ('Gen X-2', 'gen-x-2', 'Stylophone Gen X-2')],
     'omnichord': [('OM-27', 'om-27', 'Omnichord OM-27'), ('OM-84', 'om-84', 'Omnichord OM-84')],
 }
-# Referencia (docs/*.md): metodología y guías de funciones concretas. Los documentos internos de desarrollo no se publican
-REFERENCE = [('specifications', 'Specifications and method'), ('user-rhythms', 'User rhythms'), ('midi-player', 'MIDI player')]
+# Guías en el orden en que las necesita quien empieza: sonar, tocar con lo suyo, cambiar el sonido, añadir ritmo, grabar y
+# personalizar. (fichero de docs/, título en el menú). Los documentos internos de desarrollo no se publican
+GUIDE_GROUPS = [
+    ('1. First sounds', [('guides/01-getting-started', 'Getting started'), ('guides/09-presets', 'Presets'),
+                         ('guides/02-keys', 'Keyboard, scale and wheels')]),
+    ('2. Play it your way', [('guides/08-midi-profiles', 'Connect a MIDI controller'),
+                             ('guides/07-midi-learn', 'MIDI Learn, pads and numpad'),
+                             ('guides/16-xy-pad', 'X/Y pad'), ('touchpad', 'Touchpad')]),
+    ('3. Change the sound', [('guides/15-effects', 'Effects'), ('guides/13-blocks-and-windows', 'Blocks and windows'),
+                             ('guides/11-macros', 'Macros')]),
+    ('4. Rhythm and patterns', [('guides/06-bpm-and-transport', 'BPM and transport'), ('guides/03-arp', 'Arpeggiator'),
+                                ('guides/05-chord', 'One-key chords'), ('guides/04-seq', 'Step sequencer'),
+                                ('user-rhythms', 'User rhythms')]),
+    ('5. Record and mix', [('midi-player', 'MIDI files and stems'),
+                           ('guides/12-mixer-and-vocoder', 'Mixer, audio input and vocoder')]),
+    ('6. Make it yours', [('guides/10-skins-and-options', 'Skins and options')]),
+    ('7. Advanced: studio and stage', [('guides/17-daw-production', 'Producing in a DAW'),
+                                       ('guides/14-minimaldaw', 'MinimalDAW: live and light'),
+                                       ('guides/18-precision', 'Precision and expression')]),
+    ('About KoniSynth', [('whats-new', "What's new in 1.4.0"), ('specifications', 'Specifications and method')]),
+]
 
 CSS = """
 :root{--fg:#1d1f22;--muted:#5b6168;--bg:#fbfbf9;--side:#f0efe9;--line:#d9d7cf;--accent:#8a4b12;--code:#efede6}
@@ -69,6 +92,7 @@ nav{width:260px;flex:none;background:var(--side);border-right:1px solid var(--li
 nav .brand{font-weight:700;font-size:17px;margin:0}
 nav .brand a{color:var(--fg);text-decoration:none}
 nav .ver{color:var(--muted);font-size:12px;margin:0 0 12px}
+nav h3{margin:22px 0 0;font-size:15px;border-bottom:1px solid var(--line);padding-bottom:3px}
 nav h4{margin:16px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 nav ul{list-style:none;margin:0;padding:0}
 nav li a{display:block;padding:3px 8px;border-radius:4px;color:var(--fg);text-decoration:none}
@@ -353,13 +377,16 @@ def build(out, webp=False):
     # Páginas en orden de lectura: dict con path (relativo a out), title, md, depth, src (carpeta del .md fuente, relativa
     # a docs/), kind (index, guide, engine, sub, annex, ref), parent (título del motor) y nav (texto en la barra lateral)
     pages = [dict(path='index.html', title='KoniSynth manual', md=None, depth=0, src='', kind='index')]
-    gdir = os.path.join(DOCS, 'guides')
-    for fn in sorted(os.listdir(gdir)) if os.path.isdir(gdir) else []:
-        if fn.endswith('.md'):
-            md = read('guides/' + fn)
-            title = md.split('\n', 1)[0].lstrip('# ').strip()
-            pages.append(dict(path='guides/%s.html' % fn[:-3], title=title, md=md, depth=1, src='guides', kind='guide'))
-    for name, title in ENGINES:
+    for group, name, title in [(group, *guide) for group, guides in GUIDE_GROUPS for guide in guides]:
+        folder = os.path.dirname(name)
+        pages.append(dict(path=name + '.html', title=title, md=read(name + '.md'), depth=1 if folder else 0, src=folder,
+                          kind='guide', group=group))
+    listed = {name for _, guides in GUIDE_GROUPS for name, _ in guides}
+    missing = [f for f in os.listdir(os.path.join(DOCS, 'guides')) if f.endswith('.md') and 'guides/' + f[:-3] not in listed]
+    if missing:
+        sys.exit('guías sin sitio en GUIDE_GROUPS: %s' % missing)
+    for group, name, title in [(group, *engine) for group, engines in ENGINE_GROUPS for engine in engines]:
+        first_of_engine = len(pages)
         text = read('engines/%s.md' % name)
         text, subs = split_variants(name, text)
         pages.append(dict(path='engines/%s.html' % name, title=title, md=text, depth=1, src='engines', kind='engine'))
@@ -377,9 +404,8 @@ def build(out, webp=False):
             short = [s for _, ff, s in VARIANTS[name] if ff == f][0]
             pages.append(dict(path='engines/%s/%s.html' % (name, f), title=t, nav=short, md=md, depth=2, src='engines',
                               kind='sub', parent=title))
-    for name, title in REFERENCE:
-        if os.path.exists(os.path.join(DOCS, name + '.md')):
-            pages.append(dict(path='%s.html' % name, title=title, md=read(name + '.md'), depth=0, src='', kind='ref'))
+        for p in pages[first_of_engine:]:
+            p['group'] = group
     for p in pages:
         os.makedirs(os.path.dirname(os.path.join(out, p['path'])) or out, exist_ok=True)
 
@@ -400,16 +426,17 @@ def build(out, webp=False):
             if p['kind'] == 'sub':
                 label += ' <span class="in">%s</span>' % html.escape(p['parent'].split(' (')[0])
             return '<li><a href="%s%s"%s>%s</a>%s</li>' % (up, p['path'], ' class="on"' if p['path'] == current else '', label, sub)
-        guides = ''.join(item(p) for p in pages if p['kind'] == 'guide')
-        eng = []
+        guides = ''.join('<h4>%s</h4><ul>%s</ul>' % (group, ''.join(item(p) for p in pages if p['kind'] == 'guide' and p['group'] == group))
+                         for group, _ in GUIDE_GROUPS)
+        eng = {group: [] for group, _ in ENGINE_GROUPS}
         for k, p in enumerate(pages):
             if p['kind'] in ('engine', 'sub'):
                 ann = [q for q in pages[k + 1:k + 3] if q['kind'] == 'annex']
-                eng.append(item(p, '<ul>%s</ul>' % ''.join(item(q) for q in ann) if ann and p['kind'] == 'engine' else ''))
-        ref = ''.join(item(p) for p in pages if p['kind'] == 'ref')
+                eng[p['group']].append(item(p, '<ul>%s</ul>' % ''.join(item(q) for q in ann) if ann and p['kind'] == 'engine' else ''))
+        engines = ''.join('<h4>%s</h4><ul>%s</ul>' % (group, ''.join(items)) for group, items in eng.items())
         return ('<nav><p class="brand"><a href="%sindex.html">KoniSynth manual</a></p><p class="ver">Version %s</p>'
-                '<h4>Guides</h4><ul>%s</ul><h4>Engines</h4><ul>%s</ul><h4>Reference</h4><ul>%s</ul></nav>') % (
-            up, html.escape(ver), guides, ''.join(eng), ref)
+                '<h3>Guides</h3>%s<h3>Engines</h3>%s</nav>') % (
+            up, html.escape(ver), guides, engines)
 
     for k, p in enumerate(pages):
         depth, src = p['depth'], p['src']
@@ -438,21 +465,23 @@ def build(out, webp=False):
         meta, up = seo[p['path']], '../' * depth
         trail = [('KoniSynth', SITE, SITE), ('Manual', SITE + page_url('index.html'), up + 'index.html')]
         if p['kind'] == 'index':
-            cards = []
+            cards = {group: [] for group, _ in ENGINE_GROUPS}
             for q in pages:
                 if q['kind'] in ('engine', 'sub'):
                     img = first_image(q['md'])
                     shot = '<img src="%s" alt="" loading="lazy">' % link(img, q['src'], 0) if img else ''
                     sub = '<span class="sub">%s</span>' % html.escape(q['parent'].split(' (')[0]) if q['kind'] == 'sub' else ''
-                    cards.append('<a href="%s">%s%s%s</a>' % (q['path'], shot, html.escape(q.get('nav', q['title'])), sub))
+                    cards[q['group']].append('<a href="%s">%s%s%s</a>' % (q['path'], shot, html.escape(q.get('nav', q['title'])), sub))
             first_guide = next((q for q in pages if q['kind'] == 'guide'), None)
             body = ('<h1>KoniSynth %s manual</h1><p>KoniSynth plays a century of synthesizers, drum machines and sound chips, '
                     'from the 1920 theremin to today. New here? Start with <a href="%s">%s</a>. Each engine page opens with its panel and a '
                     'short sheet of measured figures; the method is in <a href="specifications.html">Specifications and '
-                    'method</a>.</p><h2>Guides</h2><div class="cards">%s</div><h2>Engines</h2><div class="cards">%s</div>') % (
+                    'method</a>.</p><h2>Guides</h2><p>In the order to read them, one step at a time.</p>%s<h2>Engines</h2>%s') % (
                 html.escape(ver), first_guide['path'] if first_guide else '#', html.escape(first_guide['title']) if first_guide else '',
-                ''.join('<a href="%s">%s</a>' % (q['path'], html.escape(q['title'])) for q in pages if q['kind'] == 'guide'),
-                ''.join(cards))
+                ''.join('<h3>%s</h3><div class="cards">%s</div>' % (group, ''.join(
+                    '<a href="%s">%s</a>' % (q['path'], html.escape(q['title'])) for q in pages if q['kind'] == 'guide' and q['group'] == group))
+                    for group, _ in GUIDE_GROUPS),
+                ''.join('<h3>%s</h3><div class="cards">%s</div>' % (g, ''.join(c)) for g, c in cards.items()))
         else:
             md = p['md']
             title_line, _, rest = md.partition('\n')

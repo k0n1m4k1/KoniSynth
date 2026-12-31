@@ -14,7 +14,7 @@
   the play hint shown when the preset loads (**Edit play hint...**), or move the computer-keyboard start (**PC keyboard
   starts at ...**).
 - The **KEYS / PAD** switch, at the right end of the scale bar, puts an [X/Y pad](16-xy-pad.md) in place of the piano:
-  continuous pitch and level, for any engine.
+  continuous pitch and level, for any engine. **FOLD**, at the left of its strip, shrinks it to the height of the piano.
 - The **KEYS** tab on the left folds the row; right-click it for Docked, Folded or Floating window.
 
 ## Scale bar
@@ -43,8 +43,9 @@ or any key without wrong notes. The picture above shows this setting.
 - Double-click: PITCH to the centre, MOD to 0.
 - The small label under each wheel shows its MIDI source (`PB` = pitch bend, `1` = CC 1). Right-click a wheel to learn
   another source from your controller, or to clear it.
-- A dimmed wheel has no effect in the current engine. PITCH: Drum Machine, and the Theremin with the Physical model. MOD:
-  every engine except Synth, Omnichord, FM 6-Op, Polivoks, MT-32 and FM-1.
+- A dimmed wheel has no effect in the current engine. PITCH acts in every engine except the Drum
+  Machine and the Theremin with the Physical model. MOD acts in the Synth, Minimoog, Polivoks, Alisa 1387, Yamaha DX7, Bass
+  Station, FM-1, Omnichord, MT-32 and DDSP.
 - The bend range is in the MIDI menu (**MIDI channel, fine tune and bend range...**; 2 semitones by default).
 
 ## MACROS

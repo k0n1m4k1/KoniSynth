@@ -10,7 +10,7 @@ one of them at a time: 24 sounds in all, eight of them at once.
 
 Dumps of its 15 sound EPROMs, 4 KiB each: `21kick`, `snare6`, `hat1a`, `stom5`, `sfltom2`, `stik`, `shake6`, `crash1` to
 `crash4` and `ride2a1` to `ride2a4`. They are recognised by CRC32, or by file name for your own images. Default folder:
-`Documents/KoniSynth/ROMs/DMX`; **ROMs...** in the engine header or **Locate...** in the side panel chooses another.
+`Documents/KoniSynth/ROMs/DMX`; **Locate...** in the side panel chooses another.
 Without them the kit is silent. If some are missing, only their sounds are silent.
 
 ## Panel

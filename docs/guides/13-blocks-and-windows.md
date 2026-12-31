@@ -1,7 +1,7 @@
 # Blocks, floating windows and the effects chain
 
 The KoniSynth window is made of blocks: DISPLAY, BPM, ENGINE, the effect blocks (COLOR, AMPLIFIER, DYNAMICS, MOD FX,
-ENSEMBLE, SPACE, MEDIA FX, OUTPUT), KEYS and, on some engines, PAD. Each block has a vertical **tab** on its left with
+ENSEMBLE, SPACE, MEDIA FX, OUTPUT) and KEYS. Each block has a vertical **tab** on its left with
 its name. This page explains what the tab does and its right-click menu; for what each effect does to the sound, see
 [Effects](15-effects.md).
 
@@ -31,7 +31,7 @@ Which items appear:
 |---|---|
 | COLOR, AMPLIFIER, DYNAMICS, MOD FX, ENSEMBLE, SPACE | All of them. |
 | MEDIA FX, OUTPUT | Docked, Folded, Floating window and Reset. They always come after the chain, in that order: they cannot be moved. |
-| DISPLAY, BPM, ENGINE, KEYS, PAD | Docked, Folded and Floating window. |
+| DISPLAY, BPM, ENGINE, KEYS | Docked, Folded and Floating window. |
 
 The mode of each block and the chain order are remembered with your project; the chain order is also saved with each
 preset.

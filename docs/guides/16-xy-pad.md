@@ -4,6 +4,8 @@ The X/Y pad plays any engine as if it were a theremin: **X is the pitch**, conti
 level**, silent at the bottom. The note sounds exactly at the pitch under your hand, and when you drag it slides without
 starting again.
 
+![The X/Y pad in place of the piano](../images/guides/pad.png)
+
 ## Open it
 
 | Where | How |
@@ -14,6 +16,10 @@ starting again.
 The [Theremin](../engines/theremin.md) keeps its own pad, with its antennas, and has the same options and the same
 menu. On the Drum Machine, and in the Rhythm mode of the MT-32 and the Gravis UltraSound, there is no pitch to slide: the
 pad becomes one strip per sound, and the height is the force of the hit.
+
+![The pad on the Drum Machine: one strip per sound](../images/guides/pad-drums.png)
+
+**FOLD**, at the left of the strip, shrinks the pad to the height of the piano. Click it again to open it.
 
 ## The four keys
 
@@ -51,6 +57,11 @@ The marks are saved with the project by their pitch, so they do not move when yo
 | MIDI Learn, one per axis | A fader, a ribbon or a pedal for X or for Y. For a fine pitch use a 14-bit source. | none |
 | **MIDI Learn joystick (X, then Y)** | Learns both axes in one go: move the stick left or right, let it go for a moment, then move it up or down. The strip tells you when. Valid for all engines. | |
 
+## With a touchpad
+
+A touchpad can play the pad with several fingers, one note per finger. Press **TOUCHPAD** on the strip and choose yours
+the first time. What each system needs: [Playing the pads with a touchpad](../touchpad.md).
+
 ## Good to know
 
 - The level follows the MIDI volume curve: half way up is -12 dB.
@@ -63,6 +74,8 @@ The marks are saved with the project by their pitch, so they do not move when yo
 - Measured: the pitch is within 3 cents of the position on the Synth and the Gravis UltraSound, with five ranges.
 
 ## With the DDSP Neural Network
+
+![The pad with Auto by pitch: one coloured zone for each register](../images/guides/pad-ddsp.png)
 
 - The height does more than the volume: the network hears the level, so a voice sings with more breath and an
   instrument is blown or bowed harder.

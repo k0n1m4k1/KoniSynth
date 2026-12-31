@@ -3,7 +3,7 @@
 The DDSP Neural Network engine (Neural Differentiable DSP) sings and plays bowed and blown instruments with a small
 neural network that runs inside the plugin, on your CPU: five families (voices, strings, brass, woodwinds and
 saxophones), 21 registers from soprano voice to double bass and tuba, polyphonic, with choirs, automatic four-part
-harmony, consonants and an [X/Y pad](../guides/16-xy-pad.md). Nothing is sent to a server and nothing is a recording: every
+harmony, consonants, lyrics and an [X/Y pad](../guides/16-xy-pad.md). Nothing is sent to a server and nothing is a recording: every
 20 ms the network turns the pitch, the loudness and the style of each note into 80 harmonics and a filtered noise, and
 the synthesizer plays them.
 
@@ -40,6 +40,9 @@ You do it once. No account is needed, and nothing has to be unzipped or renamed.
 Would you rather keep the files somewhere else? Press **Load...** and choose one of them: its folder becomes the models
 folder. **Get models...** opens the collection on Hugging Face.
 
+**Several versions of a model?** They can share the folder. **Load...** chooses the one that plays, and KoniSynth
+remembers it.
+
 **No sound?** **Load...** blinks in red while the chosen family has no model: Voices needs the first file, and the other four
 families need the second one. Check that the file name still ends in `.safetensors` and that the download finished.
 
@@ -52,7 +55,7 @@ condition.
 
 ## Controls
 
-One module with three tabs on its left. **Edit...** in a section opens the controls that do not fit. Every control has a tooltip,
+One module with four tabs on its left. All four play together. **Edit...** in a section opens the controls that do not fit. Every control has a tooltip,
 reset, MIDI Learn and automation. Controls with no effect in the current state are dimmed.
 
 ### Model, Voice
@@ -68,6 +71,30 @@ reset, MIDI Learn and automation. Controls with no effect in the current state a
 | Register B, Blend | Second register of the same family, and how much of it. | 0 % |
 | Out of Range | What to do with notes outside the trained range: Off, Warn, Fold Octave. | Warn |
 
+**Which register for which notes?** These are the notes that each one learned. Outside them the network guesses, and the sound loses
+quality.
+
+| Voices | Notes | Strings | Notes | Brass | Notes |
+|---|---|---|---|---|---|
+| Soprano | A#3-D5 | Violin | A3-C#7 | Trumpet | F#3-B5 |
+| Mezzo | A3-C5 | Viola | D#3-D#6 | Horn | G2-D#5 |
+| Countertenor | E3-C5 | Cello | D2-F5 | Trombone | G#2-C5 |
+| Tenor | C#3-F#4 | Double bass | F#1-D4 | Tuba | F#1-A3 |
+| Baritone-Bass | A#2-F4 | | | | |
+
+| Woodwinds | Notes | Saxophones | Notes |
+|---|---|---|---|
+| Flute | D4-A#6 | Soprano sax | A3-D#6 |
+| Oboe | C4-F6 | Alto sax | D3-G#5 |
+| Clarinet | E3-E6 | Tenor sax | A2-D#5 |
+| Bassoon | C2-C5 | Baritone sax | C#2-G4 |
+
+They are averages of the players of each register, without the 5 % of lowest and highest notes. The keyboard of this tab
+marks them. With **Out of Range** on *Fold Octave*, notes outside move by octaves until they fit.
+
+**Blend** works between neighbours: violin and viola, but not violin and cello. In the voices, only between two female or two male
+registers.
+
 ### Articulation, Tone, Voices
 
 ![Second tab: vowels, consonants, techniques, effort, spectrum and voices](../images/engines/ddsp-articulation.png)
@@ -77,11 +104,36 @@ reset, MIDI Learn and automation. Controls with no effect in the current state a
 | From, To, Morph | Two colours and the blend between them. Voices: the vowels a e i o u and *other*; instruments: their playing techniques (strings: normal, mute, sul tasto, sul ponticello, tremolo, spiccato). An LFO, the wheel, aftertouch, velocity or a random value per note can move the morph. | slot 1, slot 4, 0 % |
 | Random Vowel | Voices: another vowel on every key. The notes of a chord share it. | off |
 | CONSONANT | Voices: M, L, R, S, F, P, B, D or Random before the vowel of every key, with its amount. | Off, 100 % |
-| SING | Voices: every note sings its name, do re mi fa sol la si. *Do Re Mi*: C is always do. *Tonal Do*: do is the tonic of the key. | Off |
+| SING | Voices: every note sings its name, do re mi fa sol la si. *Do Re Mi*: C is always do. *Tonal Do*: do is the tonic of the key. *Lyrics*: the text of the [Lyrics tab](#lyrics). | Off |
 | Tech A, Tech B, Blend | Voices: normal, belt, breathy, falsetto, mixed or pharyngeal, and a blend of two. | normal, breathy, 0 % |
 | Effort | Intention, not volume: from soft to loud playing (breath, bow or lip pressure). | 0 |
 | Noise, Bright, Formant, Harmonics | After the network: breath and bow noise, tilt of the harmonics, resonances up or down, and how many harmonics are played. | 0 dB, 0 dB/oct, 0 st, 80 |
 | Voice Mode, Voices | Poly, Mono or Legato; up to 16 notes. | Poly, 8 |
+
+**The techniques of each family.** In the voices, From and To choose vowels, and Tech A and Tech B the way of singing. In the
+instruments, From and To choose the technique, and the two Tech menus rest.
+
+| Family | Techniques |
+|---|---|
+| Voices | normal, belt, breathy, falsetto, mixed, pharyngeal |
+| Strings | normal, mute, sul tasto, sul ponticello, tremolo, spiccato |
+| Brass | normal, straight mute, cup mute, stopped, staccato |
+| Woodwinds | normal, staccato |
+| Saxophones | normal, staccato, breathy |
+
+**What moves the morph?**
+
+| Source | Good for |
+|---|---|
+| LFO, 0.1 to 0.3 Hz | Pads whose vowel never stays still. *Per Voice* gives each note its own movement |
+| Mod wheel | Opening the mouth, or going from normal to tremolo, by hand |
+| Velocity | Soft notes with the mute, hard notes without it |
+| Random | A slightly different vowel in every note of a choir |
+
+**Level, Effort or Velocity?** They are three different things:
+- **Loudness** (velocity, envelope, expression) is how loud the player is. The tone follows it, as much as *Timbre Follow* says.
+- **Effort** is how tense: a soft note can be forced, and a loud one relaxed.
+- **Out Level** is only the volume at the output. It never changes the tone.
 
 ### Pitch, Loudness, Ensemble
 
@@ -97,11 +149,93 @@ reset, MIDI Learn and automation. Controls with no effect in the current state a
 | Ensemble | **Unison**: up to 8 performers per note, each a different one of the register. **SATB**: each note of a chord goes to one of four parts, and each part can be of another family. **SATB + Unison**: both. | off |
 | S, A, T, B | Level of each part (drag up or down). | 0 dB |
 
-![Ensemble section with Auto Harmony in G minor: four singers, one per part](../images/engines/ddsp-ensemble.png)
+![Ensemble section with Auto Harmony in C major: four singers, one per part](../images/engines/ddsp-ensemble.png)
 
 **Auto Harmony** (SATB, *Assign*): play one note at a time and the other three voices follow it in the key and scale
 that you choose. **Lead** is the voice that takes your note, **Follow** (0-1000 ms) makes the others enter later, and
 **Followers** limits them to the voices below. In the panel you can drag any of the four singers: that one leads.
+
+**A choir that does not sound like a copy.** *Cast* decides who sings each layer of the unison:
+
+| Cast | Result |
+|---|---|
+| Round Robin (default) | The performers of the register, in turn. The most natural |
+| Random in Register | Another performer each time |
+| Blend in Register | Mixtures of two of them |
+| Character Only | The same voice in all the layers: a chorus effect, not a choir |
+
+Then set **Detune** (8 ct), **Timing** (20 ms) and **Vib Spread** (30 %). More of the three makes an amateur choir, and less of
+them a studio double. **Width** spreads the layers in stereo.
+
+**Parts of different families.** In SATB, the button of each part (S, A, T, B) chooses its family: a flute on top of three strings, or a trombone under
+three voices. Each family needs its model.
+
+### Lyrics
+
+![Lyrics tab: the text, its syllables and the editor of one syllable](../images/engines/ddsp-lyrics.png)
+
+Voices only. Write a text and each key sings its next syllable.
+
+1. Load a voice, open the **Lyrics** tab and choose **Lyrics** in the row at the top.
+2. Write the text, or press **Example text**. One line is one phrase.
+3. Choose how it is read: Latin, Classical Latin, Spanish or As Written.
+4. Play one key per syllable. The syllable that sounds is marked on the screen.
+
+| Control | What it does | Default |
+|---|---|---|
+| Pronunciation | *Latin*: church pronunciation, with V as a short U. *Classical*: C and G always hard. *Spanish*: Castilian. *As written*: every letter as it is | Latin |
+| Syllable, Word, Phrase | What one key sings. With Word and Phrase, hold the key: it sings to the end and stays on the last vowel | Syllable |
+| Speed | Syllables per second while a held key sings a word or a phrase | 4 /s |
+| Next, Hold | A key pressed before releasing the last one, in Mono, Legato or Auto Harmony: the next syllable, or the same one on another note | Next |
+| In order, Rnd syllable, Rnd word | Follow the text, or pick from Line at random, never the same twice in a row | In order |
+| Loop, Hold, Stop | After the last syllable: back to Line, only the last vowel, or silence | Loop |
+| Line | The line where the text starts. Automate it to choose the phrase | 1 |
+| Rewind | The next key sings the first syllable of Line. Starting the transport does it too | - |
+
+The notes of a chord share the syllable. The text is saved with the project and with the preset, and can have up to
+4000 characters.
+
+**Fit the words to the melody**
+
+| You want | Write | Result |
+|---|---|---|
+| One syllable on two or more notes | `lumen _ _` | lu, me, then the vowel again on each note. The final n waits for the last one |
+| Another split of a word | `um-ras` | um, ras |
+| Sounds with no meaning | `mau pum con leb` | Four syllables, sung as they are |
+| A new phrase | A new line | **Line** and **Phrase** count lines |
+
+**How each language is read**
+
+| Written | Latin | Classical Latin | Spanish |
+|---|---|---|---|
+| ce, ci | che, chi | ke, ki | ze, zi (as in *zapato*) |
+| ge, gi | A soft y | Hard g | The j of *jota* |
+| ae, oe | e | Two vowels in one syllable | Two vowels |
+| gn | nia, as in *agnus* | g + n | g + n |
+| v | A short u | A short u | b |
+| ll, ñ | l + l | l + l | The y of *yo*; ñ is n + i |
+| qu | ku | ku | k |
+| h | Silent | Silent | Silent |
+
+In Spanish, b, d and g are soft between vowels, as in speech, and r is rolled at the start of a word. Accents and capital
+letters are understood in all of them. A diaeresis separates two vowels: *poëta* has three syllables.
+
+**Correct one syllable.** Click it on the screen and choose its letters in **Edit Syllable**: the consonant that starts it,
+a second letter (*tra*, *qua*), the vowel and the consonant that ends it. **Back to the written text** undoes it. If you
+change the text and another syllable takes its place, the correction is not applied to it. **Double-click** a syllable to
+sing from there.
+
+**Consonants not clear enough?** Raise **Amount**, in Edit Syllable. The vowel arrives 10 to 140 ms after the key, because the
+consonant sounds first: p is the shortest and ch, between tied notes, the longest. To place the vowel on the beat in a DAW, play those notes a little earlier.
+
+**Recipes**
+
+- *A choir that sings a hymn*: load **Neural SATB Choir**, choose Lyrics, write one line per phrase and play one chord per
+  syllable.
+- *A chant from one long key*: choose **Phrase**, set Speed to about 3 /s and hold a low note. The next key sings the next line.
+- *Endless vocal texture*: choose **Rnd syllable** and hold chords. With the seed of the project, a bounce repeats the same
+  syllables.
+- *A different verse in each section*: choose **In order** and automate **Line** in the DAW.
 
 ## Playing it
 
@@ -116,6 +250,40 @@ Recipe, a choir with one finger:
 
 Recipe, a string section: load **Neural Strings by Pitch**. Auto by pitch gives the low notes to the double bass and the
 high ones to the violin.
+
+Recipe, a choir pad whose vowel moves:
+1. Load **Neural Vowel Clouds** and hold a chord between A3 and C5.
+2. In Articulation, the LFO moves the morph at 0.12 Hz. Take *To* from o to u for a darker pad.
+3. Raise Release, and the space around it in SPACE.
+
+Recipe, a whisper near the microphone: a Mezzo in Legato, Tech B *breathy* with Blend 100 %, Noise +5 dB, Effort -25, and a Scoop of
+45 ct. It is **Neural Whispered Vocal**.
+
+Recipe, a trumpet that turns brassy when you hit harder: **Neural Trumpet**. *Vel > Effort* is at 80 %, so velocity moves the tension of the
+lips as well as the volume.
+
+Recipe, medieval monks: **Neural Gregorian Choir**: eight low voices in unison, one line at a time, almost without vibrato. Write a Latin
+text in Lyrics and choose *Phrase* to sing each line with one key.
+
+### Make it sound played
+
+A network does not play by itself. What you send to it makes the difference:
+1. **Draw CC11**, or use a pedal or a breath controller, in every long note: a swell and a fall. It is the change that helps most.
+2. **Overlap the notes** of a phrase in Legato, and separate them where the player would breathe.
+3. **Vibrato late**: Delay between 250 and 500 ms. Add more with the wheel at the end of the notes.
+4. **Leave room to breathe**: no singer holds four bars at full level.
+5. **Stay in the range** marked on the keyboard, and choose the register that has your notes in the middle.
+
+### If something sounds wrong
+
+| You notice | Try |
+|---|---|
+| Thin or strange high notes | Another register, or *Fold Octave* |
+| A synthetic, still tone | Expression in CC11, Drift 5 to 8 ct, a little Vib Var in *Edit...* |
+| Too much breath or hiss | Noise down, from -6 dB |
+| Slow attacks | Attack 20 to 40 ms. With consonants, play the notes a little earlier |
+| Clicks or a full CPU | Fewer performers, Max Inst lower, Harmonics 50, or freeze the track |
+| CONSONANT, Random Vowel or the vowels do nothing | SING is on: Do Re Mi and Lyrics take their place |
 
 **The step sequencer** with its [Legato](../guides/04-seq.md) switch slurs the steps, as a singer does.
 
@@ -174,7 +342,9 @@ system. It is saved with the project.
 
 ## Limitations
 
-- Voices sing vowels, eight consonants and the names of the notes: there are no lyrics and no speech.
+- Lyrics are read in Latin or Spanish, or letter by letter. There are no rules for English or other languages, and there
+  is no speech.
+- Syllables with a dashed outline are sung with the nearest sounds. The Spanish ñ is sung as n + i.
 - Notes far from the trained range of a register are guesses of the network and lose quality. The voices rarely went below
   A#2 or above D5 in training.
 - Sustained instruments only: no pizzicato and no harmonics.
@@ -210,7 +380,7 @@ the results and the file `TRAINING-DECISIONS.md`, with the measurement behind ev
 | Memory | +49 MiB with the fp16 models |
 | Voices | up to 16 notes, 64 network instances (notes x performers) |
 | Fidelity | The network in KoniSynth matches the reference implementation within 1.3e-5; the timbre is that of the models |
-| Key limits | Needs the model files; no lyrics; sustained instruments only |
+| Key limits | Needs the model files; lyrics in Latin and Spanish only; sustained instruments only |
 
 What the figures mean: **CPU** is the share of one processor core the engine uses while it plays (100 % would be a whole
 core; lower is lighter). **Latency** is how late the sound comes after the note. **Memory** is what using the engine adds
@@ -225,7 +395,7 @@ to a plugin instance. The method and the test computer are in the [Specification
 | Memory | +49 MiB | Measured: peak private memory with both fp16 models loaded, against the Synth |
 | Latency reported to the DAW | 0 samples | Calculated: no look-ahead. The first two frames are computed when the note arrives |
 | Noise filter | 1.45 ms | Calculated: half of its 128 taps at 44.1 kHz; only the breath and bow noise, not the harmonics |
-| Consonants | the vowel arrives 10 to 115 ms after the key | By design; only with CONSONANT or SING |
+| Consonants | the vowel arrives 10 to 140 ms after the key | By design; only with CONSONANT, SING or Lyrics |
 | Controllers | 0 to 20 ms, plus the interpolation | Calculated: the network reads them once per frame |
 | Network | 2.34 million parameters per family, 50 frames per second | From the model pages |
 

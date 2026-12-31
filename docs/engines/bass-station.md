@@ -95,6 +95,21 @@ ENV 2, envelope 2 DECAY 3.8 and VELOCITY 5, PORTAMENTO 2.5, TRIGGERING = AUTOGLI
 **Sync lead** (as "Bass Station Sync Lead"): SYNC on, MIX at OSC2, SEMI-TONE 7, OSCILLATOR = 2, ENVELOPE +4, envelope 2
 DECAY 5.5.
 
+**Chords and strings**: turn POLY MODE on, MIX 5, DETUNE 0.4, envelope 1 ATTACK 5 and RELEASE 5. Each note is a whole Rack.
+
+**A drum loop through its filter**: choose an audio input, or a track of the DAW, as explained in
+[Mixer, audio input and vocoder](../guides/12-mixer-and-vocoder.md). Turn External input on and MIX towards EXT., hold a note and
+move FREQUENCY. The note opens the volume envelope: without it nothing is heard.
+
+### If something does not respond
+
+| You notice | Why |
+|---|---|
+| The LFO knob does nothing | LFO SPEED is at 0, or MOD SOURCE and OSCILLATOR are on the other choice. They only choose what the knobs edit. |
+| PORTAMENTO does nothing | TRIGGERING is on AUTOGLIDE: only overlapped notes glide. |
+| PULSE WIDTH does nothing | The oscillator is on SAW. |
+| An ENV 2 with negative MOD DEPTH does nothing | CUT-OFF is on 12 dB: there it only opens the filter. |
+
 ## Faithful details
 
 - **Control rate**: the envelopes, the LFO and the glide advance every 4 ms, and the eight control voltages are 12 bits
@@ -177,6 +192,8 @@ referred to artists or works were replaced. The others are KoniSynth's own.
 - Sounds in SysEx files cannot be loaded from the panel yet.
 
 ## Specifications
+
+![Novation Bass Station Rack panel](../images/engines/bass-station.png)
 
 | Item | Value | Notes |
 |---|---|---|

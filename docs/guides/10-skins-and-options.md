@@ -26,7 +26,7 @@ of the display screen; you can change the screen style afterwards with a right-c
 ## The Options menu
 
 In the standalone, **Options** is the button at the top left of the window's title bar. In a plugin, right-click the
-KoniSynth title in the top bar for the same menu without the first three items (a plain click on the title opens About).
+KoniSynth title in the top bar for the same menu without the first four items (a plain click on the title opens About).
 
 | Item | What it does |
 |---|---|
@@ -37,6 +37,7 @@ KoniSynth title in the top bar for the same menu without the first three items (
 | **Tuning** > | Microtuning (below). It reads **Tuning (microtonal)** while a Scala scale or an MTS-ESP master is in use. |
 | **Randomness** > | Reproducible or free randomness, and a new seed (below). |
 | **Skin** > | The five skins. |
+| **Keep panel proportions** | On (the default): the panel of each engine keeps the shape of the original front panel, with empty space around it. Off: it stretches to fill the window. It does not affect the Synth. |
 | **Agent (MCP)...** | Connects an AI assistant to KoniSynth through the MCP bridge. Off by default; no port is open while it is off. While it is on, the item shows its port, for example "Agent (MCP): on, port ...". |
 | **MinimalDAW mode** | Switches to a light window with only the engine, the presets and PANIC, for a DAW or the stage. See [MinimalDAW](14-minimaldaw.md). |
 | **About KoniSynth...** | Version, license (GNU AGPLv3) and acknowledgements. |

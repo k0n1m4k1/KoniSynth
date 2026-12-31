@@ -15,7 +15,7 @@
 
 **Open-source synth lab with circuit- and firmware-accurate emulations of the Moog Minimoog Model D, Stylophone, Yamaha DX7, Casio VL-1,
 Polivoks, Nintendo NES and Game Boy chips, Suzuki Omnichord, Sega Mega Drive (YM2612 and YM3438 FM), Roland
-TR-606/TR-707/TR-808/TR-909, M-VAVE FM-1 and others.** Nineteen engines spanning a century of electronic instruments,
+TR-606/TR-707/TR-808/TR-909, M-VAVE FM-1 and others.** Twenty-two engines spanning a century of electronic instruments,
 from the 1920 theremin to a 2026 FM synth, in one free plugin: **VST3**, **CLAP** and **standalone**, on **Windows**
 and **Linux**, and on **macOS** with an **Audio Unit** for Logic Pro: see [macOS](#macos).
 
@@ -30,7 +30,7 @@ and **Linux**, and on **macOS** with an **Audio Unit** for Logic Pro: see [macOS
 - **A synth of its own.** The Synth engine is not an emulation: a Moog-style ladder, 14 filters, unison, wavetable, samples,
   physical models, analog drift, an 8-slot matrix and MPE.
 - **Neural voices and instruments, on your CPU.** Singers, strings, brass, woodwinds and saxophones from a small neural network
-  that plays live from MIDI, with no server: consonants, four-part harmony from one finger, and
+  that plays live from MIDI, with no server: lyrics in Latin and Spanish, four-part harmony from one finger, and
   [open models](https://huggingface.co/collections/k0n1m4k1/konisynth-ddsp-neural-network-6b2c10a3ea31c1066d8dc6d4) of our own.
 - **Play any MIDI file, and render it.** A built-in MIDI player with a play-along mode, and **Render Stems**: one WAV per
   track, each with its own preset, faster than real time.
@@ -61,28 +61,32 @@ Each engine opens its own panel, laid out like the original front panel:
 
 | Engine | What it is | Manual |
 |---|---|---|
+| **Synthesizers** |  |  |
 | Synth | KoniSynth's own analog-style synth: oscillator, wavetable, sample and Math Models (12 physical and stochastic models), Osc 2 and Osc 3, noise, complex oscillator, 14 filters, matrix | [synth.md](docs/engines/synth.md), [maths.md](docs/engines/maths.md) |
-| Theremin | Physical model of the theremin (pitch and volume antennas) with its own pad; also playable from MIDI | [theremin.md](docs/engines/theremin.md) |
+| Moog Minimoog Model C/D | The Minimoog from the service manual's schematics: Model D (1970), Model D (1978) and the 1970 Model C prototype; three oscillators, mixer overdrive, transistor ladder, the 44 patch sheets of the reissue's manual and 49 of the 1974 Sound Charts | [minimoog.md](docs/engines/minimoog.md) |
 | Casio VL-1 | The 1979 VL-Tone: its sounds, ADSR digits, rhythms and LCD | [casio-vl1.md](docs/engines/casio-vl1.md) |
+| Aelita | The Soviet Aelita: three voices, unison in four octaves, strings effect and a 4-pole filter, with the 15 sound charts of its manual | [aelita.md](docs/engines/aelita.md) |
+| Polivoks | The Soviet Polivoks synthesizer | [polivoks.md](docs/engines/polivoks.md) |
+| Alisa 1377 and 1387 | Two Soviet synthesizers with one name: a wave folder on the 1377, two generators with sync on the 1387 | [alisa.md](docs/engines/alisa.md) |
+| Yamaha DX7 (FM 6-Op) | Six-operator FM with the OPS chip arithmetic: 32 algorithms, pitch envelope, firmware pitch bend, display; loads DX7 SysEx banks | [fm-6op.md](docs/engines/fm-6op.md) |
+| Novation Bass Station Rack | The 1994 analogue bass module: the laws of its firmware and the equations of its circuit, with its 40 factory programs | [bass-station.md](docs/engines/bass-station.md) |
+| M-VAVE FM-1 | Runs the FM-1's own `.fwsc` firmware on an emulated CPU, with its 240 x 240 screen; **bring your own firmware** (stock or community), none is included; it starts with *None* until you choose one in *Firmware* | (manual pending; figures in [specifications.md](docs/specifications.md)) |
+| **Instruments** |  |  |
+| Theremin | Physical model of the theremin (pitch and volume antennas) with its own pad; also playable from MIDI | [theremin.md](docs/engines/theremin.md) |
+| ANS | The photoelectronic ANS synthesizer: draw the score | [ans.md](docs/engines/ans.md) |
 | Stylophone | The 1968 stylus organ (20 keys), the S-1 reissue and the experimental Gen X-2, with a gold-plate pad | [stylophone.md](docs/engines/stylophone.md) |
 | Omnichord | Suzuki Omnichord OM-27 and OM-84, modelled from their schematics: chord buttons, strum plate and rhythms | [omnichord.md](docs/engines/omnichord.md) |
-| Drum Machine | Nine rhythm machines, each with its own panel: Mini Pops 7, PAiA 3750, CR-78, TR-808, Oberheim DMX, TR-606, TR-909, TR-707 and TR-727, with their pattern memories. The DMX, TR-707 and TR-727 sounds (and the 909 hi-hats and cymbals) play from your own ROM dumps | [drum-machine.md](docs/engines/drum-machine.md) |
-| Yamaha DX7 (FM 6-Op) | Six-operator FM with the OPS chip arithmetic: 32 algorithms, pitch envelope, firmware pitch bend, display; loads DX7 SysEx banks | [fm-6op.md](docs/engines/fm-6op.md) |
+| Drum Machine | Ten rhythm machines, each with its own panel: Mini Pops 7, PAiA 3750, CR-78, TR-808, Oberheim DMX, TR-606, Simmons SDS-V, TR-909, TR-707 and TR-727, with their pattern memories. The DMX, TR-707 and TR-727 sounds (and the hi-hats and cymbals of the SDS-V and the 909) play from your own ROM dumps | [drum-machine.md](docs/engines/drum-machine.md) |
+| **Consoles** |  |  |
 | 8-Bit/DPCM | 2A03 (NTSC/PAL), Famicom with VRC6, Game Boy / Color, with frame macros | [chip-8bit.md](docs/engines/chip-8bit.md) |
-| Polivoks | The Soviet Polivoks synthesizer | [polivoks.md](docs/engines/polivoks.md) |
-| Moog Minimoog Model C/D | The Minimoog from the service manual's schematics: Model D (1970), Model D (1978) and the 1970 Model C prototype; three oscillators, mixer overdrive, transistor ladder, the 44 patch sheets of the reissue's manual and 49 of the 1974 Sound Charts | [minimoog.md](docs/engines/minimoog.md) |
-| Aelita | The Soviet Aelita: three voices, unison in four octaves, strings effect and a 4-pole filter, with the 15 sound charts of its manual | [aelita.md](docs/engines/aelita.md) |
-| Alisa 1377 and 1387 | Two Soviet synthesizers with one name: a wave folder on the 1377, two generators with sync on the 1387 | [alisa.md](docs/engines/alisa.md) |
-| Novation Bass Station Rack | The 1994 analogue bass module: the laws of its firmware and the equations of its circuit, with its 40 factory programs | [bass-station.md](docs/engines/bass-station.md) |
-| ANS | The photoelectronic ANS synthesizer: draw the score | [ans.md](docs/engines/ans.md) |
 | Mega Drive | YM2612 / YM3438 FM + SN76489 PSG + DAC | [mega-drive.md](docs/engines/mega-drive.md) |
 | SNES | S-DSP: BRR samples, Gaussian interpolation, echo with FIR | [snes.md](docs/engines/snes.md) |
 | N64 | RSP + libultra: VADPCM, resampling and its effects | [n64.md](docs/engines/n64.md) |
+| **Computers** |  |  |
 | OPL | YM3526 (OPL), YM3812 (OPL2), YMF262 (OPL3, with the AdLib Gold surround and tone stage), YM2413 (OPLL) and Konami VRC7; rhythm mode and General MIDI | [opl.md](docs/engines/opl.md) |
 | Roland MT-32 | MT-32 / CM-32L through Munt, with **your own ROMs**; its LCD and named patch list | [mt32.md](docs/engines/mt32.md) |
 | Gravis UltraSound | GF1 wavetable chip (Classic, MAX, Extreme) with **your own patches**: output rate set by the active voices, logarithmic volume ramps, card memory | [gravis-ultrasound.md](docs/engines/gravis-ultrasound.md) |
-| M-VAVE FM-1 | Runs the FM-1's own `.fwsc` firmware on an emulated CPU, with its 240 x 240 screen; **bring your own firmware** (stock or community), none is included; it starts with *None* until you choose one in *Firmware* | (manual pending; figures in [specifications.md](docs/specifications.md)) |
-| DDSP Neural Network | Voices, strings, brass, woodwinds and saxophones from a small neural network (DDSP, 2020), with choirs, Auto Harmony, consonants and solfège; **bring the model files**, a free download from [Hugging Face](https://huggingface.co/collections/k0n1m4k1/konisynth-ddsp-neural-network-6b2c10a3ea31c1066d8dc6d4) (non-commercial licence) | [ddsp.md](docs/engines/ddsp.md) |
+| DDSP Neural Network | Voices, strings, brass, woodwinds and saxophones from a small neural network (DDSP, 2020), with choirs, Auto Harmony, consonants, solfège and lyrics; **bring the model files**, a free download from [Hugging Face](https://huggingface.co/collections/k0n1m4k1/konisynth-ddsp-neural-network-6b2c10a3ea31c1066d8dc6d4) (non-commercial licence) | [ddsp.md](docs/engines/ddsp.md) |
 
 ## Features
 
@@ -109,7 +113,7 @@ Each engine opens its own panel, laid out like the original front panel:
 - Arpeggiator, step sequencer (up to 32 steps), chord memory (one-finger chords, learned from your keyboard), 8 macros, MIDI Learn on every knob, on the transport buttons and on every button of the drum machines, numpad keys for live playing, undo/redo.
   The first three live next to the on-screen keyboard (see [Arpeggiator, sequencer and chord memory](#arpeggiator-sequencer-and-chord-memory)).
 - X/Y pad for every engine in place of the piano: continuous pitch and level, with snap, hold, automatic transitions and
-  routes of marks ([guide](docs/guides/16-xy-pad.md)).
+  routes of marks ([guide](docs/guides/16-xy-pad.md)). A [touchpad](docs/touchpad.md) plays it with several fingers.
 - Transpose and a scale quantizer (14 scales) under the on-screen keyboard; the computer keyboard plays too.
 - Fine tune, Scala `.scl`/`.kbm` microtuning and MTS-ESP.
 - Audio input through the effects, or as the modulator of a vocoder (VP-330 with 10 bands, 16 or 32 bands).
@@ -147,7 +151,7 @@ Each engine opens its own panel, laid out like the original front panel:
    -40 dB within 25 %, spectral centroid within 25 %, octave bands within 6 dB, pitch within 25 cents), and recreated
    presets were chosen in A/B/C listening tests. Presets are levelled by loudness to -18 LUFS.
 4. **Optimise and test.** CPU, memory and latency are measured per engine ([specifications](docs/specifications.md)),
-   with no added latency by default. 16 test suites check every build, and the plugin is checked with pluginval and the
+   with no added latency by default. 21 test suites check every build, and the plugin is checked with pluginval and the
    CLAP validator.
 
 ## Installation
@@ -374,7 +378,9 @@ generator and the fixes that change the sound.
 | `test_tr707.py` | TR-707 with synthetic ROMs: sound regions, choke pairs, key maps, sliders, pattern memory; silent without ROMs |
 | `test_tr727.py` | TR-727 silent without ROMs; with `KONI_TR727_ROMS_REAL` each pad plays its region |
 | `test_dmx.py` | Oberheim DMX with synthetic ROMs: clocks, lengths, levels, stereo places, tuning, key maps, sequencer; silent without ROMs |
-| `test_drum_outputs.py` | Separate outputs of the nine rhythm machines: each instrument on its track, the tracks add up to the mix, nothing changes while they are off |
+| `test_sdsv.py` | Simmons SDS-V: key map, memories, mixer, stereo output, pedal, force of the hits, kit level; hi-hat and cymbal silent without EPROMs |
+| `test_aelita.py`, `test_alisa.py` | Aelita and Alisa: every control reaches the engine, note priority, Poly mode, tuning, velocity and sustain pedal |
+| `test_drum_outputs.py` | Separate outputs of the ten rhythm machines: each instrument on its track, the tracks add up to the mix, nothing changes while they are off |
 | `test_panic.py` | PANIC silences every engine and effect tail, and stops the rhythms that play on their own |
 | `test_sequencer.py` | Sequencer Legato: overlapping steps, repeated notes, TIE, rests and chords |
 | `test_extremes.py` | Synth phases at extreme pitch and modulation, and no stuck notes after All Notes Off |

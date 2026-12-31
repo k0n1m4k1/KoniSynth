@@ -77,6 +77,34 @@ Reset. Knobs go from 0 to 10 unless stated.
   fades out. Press it to hear them hold.
 - **No vibrato**: the 1377 needs LFO On; the 1387 needs the modulation wheel up.
 
+### Recipes
+
+**Squelchy bass (1377)**: Saw, Octave Up +1, Cutoff 5, Resonance 6.6, Filter Contour On, Filter Decay 4.8, Decay 6, Sustain 7,
+Release 3 and Portamento 1.5. Take the resonance near 7, where the whistle starts, but not past it.
+
+**Lead that gets duller as it fades (1377)**: only the fourth wave (Harmonics On, Saw off), Harmonics 5, Cutoff 8.5, Attack 2,
+Decay 7, Release 5. For vibrato, LFO On, LFO Rate 8.5 and FM 1.2. The folds follow the volume, so a long note loses its edge.
+
+**Strings (1377)**: only Pulse, Pulse Width 4, PWM 6, LFO On, LFO Rate 5.5, Cutoff 9.7, Attack 6.5, Decay 8.5, Release 7.5. For
+chords, turn Poly on.
+
+**Sync lead (1387)**: Sync on, Generator 1 at 6, Generator 2 at 9, Interval 5.5, Cutoff 9.5, Filter Contour On with Amount +7,
+Filter Decay 8.5 and Resonance 3. Move Interval while you play: the tone jumps between harmonics.
+
+**Deep bass (1387)**: Subharmonic on, Register 16', Cutoff 8.5, Resonance 4, Filter Contour On with Amount +6 and Filter Decay 5.5.
+
+**Wind (1387)**: Generator 1 at 0, Noise 8, Resonance 7, Attack 8, Release 9, LFO Rate 2, Filter Vibrato 5 and Modulation To
+Filter. Hold a note and move the modulation wheel for the gusts.
+
+### Which one to choose
+
+| | 1377 | 1387 |
+|---|---|---|
+| Oscillators | One, with four waves | Two, with sync and one octave below |
+| Contours | Two of four stages | Filter: attack and decay. Volume: with Sustain on or off |
+| Best at | Squelchy basses, folded leads, reeds | Sync leads, fifths, wind and drums |
+| Note that sounds | The lowest key held | The highest key held |
+
 ## Faithful details
 
 - **The saw is half a ramp and half silence**, with strong even harmonics, as the manual of the 1377 describes.
@@ -125,6 +153,10 @@ They are KoniSynth's own: no sound charts of either instrument were found.
 - There is no measurement of a unit with known knob positions: the recordings used do not say how they were set.
 
 ## Specifications
+
+![Alisa 1377 panel](../images/engines/alisa.png)
+
+![Alisa 1387 panel](../images/engines/alisa-1387.png)
 
 | Item | Value | Notes |
 |---|---|---|

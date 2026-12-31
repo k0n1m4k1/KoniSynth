@@ -42,16 +42,21 @@ Paths are relative to `Source/`. All of them also need `Params`, except the VL-1
 
 | Engine | Files | Declared before | Notes |
 |---|---|---|---|
-| Theremin | `Engines/Theremin.h` | Nothing else | The simplest one to start with |
-| Stylophone | `Engines/Stylophone.h` | `oscillator` and `polyBlep` (`Dsp/OscillatorCore.h`), `KoniTuning` | |
-| Polivoks | `Engines/Polivoks.h` | `oscillator`, `KoniTuning` | Uses `juce::dsp::Oversampling` |
-| ANS | `Engines/Ans.h` | `DataSlot` | The score is a drawing supplied from outside |
+| Minimoog Model D | `Engines/Minimoog.h` | `oscillator`, `polyBlep`, `KoniTuning` | |
 | Casio VL-1 | `Engines/VL1.h`, `Engines/VL1Demo.h` | `polyBlep`, `Dsp/StepClock.h`, `KoniTuning`, rhythms | |
 | VL-1 calculator | `Engines/VL1Calculator.h` | Nothing else | Independent of the sound |
+| Aelita | `Engines/Aelita.h` (circuit), `Engines/AelitaEngine.h` (MIDI and parameters) | The circuit includes what it needs | |
+| Polivoks | `Engines/Polivoks.h` | `oscillator`, `KoniTuning` | Uses `juce::dsp::Oversampling` |
+| Alisa 1377 and 1387 | `Engines/Alisa.h`, `Engines/Alisa1377.h`, `Engines/Alisa1387.h` (circuit), `Engines/AlisaEngine.h` (MIDI and parameters) | The circuit includes what it needs | |
+| Bass Station Rack | `Engines/BassStation.h` (circuit and control board), `Engines/BassStationEngine.h` (MIDI and parameters) | The circuit includes what it needs | |
+| Theremin | `Engines/Theremin.h` | Nothing else | The simplest one to start with |
+| ANS | `Engines/Ans.h` | `DataSlot` | The score is a drawing supplied from outside |
+| Stylophone | `Engines/Stylophone.h` | `oscillator` and `polyBlep` (`Dsp/OscillatorCore.h`), `KoniTuning` | |
 | Omnichord | `Engines/Omnichord.h` | `oscillator`, `Dsp/Biquad.h`, `Dsp/StepClock.h`, `KoniTuning`, rhythms | |
-| Drum Machine | `Engines/DrumMachine.h`, `Engines/Dmx.h`, `Engines/PaiaSequencer.h`, `Engines/Cr78Rhythms.h` | `oscillator`, `Dsp/OnePole.h`, `Dsp/Biquad.h`, `Dsp/BlepBuffer.h`, `Dsp/StepClock.h`, `DataSlot`, rhythms | The DMX, the TR-909 hats and cymbals, the TR-707 and the TR-727 need ROMs supplied by the user |
-| Minimoog Model D | `Engines/Minimoog.h` | `oscillator`, `polyBlep`, `KoniTuning` | |
+| Drum Machine | `Engines/DrumMachine.h`, `Engines/Dmx.h`, `Engines/Sdsv.h`, `Engines/PaiaSequencer.h`, `Engines/Cr78Rhythms.h` | `oscillator`, `Dsp/OnePole.h`, `Dsp/Biquad.h`, `Dsp/BlepBuffer.h`, `Dsp/StepClock.h`, `DataSlot`, rhythms | The DMX, the SDS-V hi-hat and cymbal, the TR-909 hats and cymbals, the TR-707 and the TR-727 need ROMs supplied by the user |
+| Simmons SDS-V alone | `Engines/Sdsv.h` | `Dsp/BlepBuffer.h`, `Dsp/OnePole.h`, `Dsp/RandomClock.h` (it includes them) | The circuit model, without the Drum Machine |
 | OPL | `Engines/Opl.h`, `Engines/OplGold.h`, `Engines/OplGmBank.h` | `Dsp/SincResampler.h`, `KoniTuning` | Includes third-party material |
+| DDSP Neural Network | `Engines/Ddsp*.h`, `Midi/PadHand.h` | `Params`, `KoniTuning`, `KoniRandom`, `simdActive` | Needs the model files |
 
 "Rhythms" means `Engines/RhythmPatterns.h` and `Engines/UserRhythms.h`. The built-in patterns are plain data in the first
 one. The second reads the user's MIDI files and can be left out.
