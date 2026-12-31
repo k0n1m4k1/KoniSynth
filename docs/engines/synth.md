@@ -6,7 +6,7 @@ Model D units. It does not emulate a specific instrument: it is a subtractive de
 four summed sources (a minBLEP oscillator with unison, a wavetable, a
 sample player and Math Models, physical models such as plucked and bowed strings, winds, bars and shakers), a Buchla 259-style complex oscillator, a second oscillator
 (classic and mixed waves, its own wavetable or its own sample file), a third oscillator that grows from the classic sub,
-noise (white, pink, the 8-bit LFSR and crackle, with tone, a tuned band and its own envelope), 14 filter modes, per-voice saturation before or after the filter, analog RC or
+noise (white, pink, the 8-bit LFSR and crackle, with tone, a tuned band and its own envelope), 16 filter modes, per-voice saturation before or after the filter, analog RC or
 linear envelopes, two tempo-synced LFOs, an 8-slot modulation matrix (14 sources, 22 destinations), MPE and polyphonic
 aftertouch, and an analog-style drift model with per-note or per-voice-card tolerances. Unison runs on AVX2 where the
 processor has it. Use it for basses, leads, pads, keys, plucks, sound effects and anything the emulated engines do not cover.
@@ -332,7 +332,7 @@ Notes on **Mod Src** = Osc 2 or Osc 3:
 
 ### Source tabs: Osc 2, Osc 3, Noise
 
-A second group of tabs with the same behaviour: all three sound together with Osc 1, Wavetable, Sample and String; each
+A second group of tabs with the same behaviour: all three sound together with Osc 1, Wavetable, Sample and Math Models; each
 tab has its own level, LED and **Mute / Solo** (right-click). Solo is shared by both groups: soloing any source leaves
 only that one sounding, and removing the solo brings every source back to its own Mute (solo does not change the mutes
 and is not saved). The LED is lit only while the source really sounds (level above 0, not muted, not silenced by
@@ -832,5 +832,5 @@ the same Init chord gives 4.01 % here against 3.30 % there. Compare them within 
 
 - The Synth is KoniSynth's own design; it does not emulate a specific instrument.
 - Super Saw: band-limited saws, without the aliasing of the JP-8000.
-- Estimated: the thermal scale error after the AS3310 envelope model.
+- Estimated: the thermal scale error after the AS3310 exponential converter's compensation.
 - See [Limitations](#limitations) above.

@@ -207,7 +207,7 @@ Known differences from the original:
 | | |
 |---|---|
 | CPU | 0.87 % (1 note), 0.97 % (8-note chord) of one core |
-| Latency | 4 samples (0.083 ms at 48 kHz) reported to the DAW; internal The same 4 samples |
+| Latency | 4 samples (0.083 ms at 48 kHz) reported to the DAW, the same as the internal delay |
 | Memory | no measurable increase (<= 0.1 MiB) |
 | Voices | 2 (Duo: high note on VCO 1, low on VCO 2) |
 | Fidelity | LFO, envelopes and filter from the Soviet service schematic, checked against recordings |

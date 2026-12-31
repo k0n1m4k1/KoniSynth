@@ -277,7 +277,7 @@ Chosen inside the [OPL](opl.md) engine, in its **MODEL** menu.
 | Fidelity | ymfm for the YM3526 and the YM3014 DAC |
 | Key limits | Not compared with recordings |
 
-The first chip of the family: 9 two-operator FM voices, sine wave only, mono (Y8950 and early boards).
+The first chip of the family: 9 two-operator FM voices, sine wave only, mono (arcade boards and the Commodore 64 Sound Expander).
 
 | Item | Value | Notes |
 |---|---|---|

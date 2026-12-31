@@ -74,7 +74,7 @@ the sound (`VL-1 Piano`), the ones programmed with an ADSR code start with `VL-1
 ### Display
 
 The VL-1's 7-segment LCD in its dark bezel (CASIO VL-TONE above, ELECTRONIC MUSICAL INSTRUMENT VL-1 below), drawn after
-the figures of its manual (8 digits plus one position on the left), It takes the place of the speaker grille, so the 9 positions show large. The MODE
+the figures of its manual (8 digits plus one position on the left). It takes the place of the speaker grille, so the 9 positions show large. The MODE
 switch selects the mode:
 
 - **PLAY** (default): the keyboard plays notes.

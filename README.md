@@ -27,7 +27,7 @@ and **Linux**, and on **macOS** with an **Audio Unit** for Logic Pro: see [macOS
   like a first-generation unit; the YM2612 has its ladder effect. Anything nicer than the original is an option, off by default.
 - **Sound cards and consoles of the 90s.** AdLib, Sound Blaster and AdLib Gold (OPL), Gravis UltraSound, Roland MT-32,
   Mega Drive, SNES, N64, NES and Game Boy, each with the chip's own limits.
-- **A synth of its own.** The Synth engine is not an emulation: a Moog-style ladder, 14 filters, unison, wavetable, samples,
+- **A synth of its own.** The Synth engine is not an emulation: a Moog-style ladder, 16 filters, unison, wavetable, samples,
   physical models, analog drift, an 8-slot matrix and MPE.
 - **Neural voices and instruments, on your CPU.** Singers, strings, brass, woodwinds and saxophones from a small neural network
   that plays live from MIDI, with no server: lyrics in Latin and Spanish, four-part harmony from one finger, and
@@ -62,7 +62,7 @@ Each engine opens its own panel, laid out like the original front panel:
 | Engine | What it is | Manual |
 |---|---|---|
 | **Synthesizers** |  |  |
-| Synth | KoniSynth's own analog-style synth: oscillator, wavetable, sample and Math Models (12 physical and stochastic models), Osc 2 and Osc 3, noise, complex oscillator, 14 filters, matrix | [synth.md](docs/engines/synth.md), [maths.md](docs/engines/maths.md) |
+| Synth | KoniSynth's own analog-style synth: oscillator, wavetable, sample and Math Models (12 physical and stochastic models), Osc 2 and Osc 3, noise, complex oscillator, 16 filters, matrix | [synth.md](docs/engines/synth.md), [maths.md](docs/engines/maths.md) |
 | Moog Minimoog Model C/D | The Minimoog from the service manual's schematics: Model D (1970), Model D (1978) and the 1970 Model C prototype; three oscillators, mixer overdrive, transistor ladder, the 44 patch sheets of the reissue's manual and 49 of the 1974 Sound Charts | [minimoog.md](docs/engines/minimoog.md) |
 | Casio VL-1 | The 1979 VL-Tone: its sounds, ADSR digits, rhythms and LCD | [casio-vl1.md](docs/engines/casio-vl1.md) |
 | Aelita | The Soviet Aelita: three voices, unison in four octaves, strings effect and a 4-pole filter, with the 15 sound charts of its manual | [aelita.md](docs/engines/aelita.md) |
@@ -93,7 +93,7 @@ Each engine opens its own panel, laid out like the original front panel:
 **Synth engine**
 - Four summed sources (oscillator, wavetable in the Serum format, sample, Math Models), plus Osc 2, Osc 3 and Noise.
 - Minimoog Tri-Saw, Prophet-5 and Juno-106 wave mixes, and analog triangles measured on two Model D units.
-- Ladder filter with three anti-aliasing qualities, 14 filter models, per-voice saturation before or after the filter.
+- Ladder filter with three anti-aliasing qualities, 16 filter models, per-voice saturation before or after the filter.
 - Analog RC envelopes, 1/f drift, two tempo-synced LFOs, an 8-slot matrix, MPE, polyphonic aftertouch, a mixer per source.
 - Editable displays: waveform, filter response, envelopes, LFOs. Details: [synth.md](docs/engines/synth.md).
 

@@ -23,7 +23,11 @@
 #      genera web/make_assets.py) y sitemap.xml con todas las páginas
 # Título y descripción de cada página para los buscadores: web/manual-seo.json (opcionales: h1, título visible, y lead,
 # primer párrafo). Una página nueva necesita su entrada: la generación falla si falta o sobra alguna.
+# Idiomas: tools/site_i18n.py. Cada texto pasa por el catálogo de su idioma justo antes de convertirse a HTML. Las
+# anclas y las rutas salen siempre del original en inglés. Para traducir lo nuevo: tools/site_texts.py.
 import html, json, os, re, shutil, struct, sys
+
+import site_i18n as i18n
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCS = os.path.join(ROOT, 'docs')
@@ -92,6 +96,11 @@ nav{width:260px;flex:none;background:var(--side);border-right:1px solid var(--li
 nav .brand{font-weight:700;font-size:17px;margin:0}
 nav .brand a{color:var(--fg);text-decoration:none}
 nav .ver{color:var(--muted);font-size:12px;margin:0 0 12px}
+nav .lang{margin:0 0 6px;font-size:13px}
+nav .lang summary{cursor:pointer;padding:3px 0}
+nav .lang img{display:inline-block;vertical-align:-2px;margin-right:7px;border:1px solid var(--line)}
+nav .lang ul{padding:2px 0 4px}
+nav .lang li a[aria-current]{font-weight:700}
 nav h3{margin:22px 0 0;font-size:15px;border-bottom:1px solid var(--line);padding-bottom:3px}
 nav h4{margin:16px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 nav ul{list-style:none;margin:0;padding:0}
@@ -153,12 +162,15 @@ def version():
 
 
 class Converter:
-    """Markdown -> HTML para el subconjunto de los docs. link(url) reescribe los destinos (.md -> .html, imágenes)."""
+    """Markdown -> HTML para el subconjunto de los docs. link(url) reescribe los destinos (.md -> .html, imágenes) y
+    translate(texto, tipo) devuelve cada texto en el idioma de la página."""
 
-    def __init__(self, link):
+    def __init__(self, link, translate):
         self.link = link
+        self.translate = translate
 
-    def inline(self, s):
+    def inline(self, s, kind='text'):
+        s = self.translate(s, kind)
         codes = []
         def keep(m):
             codes.append('<code>%s</code>' % html.escape(m.group(1)))
@@ -173,9 +185,11 @@ class Converter:
 
     def table(self, rows):
         cells = [[c.strip() for c in r.strip().strip('|').split('|')] for r in rows]
-        out = ['<table><thead><tr>'] + ['<th>%s</th>' % self.inline(c) for c in cells[0]] + ['</tr></thead><tbody>']
+        titles = ['<th>%s</th>' % self.inline(c, 'column title') for c in cells[0]]
+        out = ['<table><thead><tr>'] + titles + ['</tr></thead><tbody>']
         for r in cells[2:]:
-            out.append('<tr>' + ''.join('<td>%s</td>' % self.inline(c) for c in r) + '</tr>')
+            kinds = ['cell of column "%s"' % title for title in cells[0]] + ['cell'] * len(r)
+            out.append('<tr>' + ''.join('<td>%s</td>' % self.inline(c, kind) for c, kind in zip(r, kinds)) + '</tr>')
         return ''.join(out) + '</tbody></table>'
 
     def lists(self, lines):
@@ -217,7 +231,9 @@ class Converter:
             m = re.match(r'^(#{1,4})\s+(.*)$', ln)
             if m:
                 flush(); n = len(m.group(1))
-                out.append('<h%d id="%s">%s</h%d>' % (n, slug(m.group(2)), self.inline(m.group(2)), n)); i += 1; continue
+                out.append('<h%d id="%s">%s</h%d>' % (n, slug(m.group(2)), self.inline(m.group(2), 'heading'), n))
+                i += 1
+                continue
             if ln.lstrip().startswith('|') and i + 1 < len(lines) and re.match(r'^\s*\|[\s:\-|]+\|\s*$', lines[i + 1]):
                 flush(); j = i
                 while j < len(lines) and lines[j].lstrip().startswith('|'): j += 1
@@ -290,26 +306,32 @@ def split_variants(name, text):
     return text[:s] + '\n' + body + '\n' + text[e:], out
 
 
-def page_url(path):
-    """Ruta publicada de una página del manual (la portada, sin index.html)."""
-    return 'manual/' + ('' if path == 'index.html' else path)
+def page_url(path, language=i18n.ENGLISH):
+    """URL publicada de una página del manual en un idioma."""
+    return i18n.public_url('manual/' + path, language)
 
 
-def page(seo, path, trail, image, body, nav, depth, ver, prev=None, nxt=None):
+def page(catalog, languages, seo, path, trail, image, body, nav, depth, ver, prev=None, nxt=None):
     """seo: entrada de manual-seo.json; trail: [(nombre, URL absoluta, enlace relativo)] desde la portada de la web hasta
-    esta página (migas de pan); image: (URL, ancho, alto) de la imagen para redes sociales."""
+    esta página (migas de pan); image: (URL, ancho, alto) de la imagen para redes sociales.
+    languages: los publicados."""
     up = '../' * depth
+    translate = catalog.translate
+    language = catalog.language
     pager = '<div class="pager"><span>%s</span><span>%s</span></div>' % (
         '&larr; <a href="%s">%s</a>' % prev if prev else '', '<a href="%s">%s</a> &rarr;' % nxt if nxt else '')
-    foot = '<footer>KoniSynth %s manual. Generated from the Markdown files in docs/.</footer>' % html.escape(ver)
+    foot = translate('KoniSynth %s manual. Generated from the Markdown files in docs/.') % html.escape(ver)
+    foot = '<footer>%s</footer>' % foot
     crumb = '<p class="crumb">%s &rsaquo;</p>' % ' &rsaquo; '.join('<a href="%s">%s</a>' % (r, html.escape(n)) for n, _, r in trail[:-1])
     ld = {'@context': 'https://schema.org', '@type': 'BreadcrumbList', 'itemListElement': [
         {'@type': 'ListItem', 'position': i, 'name': n, 'item': u} for i, (n, u, _) in enumerate(trail, 1)]}
-    t, d, u = html.escape(seo['title']), html.escape(seo['desc']), SITE + page_url(path)
+    t, d = html.escape(translate(seo['title'], 'page title')), html.escape(translate(seo['desc'], 'page description'))
+    u = page_url(path, language)
     head = '\n'.join([
-        '<!DOCTYPE html>', '<html lang="en"><head><meta charset="utf-8">',
+        '<!DOCTYPE html>', '<html lang="%s"><head><meta charset="utf-8">' % language.tag,
         '<meta name="viewport" content="width=device-width,initial-scale=1">',
         '<title>%s</title>' % t, '<meta name="description" content="%s">' % d, '<link rel="canonical" href="%s">' % u,
+        *i18n.alternates('manual/' + path, languages),
         '<meta name="robots" content="index, follow, max-image-preview:large">',
         '<meta property="og:type" content="article">', '<meta property="og:site_name" content="KoniSynth">',
         '<meta property="og:url" content="%s">' % u, '<meta property="og:title" content="%s">' % t,
@@ -343,17 +365,21 @@ def optimize_images(body, depth, webp):
     return re.sub(r'<img src="([^"]+)"', fix, body)
 
 
-def related(p, parent, pages, seo, up):
+def related(p, parent, pages, seo, up, catalog):
     """Final de la página de un modelo: enlaces a las secciones de su motor y a los demás modelos."""
-    name, url = parent['title'].split(' (')[0], up + parent['path']
-    links = ['<a href="%s">%s manual</a>' % (url, html.escape(name))]
+    translate, language = catalog.translate, catalog.language
+    name, url = parent['title'].split(' (')[0], up + i18n.localized(parent['path'], language)
+    links = ['<a href="%s">%s</a>' % (url, translate('%s manual') % html.escape(name))]
     for title in ('Controls', 'Playing it', 'Factory presets'):
         if re.search(r'(?m)^## %s\s*$' % title, parent['md']):
-            links.append('<a href="%s#%s">%s</a>' % (url, slug(title), title))
+            links.append('<a href="%s#%s">%s</a>' % (url, slug(title), translate(title, 'heading')))
     others = [q for q in pages if q['kind'] == 'sub' and q['parent'] == p['parent'] and q is not p]
-    return '<h2 id="related">More about the %s engine</h2><p>%s</p><ul>%s</ul>' % (
-        html.escape(name), ' &middot; '.join(links),
-        ''.join('<li><a href="%s%s">%s</a></li>' % (up, q['path'], html.escape(seo[q['path']].get('h1', q['title']))) for q in others))
+    models = []
+    for q in others:
+        title = translate(seo[q['path']].get('h1', q['title']))
+        models.append('<li><a href="%s%s">%s</a></li>' % (up, i18n.localized(q['path'], language), html.escape(title)))
+    return '<h2 id="related">%s</h2><p>%s</p><ul>%s</ul>' % (
+        translate('More about the %s engine') % html.escape(name), ' &middot; '.join(links), ''.join(models))
 
 
 def first_image(md):
@@ -361,7 +387,141 @@ def first_image(md):
     return m.group(1) if m else ''
 
 
-def build(out, webp=False):
+def write_language(out, webp, catalog, languages, pages, seo, published, moved, ver):
+    """Escribe todas las páginas del manual en el idioma del catálogo. pages, published y moved: los prepara build()."""
+    translate, language = catalog.translate, catalog.language
+
+    def localized(path):
+        return i18n.localized(path, language)
+
+    def nav_for(current, depth):
+        up = '../' * depth
+        def item(p, sub=''):
+            label = html.escape(translate(p.get('nav', p['title']), 'menu'))
+            if p['kind'] == 'sub':
+                label += ' <span class="in">%s</span>' % html.escape(p['parent'].split(' (')[0])
+            mark = ' class="on"' if p['path'] == current else ''
+            return '<li><a href="%s%s"%s>%s</a>%s</li>' % (up, localized(p['path']), mark, label, sub)
+        guides = ''
+        for group, _ in GUIDE_GROUPS:
+            items = ''.join(item(p) for p in pages if p['kind'] == 'guide' and p['group'] == group)
+            guides += '<h4>%s</h4><ul>%s</ul>' % (translate(group, 'menu'), items)
+        eng = {group: [] for group, _ in ENGINE_GROUPS}
+        for k, p in enumerate(pages):
+            if p['kind'] in ('engine', 'sub'):
+                ann = [q for q in pages[k + 1:k + 3] if q['kind'] == 'annex']
+                eng[p['group']].append(item(p, '<ul>%s</ul>' % ''.join(item(q) for q in ann) if ann and p['kind'] == 'engine' else ''))
+        engines = ''.join('<h4>%s</h4><ul>%s</ul>' % (translate(group, 'menu'), ''.join(items))
+                          for group, items in eng.items())
+        # El selector enlaza la misma página en los demás idiomas
+        choice = i18n.selector(os.path.basename(current), language, languages, up + 'flags/', translate('Language'))
+        return ('<nav><p class="brand"><a href="%s%s">%s</a></p><p class="ver">%s</p>%s'
+                '<h3>%s</h3>%s<h3>%s</h3>%s</nav>') % (
+            up, localized('index.html'), translate('KoniSynth manual'),
+            translate('Version %s') % html.escape(ver), choice,
+            translate('Guides', 'heading'), guides, translate('Engines', 'heading'), engines)
+
+    for k, p in enumerate(pages):
+        depth, src = p['depth'], p['src']
+        catalog.page = p['path']
+
+        def link(url, src=src, depth=depth):
+            if re.match(r'^[a-z]+:', url) or url.startswith('#'):
+                return url
+            target, _, anchor = url.partition('#')
+            target = os.path.normpath(os.path.join(src, target)).replace('\\', '/')  # relativo a docs/
+            # Fuera de docs/ (README...) o documento no publicado (interno): el fichero en GitHub, que funciona igual en
+            # la web publicada (donde el repositorio no está) y abriendo la copia local
+            repo_file = REPO_URL + os.path.normpath(os.path.join('docs', target)).replace('\\', '/') + ('#' + anchor if anchor else '')
+            if target.startswith('..'):
+                return repo_file
+            if target.endswith('.md'):
+                if target[:-3] + '.html' not in published:
+                    return repo_file
+                target = target[:-3] + '.html'
+            elif not target.startswith('images/'):
+                return url
+            if (target, anchor) in moved:
+                target, anchor = moved[(target, anchor)], ''
+            return '../' * depth + localized(target) + ('#' + anchor if anchor else '')
+
+        conv = Converter(link, translate)
+        meta, up = seo[p['path']], '../' * depth
+        home = i18n.public_url('index.html', language)
+        trail = [('KoniSynth', home, home),
+                 (translate('Manual'), page_url('index.html', language), up + localized('index.html'))]
+        if p['kind'] == 'index':
+            cards = {group: [] for group, _ in ENGINE_GROUPS}
+            for q in pages:
+                if q['kind'] in ('engine', 'sub'):
+                    img = first_image(q['md'])
+                    shot = '<img src="%s" alt="" loading="lazy">' % link(img, q['src'], 0) if img else ''
+                    sub = '<span class="sub">%s</span>' % html.escape(q['parent'].split(' (')[0]) if q['kind'] == 'sub' else ''
+                    cards[q['group']].append('<a href="%s">%s%s%s</a>' % (
+                        localized(q['path']), shot, html.escape(translate(q.get('nav', q['title']), 'menu')), sub))
+            first_guide = next(q for q in pages if q['kind'] == 'guide')
+            intro = translate(
+                'KoniSynth plays a century of synthesizers, drum machines and sound chips, from the 1920 theremin to '
+                'today. New here? Start with <a href="%s">Getting started</a>. Each engine page opens with its '
+                'panel and a short sheet of measured figures; the method is in <a href="%s">Specifications and '
+                'method</a>.') % (localized(first_guide['path']), localized('specifications.html'))
+            guide_cards = ''.join('<h3>%s</h3><div class="cards">%s</div>' % (translate(group, 'menu'), ''.join(
+                '<a href="%s">%s</a>' % (localized(q['path']), html.escape(translate(q['title'], 'menu')))
+                for q in pages if q['kind'] == 'guide' and q['group'] == group)) for group, _ in GUIDE_GROUPS)
+            engine_cards = ''.join('<h3>%s</h3><div class="cards">%s</div>' % (translate(g, 'menu'), ''.join(c))
+                                   for g, c in cards.items())
+            body = '<h1>%s</h1><p>%s</p><h2>%s</h2><p>%s</p>%s<h2>%s</h2>%s' % (
+                translate('KoniSynth %s manual') % html.escape(ver), intro, translate('Guides', 'heading'),
+                translate('In the order to read them, one step at a time.'), guide_cards,
+                translate('Engines', 'heading'), engine_cards)
+        else:
+            md = p['md']
+            title_line, _, rest = md.partition('\n')
+            rest, image, glance = take_hero(rest)
+            hero = ''
+            if image or glance:
+                hero = '<div class="hero"><div>%s</div><div>%s</div></div>' % (
+                    conv.convert(image).replace('<p>', '').replace('</p>', ''), conv.convert(glance))
+            chosen = ''
+            if p['kind'] == 'sub' and 'drum-machine/' not in p['path']:
+                m = re.match(r'\s*(Chosen inside[^\n]*)\n', rest)
+                if m:
+                    chosen = '<p class="chosen">%s</p>' % conv.inline(m.group(1))
+                    rest = rest[m.end():]
+            elif p['kind'] == 'sub':
+                m = re.match(r'\s*(A kit of the .*?)\n\n', rest, re.S)
+                if m:
+                    chosen = '<p class="chosen">%s</p>' % conv.inline(' '.join(m.group(1).split()))
+                    rest = rest[m.end():]
+            if p['kind'] in ('sub', 'annex'):
+                parent = next(q for q in pages if q['kind'] == 'engine' and q['title'] == p['parent'])
+                trail.append((translate(parent['title'], 'menu'), page_url(parent['path'], language),
+                              up + localized(parent['path'])))
+            h1 = conv.convert(title_line)
+            if 'h1' in meta:  # título completo, con el mismo id (las anclas no cambian)
+                h1 = re.sub(r'>.*</h1>', lambda m: '>%s</h1>' % html.escape(translate(meta['h1'], 'heading')), h1)
+            lead = '<p>%s</p>' % html.escape(translate(meta['lead']), quote=False) if 'lead' in meta else ''
+            # El lead va tras el primer párrafo del .md, que es el que describe el modelo
+            text = conv.convert(rest).replace('</p>', '</p>' + lead, 1) if lead else conv.convert(rest)
+            body = h1 + hero + chosen + text + (related(p, parent, pages, seo, up, catalog) if p['kind'] == 'sub' else '')
+            trail.append((translate(meta.get('h1', p['title']), 'heading'), page_url(p['path'], language), ''))
+        shot = first_image(p['md'])
+        shot = link(shot, src, 0) if shot else ''
+        size = image_size(os.path.join(DOCS, shot)) if shot else None
+        image = (SITE + 'manual/' + shot,) + size if size else (SITE + 'img/og-image.jpg', 1200, 630)
+        prev = nxt = None
+        if k > 0:
+            q = pages[k - 1]; prev = (up + localized(q['path']), translate(q.get('nav', q['title']), 'menu'))
+        if k + 1 < len(pages):
+            q = pages[k + 1]; nxt = (up + localized(q['path']), translate(q.get('nav', q['title']), 'menu'))
+        with open(os.path.join(out, localized(p['path'])), 'w', encoding='utf-8', newline='\n') as f:
+            f.write(page(catalog, languages, meta, p['path'], trail, image, optimize_images(body, depth, webp),
+                         nav_for(p['path'], depth), depth, ver, prev, nxt))
+
+
+def build(out, webp=False, catalogs=None):
+    """Escribe el manual en los idiomas de catalogs (por defecto, los que tienen catálogo) y devuelve las rutas
+    inglesas."""
     ver = version()
     with open(os.path.join(WEB, 'manual-seo.json'), encoding='utf-8') as f:
         seo = json.load(f)
@@ -373,6 +533,7 @@ def build(out, webp=False):
         shutil.copytree(os.path.join(WEB, 'manual-img'), os.path.join(out, 'images'), dirs_exist_ok=True)
     with open(os.path.join(out, 'style.css'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(CSS.lstrip())
+    shutil.copytree(os.path.join(WEB, 'img', 'flags'), os.path.join(out, 'flags'))
 
     # Páginas en orden de lectura: dict con path (relativo a out), title, md, depth, src (carpeta del .md fuente, relativa
     # a docs/), kind (index, guide, engine, sub, annex, ref), parent (título del motor) y nav (texto en la barra lateral)
@@ -419,126 +580,50 @@ def build(out, webp=False):
             parent = p['path'].rsplit('/', 1)[0] + '.html'
             moved[(parent, slug(p['title']))] = p['path']
 
-    def nav_for(current, depth):
-        up = '../' * depth
-        def item(p, sub=''):
-            label = html.escape(p.get('nav', p['title']))
-            if p['kind'] == 'sub':
-                label += ' <span class="in">%s</span>' % html.escape(p['parent'].split(' (')[0])
-            return '<li><a href="%s%s"%s>%s</a>%s</li>' % (up, p['path'], ' class="on"' if p['path'] == current else '', label, sub)
-        guides = ''.join('<h4>%s</h4><ul>%s</ul>' % (group, ''.join(item(p) for p in pages if p['kind'] == 'guide' and p['group'] == group))
-                         for group, _ in GUIDE_GROUPS)
-        eng = {group: [] for group, _ in ENGINE_GROUPS}
-        for k, p in enumerate(pages):
-            if p['kind'] in ('engine', 'sub'):
-                ann = [q for q in pages[k + 1:k + 3] if q['kind'] == 'annex']
-                eng[p['group']].append(item(p, '<ul>%s</ul>' % ''.join(item(q) for q in ann) if ann and p['kind'] == 'engine' else ''))
-        engines = ''.join('<h4>%s</h4><ul>%s</ul>' % (group, ''.join(items)) for group, items in eng.items())
-        return ('<nav><p class="brand"><a href="%sindex.html">KoniSynth manual</a></p><p class="ver">Version %s</p>'
-                '<h3>Guides</h3>%s<h3>Engines</h3>%s</nav>') % (
-            up, html.escape(ver), guides, engines)
+    catalogs = catalogs or [i18n.Catalog(language) for language in i18n.available(manual=True)]
+    for catalog in catalogs:
+        write_language(out, webp, catalog, [c.language for c in catalogs], pages, seo, published, moved, ver)
+        if catalog.missing:
+            print('%s: %d textos sin traducir, salen en inglés' % (catalog.language.code, len(catalog.missing)))
+    print('%d páginas en %d idiomas en %s (versión %s)' % (len(pages), len(catalogs), out, ver))
+    return ['manual/' + p['path'] for p in pages]
 
-    for k, p in enumerate(pages):
-        depth, src = p['depth'], p['src']
 
-        def link(url, src=src, depth=depth):
-            if re.match(r'^[a-z]+:', url) or url.startswith('#'):
-                return url
-            target, _, anchor = url.partition('#')
-            target = os.path.normpath(os.path.join(src, target)).replace('\\', '/')  # relativo a docs/
-            # Fuera de docs/ (README...) o documento no publicado (interno): el fichero en GitHub, que funciona igual en
-            # la web publicada (donde el repositorio no está) y abriendo la copia local
-            repo_file = REPO_URL + os.path.normpath(os.path.join('docs', target)).replace('\\', '/') + ('#' + anchor if anchor else '')
-            if target.startswith('..'):
-                return repo_file
-            if target.endswith('.md'):
-                if target[:-3] + '.html' not in published:
-                    return repo_file
-                target = target[:-3] + '.html'
-            elif not target.startswith('images/'):
-                return url
-            if (target, anchor) in moved:
-                target, anchor = moved[(target, anchor)], ''
-            return '../' * depth + target + ('#' + anchor if anchor else '')
-
-        conv = Converter(link)
-        meta, up = seo[p['path']], '../' * depth
-        trail = [('KoniSynth', SITE, SITE), ('Manual', SITE + page_url('index.html'), up + 'index.html')]
-        if p['kind'] == 'index':
-            cards = {group: [] for group, _ in ENGINE_GROUPS}
-            for q in pages:
-                if q['kind'] in ('engine', 'sub'):
-                    img = first_image(q['md'])
-                    shot = '<img src="%s" alt="" loading="lazy">' % link(img, q['src'], 0) if img else ''
-                    sub = '<span class="sub">%s</span>' % html.escape(q['parent'].split(' (')[0]) if q['kind'] == 'sub' else ''
-                    cards[q['group']].append('<a href="%s">%s%s%s</a>' % (q['path'], shot, html.escape(q.get('nav', q['title'])), sub))
-            first_guide = next((q for q in pages if q['kind'] == 'guide'), None)
-            body = ('<h1>KoniSynth %s manual</h1><p>KoniSynth plays a century of synthesizers, drum machines and sound chips, '
-                    'from the 1920 theremin to today. New here? Start with <a href="%s">%s</a>. Each engine page opens with its panel and a '
-                    'short sheet of measured figures; the method is in <a href="specifications.html">Specifications and '
-                    'method</a>.</p><h2>Guides</h2><p>In the order to read them, one step at a time.</p>%s<h2>Engines</h2>%s') % (
-                html.escape(ver), first_guide['path'] if first_guide else '#', html.escape(first_guide['title']) if first_guide else '',
-                ''.join('<h3>%s</h3><div class="cards">%s</div>' % (group, ''.join(
-                    '<a href="%s">%s</a>' % (q['path'], html.escape(q['title'])) for q in pages if q['kind'] == 'guide' and q['group'] == group))
-                    for group, _ in GUIDE_GROUPS),
-                ''.join('<h3>%s</h3><div class="cards">%s</div>' % (g, ''.join(c)) for g, c in cards.items()))
-        else:
-            md = p['md']
-            title_line, _, rest = md.partition('\n')
-            rest, image, glance = take_hero(rest)
-            hero = ''
-            if image or glance:
-                hero = '<div class="hero"><div>%s</div><div>%s</div></div>' % (
-                    conv.convert(image).replace('<p>', '').replace('</p>', ''), conv.convert(glance))
-            chosen = ''
-            if p['kind'] == 'sub' and 'drum-machine/' not in p['path']:
-                m = re.match(r'\s*(Chosen inside[^\n]*)\n', rest)
-                if m:
-                    chosen = '<p class="chosen">%s</p>' % conv.inline(m.group(1))
-                    rest = rest[m.end():]
-            elif p['kind'] == 'sub':
-                m = re.match(r'\s*(A kit of the .*?)\n\n', rest, re.S)
-                if m:
-                    chosen = '<p class="chosen">%s</p>' % conv.inline(' '.join(m.group(1).split()))
-                    rest = rest[m.end():]
-            if p['kind'] in ('sub', 'annex'):
-                parent = next(q for q in pages if q['kind'] == 'engine' and q['title'] == p['parent'])
-                trail.append((parent['title'], SITE + page_url(parent['path']), up + parent['path']))
-            h1 = conv.convert(title_line)
-            if 'h1' in meta:  # título completo, con el mismo id (las anclas no cambian)
-                h1 = re.sub(r'>.*</h1>', lambda m: '>%s</h1>' % html.escape(meta['h1']), h1)
-            lead = '<p>%s</p>' % html.escape(meta['lead'], quote=False) if 'lead' in meta else ''
-            # El lead va tras el primer párrafo del .md, que es el que describe el modelo
-            text = conv.convert(rest).replace('</p>', '</p>' + lead, 1) if lead else conv.convert(rest)
-            body = h1 + hero + chosen + text + (related(p, parent, pages, seo, up) if p['kind'] == 'sub' else '')
-            trail.append((meta.get('h1', p['title']), SITE + page_url(p['path']), ''))
-        shot = first_image(p['md'])
-        shot = link(shot, src, 0) if shot else ''
-        size = image_size(os.path.join(DOCS, shot)) if shot else None
-        image = (SITE + 'manual/' + shot,) + size if size else (SITE + 'img/og-image.jpg', 1200, 630)
-        prev = nxt = None
-        if k > 0:
-            q = pages[k - 1]; prev = ('../' * depth + q['path'], q.get('nav', q['title']))
-        if k + 1 < len(pages):
-            q = pages[k + 1]; nxt = ('../' * depth + q['path'], q.get('nav', q['title']))
-        with open(os.path.join(out, p['path']), 'w', encoding='utf-8', newline='\n') as f:
-            f.write(page(meta, p['path'], trail, image, optimize_images(body, depth, webp), nav_for(p['path'], depth), depth, ver,
-                         prev, nxt))
-    print('%d páginas en %s (versión %s)' % (len(pages), out, ver))
-    return [page_url(p['path']) for p in pages]
+def write_sitemap(out, entries):
+    """entries: [(ruta inglesa, idiomas)]. Cada versión es una entrada y enlaza las demás, como piden los buscadores."""
+    with open(os.path.join(out, 'sitemap.xml'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+                'xmlns:xhtml="http://www.w3.org/1999/xhtml">\n')
+        for path, languages in entries:
+            links = ''
+            if len(languages) > 1:
+                links = ''.join('<xhtml:link rel="alternate" hreflang="%s" href="%s"/>' % (
+                    language.tag, i18n.public_url(path, language)) for language in languages)
+            for language in languages:
+                f.write('  <url><loc>%s</loc>%s</url>\n' % (i18n.public_url(path, language), links))
+        f.write('</urlset>\n')
 
 
 def build_pages(out):
     if os.path.isdir(out):
         shutil.rmtree(out)
-    shutil.copytree(WEB, out, ignore=shutil.ignore_patterns('make_assets.py', '__pycache__', 'manual-img', 'manual-seo.json'))
-    urls = [''] + build(os.path.join(out, 'manual'), webp=True)
-    urls += sorted(f for f in os.listdir(WEB) if f.endswith('.html') and f != 'index.html')
-    with open(os.path.join(out, 'sitemap.xml'), 'w', encoding='utf-8', newline='\n') as f:
-        f.write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n')
-        f.writelines('  <url><loc>%s%s</loc></url>\n' % (SITE, u) for u in urls)
-        f.write('</urlset>\n')
-    print('portada de web/ en %s' % out)
+    sources = shutil.ignore_patterns('make_assets.py', '__pycache__', 'manual-img', 'manual-seo.json', 'i18n')
+    shutil.copytree(WEB, out, ignore=sources)
+    manual = build(os.path.join(out, 'manual'), webp=True)
+    languages = i18n.available(manual=False)
+    with open(os.path.join(WEB, 'index.html'), encoding='utf-8') as f:
+        home = f.read()
+    for language in languages:
+        catalog = i18n.Catalog(language)
+        with open(os.path.join(out, i18n.localized('index.html', language)), 'w', encoding='utf-8', newline='\n') as f:
+            f.write(i18n.home_page(home, catalog, languages))
+        if catalog.missing:
+            print('portada en %s: %d textos sin traducir, salen en inglés' % (language.code, len(catalog.missing)))
+    others = sorted(f for f in os.listdir(WEB) if f.endswith('.html') and f != 'index.html')
+    manual_languages = i18n.available(manual=True)
+    write_sitemap(out, [('index.html', languages)] + [(path, manual_languages) for path in manual]
+                  + [(name, [i18n.ENGLISH]) for name in others])
+    print('portada de web/ en %d idiomas en %s' % (len(languages), out))
 
 
 if __name__ == '__main__':

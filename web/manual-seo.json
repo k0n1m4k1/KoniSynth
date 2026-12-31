@@ -101,7 +101,7 @@
  },
  "engines/drum-machine.html": {
   "title": "Drum machine plugin: TR-808, TR-909, CR-78 – KoniSynth",
-  "desc": "Nine vintage drum machines in one free plugin: Mini Pops 7, PAiA 3750, CR-78, TR-808, DMX, TR-606, TR-909, TR-707 and TR-727, each with its own panel."
+  "desc": "Ten vintage drum machines in one free plugin: Mini Pops 7, PAiA 3750, CR-78, TR-808, DMX, SDS-V, TR-606, TR-909, TR-707 and TR-727, each with its own panel."
  },
  "engines/fm-6op.html": {
   "title": "Free Yamaha DX7 plugin, loads SysEx banks – KoniSynth",
