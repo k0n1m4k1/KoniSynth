@@ -375,9 +375,9 @@ the results and the file `TRAINING-DECISIONS.md`, with the measurement behind ev
 
 | | |
 |---|---|
-| CPU | 2.3 % (1 note), 16.8 % (8 notes) of one core |
+| CPU | 1.12 % (1 note), 7.35 % (8 notes) of one core |
 | Latency | 0 samples reported to the DAW; the note starts in its own sample |
-| Memory | +49 MiB with the fp16 models |
+| Memory | +53 MiB with the fp16 models |
 | Voices | up to 16 notes, 64 network instances (notes x performers) |
 | Fidelity | The network in KoniSynth matches the reference implementation within 1.3e-5; the timbre is that of the models |
 | Key limits | Needs the model files; lyrics in Latin and Spanish only; sustained instruments only |
@@ -388,11 +388,11 @@ to a plugin instance. The method and the test computer are in the [Specification
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, one held note | 2.26 % (2.09-3.65 %) | Measured with a development build of 1.3.0 (20 s renders, 3 runs). In the same session the Synth took 0.58 % |
-| CPU, quartet from one note (Auto Harmony) | 8.20 % (7.98-8.48 %) | Measured, four network instances |
-| CPU, 8-note chord | 16.8 % (15.1-24.0 %) | Measured. The Synth took 4.73 % |
-| CPU, 8 notes with 4 performers each | 72 % (68-75 %) | Measured, 32 instances: close to a whole core. **Max Inst** (Ensemble, Edit...) limits them, and fewer **Harmonics** cost less |
-| Memory | +49 MiB | Measured: peak private memory with both fp16 models loaded, against the Synth |
+| CPU, one held note | 1.12 % (1.10-1.15 %), 60 µs per block | Measured, fp16 models. In the same session the Synth took 0.56 % |
+| CPU, quartet from one note (Auto Harmony) | 3.83 % (3.76-3.94 %), 204 µs per block | Measured, four network instances |
+| CPU, 8-note chord | 7.35 % (7.03-8.13 %), 392 µs per block | Measured. The Synth took 3.43 % |
+| CPU, 8 notes with 4 performers each | 30.55 % (27.86-31.48 %), 1630 µs per block | Measured, 32 instances: almost a third of a core. **Max Inst** (Ensemble, Edit...) limits them, and fewer **Harmonics** cost less |
+| Memory | +53 MiB | Measured: peak private memory with both fp16 models loaded, against the Synth |
 | Latency reported to the DAW | 0 samples | Calculated: no look-ahead. The first two frames are computed when the note arrives |
 | Noise filter | 1.45 ms | Calculated: half of its 128 taps at 44.1 kHz; only the breath and bow noise, not the harmonics |
 | Consonants | the vowel arrives 10 to 140 ms after the key | By design; only with CONSONANT, SING or Lyrics |

@@ -135,9 +135,29 @@ They are the 15 sound charts of the instrument's own manual.
 
 ![Aelita panel](../images/engines/aelita.png)
 
+**At a glance**
+
+| | |
+|---|---|
+| CPU | 0.41 % (1 note) of one core; monophonic |
+| Latency | 0 samples: no oversampling, nothing reported to the DAW |
+| Memory | no measurable increase (<= 0.1 MiB) |
+| Voices | 1 note, 3 oscillators |
+| Fidelity | Slope of the filter within 1.9-5.1 dB of recordings; voltages of the schematic |
+| Key limits | Curves of several knobs are estimated |
+
+What the figures mean: **CPU** is the share of one processor core the engine uses while it plays (100 % would be a whole
+core; lower is lighter), with the time it takes to compute one block of 256 samples (a block lasts 5,333 µs at 48 kHz).
+**Latency** is how late the sound comes after the note. **Memory** is what using the engine adds to a plugin instance.
+Each figure says whether it was measured or calculated; the method and the test computer are in the [Specifications
+overview](../specifications.md).
+
 | Item | Value | Notes |
 |---|---|---|
-| CPU and memory | Not measured yet |  |
+| CPU, one held note | 0.41 % (0.39-0.43 %), 22 µs per block | Measured, Init sound |
+| Latency reported to the DAW | 0 samples | Measured |
+| Internal delay | 0 samples | Calculated: no oversampling and no look-ahead |
+| Memory | no measurable increase (<= 0.1 MiB) | Measured. No loaded data |
 | Voices | 1 note, 3 oscillators | With Poly (not on the original): 2-8 notes |
 | Output | Mono |  |
 

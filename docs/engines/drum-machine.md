@@ -249,15 +249,13 @@ least-squares fit to recordings; estimated = no source.
 
 | Machine | CPU, pattern | CPU, all voices every 0.5 s | Memory |
 |---|---|---|---|
-| [Korg Mini Pops 7 (1966)](drum-machine/mini-pops-7.md) | 0.59 % | 0.87 % | no measurable increase (< 0.1 MiB) |
-| [PAiA 3750 Drum Set (1977)](drum-machine/paia-3750.md) | 0.80 % | 1.26 % | no measurable increase (< 0.1 MiB) |
-| [Roland CR-78 (1978)](drum-machine/cr-78.md) | 0.60 % | 0.76 % | no measurable increase (< 0.1 MiB) |
-| [Roland TR-808 (1980)](drum-machine/tr-808.md) | 0.91 % | 1.79 % | no measurable increase (< 0.1 MiB) |
-| [Oberheim DMX (1981)](drum-machine/dmx.md) | 0.68 % | 1.03 % | +0.3 MiB |
-| [Roland TR-606 (1981)](drum-machine/tr-606.md) | 0.88 % | 1.37 % | no measurable increase (< 0.1 MiB) |
-| [Simmons SDS-V (1981)](drum-machine/sds-v.md) | not measured yet | not measured yet | not measured yet |
-| [Roland TR-909 (1983)](drum-machine/tr-909.md) | 1.44 % | 4.24 % | +0.3 MiB |
-| [Roland TR-707 (1985)](drum-machine/tr-707.md) | 0.65 % | 0.82 % | +0.4 MiB |
-| [Roland TR-727 (1985)](drum-machine/tr-727.md) | 0.67 % | 0.75 % | +0.4 MiB |
-
-The PAiA 3750 was measured in a second run (20 s renders, 3 repetitions) with the same method and computer.
+| [Korg Mini Pops 7 (1966)](drum-machine/mini-pops-7.md) | 0.63 % | 0.88 % | no measurable increase (<= 0.1 MiB) |
+| [PAiA 3750 Drum Set (1977)](drum-machine/paia-3750.md) | 0.63 % | 0.84 % | no measurable increase (<= 0.1 MiB) |
+| [Roland CR-78 (1978)](drum-machine/cr-78.md) | 0.69 % | 0.84 % | no measurable increase (<= 0.1 MiB) |
+| [Roland TR-808 (1980)](drum-machine/tr-808.md) | 0.94 % | 1.78 % | no measurable increase (<= 0.1 MiB) |
+| [Oberheim DMX (1981)](drum-machine/dmx.md) | 0.67 % | 0.98 % | no measurable increase (<= 0.1 MiB) |
+| [Roland TR-606 (1981)](drum-machine/tr-606.md) | 0.85 % | 1.36 % | no measurable increase (<= 0.1 MiB) |
+| [Simmons SDS-V (1981)](drum-machine/sds-v.md) | 1.37 % | 3.93 % | no measurable increase (<= 0.1 MiB) |
+| [Roland TR-909 (1983)](drum-machine/tr-909.md) | 1.40 % | 4.14 % | no measurable increase (<= 0.1 MiB) |
+| [Roland TR-707 (1985)](drum-machine/tr-707.md) | 0.64 % | 0.82 % | no measurable increase (<= 0.1 MiB) |
+| [Roland TR-727 (1985)](drum-machine/tr-727.md) | 0.67 % | 0.74 % | +0.2 MiB |

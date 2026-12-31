@@ -116,6 +116,16 @@ def scenarios(which='engines', fw=None):
         for n, notes in (('1 note', [60]), ('4-note chord', [60, 64, 67, 71]), ('8-note chord', [48, 52, 55, 59, 60, 64, 67, 71])):
             s.append(('Gravis UltraSound | ' + n, ['Engine=Gravis UltraSound'], lambda d, x=notes: chord(x, d)))
         return s
+    if which == 'ddsp':
+        # Necesita los modelos: en la carpeta de siempre o en la de la variable de entorno KONI_DDSP_MODELS
+        base = ['Engine=DDSP Neural Network']
+        harmony = ['--param=ddspEnsOn=1', '--param=ddspEnsMode=1', '--param=ddspSatbAssign=2']
+        performers = ['--param=ddspEnsOn=1', '--param=ddspEnsSize=4', '--param=ddspMaxInstances=32']
+        eight = [48, 52, 55, 59, 60, 64, 67, 71]
+        for name, options, notes in (('1 note', [], [60]), ('8-note chord', [], eight),
+                                     ('Auto Harmony quartet', harmony, [60]), ('8 notes x 4 performers', performers, eight)):
+            s.append(('DDSP Neural Network | ' + name, base + options, lambda d, x=notes: chord(x, d)))
+        return s
     if which == 'fm1':
         base = ['Engine=M-VAVE FM-1', '--prop=fm1Firmware=' + os.path.abspath(fw)]
         for n, notes in (('1 note', [60]), ('8-note chord', [48, 52, 55, 59, 60, 64, 67, 71])):

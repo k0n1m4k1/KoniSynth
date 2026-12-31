@@ -111,13 +111,32 @@ The SDS-V has no pattern memory. It plays the Rhythm Library and your own rhythm
 
 ![Simmons SDS-V panel](../../images/engines/drum-machine-sds-v.png)
 
+**At a glance**
+
+| | |
+|---|---|
+| CPU | 1.37 % (pattern playing), 3.93 % (8 voices struck together every 0.5 s) of one core |
+| Latency | 0 samples: nothing reported to the DAW |
+| Memory | no measurable increase (<= 0.1 MiB) |
+| Voices | 7 modules |
+| Fidelity | Times and centroid within 25 % of 23 recordings, except one bass drum |
+| Key limits | Hi-hat and cymbal need your ROM dumps |
+
+What the figures mean: **CPU** is the share of one processor core the engine uses while it plays (100 % would be a whole
+core; lower is lighter), with the time it takes to compute one block of 256 samples (a block lasts 5,333 µs at 48 kHz).
+**Latency** is how late the sound comes after the note. **Memory** is what using the engine adds to a plugin instance.
+Each figure says whether it was measured or calculated; the method and the test computer are in the [Specifications
+overview](../../specifications.md).
+
 | Item | Value | Notes |
 |---|---|---|
-| CPU and memory | Not measured yet |  |
+| CPU, pattern playing | 1.37 % (1.36-1.41 %), 73 µs per block | Measured, Rhythm Library "Rock 1", 120 BPM |
+| CPU, 8 voices struck together every 0.5 s | 3.93 % (3.90-3.98 %), 209 µs per block | Measured. The voices are analog circuits computed one by one |
+| Latency reported to the DAW | 0 samples | Measured |
+| Internal delay | 0 samples | Calculated. The hi-hat and the cymbal read their ROM without stopping, so their 0.32 ms step filter does not delay the hit |
+| Memory | no measurable increase (<= 0.1 MiB) | Measured. Calculated: two sound ROMs |
 | Voices | 7 modules | Each one plays one hit at a time |
 | Output | Mono (Mix) or stereo |  |
-
-What the figures mean and how they are measured: [Specifications overview](../../specifications.md).
 
 **Fidelity: what was checked, and against what**
 

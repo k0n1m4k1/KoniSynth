@@ -132,9 +132,9 @@ Choosing SNES from the engine menu loads SNES Echo Strings.
 
 | | |
 |---|---|
-| CPU | 0.30 % (1 note), 0.46 % (8-note chord) of one core |
+| CPU | 0.33 % (1 note), 0.50 % (8-note chord) of one core |
 | Latency | 0 samples reported to the DAW; internal 0.48-1.13 ms (DAC Hold, default) |
-| Memory | +0.3 MiB |
+| Memory | no measurable increase (<= 0.1 MiB) |
 | Voices | 8 |
 | Fidelity | S-DSP as documented in fullsnes (BRR, Gaussian table, ADSR/GAIN, echo FIR) |
 | Key limits | Not compared with recordings; DAC hold assumed; no pitch modulation |
@@ -147,12 +147,12 @@ overview](../specifications.md).
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, one held note | 0.30 % (0.29-0.32 %), 16 µs per block | Measured, Init sound |
-| CPU, 4-note chord | 0.38 % (0.37-0.40 %), 20 µs per block | Measured |
-| CPU, 8-note chord | 0.46 % (0.45-0.48 %), 25 µs per block | Measured |
+| CPU, one held note | 0.33 % (0.33-0.34 %), 18 µs per block | Measured, Init sound |
+| CPU, 4-note chord | 0.41 % (0.40-0.42 %), 22 µs per block | Measured |
+| CPU, 8-note chord | 0.50 % (0.50-0.55 %), 27 µs per block | Measured |
 | Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
 | Internal delay | 0.48-1.13 ms (DAC Hold, default) | Calculated: 5 chip samples of key-on delay as on the chip (0.156 ms) + band-limited steps 0.32 ms + chip generated in chunks of 32 host samples (0-0.65 ms). DAC Smooth: 0.156 + 0.25 ms. Not reported to the DAW. |
-| Memory | +0.3 MiB | Measured. Calculated: echo buffer 60 KiB, resampler 33 KiB, factory BRR sources 5 KB. Only when used: a user sample up to 64 KiB of BRR. |
+| Memory | no measurable increase (<= 0.1 MiB) | Measured. Calculated: echo buffer 60 KiB, resampler 33 KiB, factory BRR sources 5 KB. Only when used: a user sample up to 64 KiB of BRR. |
 | Voices | 8 | As the S-DSP |
 | Output | Stereo, Mono option |  |
 | Internal rate | 32,000 Hz | To the host rate by sample-and-hold with band-limited steps (Hold) or a 16-tap sinc (Smooth) |

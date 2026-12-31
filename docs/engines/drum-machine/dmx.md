@@ -117,9 +117,9 @@ The DMX of 1981 has no MIDI, so both maps are KoniSynth's own.
 
 | | |
 |---|---|
-| CPU | 0.68 % (pattern playing), 1.03 % (8 voices struck together every 0.5 s) of one core |
+| CPU | 0.67 % (pattern playing), 0.98 % (8 voices struck together every 0.5 s) of one core |
 | Latency | 0 samples reported to the DAW; internal 0.32 ms (15.5 samples at 48 kHz) (Hold, default) |
-| Memory | +0.3 MiB |
+| Memory | no measurable increase (<= 0.1 MiB) |
 | Voices | 24 sounds in 8 channels |
 | Fidelity | Clocks within 0.5 %, key levels within 0.2 dB of the calculated values; sequencer after the owner's manual |
 | Key limits | Silent without your ROM dumps |
@@ -134,11 +134,11 @@ Common to every machine (timing, oversampling, tempo): see the [Drum Machine](..
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, pattern playing | 0.68 % (0.65-0.74 %), 36 µs per block | Measured with reconstructed ROMs, Rhythm Library "Rock 1", 120 BPM |
-| CPU, 8 voices struck together every 0.5 s | 1.03 % (0.98-1.04 %), 55 µs per block | Measured with reconstructed ROMs |
+| CPU, pattern playing | 0.67 % (0.67-0.86 %), 36 µs per block | Measured with reconstructed ROMs, Rhythm Library "Rock 1", 120 BPM |
+| CPU, 8 voices struck together every 0.5 s | 0.98 % (0.94-1.07 %), 52 µs per block | Measured with reconstructed ROMs |
 | Latency reported to the DAW | 0 samples | Nothing to compensate |
 | Internal delay | 0.32 ms (15.5 samples at 48 kHz) (Hold, default) | Calculated: band-limited steps for the whole kit |
-| Memory | +0.3 MiB | Measured with reconstructed ROMs, over a kit without ROMs. Calculated: fifteen 4 KiB sound ROMs |
+| Memory | no measurable increase (<= 0.1 MiB) | Measured with reconstructed ROMs. Calculated: fifteen 4 KiB sound ROMs |
 | Voices | 24 sounds in 8 channels | The three keys of a card cut each other |
 | Sequencer | 100 sequences, 50 songs, 2000 events | Resolution 1/192 note |
 | Output | Stereo or mono | Mono is the average of both sides |

@@ -459,19 +459,19 @@ overview](../specifications.md).
 
 | Item | Value | Notes |
 |---|---|---|
-| Noise Burst | 4.73 % (3.77-5.35 %), 252 µs per block | Measured, 8-note chord, Level 100 % |
-| Pick | 4.85 % (3.78-5.17 %), 259 µs per block | Measured, 8-note chord, Level 100 % |
-| Bow | 5.13 % (4.06-5.78 %), 274 µs per block | Measured, 8-note chord, Level 100 % |
-| Hammer | 4.87 % (4.14-5.29 %), 260 µs per block | Measured, 8-note chord, Level 100 % |
-| E-Bow | 5.59 % (4.32-5.66 %), 298 µs per block | Measured, 8-note chord, Level 100 % |
-| Modal | 6.18 % (4.74-8.55 %), 330 µs per block | Measured, 8-note chord, Level 100 % |
-| Reed | 5.20 % (4.19-9.14 %), 278 µs per block | Measured, 8-note chord, Level 100 % |
-| Flute | 5.16 % (4.18-8.21 %), 275 µs per block | Measured, 8-note chord, Level 100 % |
-| Brass | 5.12 % (4.97-7.93 %), 273 µs per block | Measured, 8-note chord, Level 100 % |
-| Banded | 5.31 % (4.36-5.46 %), 283 µs per block | Measured, 8-note chord, Level 100 % |
-| Shaker | 4.74 % (3.92-4.92 %), 253 µs per block | Measured, 8-note chord, Level 100 % |
-| Mallet | 4.82 % (4.04-4.92 %), 257 µs per block | Measured, 8-note chord, Level 100 % |
-| Synth Init, for comparison | 4.51 % (3.52-4.66 %), 241 µs per block | Measured, same run |
+| Noise Burst | 3.66 % (3.66-3.69 %), 195 µs per block | Measured, 8-note chord, Level 100 % |
+| Pick | 3.67 % (3.64-3.69 %), 196 µs per block | Measured, 8-note chord, Level 100 % |
+| Bow | 3.94 % (3.89-4.00 %), 210 µs per block | Measured, 8-note chord, Level 100 % |
+| Hammer | 3.84 % (3.78-3.89 %), 205 µs per block | Measured, 8-note chord, Level 100 % |
+| E-Bow | 4.17 % (4.16-4.20 %), 222 µs per block | Measured, 8-note chord, Level 100 % |
+| Modal | 5.09 % (5.03-5.25 %), 272 µs per block | Measured, 8-note chord, Level 100 % |
+| Reed | 3.87 % (3.82-3.90 %), 207 µs per block | Measured, 8-note chord, Level 100 % |
+| Flute | 3.78 % (3.76-3.81 %), 201 µs per block | Measured, 8-note chord, Level 100 % |
+| Brass | 3.75 % (3.71-3.75 %), 200 µs per block | Measured, 8-note chord, Level 100 % |
+| Banded | 4.06 % (4.04-4.17 %), 217 µs per block | Measured, 8-note chord, Level 100 % |
+| Shaker | 3.62 % (3.55-3.66 %), 193 µs per block | Measured, 8-note chord, Level 100 % |
+| Mallet | 3.69 % (3.63-3.81 %), 197 µs per block | Measured, 8-note chord, Level 100 % |
+| Synth Init, for comparison | 3.44 % (3.42-3.58 %), 183 µs per block | Measured, same run |
 | Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
 | Internal delay | 0 ms | Calculated. Not a delay but a soft start: Modal fades in over 1.5 ms, the bow of Bow builds up over about 20 ms (estimated). |
 | Memory | Allocated with the Synth voices | Calculated: string, pickup and guide buffers 3 x 8192 floats (96 KiB) and band buffer 16384 floats (64 KiB) per voice, part of the Synth figure. |

@@ -158,9 +158,29 @@ They are KoniSynth's own: no sound charts of either instrument were found.
 
 ![Alisa 1387 panel](../images/engines/alisa-1387.png)
 
+**At a glance**
+
+| | |
+|---|---|
+| CPU | 1.21 % (1377), 1.40 % (1387) of one core; monophonic |
+| Latency | 0 samples reported to the DAW; internal about 0.06 ms |
+| Memory | no measurable increase (<= 0.1 MiB) |
+| Voices | 1 note |
+| Fidelity | Fall of the notes within 0.6-2.1 dB (1377) and 0.2-1.0 dB (1387) of recordings |
+| Key limits | No unit was measured with known knob positions |
+
+What the figures mean: **CPU** is the share of one processor core the engine uses while it plays (100 % would be a whole
+core; lower is lighter), with the time it takes to compute one block of 256 samples (a block lasts 5,333 µs at 48 kHz).
+**Latency** is how late the sound comes after the note. **Memory** is what using the engine adds to a plugin instance.
+Each figure says whether it was measured or calculated; the method and the test computer are in the [Specifications
+overview](../specifications.md).
+
 | Item | Value | Notes |
 |---|---|---|
-| CPU and memory | Not measured yet |  |
+| CPU, 1377, one held note | 1.21 % (1.20-1.33 %), 64 µs per block | Measured, Init sound |
+| CPU, 1387, one held note | 1.40 % (1.39-1.41 %), 75 µs per block | Measured, same sound with the other model |
+| Latency reported to the DAW | 0 samples | Measured |
+| Memory | no measurable increase (<= 0.1 MiB) | Measured. No loaded data |
 | Voices | 1 | With Poly (not on the originals): 2-8 |
 | Output | Mono |  |
 | Internal rate | 170 kHz or more | About 0.06 ms of delay, not reported to the DAW |

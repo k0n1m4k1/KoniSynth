@@ -153,7 +153,7 @@ Choosing Mega Drive from the engine menu loads MD Electric Slap Bass.
 
 | | |
 |---|---|
-| CPU | 0.55 % (1 note), 1.57 % (8-note chord) of one core |
+| CPU | 0.59 % (1 note), 1.56 % (8-note chord) of one core |
 | Latency | 0 samples reported to the DAW; internal 0.15 ms (8 chip samples, about 7 samples at 48 kHz) |
 | Memory | no measurable increase (<= 0.1 MiB) |
 | Voices | FM 6; FM+PSG 6 + 3; PSG Tone 3 |
@@ -168,9 +168,9 @@ overview](../specifications.md).
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, one held note | 0.55 % (0.55-0.56 %), 30 µs per block | Measured, Init sound (channels at rest are skipped with the same result, so the cost grows with the notes) |
-| CPU, 4-note chord | 1.17 % (1.16-1.19 %), 63 µs per block | Measured |
-| CPU, 8-note chord | 1.57 % (1.53-1.60 %), 84 µs per block | Measured |
+| CPU, one held note | 0.59 % (0.56-0.60 %), 31 µs per block | Measured, Init sound (channels at rest are skipped with the same result, so the cost grows with the notes) |
+| CPU, 4-note chord | 1.19 % (1.17-1.24 %), 64 µs per block | Measured |
+| CPU, 8-note chord | 1.56 % (1.54-1.58 %), 83 µs per block | Measured |
 | Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
 | Internal delay | 0.15 ms (8 chip samples, about 7 samples at 48 kHz) | Calculated: the 16-tap resampler from the chip rate; not reported to the DAW. Key-on lands on the next chip sample (18.8 µs). |
 | Memory | no measurable increase (<= 0.1 MiB) | Measured. Calculated: 32 KiB resampler table, under 2 KiB of channels. Only when used: a DAC sample, up to 60 s at 22,050 Hz, 8-bit (about 1.3 MB). |

@@ -342,9 +342,9 @@ after a 1990 bleep sound, not a copy of it.
 
 | | |
 |---|---|
-| CPU | 0.63 % (1 note), 2.17 % (8-note chord) of one core |
+| CPU | 0.65 % (1 note), 2.16 % (8-note chord) of one core |
 | Latency | 0 samples reported to the DAW; internal 0.32 ms (15.5 samples at 48 kHz) (DX7 mode) |
-| Memory | +0.3 MiB |
+| Memory | no measurable increase (<= 0.1 MiB) |
 | Voices | 16 (oldest is stolen) |
 | Fidelity | Firmware routines from the annotated DX7 v1.8 disassembly; OPS tables from the die analysis |
 | Key limits | Output filter and EGS chip internals estimated |
@@ -357,12 +357,12 @@ overview](../specifications.md).
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, one held note | 0.63 % (0.62-0.65 %), 34 µs per block | Measured, Init sound |
-| CPU, 4-note chord | 1.35 % (1.32-1.45 %), 72 µs per block | Measured |
-| CPU, 8-note chord | 2.17 % (2.15-2.22 %), 116 µs per block | Measured |
+| CPU, one held note | 0.65 % (0.65-0.68 %), 35 µs per block | Measured, Init sound |
+| CPU, 4-note chord | 1.35 % (1.32-1.39 %), 72 µs per block | Measured |
+| CPU, 8-note chord | 2.16 % (2.12-2.20 %), 115 µs per block | Measured |
 | Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
 | Internal delay | 0.32 ms (15.5 samples at 48 kHz) (DX7 mode) | Calculated: the 49,096 Hz output steps are rebuilt with band-limited steps; not reported to the DAW. Clean mode: 0 ms. Notes start at once, without waiting for the firmware tick. |
-| Memory | +0.3 MiB | Measured (includes the 256 KiB band-limited step table shared with other engines). Calculated: about 12 KiB of engine state; a loaded .syx bank is a few KiB. |
+| Memory | no measurable increase (<= 0.1 MiB) | Measured. Calculated: about 12 KiB of engine state; a loaded .syx bank is a few KiB. |
 | Voices | 16 (oldest is stolen) | Mono mode available |
 | Output | Mono |  |
 | Internal rate | 49,096 Hz (DX7 mode), host rate (Clean) | Firmware tick 369.7 Hz |

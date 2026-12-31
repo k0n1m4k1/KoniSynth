@@ -206,7 +206,7 @@ Known differences from the original:
 
 | | |
 |---|---|
-| CPU | 0.85 % (1 note), 0.96 % (8-note chord) of one core |
+| CPU | 0.87 % (1 note), 0.97 % (8-note chord) of one core |
 | Latency | 4 samples (0.083 ms at 48 kHz) reported to the DAW; internal The same 4 samples |
 | Memory | no measurable increase (<= 0.1 MiB) |
 | Voices | 2 (Duo: high note on VCO 1, low on VCO 2) |
@@ -221,9 +221,9 @@ overview](../specifications.md).
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, one held note | 0.85 % (0.85-0.88 %), 45 µs per block | Measured, Init sound (duophonic: two oscillators) |
-| CPU, 4-note chord | 0.95 % (0.94-0.98 %), 50 µs per block | Measured |
-| CPU, 8-note chord | 0.96 % (0.94-0.98 %), 51 µs per block | Measured |
+| CPU, one held note | 0.87 % (0.85-0.90 %), 46 µs per block | Measured, Init sound (duophonic: two oscillators) |
+| CPU, 4-note chord | 0.96 % (0.95-1.05 %), 51 µs per block | Measured |
+| CPU, 8-note chord | 0.97 % (0.95-0.98 %), 52 µs per block | Measured |
 | Latency reported to the DAW | 4 samples (0.083 ms at 48 kHz) | Measured. The DAW compensates it. It comes from the 4x oversampling of the filter. |
 | Internal delay | The same 4 samples | Measured: the half-band IIR filters of the 4x oversampling |
 | Memory | no measurable increase (<= 0.1 MiB) | Measured. Calculated: about 10 KiB; nothing is loaded. |

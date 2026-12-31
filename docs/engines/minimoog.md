@@ -242,7 +242,7 @@ Known differences from the original:
 
 | | |
 |---|---|
-| CPU | 0.56 % (1 note) of one core; monophonic |
+| CPU | 0.54 % (1 note) of one core; monophonic |
 | Latency | 0 samples: no oversampling, nothing reported to the DAW |
 | Memory | no measurable increase (<= 0.1 MiB) |
 | Voices | 1 (lowest-note priority, single trigger) |
@@ -257,12 +257,12 @@ overview](../specifications.md).
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, one held note | 0.56 % (0.47-0.61 %), 30 µs per block | Measured, Init sound, with KoniSynth 1.2.0. In the same session the Polivoks took 1.03 % and the Synth 0.59 %, so this engine costs about the same as one Synth note. |
-| CPU, 4-note chord | 0.69 % (0.59-0.71 %), 37 µs per block | Measured. Monophonic: only the lowest key sounds |
-| CPU, 8-note chord | 0.65 % (0.41-0.69 %), 35 µs per block | Measured |
+| CPU, one held note | 0.54 % (0.53-0.55 %), 29 µs per block | Measured, Init sound. In the same session the Polivoks took 0.87 % and the Synth 0.56 %, so this engine costs about the same as one Synth note. |
+| CPU, 4-note chord | 0.54 % (0.53-0.55 %), 29 µs per block | Measured. Monophonic: only the lowest key sounds |
+| CPU, 8-note chord | 0.54 % (0.53-0.58 %), 29 µs per block | Measured |
 | Latency reported to the DAW | 0 samples | Measured |
 | Internal delay | 0 samples | Calculated: no oversampling and no look-ahead; the ladder's non-linearity runs at the project rate |
-| Memory | no measurable increase (<= 0.1 MiB) | Measured: 31.0 MB peak private memory against 30.9 MB for the other engines |
+| Memory | no measurable increase (<= 0.1 MiB) | Measured: 36.3 MiB peak private memory, the same as with the Synth |
 | Voices | 1 (lowest-note priority, single trigger) | |
 | Output | Mono | |
 | Internal rate | Host rate | |

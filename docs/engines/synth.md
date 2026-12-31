@@ -772,7 +772,7 @@ another white key. By category:
 
 | | |
 |---|---|
-| CPU | 0.51 % (1 note), 3.30 % (8-note chord) of one core |
+| CPU | 0.56 % (1 note), 3.43 % (8-note chord) of one core |
 | Latency | 0 samples reported to the DAW; internal 0 ms with the defaults |
 | Memory | +0 MiB when selected (already allocated) |
 | Voices | 8, 12 or 16 (Voice Count, default 8) |
@@ -787,9 +787,9 @@ overview](../specifications.md).
 
 | Item | Value | Notes |
 |---|---|---|
-| CPU, one held note | 0.51 % (0.50-0.54 %), 27 µs per block | Measured, Init sound |
-| CPU, 4-note chord | 1.72 % (1.69-1.73 %), 92 µs per block | Measured |
-| CPU, 8-note chord | 3.30 % (3.29-3.48 %), 176 µs per block | Measured |
+| CPU, one held note | 0.56 % (0.54-0.59 %), 30 µs per block | Measured, Init sound |
+| CPU, 4-note chord | 1.78 % (1.76-1.96 %), 95 µs per block | Measured |
+| CPU, 8-note chord | 3.43 % (3.40-3.61 %), 183 µs per block | Measured |
 | Latency reported to the DAW | 0 samples | Measured (KoniBench reads it from the plugin). Nothing to compensate. |
 | Internal delay | 0 ms with the defaults | Calculated: minimum-phase minBLEP oscillators (no delay). Optional: Complex Oscillator 0.16 ms (31-tap half-band filter at 2x), Ladder quality Balanced 0.075-0.24 ms and High Quality 0.11-0.29 ms (measured group delay), per-voice saturation about 0.075 ms at 2x. Worst case with all of them: about 0.58 ms (calculated). None is reported to the DAW. |
 | Memory | +0 MiB when selected (already allocated) | Measured. Calculated: about 294 KiB of string, comb and band buffers per voice, 18 voices = about 5.2 MiB, allocated whether or not the Synth plays. Loaded only when used: a factory wavetable about 5.5 MiB per slot, a user wavetable up to about 22 MiB, a 60 s sample at 48 kHz about 22 MiB per slot. |

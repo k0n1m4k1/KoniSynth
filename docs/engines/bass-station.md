@@ -195,9 +195,29 @@ referred to artists or works were replaced. The others are KoniSynth's own.
 
 ![Novation Bass Station Rack panel](../images/engines/bass-station.png)
 
+**At a glance**
+
+| | |
+|---|---|
+| CPU | 1.48 % (1 note) of one core; monophonic |
+| Latency | 0 samples reported to the DAW; no look-ahead |
+| Memory | no measurable increase (<= 0.1 MiB) |
+| Voices | 1 note, 2 oscillators |
+| Fidelity | Control board identical to the routines of the original in 300 of 300 programs |
+| Key limits | Part of the levels are fitted to recordings |
+
+What the figures mean: **CPU** is the share of one processor core the engine uses while it plays (100 % would be a whole
+core; lower is lighter), with the time it takes to compute one block of 256 samples (a block lasts 5,333 µs at 48 kHz).
+**Latency** is how late the sound comes after the note. **Memory** is what using the engine adds to a plugin instance.
+Each figure says whether it was measured or calculated; the method and the test computer are in the [Specifications
+overview](../specifications.md).
+
 | Item | Value | Notes |
 |---|---|---|
-| CPU and memory | Not measured yet |  |
+| CPU, one held note | 1.48 % (1.46-1.55 %), 79 µs per block | Measured, Init sound |
+| Latency reported to the DAW | 0 samples | Measured |
+| Internal delay | about 0.04 ms (1.8 samples at 48 kHz) | Calculated at low frequencies: the voice runs at twice the project rate, with all-pass half-band filters |
+| Memory | no measurable increase (<= 0.1 MiB) | Measured. No loaded data |
 | Voices | 1 | With POLY MODE (not on the original): 1-8 |
 | Output | Mono |  |
 | Control rate | 250 Hz | As the original |
