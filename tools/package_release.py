@@ -22,6 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
 COMMON = ["README.md", "LICENSE", "ADDITIONAL-TERMS.txt", "THIRD-PARTY-NOTICES.txt"]
+TOUCHPAD_RULE = ROOT / "Resources" / "linux" / "70-konisynth-touchpad.rules"
 BRIDGE = ROOT / "Agent" / "KoniSynth-mcp"
 BRIDGE_FILES = ["konisynth_mcp.py", "analysis.py", "generator.py", "mastering_tools.py", "requirements.txt", "README.md"]
 
@@ -64,6 +65,8 @@ def package(platform: str, release: Path, name: str) -> Path:
         add(z, exe, f"{name}/{exe.name}", executable=platform == "linux")
         for f in COMMON:
             add(z, ROOT / f, f"{name}/{f}")
+        if platform == "linux":  # permiso para leer el panel táctil: docs/touchpad.md
+            add(z, TOUCHPAD_RULE, f"{name}/{TOUCHPAD_RULE.name}")
         add_tree(z, ROOT / "docs", f"{name}/docs")
         for f in BRIDGE_FILES:
             add(z, BRIDGE / f, f"{name}/KoniSynth-mcp/{f}")

@@ -30,7 +30,8 @@ public:
           joystick (processor.midiLearn, pitch.getParameterIndex(), [this] { return vertical.learnTarget(); }),
           touchpadKey (strip.addKey ("TOUCHPAD", 84,
                                      "Play this pad with your fingers on a precision touchpad. Turning it on turns "
-                                     "Hold, Path and Transition off; Snap also works with the fingers. Right-click: "
+                                     "Hold, Path and Transition off; Snap also works with the fingers. On macOS and "
+                                     "Linux the pointer stays still until you press Esc. Right-click: "
                                      "its settings. Default: off.",
                                      [this] { toggleTouchpad(); }, true, [this] { openTouchpad(); })),
           snapKey (strip.addKey ("SNAP", 54, "Snap: the pitch goes from note to note, in the scale of the keyboard if one is on. Default: off.",
@@ -40,7 +41,7 @@ public:
                                  whileAlive ([this] { togglePath(); }))),
           transitionKey (strip.addKey ("TRANSITION", 96, "Transition: with Snap or Hold, the note glides to the point you click. Default: off.",
                                        whileAlive ([this] { toggleTransition(); }))),
-          touchpad (processor),
+          touchpad (processor), pointer (owner),
           range (std::move (pitchRange)), changed (std::move (onChange))
     {
         wasTouchpadOn = touchpad.isOn();
@@ -486,6 +487,7 @@ private:
     bool followTouchpad() // true si hay dedos que dibujar, o si se acaba de ir el último
     {
         touchpad.update (pad.isShowing(), CommonControls::keysPickSounds (koni.apvts));
+        pointer.update (touchpad.isPlaying());
         if (const auto isOn = touchpad.isOn(); isOn != std::exchange (wasTouchpadOn, isOn) && isOn)
             turnOptionsOff();
         if (pad.isShowing())
@@ -529,6 +531,7 @@ private:
     PadStrip strip;
     juce::Button &touchpadKey, &snapKey, &holdKey, &pathKey, &transitionKey; // de la franja: tras ella
     TouchpadPlayer touchpad;
+    TouchpadPointer pointer; // tras él: devuelve el puntero antes de que el panel deje de tocar
     bool hadFingers = false;
     bool wasTouchpadOn = false;
     juce::Button* foldKey = nullptr; // la de la franja, si se pliega

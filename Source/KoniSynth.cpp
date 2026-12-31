@@ -5224,6 +5224,7 @@ inline void KoniSynthProcessor::cancelStems() { if (stemRenderer != nullptr) ste
 #include "UI/CommonControls.h" // qué controles comunes no actúan en cada motor (ScaleBar, PlayDock)
 #include "UI/ScaleBar.h"
 #include "UI/TouchpadPlayer.h" // panel táctil sobre los pads X/Y
+#include "UI/TouchpadPointer.h" // y el puntero quieto mientras toca (macOS y Linux)
 #include "UI/PadControls.h" // opciones y menú comunes a los pads X/Y
 #include "UI/XyPad.h"       // el pad, con una cara por tipo de motor:
 #include "UI/NoteFace.h"     // los que se tocan por notas

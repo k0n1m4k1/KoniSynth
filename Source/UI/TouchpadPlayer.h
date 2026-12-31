@@ -12,7 +12,7 @@ class TouchpadSettings : public juce::ChangeBroadcaster
 {
 public:
     TouchpadSettings()
-        : device (configText (deviceKey)), isOn (configText (onKey) != "0"),
+        : device (configText (deviceKey)), isOn (! Touchpad::holdsPointer() && configText (onKey) != "0"),
           inBackground (configText (backgroundKey) == "1"), swapsAxes (configText (swapKey) == "1"),
           isMirrored (configText (mirrorKey) == "1")
     {
@@ -31,16 +31,19 @@ public:
         return swapsAxes ? 1.0f / measured : measured;
     }
 
-    void setDevice (const juce::String& id) // elegir uno lo enciende
+    void setDevice (const juce::String& id) // elegir uno lo enciende, salvo si eso retiene el puntero
     {
         device = id;
         setConfigText (deviceKey, id);
-        setOn (true);
+        setOn (! Touchpad::holdsPointer());
     }
     void setOn (bool shouldBeOn)
     {
         isOn = shouldBeOn;
-        save (onKey, shouldBeOn);
+        if (Touchpad::holdsPointer())
+            sendChangeMessage(); // no se guarda: al arrancar, siempre apagado
+        else
+            save (onKey, shouldBeOn);
     }
     void setPlaysInBackground (bool shouldPlay)
     {
@@ -207,6 +210,7 @@ public:
     }
 
     bool isPlayingFingers() const { return use == Use::fingers; }
+    bool isPlaying() const { return use != Use::none && isOn(); } // este pad, y no otro
     bool isOn() const { return Touchpad::isSupported() && settings->getActiveDevice().isNotEmpty(); }
     bool hasDevice() const { return Touchpad::isSupported() && settings->getDevice().isNotEmpty(); }
     void toggle() { settings->setOn (! isOn()); }

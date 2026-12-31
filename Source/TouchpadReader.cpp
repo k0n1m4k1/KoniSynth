@@ -1,7 +1,7 @@
 // KoniSynth - Copyright (C) 2026 @k0n1m4k1 - GNU AGPLv3 with additional terms under section 7 (see LICENSE and ADDITIONAL-TERMS.txt)
 // Lector de paneles táctiles de precisión en Windows (Midi/TouchpadReader.h). Usa Raw Input: entrega los informes HID
-// del panel aunque Windows no lo use como puntero, y no necesita permisos ni controladores. En otros sistemas no hace
-// nada.
+// del panel aunque Windows no lo use como puntero, y no necesita permisos ni controladores. Los de Linux y
+// macOS, en TouchpadReaderLinux.cpp y TouchpadReaderMac.mm
 //
 // Los usos HID (contacto, número de dedo, contactos del barrido) son los de «Windows Precision Touchpad Collection»:
 // https://learn.microsoft.com/windows-hardware/design/component-guidelines/touchpad-windows-precision-touchpad-collection
@@ -22,9 +22,12 @@
  #include <cwctype>
  #include <future>
  #include <map>
- #include <mutex>
  #include <thread>
+
+ #include "Midi/TouchpadListeners.h"
 #endif
+
+#include <mutex>
 
 namespace Touchpad
 {
@@ -225,6 +228,7 @@ private:
 
 //==============================================================================
 bool isSupported() { return true; }
+bool holdsPointer() { return false; } // lo aparta el propio Windows
 
 std::vector<Device> connectedDevices()
 {
@@ -295,17 +299,7 @@ public:
         thread.join();
     }
 
-    void add (Listener& listener, const std::string& deviceId)
-    {
-        const std::lock_guard<std::mutex> guard (listenersLock);
-        listeners[&listener] = deviceId;
-    }
-
-    void remove (Listener& listener)
-    {
-        const std::lock_guard<std::mutex> guard (listenersLock);
-        listeners.erase (&listener);
-    }
+    Listeners listeners;
 
 private:
     struct Source
@@ -389,7 +383,7 @@ private:
         for (DWORD index = 0; index < input.data.hid.dwCount; ++index)
         {
             auto* report = reinterpret_cast<char*> (input.data.hid.bRawData) + index * length;
-            source.parser.read (report, length, [this, &source] (const Touch& touch) { deliver (source.id, touch); });
+            source.parser.read (report, length, [this, &source] (const Touch& touch) { listeners.deliver (source.id, touch); });
         }
     }
 
@@ -402,14 +396,6 @@ private:
         return sources.emplace (device, std::move (added)).first->second;
     }
 
-    void deliver (const std::string& deviceId, const Touch& touch)
-    {
-        const std::lock_guard<std::mutex> guard (listenersLock);
-        for (const auto& [listener, wanted] : listeners)
-            if (wanted == deviceId)
-                listener->touchChanged (touch);
-    }
-
     void forget (HANDLE device)
     {
         const auto known = sources.find (device);
@@ -417,20 +403,25 @@ private:
             return;
         const auto lostId = known->second.id;
         sources.erase (known);
-        const std::lock_guard<std::mutex> guard (listenersLock);
-        for (const auto& [listener, wanted] : listeners)
-            if (wanted == lostId)
-                listener->touchesLost();
+        listeners.lose (lostId);
     }
 
-    std::mutex listenersLock;
-    std::map<Listener*, std::string> listeners; // cada uno, con el panel que escucha
-    std::map<HANDLE, Source> sources;           // solo las usa el hilo del lector, como inputData
+    std::map<HANDLE, Source> sources; // solo las usa el hilo del lector, como inputData
     std::vector<char> inputData;
     HWND window = nullptr;
     std::thread thread;
 };
 
+Reader::Reader() : implementation (std::make_unique<Implementation>()) {}
+Reader::~Reader() = default;
+void Reader::add (Listener& listener, const std::string& deviceId) { implementation->listeners.add (listener, deviceId); }
+void Reader::remove (Listener& listener) { implementation->listeners.remove (listener); }
+bool Reader::takePointer (void*, const std::string&) { return false; }
+void Reader::releasePointer() {}
+bool Reader::hasPointer() const { return false; }
+#endif
+
+//==============================================================================
 std::shared_ptr<Reader> Reader::shared()
 {
     static std::mutex lock;
@@ -444,24 +435,4 @@ std::shared_ptr<Reader> Reader::shared()
     }
     return reader;
 }
-
-Reader::Reader() : implementation (std::make_unique<Implementation>()) {}
-Reader::~Reader() = default;
-void Reader::add (Listener& listener, const std::string& deviceId) { implementation->add (listener, deviceId); }
-void Reader::remove (Listener& listener) { implementation->remove (listener); }
-
-#else
-// Linux y macOS: sin lector todavía (User/UI/Touchpad/RESEARCH-macos-linux.md)
-bool isSupported() { return false; }
-std::vector<Device> connectedDevices() { return {}; }
-bool movesPointer() { return false; }
-void openSystemSettings() {}
-
-class Reader::Implementation {};
-std::shared_ptr<Reader> Reader::shared() { return std::shared_ptr<Reader> (new Reader()); }
-Reader::Reader() = default;
-Reader::~Reader() = default;
-void Reader::add (Listener&, const std::string&) {}
-void Reader::remove (Listener&) {}
-#endif
 } // namespace Touchpad

@@ -42,6 +42,7 @@ using APVTS = juce::AudioProcessorValueTreeState;
 #include "AelitaTest.h" // aelitatest: motor de la Aelita (sin el plugin)
 #include "AlisaTest.h"  // alisatest: motores de las Alisa 1377 y 1387 (sin el plugin)
 #include "TouchpadTest.h" // touchpadtest: zonas y golpes del panel táctil (sin el plugin)
+#include "TouchpadSlotsTest.h" // touchpadslotstest: eventos del panel táctil en Linux (sin el plugin)
 #include "TouchHandsTest.h" // touchhandstest: dedos del panel táctil sobre el pad X/Y (sin el plugin)
 #include "BassStationTest.h" // bassstationtest: motor del Bass Station Rack (sin el plugin)
 static std::unique_ptr<juce::PropertiesFile> openConfig() { return nullptr; } // la pide Skin.h; skintest no lee ajustes
@@ -569,6 +570,7 @@ int lyricsTest()
     check (split ("per um-ras", churchLatin), "per/um|ras", "partir a mano");
     check (split ("est stella", churchLatin), "es/stel|la", "grupo inicial st");
     check (split ("caeli coelum c\xc3\xa6li", churchLatin), "che|li/che|lum/che|li", "ae, oe y æ");
+    check (split ("\xc3\x86" "VUM \xc5\x8c" "RA", churchLatin), split ("aevum ora", churchLatin), "Æ y Ō mayúsculas");
     check (split ("po\xc3\xab" "ta f\xc5\x93" "dus", churchLatin), "po|e|ta/fe|dus", "la diéresis separa; œ");
     check (split ("sanguis lingua exiguus", churchLatin), "san|guis/lin|gua/ek|si|gu|us", "gu ante vocal");
     check (split ("Iubilate eius quia filiorum pii", churchLatin), "iu|bi|la|te/e|ius/kui|a/fi|li|o|rum/pi|i", "i consonante");
@@ -584,6 +586,7 @@ int lyricsTest()
     check (split ("zapato cielo maza", spanish), "za|pa|to/zie|lo/ma|za", "z y c suave");
     check (split ("ma\xc3\xb1" "ana ni\xc3\xb1o", spanish), "ma|nia|na/ni|nio", "ñ");
     check (split ("d\xc3\xad" "a tierra agua prueba", spanish), "di|a/tie|rra/a|gua/pru|e|ba", "diptongos e hiatos");
+    check (split ("D\xc3\x8d" "A MA\xc3\x91" "ANA", spanish), "di|a/ma|nia|na", "mayúsculas con tilde");
     check (split ("mau, pum, con, leb", spanish), "mau/pum/kon/leb", "sílabas sueltas");
     check (split ("mau, pum, con, leb", churchLatin), "mau/pum/kon/leb", "sílabas sueltas en latín");
     check (split ("cara rosa honra tres amor", spanish), "ka|ra/rro|sa/on|rra/tres/a|mor", "r suave y fuerte");
@@ -2500,6 +2503,8 @@ int main (int argc, char** argv)
         return SdsvTest::run();
     if (argc >= 2 && juce::String (argv[1]) == "touchpadtest")
         return TouchpadTest::run();
+    if (argc >= 2 && juce::String (argv[1]) == "touchpadslotstest")
+        return TouchpadSlotsTest::run();
     if (argc >= 2 && juce::String (argv[1]) == "touchhandstest")
         return TouchHandsTest::run();
     if (argc >= 2 && juce::String (argv[1]) == "aelitatest")

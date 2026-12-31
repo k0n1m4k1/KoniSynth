@@ -21,7 +21,8 @@ public:
                                "front. Default: off.");
         background.setToggleState (settings->playsInBackground(), juce::dontSendNotification);
         background.onClick = [this] { settings->setPlaysInBackground (background.getToggleState()); };
-        addAndMakeVisible (background);
+        addChildComponent (background);
+        background.setVisible (! Touchpad::holdsPointer()); // con el puntero retenido, solo toca delante
         setUpOrientation();
         checkDevice();
         startTimer (deviceCheckMs);
@@ -76,13 +77,16 @@ private:
 
     void setUpDevice()
     {
-        deviceMenu.setTooltip ("The touchpad that plays the pads. It must be a precision touchpad. Default: Off.");
+        deviceMenu.setTooltip ("The touchpad that plays the pads. In Windows it must be a precision touchpad. "
+                               "Default: Off.");
         deviceMenu.onChange = [this]
         {
             const auto index = deviceMenu.getSelectedId() - firstDeviceId;
             const auto isDevice = juce::isPositiveAndBelow (index, (int) devices.size());
             if (isDevice)
                 settings->setDevice (idOf (devices[(size_t) index]));
+            else if (Touchpad::holdsPointer())
+                settings->setDevice ({}); // aquí, encendido es otra cosa: lo dice la tecla TOUCHPAD
             else
                 settings->setOn (false);
             checkDevice();
@@ -100,19 +104,23 @@ private:
     //==========================================================================
     static juce::String idOf (const Touchpad::Device& device) { return juce::String::fromUTF8 (device.id.c_str()); }
 
+    juce::String chosenDevice() const { return Touchpad::holdsPointer() ? settings->getDevice() : settings->getActiveDevice(); }
+
     void timerCallback() override { checkDevice(); }
 
     void checkDevice()
     {
         if (! deviceMenu.isPopupActive())
             fillDeviceMenu();
-        const auto chosen = settings->getActiveDevice();
-        const auto isPresent = std::any_of (devices.begin(), devices.end(), [&chosen] (const auto& device)
+        const auto chosen = chosenDevice();
+        const auto found = std::find_if (devices.begin(), devices.end(), [&chosen] (const auto& device)
         {
             return idOf (device) == chosen;
         });
+        const auto isPresent = found != devices.end();
         const auto movesPointer = isPresent && Touchpad::movesPointer();
-        deviceStatus.setText (statusText (chosen, isPresent, movesPointer), juce::dontSendNotification);
+        const auto isLocked = isPresent && ! found->isReadable;
+        deviceStatus.setText (isLocked ? lockedText() : statusText (chosen, isPresent, movesPointer), juce::dontSendNotification);
         openSettings.setVisible (movesPointer);
     }
 
@@ -126,25 +134,32 @@ private:
         {
             const auto itemId = firstDeviceId + (int) index;
             deviceMenu.addItem (juce::String::fromUTF8 (devices[index].name.c_str()), itemId);
-            if (idOf (devices[index]) == settings->getActiveDevice())
+            if (idOf (devices[index]) == chosenDevice())
                 selectedId = itemId;
         }
         deviceMenu.setSelectedId (selectedId, juce::dontSendNotification);
         deviceMenu.setEnabled (Touchpad::isSupported());
     }
 
+    static juce::String lockedText()
+    {
+        return "KoniSynth has no permission to read this touchpad. Linux needs one rule, once: see docs/touchpad.md.";
+    }
+
     juce::String statusText (const juce::String& chosen, bool isPresent, bool movesPointer) const
     {
         if (! Touchpad::isSupported())
-            return "Playing pads with a touchpad works only on Windows for now.";
+            return "Playing pads with a touchpad does not work on this system.";
         if (chosen.isEmpty())
-            return devices.empty() ? "No precision touchpad found. Connect one and it will appear here."
+            return devices.empty() ? "No touchpad found. Connect one and it will appear here."
                                    : "Choose a touchpad to play the pads.";
         if (! isPresent)
             return "The chosen touchpad is not connected.";
         if (movesPointer)
             return "Ready, but it also moves the pointer. In Windows, turn off \"Leave touchpad on when a mouse is "
                    "connected\" and keep a mouse connected.";
+        if (Touchpad::holdsPointer())
+            return "Ready. Press TOUCHPAD on the pad to play. The pointer stays still until you press Esc.";
         return "Ready. It does not move the pointer.";
     }
 

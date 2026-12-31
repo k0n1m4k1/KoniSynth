@@ -10,6 +10,7 @@ c = Checker('unitarias')
 for name in ('undotest', 'transporttest', 'practicetest', 'tuningtest', 'sattest', 'rhythmtest', 'schedtest',
              'monotest', 'taptest', 'eqtest', 'comptest', 'paiatest', 'dmxtest', 'learntest', 'vl1rectest',
              'sdsvtest', 'aelitatest', 'alisatest', 'bassstationtest', 'touchpadtest', 'touchhandstest', 'lyricstest',
+             'touchpadslotstest',
              'skintest'):
     r = subprocess.run([EXE, name], capture_output=True, text=True, timeout=300)
     m = re.search(r'(\d+) fallos', r.stdout)
