@@ -8,8 +8,6 @@ KoniSynth can take an audio input (a microphone, a guitar, a track of your DAW):
 Click **SIGNAL**, the first chip at the left of the SIGNAL strip, under the display (see
 [Getting started](01-getting-started.md#4-signal-engine-and-the-effect-blocks)). It works with every engine.
 
-![SIGNAL strip](../images/guides/signal-strip.png)
-
 The LED of the SIGNAL chip lights only when there is an active audio input **and** Monitor is above 0 %, that is, when
 the input can be heard through the effects. The vocoder or the compressor key do not light it.
 

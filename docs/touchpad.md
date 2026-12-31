@@ -41,8 +41,6 @@ all the notes share it and the last finger decides.
 
 ## The frame: which part of the pad you play
 
-![The X/Y pad in place of the piano, with the TOUCHPAD key on its strip](images/guides/pad.png)
-
 The touchpad is small and the pad has six octaves, so it covers only a part of it: the **frame**. At first it takes the middle
 40 %, a little over two octaves with the default range. Right-click **TOUCHPAD** to change it:
 
@@ -77,6 +75,8 @@ same finger.
 
 With the Drum Machine, and in the Rhythm mode of the MT-32 and the Gravis UltraSound, the touchpad is divided into zones, one sound
 each.
+
+![The pad on the Drum Machine: one strip per sound](images/guides/pad-drums.png)
 
 1. Right-click **TOUCHPAD** and choose a division under **PADS**.
 2. Click a zone to choose its sound. A zone whose sound is missing in the kit says *Not in this kit*.

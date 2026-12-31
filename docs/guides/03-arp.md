@@ -1,6 +1,6 @@
 # ARP: the arpeggiator
 
-![ARP, SEQ and CHORD tiles](../images/guides/play-tiles.png)
+![ARP tile](../images/guides/arp-tile.png)
 
 The **ARP** tile, at the left of the KEYS row, plays the held notes one after another. It works with every engine.
 
@@ -17,7 +17,7 @@ The **ARP** tile, at the left of the KEYS row, plays the held notes one after an
 Click the tile (outside its buttons) to open the **Arpeggiator** layer above the keyboard. When ARP and CHORD are both
 open they share one row, ARP on the left and CHORD on the right; SEQ opens under them, next to the keyboard.
 
-![Arpeggiator, Chord Memory and Sequencer layers](../images/guides/play-blocks.png)
+![Arpeggiator layer](../images/guides/arp-layer.png)
 
 | Control | What it does | Range / default |
 |---|---|---|

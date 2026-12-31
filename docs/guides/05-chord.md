@@ -1,6 +1,6 @@
 # CHORD: one key, a whole chord
 
-![ARP, SEQ and CHORD tiles](../images/guides/play-tiles.png)
+![CHORD tile](../images/guides/chord-tile.png)
 
 The **CHORD** tile adds notes to every key you play, so a single key plays a chord: the classic one-finger chord of 80s
 polysynths and house stabs. It works with every engine, after the sequencer. With one voice (Theremin, Stylophone, ANS, or
@@ -19,7 +19,7 @@ the notes of the chord play in turn.
 
 Click the tile to open the **Chord Memory** layer above the keyboard (on the right half when ARP is also open).
 
-![Arpeggiator, Chord Memory and Sequencer layers](../images/guides/play-blocks.png)
+![Chord Memory layer](../images/guides/chord-layer.png)
 
 | Control | What it does | Range / default |
 |---|---|---|

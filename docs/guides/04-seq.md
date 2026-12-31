@@ -1,6 +1,6 @@
 # SEQ: the step sequencer
 
-![ARP, SEQ and CHORD tiles](../images/guides/play-tiles.png)
+![SEQ tile](../images/guides/seq-tile.png)
 
 The **SEQ** tile plays a pattern of up to 32 steps, transposed by the key you hold. Each step is an interval in
 semitones from that key (+7 = a fifth above it), not a fixed note. When the sequencer is on, it replaces the
@@ -17,7 +17,7 @@ arpeggiator. It works with every engine.
 
 Click the tile to open the **Sequencer** layer. It spans the whole width, just above the keyboard.
 
-![Arpeggiator, Chord Memory and Sequencer layers](../images/guides/play-blocks.png)
+![Sequencer layer](../images/guides/seq-layer.png)
 
 | Control | What it does | Range / default |
 |---|---|---|

@@ -85,7 +85,7 @@ control gives Reset, Set value and MIDI Learn (see [MIDI Learn](07-midi-learn.md
 
 ## 5. The KEYS row
 
-![KEYS row](../images/guides/keys-row.png)
+![ARP, SEQ and CHORD tiles, and the wheels](../images/guides/play-tiles.png)
 
 At the bottom: the ARP, SEQ and CHORD tiles, the PITCH and MOD wheels, the keyboard, the MACROS tile and, under them,
 the scale bar (TRANSPOSE, KEY, SCALE, MODE). They are described in [KEYS](02-keys.md), [ARP](03-arp.md),

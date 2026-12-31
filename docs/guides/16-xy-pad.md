@@ -17,8 +17,6 @@ The [Theremin](../engines/theremin.md) keeps its own pad, with its antennas, and
 menu. On the Drum Machine, and in the Rhythm mode of the MT-32 and the Gravis UltraSound, there is no pitch to slide: the
 pad becomes one strip per sound, and the height is the force of the hit.
 
-![The pad on the Drum Machine: one strip per sound](../images/guides/pad-drums.png)
-
 **FOLD**, at the left of the strip, shrinks the pad to the height of the piano. Click it again to open it.
 
 ## The four keys
@@ -50,7 +48,8 @@ The marks are saved with the project by their pitch, so they do not move when yo
 
 | Item | What it does | Default |
 |---|---|---|
-| Snap, Hold, Transition, Transition time | The keys above. | |
+| **Snap to tones**, **Hold / Sustain**, **Transition**, **Transition time** | The keys above. | |
+| **Play with a touchpad**, **Touchpad settings...** | The TOUCHPAD key and its settings: see [below](#with-a-touchpad). | Off |
 | Path, Loop path, Delete mark, Delete all marks | The route. | |
 | **Y moves** | What the height moves: the level, the mod wheel or one of the 8 [macros](11-macros.md). With the wheel or a macro, the note sounds at full level. | Level |
 | **Lowest note, Highest note** | Range of the pad, from C to C, between C-1 and C9 and at least one octave wide. The note that sounds keeps its pitch. | C1, C7 |
