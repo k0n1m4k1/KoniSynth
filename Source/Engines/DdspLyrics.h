@@ -198,6 +198,40 @@ struct Sound
 using Sounds = std::vector<Sound>;
 
 //==============================================================================
+// Letras del alfabeto latino y sus minúsculas, sin preguntar al sistema: fuera de Windows, isLetter y toLowerCase de JUCE dependen
+// del idioma con que arranque el programa que carga el plugin, y sin idioma «día» perdía la í
+namespace LatinAlphabet
+{
+inline bool isLetter (juce::juce_wchar letter)
+{
+    constexpr juce::juce_wchar firstAccented = 0xc0, lastAccented = 0x24f; // À a ɏ: Latin-1 y sus dos ampliaciones
+    constexpr juce::juce_wchar times = 0xd7, dividedBy = 0xf7;             // × y ÷, en medio de ellas
+    if (letter < 0x80)
+        return juce::CharacterFunctions::isLetter ((char) letter);
+    return letter >= firstAccented && letter <= lastAccented && letter != times && letter != dividedBy;
+}
+
+inline juce::juce_wchar toLowerCase (juce::juce_wchar letter)
+{
+    constexpr juce::juce_wchar caseDistance = 0x20;
+    const auto isPlainCapital = letter >= 'A' && letter <= 'Z';
+    const auto isAccentedCapital = letter >= 0xc0 && letter <= 0xde && letter != 0xd7; // À a Þ, sin ×
+    if (isPlainCapital || isAccentedCapital)
+        return letter + caseDistance;
+    const auto isInPairs = (letter >= 0x100 && letter <= 0x12f) || (letter >= 0x14a && letter <= 0x177); // Ā ā, Ō ō, Œ œ
+    return isInPairs ? (letter | 1) : letter; // la mayúscula es la par
+}
+
+inline juce::String toLowerCase (const juce::String& text)
+{
+    juce::String lower;
+    for (auto letter = text.getCharPointer(); ! letter.isEmpty(); ++letter)
+        lower += toLowerCase (*letter);
+    return lower;
+}
+} // namespace LatinAlphabet
+
+//==============================================================================
 // Cómo se lee lo escrito. Español: de Castilla. Latín de iglesia y clásico, según las guías de P. Álvarez
 // (youtube.com/watch?v=A4Zqp5sYcOU y 8svy6BE4Wxc). En el de iglesia, dos lecturas elegidas de oído: la V es una u breve,
 // como en el clásico, y «tio» se canta sin la s de «tsio»
@@ -228,7 +262,7 @@ private:
     {
         const auto accented = juce::String::fromUTF8 ("\xc3\xa1\xc3\xa0\xc3\xa2\xc4\x81\xc3\xa9\xc3\xa8\xc3\xaa\xc4\x93\xc3\xac\xc3\xae\xc4\xab"
                                                       "\xc3\xb3\xc3\xb2\xc3\xb4\xc5\x8d\xc3\xb9\xc3\xbb\xc5\xab"); // áàâā éèêē ìîī óòôō ùûū
-        return withoutLigatures (piece.toLowerCase().replaceCharacters (accented, "aaaaeeeeiiioooouuu"));
+        return withoutLigatures (LatinAlphabet::toLowerCase (piece).replaceCharacters (accented, "aaaaeeeeiiioooouuu"));
     }
 
     // Letra a letra, y no con String::replace: en JUCE 9 compara tantos bytes como letras tiene lo buscado, y con «æ» también
@@ -678,7 +712,7 @@ private:
 
     void read (juce::juce_wchar letter)
     {
-        if (juce::CharacterFunctions::isLetter (letter))
+        if (LatinAlphabet::isLetter (letter))
         {
             piece += letter;
             return;
@@ -708,7 +742,7 @@ private:
             syllables.push_back (syllable);
         }
         if (piece.isNotEmpty())
-            letterBefore = juce::CharacterFunctions::toLowerCase (piece.getLastCharacter());
+            letterBefore = LatinAlphabet::toLowerCase (piece.getLastCharacter());
         piece.clear();
     }
 
