@@ -54,8 +54,12 @@ patterns (12 steps, 3 per beat) skip one position in every 4 and run at 3 steps 
 hits of both patterns add up (like the diode matrix of the original) and their skips add up too. Result: Slow Rock +
 Rock is heard as the Rock pattern walked through in jumps, the effect behind the Oxygene rhythms.
 
-Recipe: Kit = Mini Pops 7, Pattern = Slow Rock, + Pattern = Rock 2, Tempo = 96 BPM (the factory preset "Oxygene IV
-Rhythm"; also "Oxygene VI Rhythm").
+Two factory presets do this with the original rhythms of the machine:
+
+| Preset | Pattern | + Pattern | Tempo |
+|---|---|---|---|
+| Oxygene IV Rhythm | Mini Pops Slow Rock | Mini Pops Rock 2 | 96 BPM |
+| Oxygene VI Rhythm | Mini Pops Rumba | Mini Pops Bossa Nova | 120 BPM |
 
 ## Faithful details
 

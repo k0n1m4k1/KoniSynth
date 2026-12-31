@@ -265,9 +265,9 @@ static const std::vector<FactoryPreset>& factoryPresets()
         { "CR-78 Rock", "Rhythm", { { "outputGain", -1.5f }, { "engine", 5 }, { "drumKit", 1 }, { "cr78Row1", 1 }, { "drumTempo", 120.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
         // Mini Pops 7: Oxygène IV = Slow Rock + Rock sujetos con cinta; Oxygène VI = Rumba + Bossa Nova (entrevista a
         // Jarre en newagemusic.guide). Solo se combinan ritmos de la misma fila (manual de Bucket Pops) y en la de Slow Rock
-        // están Rock 2 y Rock 4: se usa Rock 2 (deducción). Tempos estimados; patrones propios, no los del hardware
-        { "Oxygene IV Rhythm", "Rhythm", { { "outputGain", -1.7f }, { "engine", 5 }, { "drumKit", 0 }, { "drumPattern", 19 }, { "drumPattern2", 2 }, { "drumTempo", 96.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
-        { "Oxygene VI Rhythm", "Rhythm", { { "outputGain", -1.6f }, { "engine", 5 }, { "drumKit", 0 }, { "drumPattern", 22 }, { "drumPattern2", 8 }, { "drumTempo", 120.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
+        // están Rock 2 y Rock 4: se usa Rock 2 (deducción). Ritmos originales del aparato (miniPopsRhythms); tempos estimados
+        { "Oxygene IV Rhythm", "Rhythm", { { "outputGain", -0.7f }, { "engine", 5 }, { "drumKit", 0 }, { "drumPattern", 74 }, { "drumPattern2", 75 }, { "drumTempo", 96.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
+        { "Oxygene VI Rhythm", "Rhythm", { { "outputGain", -1.6f }, { "engine", 5 }, { "drumKit", 0 }, { "drumPattern", 62 }, { "drumPattern2", 64 }, { "drumTempo", 120.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
         { "CR-78 Bossa", "Rhythm", { { "outputGain", -2.0f }, { "engine", 5 }, { "drumKit", 1 }, { "cr78Row2", 8 }, { "drumTempo", 126.0f } }, {}, "The pattern starts by itself; keys play the kit (C2 kick)" },
         // FM 6-Op. E.Piano: algoritmo 5 con el modulador del "tine" a ratio 14 (Paul Colbert, One Two Testing, nov. 1983)
         // y niveles/decays de DecentSampler fm6op (portadoras 0,90/0,70/0,55; moduladores 0,55/0,40/0,30, decay 0,25-0,40 s, sustain 0).
