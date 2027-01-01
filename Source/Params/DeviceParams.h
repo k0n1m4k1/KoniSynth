@@ -97,7 +97,9 @@ private:
     {
         const auto toText = [law] (float value, int)
         {
-            const auto figure = juce::String (value, 1);
+            // Por debajo de media décima se escribe 0.0: juce::String daría "-0.0" con un valor negativo muy pequeño
+            const auto shown = std::abs (value) < 0.05f ? 0.0f : value;
+            const auto figure = juce::String (shown, 1);
             return law == nullptr ? figure : figure + " (" + law (value) + ")";
         };
         return parsing (juce::AudioParameterFloatAttributes().withStringFromValueFunction (toText));
