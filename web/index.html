@@ -36,7 +36,7 @@
  "applicationCategory": "MultimediaApplication",
  "applicationSubCategory": "Audio plugin, software synthesizer",
  "operatingSystem": "Windows 10+, Linux x86-64, macOS 11+",
- "softwareVersion": "1.3.0",
+ "softwareVersion": "1.4.0",
  "license": "https://www.gnu.org/licenses/agpl-3.0.html",
  "isAccessibleForFree": true,
  "offers": {
@@ -52,7 +52,7 @@
   "22 synthesizer engines",
   "Neural voices and instruments (DDSP), computed locally",
   "10 drum machines with their original front panels",
-  "614 factory presets",
+  "744 factory presets",
   "VST3, CLAP, AU and standalone",
   "MIDI Learn and MPE",
   "Scala and MTS-ESP microtuning"
@@ -69,7 +69,7 @@
 <body>
 <!-- Portada de konisynth.es. tools/build_docs_site.py --pages la publica con el manual en /manual -->
 <header class="bar"><div class="wrap">
-  <a class="word" translate="no" href="#about" title="About KoniSynth">Koni<span>Synth</span><small>1.3.0</small></a>
+  <a class="word" translate="no" href="#about" title="About KoniSynth">Koni<span>Synth</span><small>1.4.0</small></a>
   <!-- language selector -->
   <nav aria-label="Main">
     <a href="#listen">Listen</a>
@@ -106,7 +106,7 @@
   <div class="stats">
     <div class="stat"><b>22</b><span>engines</span></div>
     <div class="stat"><b>10</b><span>drum machines</span></div>
-    <div class="stat"><b>614</b><span>factory presets</span></div>
+    <div class="stat"><b>744</b><span>factory presets</span></div>
     <div class="stat"><b>0&nbsp;ms</b><span>added latency by default</span></div>
     <div class="stat"><b>&minus;18</b><span>LUFS, one level for every preset</span></div>
   </div>
@@ -254,13 +254,13 @@
       <div class="img"><img src="img/aelita.webp" width="800" height="328" alt="Aelita engine panel in KoniSynth" loading="lazy" decoding="async"></div>
       <div class="body"><h3>Aelita <small>1980</small></h3><p>The Soviet synthesizer from Murom: three voices, unison in four octaves, a strings effect and the 15 sound charts of its manual.</p></div>
     </a>
+    <a class="card" href="manual/engines/alisa.html">
+      <div class="img"><img src="img/alisa.webp" width="800" height="328" alt="Alisa 1377 engine panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>Alisa 1377 and 1387 <small>1980, 1982</small></h3><p>Two Soviet synthesizers with one name: a wave folder on the 1377, two generators with sync on the 1387.</p></div>
+    </a>
     <a class="card" href="manual/engines/polivoks.html">
       <div class="img"><img src="img/polivoks.webp" width="800" height="328" alt="Formanta Polivoks panel in KoniSynth" loading="lazy" decoding="async"></div>
       <div class="body"><h3>Formanta Polivoks <small>1982</small></h3><p>The Soviet duophonic synthesizer and its untamed filter, at 4x oversampling.</p></div>
-    </a>
-    <a class="card" href="manual/engines/alisa.html">
-      <div class="img"><img src="img/alisa.webp" width="800" height="328" alt="Alisa 1377 engine panel in KoniSynth" loading="lazy" decoding="async"></div>
-      <div class="body"><h3>Alisa 1377 and 1387 <small>1980s</small></h3><p>Two Soviet synthesizers with one name: a wave folder on the 1377, two generators with sync on the 1387.</p></div>
     </a>
     <a class="card" href="manual/engines/fm-6op.html">
       <div class="img"><img src="img/fm-6op.webp" width="800" height="328" alt="Yamaha DX7 panel in KoniSynth" loading="lazy" decoding="async"></div>
@@ -270,11 +270,10 @@
       <div class="img"><img src="img/bass-station.webp" width="800" height="328" alt="Novation Bass Station Rack engine panel in KoniSynth" loading="lazy" decoding="async"></div>
       <div class="body"><h3>Novation Bass Station Rack <small>1994</small></h3><p>The analogue bass module: the laws of its firmware, the equations of its circuit and its 40 factory programs.</p></div>
     </a>
-    <div class="card">
-      <div class="img"></div>
-      <div class="body"><h3>M-VAVE FM-1 <small>2026</small></h3><p>Runs the unit's own firmware on an emulated CPU, with a JIT on x86-64. Bring your .fwsc file.</p>
-        <span class="tag gold">In progress</span></div>
-    </div>
+    <a class="card" href="manual/engines/fm-1.html">
+      <div class="img"><img src="img/fm-1.webp" width="800" height="328" alt="M-VAVE FM-1 engine panel in KoniSynth" loading="lazy" decoding="async"></div>
+      <div class="body"><h3>M-VAVE FM-1 <small>2026</small></h3><p>Runs the unit's own firmware on an emulated CPU, with a JIT on x86-64. Bring your .fwsc file.</p></div>
+    </a>
   </div>
   <h3 class="group" id="instruments">Instruments</h3>
   <div class="grid">

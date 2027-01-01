@@ -127,6 +127,10 @@
   "title": "Novation Bass Station Rack plugin – KoniSynth",
   "desc": "A free emulation of the Novation Bass Station Rack (1994): the laws of its firmware, the equations of its circuit and its 40 factory programs."
  },
+ "engines/fm-1.html": {
+  "title": "M-VAVE FM-1 plugin: run its firmware – KoniSynth",
+  "desc": "A free emulation of the M-VAVE FM-1 (2026): it runs the official firmware or a community one, with its screen, its 27 keys and its knobs."
+ },
  "engines/ans.html": {
   "title": "ANS synthesizer plugin: draw the score – KoniSynth",
   "desc": "A free emulation of the ANS, the photoelectronic synthesizer of Evgeny Murzin: 720 sine tones, 72 per octave, played from a score that you draw."

@@ -38,8 +38,9 @@ WEB = os.path.join(ROOT, 'web')
 # Categorías y orden del selector Engine (fillEngineCombo, Source/UI/Editor.h). (fichero, título en el menú)
 ENGINE_GROUPS = [
     ('Synthesizers', [('synth', 'Synth'), ('minimoog', 'Moog Minimoog Model C/D'), ('casio-vl1', 'Casio VL-1'),
-                      ('aelita', 'Aelita'), ('polivoks', 'Polivoks'), ('alisa', 'Alisa 1377 and 1387'),
-                      ('fm-6op', 'Yamaha DX7 (FM 6-Op)'), ('bass-station', 'Novation Bass Station Rack')]),
+                      ('aelita', 'Aelita'), ('alisa', 'Alisa 1377 and 1387'), ('polivoks', 'Polivoks'),
+                      ('fm-6op', 'Yamaha DX7 (FM 6-Op)'), ('bass-station', 'Novation Bass Station Rack'),
+                      ('fm-1', 'M-VAVE FM-1')]),
     ('Instruments', [('theremin', 'Theremin'), ('ans', 'ANS'), ('stylophone', 'Stylophone'), ('omnichord', 'Omnichord'),
                      ('drum-machine', 'Drum Machine')]),
     ('Consoles', [('chip-8bit', '8-Bit/DPCM'), ('mega-drive', 'Mega Drive'), ('snes', 'SNES'), ('n64', 'N64')]),

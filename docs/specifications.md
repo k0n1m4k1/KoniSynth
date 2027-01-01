@@ -135,11 +135,11 @@ devices belong to the host, so a track costs less than these standalone figures.
 | [Moog Minimoog Model C/D](engines/minimoog.md) | 0.54 % | mono | 0 | <= 0.1 MiB |
 | [Casio VL-1](engines/casio-vl1.md) | 0.17 % | 0.17 % | 0 (rhythm on its own clock: 12.8-14.3) | <= 0.1 MiB |
 | [Aelita](engines/aelita.md) | 0.41 % | mono | 0 | <= 0.1 MiB |
-| [Polivoks](engines/polivoks.md) | 0.87 % | 0.97 % | 0.083 (reported to the DAW) | <= 0.1 MiB |
 | [Alisa 1377 and 1387](engines/alisa.md) | 1.21 % and 1.40 % | mono | about 0.06 | <= 0.1 MiB |
+| [Polivoks](engines/polivoks.md) | 0.87 % | 0.97 % | 0.083 (reported to the DAW) | <= 0.1 MiB |
 | [Yamaha DX7 (FM 6-Op)](engines/fm-6op.md) | 0.65 % | 2.16 % | 0.32 | <= 0.1 MiB |
 | [Novation Bass Station Rack](engines/bass-station.md) | 1.48 % | mono | about 0.04 | <= 0.1 MiB |
-| M-VAVE FM-1 (official firmware V16) | 10.36 % | 13.48 % | 30.2 (reported to the DAW: the emulator runs 30 ms ahead) | +130 MiB |
+| [M-VAVE FM-1](engines/fm-1.md) (official firmware V16) | 10.36 % | 13.48 % | 30.2 (reported to the DAW: the emulator runs 30 ms ahead) | +130 MiB |
 | **Instruments** |  |  |  |  |
 | [Theremin](engines/theremin.md) | 0.30 % (tone) | mono | 0 | <= 0.1 MiB |
 | [ANS](engines/ans.md) | 0.78 % (score) | - | 0 | <= 0.1 MiB |
@@ -210,4 +210,4 @@ reported.
 
 The DDSP Neural Network needs its model files; it was measured with the fp16 models of voices and instruments.
 
-The M-VAVE FM-1 needs the user's firmware file; it was measured with the official firmware V16 and its JIT (Windows x64 and Linux x86-64; on macOS and ARM it uses the slower interpreter). In an export the emulator runs in the audio thread, so the figure includes it; live, it runs in a thread of its own. It has no manual page yet.
+The M-VAVE FM-1 needs the user's firmware file; it was measured with the official firmware V16 and its JIT (Windows x64 and Linux x86-64; on macOS and ARM it uses the slower interpreter). In an export the emulator runs in the audio thread, so the figure includes it; live, it runs in a thread of its own.

@@ -36,7 +36,7 @@ and **Linux**, and on **macOS** with an **Audio Unit** for Logic Pro: see [macOS
   track, each with its own preset, faster than real time.
 - **Measured, not guessed.** Hardware figures come from datasheets, decaps and reference emulators, cited in the code;
   sounds are checked against recordings and by ear.
-- **738 factory presets**, an AI agent interface (MCP), and no added latency.
+- **744 factory presets**, an AI agent interface (MCP), and no added latency.
 - **Light on the stage.** MinimalDAW shrinks the window to one bar (engine, presets, PANIC) for playing from a MIDI
   controller: one Synth note goes from 24 % of a core with the full window to 4 % ([measured](docs/specifications.md#minimaldaw)).
 
@@ -66,11 +66,11 @@ Each engine opens its own panel, laid out like the original front panel:
 | Moog Minimoog Model C/D | The Minimoog from the service manual's schematics: Model D (1970), Model D (1978) and the 1970 Model C prototype; three oscillators, mixer overdrive, transistor ladder, the 44 patch sheets of the reissue's manual and 49 of the 1974 Sound Charts | [minimoog.md](docs/engines/minimoog.md) |
 | Casio VL-1 | The 1979 VL-Tone: its sounds, ADSR digits, rhythms and LCD | [casio-vl1.md](docs/engines/casio-vl1.md) |
 | Aelita | The Soviet Aelita: three voices, unison in four octaves, strings effect and a 4-pole filter, with the 15 sound charts of its manual | [aelita.md](docs/engines/aelita.md) |
+| Alisa 1377 (about 1980) and 1387 (1982) | Two Soviet synthesizers with one name: a wave folder on the 1377, two generators with sync on the 1387 | [alisa.md](docs/engines/alisa.md) |
 | Polivoks | The Soviet Polivoks synthesizer | [polivoks.md](docs/engines/polivoks.md) |
-| Alisa 1377 and 1387 | Two Soviet synthesizers with one name: a wave folder on the 1377, two generators with sync on the 1387 | [alisa.md](docs/engines/alisa.md) |
 | Yamaha DX7 (FM 6-Op) | Six-operator FM with the OPS chip arithmetic: 32 algorithms, pitch envelope, firmware pitch bend, display; loads DX7 SysEx banks | [fm-6op.md](docs/engines/fm-6op.md) |
 | Novation Bass Station Rack | The 1994 analogue bass module: the laws of its firmware and the equations of its circuit, with its 40 factory programs | [bass-station.md](docs/engines/bass-station.md) |
-| M-VAVE FM-1 | Runs the FM-1's own `.fwsc` firmware on an emulated CPU, with its 240 x 240 screen; **bring your own firmware** (stock or community), none is included; it starts with *None* until you choose one in *Firmware* | (manual pending; figures in [specifications.md](docs/specifications.md)) |
+| M-VAVE FM-1 | Runs the FM-1's own `.fwsc` firmware on an emulated CPU, with its 240 x 240 screen; **bring your own firmware** (stock or community), none is included; it starts with *None* until you choose one in *Firmware* | [fm-1.md](docs/engines/fm-1.md) |
 | **Instruments** |  |  |
 | Theremin | Physical model of the theremin (pitch and volume antennas) with its own pad; also playable from MIDI | [theremin.md](docs/engines/theremin.md) |
 | ANS | The photoelectronic ANS synthesizer: draw the score | [ans.md](docs/engines/ans.md) |
@@ -120,7 +120,7 @@ Each engine opens its own panel, laid out like the original front panel:
 - Transport: record the session to WAV, play audio files, import and export MIDI (SysEx too).
 
 **Presets**
-- 738 factory presets, including recreations of well-known instruments from the 1920s to today.
+- 744 factory presets, including recreations of well-known instruments from the 1920s to today.
 - A searchable browser with filters by category and engine, favorites on keys 1-9, export and import of user presets.
 - Every preset says how to play it, and the keyboard greys out the keys outside its range.
 
