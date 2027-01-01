@@ -183,22 +183,38 @@ TR-727). The other five machines have a single output, and there it is a KoniSyn
 
 | Preset | Category |
 |---|---|
-| 808 Kit | Drums |
-| 808 Electro | Drums |
-| 808 Long Boom | Drums |
-| 808 Synth Pop | Drums |
-| 808 Funk | Drums |
-| 808 Dub Reggae | Drums |
-| Hardbass Kit | Drums |
-| CR-78 Rock | Drums |
-| CR-78 Bossa | Drums |
-| CR-78 Shuffle | Drums |
-| CR-78 Disco | Drums |
-| CR-78 Cha-Cha + Rumba | Drums |
-| Oxygene IV Rhythm | Drums |
-| Oxygene VI Rhythm | Drums |
+| 808 Electro | Rhythm |
+| 808 Long Boom | Rhythm |
+| 808 Synth Pop | Rhythm |
+| CR-78 Rock | Rhythm |
+| Oxygene IV Rhythm | Rhythm |
+| Oxygene VI Rhythm | Rhythm |
+| CR-78 Bossa | Rhythm |
 | Children 808 Kick | Drums |
 | Children 808 Open Hat | Drums |
+| 808 Funk | Rhythm |
+| 808 Dub Reggae | Rhythm |
+| CR-78 Shuffle | Rhythm |
+| Hardbass Kit | Rhythm |
+| 808 Kit | Drums |
+| PAiA Kit | Drums |
+| PAiA Rumba | Rhythm |
+| DMX Kit | Drums |
+| DMX Hip Hop | Rhythm |
+| 606 Kit | Drums |
+| 606 Disco | Rhythm |
+| SDS-V Kit | Drums |
+| SDS-V Kettledrums | Drums |
+| SDS-V Roto Toms | Drums |
+| SDS-V Synth Pop | Rhythm |
+| 909 Kit | Drums |
+| 909 Techno | Rhythm |
+| 707 Kit | Drums |
+| 707 Synth Pop | Rhythm |
+| 727 Kit | Drums |
+| 727 Salsa | Rhythm |
+| CR-78 Disco | Rhythm |
+| CR-78 Cha-Cha + Rumba | Rhythm |
 
 ## Limitations
 
