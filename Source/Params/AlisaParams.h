@@ -81,7 +81,9 @@ inline void addOutput (Registrar& add)
 inline void addTo (juce::AudioProcessorValueTreeState::ParameterLayout& layout)
 {
     Registrar add (layout, "Alisa");
-    add.choice ("alModel", "Model", { "Alisa 1377", "Alisa 1387" }); // en el orden de Alisa::Model
+    // En el orden de Alisa::Model. Años: el museo virtual de radiotecnia rw6ase.narod.ru da la 1377 «posiblemente desde
+    // 1980» (de ahí el «c.») y la 1387 desde 1982, como sequencer.de. Los anuncios de venta van de 1982 a 1989
+    add.choice ("alModel", "Model", { "Alisa 1377 (c. 1980)", "Alisa 1387 (1982)" });
     addOscillators (add);
     addModulation (add);
     addFilter (add);
@@ -284,7 +286,7 @@ inline juce::String help (const juce::String& id)
         { "alModel", "Which Alisa you play. They share the name, not the circuit.\nAlisa 1377: one oscillator with "
                      "four waves, a wave folder and two full contours.\nAlisa 1387: two oscillators with sync, "
                      "subharmonics, noise and a modulation wheel.\nControls both have keep their value when you "
-                     "switch.\nDefault: Alisa 1377." },
+                     "switch.\nDefault: Alisa 1377 (c. 1980)." },
         { "alTune", "Tunes the whole instrument, a little under two semitones each way.\nDefault: 0." },
         { "alPortaTime", "Glide between notes, at a nearly constant speed: at 10, about half a second per octave going "
                          "up and a bit more going down. On the 1387 it needs its On button.\nDefault: 0." },

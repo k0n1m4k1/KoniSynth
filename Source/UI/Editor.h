@@ -1014,8 +1014,9 @@ public:
     {
         if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (s.getParameter ("engine")))
         {
-            // Synthesizers, por año: Minimoog 1970, VL-1 1979, Aelita 1980, Polivoks 1982, Alisa 1983...
-            const std::pair<const char*, std::vector<int>> groups[] = { { "Synthesizers", { 0, 17, 2, 19, 8, 20, 6, 21, 16 } },
+            // Synthesizers, por año: Minimoog 1970, VL-1 1979, Aelita 1980, Alisa hacia 1980, Polivoks 1982,
+            // DX7 1983...
+            const std::pair<const char*, std::vector<int>> groups[] = { { "Synthesizers", { 0, 17, 2, 19, 20, 8, 6, 21, 16 } },
                                                                         { "Instruments", { 1, 9, 3, 4, 5 } },
                                                                         { "Consoles", { 7, 10, 11, 12 } },
                                                                         { "Computers", { 13, 14, 15, 18 } } }; // por año: OPL 1984, MT-32 1987, GUS 1992, DDSP 2020

@@ -14,7 +14,7 @@ Nothing extra.
 
 ## Controls
 
-Select **Alisa** in the Engine menu and choose the instrument with **Model**. The engine shows the front panel of that
+Select **Alisa** in the Engine menu and choose the instrument with **Model**: Alisa 1377 (about 1980) or Alisa 1387 (1982). The engine shows the front panel of that
 model. Controls that both have keep their value when you switch. Right-click any control for MIDI Learn, Set value and
 Reset. Knobs go from 0 to 10 unless stated.
 

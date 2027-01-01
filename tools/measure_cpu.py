@@ -79,7 +79,7 @@ VARIANTS = [
     ('Stylophone', 'Stylophone Model', ['1968', 'S-1', 'Gen X-2 (experimental)']),
     ('Omnichord', 'Omnichord Model', ['OM-27 (1981)', 'OM-84 (1984)']),
     ('Minimoog Model D', 'Minimoog Model', ['Model C (1970 prototype)', 'Model D (1970)', 'Model D (1978)']),
-    ('Alisa', 'Alisa Model', ['Alisa 1377', 'Alisa 1387']),
+    ('Alisa', 'Alisa Model', ['Alisa 1377 (c. 1980)', 'Alisa 1387 (1982)']),
 ]
 
 MATH_MODELS = ['Noise Burst', 'Pick', 'Bow', 'Hammer', 'E-Bow', 'Modal', 'Reed', 'Flute', 'Brass', 'Banded', 'Shaker', 'Mallet']
